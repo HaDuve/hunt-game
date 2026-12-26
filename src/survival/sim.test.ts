@@ -1046,7 +1046,7 @@ describe('crowd cover (playtest feedback)', () => {
 });
 
 describe('free food any time (playtest feedback)', () => {
-  it('soup and leftovers are always given in their windows, and never outside them (decision 216: no hidden dice)', () => {
+  it('soup and leftovers are always given in their windows, and never outside them (decision 218: no hidden dice)', () => {
     const s = newSim(8);
     const at = (h: number) => { s.t = START - 8 * 60 + h * 60; return s; };
     expect(serving(at(14.5), 'soup')).toBe(true);

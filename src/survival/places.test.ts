@@ -38,7 +38,7 @@ const act = (s: SimState, c: Pos, verb: SpotVerb): Extract<Action, { kind: 'spot
 const use = (s: SimState, c: Pos, verb: SpotVerb, min = 25) => { const a = act(s, c, verb); expect(a, verb).toBeTruthy(); queue(s, a!); run(s, min); };
 const inside = (s: SimState, c: Pos) => { s.runner.pos = CITY[s.d].grid.nearestWalkable(centre(c)); s.runner.path = []; };
 
-describe('places (decision 216)', () => {
+describe('places (decision 218)', () => {
   it('has three pieces at most in a room, each with a place to stand inside it', () => {
     for (const p of Object.values(PLACES)) expect(p.pieces.length).toBeLessThanOrEqual(3);
     newSim(1);

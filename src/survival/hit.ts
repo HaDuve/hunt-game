@@ -116,7 +116,7 @@ export function clueObject(at: Pos): HitObj {
   return { spot: 'clue', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.5 })], depth: c.x + c.y };
 }
 
-/** The pieces of the room at cell (x, y) (decision 216): only those of the room you are in can be pointed at. `at`: where
+/** The pieces of the room at cell (x, y) (decision 218): only those of the room you are in can be pointed at. `at`: where
  *  you stand for each. */
 export function roomObjects(spot: string, kind: PlaceKind, x: number, y: number): HitObj[] {
   return PLACES[kind].pieces.map((piece) => {

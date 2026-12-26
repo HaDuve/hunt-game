@@ -1,4 +1,4 @@
-// What glows works, what is dark gives nothing (decision 216). Every vertex of a shop front and a room carries its place's
+// What glows works, what is dark gives nothing (decision 218). Every vertex of a shop front and a room carries its place's
 // hours in the `aOn` attribute (negative, so the neon signs' switch-on hours are left alone), and the shader reads the clock:
 // a whole street of shops opens and closes with no redraw. Only the room you are in is told apart piece by piece, by what is
 // still left for you to use there.

@@ -2025,7 +2025,7 @@ export const DE: Record<string, string> = {
   "The control you are using glows.": "Die Steuerung, die du gerade benutzt, leuchtet.",
   "{0}, in use": "{0}, gerade benutzt",
   "Space · P": "Leertaste · P",
-  // Rooms: glow, hours, pieces (decision 216).
+  // Rooms: glow, hours, pieces (decision 218).
   "Dance": "Tanzen",
   "The crowd hides you": "Die Menge verbirgt dich",
   "Back row": "Letzte Reihe",

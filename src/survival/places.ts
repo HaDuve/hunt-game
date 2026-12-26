@@ -1,4 +1,4 @@
-// Indoor places (decision 216): what each room is, when it is open, which pieces of furniture you can use in it and who works
+// Indoor places (decision 218): what each room is, when it is open, which pieces of furniture you can use in it and who works
 // there. One rule runs through it: what glows works now, what is dark gives nothing. The rules that use this are in sim.ts,
 // the words of each step in flow.ts, the glow itself in render3d.ts and dollhouse/rooms.ts.
 import { hash } from './props';

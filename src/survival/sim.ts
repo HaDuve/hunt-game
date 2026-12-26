@@ -120,9 +120,9 @@ export const LIMIT = {
   /** A restroom's door gets a knock after this long; standing at a magazine rack is over after this long. */
   restroomMax: 20, magazinesMax: 15,
 };
-/** What the pieces of a room feed you (decision 216). */
+/** What the pieces of a room feed you (decision 218). */
 export const FOOD = { snack: 20, trays: 25, bread: 35 };
-/** Closed places (decision 216). `grace`: minutes to leave once they close; stay longer and you are locked in. `alarm`:
+/** Closed places (decision 218). `grace`: minutes to leave once they close; stay longer and you are locked in. `alarm`:
  *  minutes in a closed place before a hunter comes to look. `ajar`: a hunter this close (tiles) to a door you picked looks
  *  inside, once. `window`: how close to the glass a hunter sees you in the window seat. */
 export const CLOSED = { grace: 10, alarm: 60, ajar: 7, window: 8 };
@@ -744,7 +744,7 @@ function makeNpcs(s: SimState, d: number): Npc[] {
 /** Where in the room each of them stands (cell units). */
 const POST: Record<Exclude<Job, 'server'>, readonly [number, number]> = { barista: [0.44, 0.2], clerk: [0.7, 0.4], attendant: [0.5, 0.42], librarian: [0.56, 0.32], volunteer: [0.75, 0.22] };
 const postOf = (g: Grid, c: Pos, job: Exclude<Job, 'server'>): Pos => g.nearestWalkable({ x: Math.floor((c.x + POST[job][0]) * SCALE), y: Math.floor((c.y + POST[job][1]) * SCALE) });
-/** Every shop, laundromat, library and shelter is run by one of the residents (decision 216): nobody is added to the crowd,
+/** Every shop, laundromat, library and shelter is run by one of the residents (decision 218): nobody is added to the crowd,
  *  and no dice of the run's own are used. */
 function staffRooms(s: SimState, d: number, all: Npc[]) {
   const g = CITY[d].grid, free = all.filter((n) => !n.staff);
@@ -1319,7 +1319,7 @@ export function roomInReach(g: Grid, room: Pos, p: Pos): boolean {
   if (!d || !f) return false;
   return (c.x === d.x && c.y === d.y) || (c.x === d.x + f[0] && c.y === d.y + f[1]);
 }
-// ---------- rooms (decision 216) ----------
+// ---------- rooms (decision 218) ----------
 /** What the room at cell `c` is, or null where there is no room. */
 export function placeAt(d: District, c: Pos): PlaceKind | null {
   const cell = d.grid.rows[c.y]?.[c.x] as Cell | undefined;

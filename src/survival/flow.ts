@@ -146,7 +146,7 @@ const soup = (s: SimState, a: Action): Step => step('soup', 'soup', t('Soup'), t
 
 /** In danger these come first; everything else keeps its place. */
 const FIRST: Record<string, string[]> = { bin: ['hide', 'dig'], shop: ['browse'], cafeIn: ['restroom', 'crowd'], laundry: ['dryer'], library: ['crowd', 'read'], shelter: ['bed'] };
-/** What the mark starts on in one: whatever you need most (decision 216). In danger that is what
+/** What the mark starts on in one: whatever you need most (decision 218). In danger that is what
  *  hides or changes you, else water, food, clothes, sleep, and then the rest. */
 const WANTS = [['drink', 'restroom'], ['soup', 'leftovers', 'bread', 'snack', 'trays'], ['dryer', 'swap'], ['bed'], ['records'], ['papers', 'ticket', 'jacket', 'play', 'jack']];
 export function wantRank(s: SimState, { id, preview }: Pick<Step, 'id' | 'preview'>): number {
@@ -185,7 +185,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     out.push(step('jack', 'terminal', t('Jack in'), t('Maybe a shard clue'), t('Looks odd'), 'odd', at(1), { big: true }),
       step('stay', 'hack', t('Stay in'), t('Loot'), t('Looks odd'), 'odd', at(2)), step('finish', 'terminal', t('Finish'), t('Full XP'), t('Ping in 6 min'), 'odd', at(3), { big: true }));
   };
-  // A closed place (decision 216): its hatch, if it has one, and its lock. With hunters on your heels it only says so.
+  // A closed place (decision 218): its hatch, if it has one, and its lock. With hunters on your heels it only says so.
   const c = ROOM_SPOTS.has(x.spot) ? mine.find((q) => q.verb === 'picklock') : null;
   if (c && !running) {
     const room = cellOf(spotAt), at = placeAt(district(s), room) && locked(s, room) ? opensAt(s, room) : '';

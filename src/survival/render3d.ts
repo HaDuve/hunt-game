@@ -17,6 +17,7 @@ import { ROOM_GLOW, signLevel } from './dollhouse/glow';
 import { LADDER, LADDER_BAR, LADDER_NIGHT_GLOW, ladderPieces } from './ladder';
 import { cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
+import { SIGHT, SIGHT_GLSL, type RoomBox } from './sight';
 import { TownBuilder, type Town } from './dollhouse/town';
 import { outlineDetail } from './dollhouse/outline';
 import { PAL } from './dollhouse/look';
@@ -107,11 +108,13 @@ export type Frame3D = {
   stage?: StageFrame;
   /** The dumpster you peek out of (decision 173): its cell, how far its lid is up (0..1, `lift` stories at the edge) and the edge (0 +x, 1 +y, 2 -x, 3 -y). */
   binLid?: { x: number; y: number; k: number; side: number; lift: number } | null;
+  /** The close camera's dark (sight.ts): the light map (a new `rev` = it changed), you in cells, how dark out of sight, and the room lit alone. */
+  sight?: { map: Uint8Array; rev: number; x: number; y: number; dark: number; room: RoomBox | null; roomK: number } | null;
   /** Smoke bomb clouds (decision 175, smoke.ts smokeFx) and whether reduced motion is on. */
   smoke?: SmokeFx[]; calm?: boolean;
   /** Traffic (decision 188): rebuilt every frame, a few hundred quads at most. */
   vehicles?: VehFrame[];
-  /** The room you are in: which of its pieces still work for you (decision 216). */
+  /** The room you are in: which of its pieces still work for you (decision 218). */
   room?: { x: number; y: number; lit: number[] } | null;
   /** The dollhouse look (dollhouse/look.ts): people and vans as models instead of `figs` sprites and boxes. */
   people?: Person[]; vans?: Van[]; more?: Extras;
@@ -129,6 +132,8 @@ function col(c: string) {
   return k;
 }
 const BLACK = new THREE.Color(0, 0, 0);
+/** The district's solid parts, nearest things first (three.js draws by `renderOrder`); effects start at 2. */
+const DRAW = { lids: 0.1, thin: 0.2, town: 0.3, ground: 0.4 };
 
 /** `k4`: brightness of the four corners (baked ambient occlusion); `gloss`: sky sheen and highlight; `sway`: wind; `n`: a normal to use instead of the face's. */
 type QOpt = { alt?: THREE.Color; glow?: THREE.Color; cell?: [number, number, number]; dark?: number; k4?: [number, number, number, number]; gloss?: number; sway?: number; n?: V3; on?: number };
@@ -297,6 +302,8 @@ export class Renderer3D {
     // Hemisphere ambient (sky above, ground below), light bounced off the ground, what glass and puddles mirror.
     uSky: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() }, uSkyRefl: { value: new THREE.Color() },
     /** The comic ink (dollhouse look): the middle of the view, and 1 when post3d.ts draws the lines. */ uInk: { value: new THREE.Vector3(0, 0, 0) },
+    /** The close camera's dark (sight.ts): the light map; you (cells) and how dark; the room and how much it is lit alone. */
+    uSight: { value: null as THREE.DataTexture | null }, uEye: { value: new THREE.Vector3() }, uRoom: { value: new THREE.Vector4() }, uRoomK: { value: 0 },
     uTime: { value: 0 }, uRoomGlow: { value: 0 }, uRoomAt: { value: new THREE.Vector2(-9, -9) }, uPieces: { value: new THREE.Vector4(1, 1, 1, 0) }, uGlow: { value: 0 }, uHour: { value: 12 }, uSignGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
     uDetail: { value: null as THREE.DataTexture | null }, uRefl: { value: null as THREE.Texture | null },
     uNeonP: { value: Array.from({ length: NEONS }, () => new THREE.Vector3(0, -99, 0)) },
@@ -306,7 +313,7 @@ export class Renderer3D {
   private stage = new Stage3D(host3D);
   private cur: Scene3D | null = null;
   private facData = new Uint8Array(1);
-  private fogKey = '';
+  private fogKey = ''; private sightRev = -1;
   private signs: { s: THREE.Sprite; cell?: [number, number]; size: number; place?: PlaceKind }[] = [];
   private halos: THREE.Points | null = null;
   /** Every dumpster lid in one mesh; per lid its first vertex, vertex count and footprint, and its resting positions. */
@@ -356,8 +363,10 @@ export class Renderer3D {
     this.groundRes = o.groundRes ?? 64;
     this.shadowMap = o.shadowMap ?? 2048;
     this.maxSceneDpr = o.maxSceneDpr ?? Infinity; this.beforeGL = o.beforeGL; this.figEveryMs = o.figEveryMs ?? 0;
-    this.r = new THREE.WebGLRenderer({ canvas, context: o.context, antialias: aa, alpha: false, stencil: false, powerPreference: 'high-performance' });
-    this.post = new Post3D(this.r, !!o.ldr, aa ? undefined : 0); this.fx = new Fx3D(this.scene);
+    // The canvas gets no multisampling of its own: the scene has it in its own target (post3d.ts), and the canvas only takes the finished
+    // picture. 'default': a laptop with two graphics chips may stay on the economical one.
+    this.r = new THREE.WebGLRenderer({ canvas, context: o.context, antialias: false, alpha: false, stencil: false, powerPreference: 'default' });
+    this.post = new Post3D(this.r, !!o.ldr, aa ? undefined : 0); this.fx = new Fx3D(this.scene, { uSight: this.U.uSight, uEye: this.U.uEye, uRoom: this.U.uRoom, uRoomK: this.U.uRoomK });
     this.r.shadowMap.enabled = true;
     this.r.shadowMap.type = THREE.BasicShadowMap;
     this.r.shadowMap.autoUpdate = false;
@@ -487,7 +496,7 @@ export class Renderer3D {
       vertexShader: `
         ${S ? 'attribute vec3 color; attribute vec3 aAlt; attribute vec3 aGlow; attribute vec3 aCell; attribute vec2 aMat; attribute float aOn; uniform float uHour; uniform float uSignGlow; uniform sampler2D uFac; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uBounce; uniform vec3 uSkyRefl; uniform float uGlow; uniform float uWet; uniform float uWind; varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'varying vec2 vUv;'}
         uniform mat4 uShadowM; uniform vec3 uSunDir;
-        varying vec4 vSC; varying float vNL; varying float vInk; uniform vec3 uInk; ${S ? CITY + NEON_ON + ROOM_GLOW : ''} ${CLOUD}
+        varying vec4 vSC; varying float vNL; varying float vInk; varying vec3 vAt; uniform vec3 uInk; ${S ? CITY + NEON_ON + ROOM_GLOW : ''} ${CLOUD}
         ${fade && !thin ? 'attribute float aFade;' : ''} ${fade ? 'varying float vFade;' : ''} ${thin ? `uniform vec2 uWho[${WHO}];` : ''}
         void main() {
           vec3 transformed = position;${fade && !thin ? ' vFade = aFade;' : ''}
@@ -509,13 +518,14 @@ export class Renderer3D {
           float g = aMat.x + uWet * max(normal.y, 0.0) * 0.35;
           vSpec = g * pow(max(dot(R, uSunDir), 0.0), 3.0) * 1.2;
           if (aOn < 0.0) {
-            // A room or its front (decision 216): lit while it works, dark and dull while it doesn't.
+            // A room or its front (decision 218): lit while it works, dark and dull while it doesn't.
             glowRead(aOn, uHour, uTime, floor(position.xz));
             float e = max(aGlow.r, max(aGlow.g, aGlow.b));
             if (gFront < 0.5 || e > 0.2) vColor *= mix(0.4, 1.0, gL);
             vEmis = aGlow * (gFront > 0.5 || gPiece > 0.5 ? uRoomGlow : uGlow) * gL + uSkyRefl * (g * 0.32);
             if (gGone > 0.5) transformed.y -= 500.0;
           } else vEmis = aGlow * (aOn > 0.0 ? uSignGlow * neonOn(aOn, uHour) : uGlow) + uSkyRefl * (g * 0.32);` : 'vUv = uv; vNL = max(uSunDir.y, 0.0) * cloud(position.xz);'}
+          vAt = transformed;
           vSC = uShadowM * vec4(transformed + normal * 0.03, 1.0);
           ${S ? '// The tray under the dollhouse (outside the grid) takes no shadow: the map is too coarse for a grazing one there.\n          if (transformed.y < 0.08 && any(greaterThan(max(-transformed.xz, transformed.xz - uGrid), vec2(0.005)))) vSC.z = -vSC.w;' : ''}
           // What this surface is, as one number for the ink lines (post3d.ts INK): which way it faces and how deep it lies. About 12; 1 means "no ink here".
@@ -524,7 +534,7 @@ export class Renderer3D {
         }`,
       fragmentShader: `
         #include <packing>
-        varying float vInk; uniform vec3 uInk;
+        varying float vInk; uniform vec3 uInk; varying vec3 vAt; uniform vec2 uGrid; ${SIGHT_GLSL}
         ${S ? 'varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'uniform sampler2D map; uniform sampler2D uFog; uniform sampler2D uLightMap; uniform sampler2D uRefl; uniform sampler2D uMask; uniform vec3 uSky; uniform vec3 uSkyRefl; uniform float uCity; uniform float uWet; varying vec2 vUv;'}
         uniform sampler2D uShadowMap; uniform float uSMSize; uniform vec3 uSun;
         varying vec4 vSC; varying float vNL;
@@ -540,7 +550,8 @@ export class Renderer3D {
         }
         void main() {
           ${fade && !cover ? 'if (vFade <= bayer4(gl_FragCoord.xy)) discard;' : ''}
-          float sh = soft(vSC.xyz / vSC.w);
+          // A face turned from the sun takes none of it, shadow or not: no reads.
+          float sh = vNL != 0.0 || vSpec != 0.0 ? soft(vSC.xyz / vSC.w) : 0.0;
           // A touch of the comic light the people have (dollhouse/comic.ts): sunlight falls half in steps.
           float nl = vNL, st = 0.16 + 0.3 * smoothstep(0.16, 0.22, nl) + 0.3 * smoothstep(0.46, 0.52, nl) + 0.24 * smoothstep(0.78, 0.84, nl); nl = mix(nl, st, 0.45 * uInk.z * step(0.001, nl));
           vec3 c = vColor * (vAmb + uSun * (nl * sh)) + vEmis + uSun * (vSpec * sh);` : `
@@ -559,6 +570,7 @@ export class Renderer3D {
           base *= 1.0 - wetK * 0.3 - pud * 0.1;
           vec3 c = base * (uSky * m.g + uSun * (vNL * m.r * (0.45 + 0.55 * m.g)) + city) + uSkyRefl * (wetK * 0.05 + pud * 0.42) + streak * (wetK * 0.22 + pud * 0.5);
           float fogK = 0.5 * (1.0 - texture2D(uFog, vG).r); c = mix(c, vec3(0.004, 0.006, 0.016), fogK) + base * city * fogK * 0.7;`}
+          c *= sightLight(vAt);
           gl_FragColor = vec4(c, ${cover ? 'vFade' : 'uInk.z > 0.5 ? vInk : 1.0'});
           #include <colorspace_fragment>
         }`,
@@ -744,7 +756,7 @@ export class Renderer3D {
       if (!(o instanceof THREE.Sprite)) { m.geometry.dispose(); if (mat.map && o.userData.ownMap) mat.map.dispose(); }
       mat.dispose();
     }
-    this.signs = []; this.fogKey = ''; this.facSet.clear(); this.neonAt = 0; this.near = [];
+    this.signs = []; this.tiles = []; this.fogKey = ''; this.facSet.clear(); this.neonAt = 0; this.near = [];
     const { CW, CH } = sc, signs = [...sc.signs];
     this.U.uGrid.value.set(CW, CH);
     // Ground: the 2D renderer's own ground tiles, painted top-down into a texture. One vertex per cell, so cloud shadows cost nothing per pixel.
@@ -753,6 +765,8 @@ export class Renderer3D {
     const plane = new THREE.PlaneGeometry(CW, CH, Math.ceil(CW / 2), Math.ceil(CH / 2)); plane.rotateX(-Math.PI / 2); plane.translate(CW / 2, 0, CH / 2);
     const ground = new THREE.Mesh(plane, this.world('ground', gt));
     ground.receiveShadow = true; ground.userData.ownMap = true; ground.frustumCulled = false;
+    // Drawn after everything that stands on it, so what is hidden is never shaded (DRAW). `Less`: where a floor lies exactly on it, the floor stays.
+    ground.renderOrder = DRAW.ground; (ground.material as THREE.Material).depthFunc = THREE.LessDepth;
     this.district.add(ground);
     // The ground's average colour tints the light it bounces onto the walls.
     const ad = host3D.pixels(sc.ground, 4, 4); let ar = 0, ag = 0, ab = 0;
@@ -765,6 +779,9 @@ export class Renderer3D {
     const fog = new THREE.DataTexture(new Uint8Array(CW * CH * 4).fill(255), CW * 2, CH * 2, THREE.RedFormat);
     fog.magFilter = fog.minFilter = THREE.LinearFilter; fog.needsUpdate = true;
     this.U.uFac.value = fac; this.U.uFog.value = fog;
+    this.U.uSight.value?.dispose(); this.sightRev = -1;
+    const sight = new THREE.DataTexture(new Uint8Array(CW * CH * 4).fill(255), CW * 2, CH * 2, THREE.RedFormat);
+    sight.magFilter = sight.minFilter = THREE.LinearFilter; sight.needsUpdate = true; this.U.uSight.value = sight;
 
     const g = new Geo();
     const stAt = new Map<number, number>();
@@ -993,16 +1010,16 @@ export class Renderer3D {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCell; uniform sampler2D uFac;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_FAC}${inset}`);
     };
     mesh.customDepthMaterial = depth;
-    if (doll) this.chunks(mesh, CW, CH); else this.district.add(mesh);
+    if (doll) this.chunks(mesh, CW, CH, 7, DRAW.town); else this.district.add(mesh);
     if (doll) {
       const tg = new Geo(); doll.thin.into(tg);
-      const tm = new THREE.Mesh(tg.build(), this.world('static', undefined, true, true)); tm.customDepthMaterial = depth; this.chunks(tm, CW, CH, 3);
+      const tm = new THREE.Mesh(tg.build(), this.world('static', undefined, true, true)); tm.customDepthMaterial = depth; this.chunks(tm, CW, CH, 3, DRAW.thin);
     }
     this.lids = null;
     if (lidAt.size) {
       const lm = new THREE.Mesh(lg.build(), this.world('static'));
       lm.castShadow = lm.receiveShadow = true; lm.frustumCulled = false;
-      lm.customDepthMaterial = depth;
+      lm.customDepthMaterial = depth; if (doll) lm.renderOrder = DRAW.lids;
       this.district.add(lm);
       this.lids = { mesh: lm, at: lidAt, base: Float32Array.from(lg.pos), lifted: -1, key: '' };
     }
@@ -1033,6 +1050,22 @@ export class Renderer3D {
     this.dirSet = false; this.maskDirty = true; this.lightDirty = true;
     sc.neon.slice(0, BAKE_N).forEach((n, i) => { this.bakeU.uBakeP.value[i].set(n.x, 0.45, n.y); this.bakeU.uBakeC.value[i].copy(col(n.color)).multiplyScalar(1.5); });
     for (let i = sc.neon.length; i < BAKE_N; i++) this.bakeU.uBakeC.value[i].setRGB(0, 0, 0);
+  }
+
+  /** This frame's dark (sight.ts) for every shader that draws the street. */
+  private sight(f: Frame3D, sc: Scene3D) {
+    const q = f.sight, U = this.U, tx = U.uSight.value!, k = f.stage ? 0 : 1;
+    U.uEye.value.set(q?.x ?? 0, q?.y ?? 0, (q?.dark ?? 0) * k); U.uRoomK.value = q?.room ? q.roomK * k : 0;
+    if (q?.room) U.uRoom.value.set(q.room.x0, q.room.y0, q.room.x1, q.room.y1);
+    if (q && q.rev !== this.sightRev && q.map.length === sc.CW * sc.CH * 4) { this.sightRev = q.rev; (tx.image.data as Uint8Array).set(q.map); tx.needsUpdate = true; }
+  }
+  /** SIGHT_GLSL `sightLight` on the CPU, for the few sprites that have no shader of their own. */
+  private lightAt(x: number, z: number, sc: Scene3D) {
+    const e = this.U.uEye.value, rk = this.U.uRoomK.value; if (e.z <= 0 && rk <= 0) return 1;
+    const i = Math.floor(x * 2), j = Math.floor(z * 2), W = sc.CW * 2, d = this.U.uSight.value!.image.data as Uint8Array;
+    const seen = i >= 0 && j >= 0 && i < W && j < sc.CH * 2 && d[j * W + i] > 127 ? 1 - sstep(SIGHT.far * 0.6, SIGHT.far, Math.hypot(x - e.x, z - e.y)) : 0;
+    const out = 1 - e.z * (1 - SIGHT.street) * (1 - seen);
+    return out + (SIGHT.room - out) * rk;
   }
 
   frame(sc: Scene3D, f: Frame3D) {
@@ -1070,9 +1103,13 @@ export class Renderer3D {
     this.light(f, t);
     // Shadows are redrawn only when walls moved or the sun did, and at most about 8 times a second.
     if (this.shadowDirty && t - this.shadowAt > 120) { this.r.shadowMap.needsUpdate = true; this.shadowDirty = false; this.shadowAt = t; this.maskDirty = true; }
+    this.cullTiles(f, this.r.shadowMap.needsUpdate);
     if (f.fog && f.fogKey !== this.fogKey) { this.fogKey = f.fogKey; const tx = this.U.uFog.value!; (tx.image.data as Uint8Array).set(f.fog); tx.needsUpdate = true; }
-    for (const sg of this.signs) if (sg.place) sg.s.material.color.setScalar(signLevel(sg.place, this.U.uHour.value, f.now) * (f.blackout ? 0.45 : 1));
-    for (const sg of this.signs) if (sg.cell) sg.s.visible = this.facData[sg.cell[1] * CW + sg.cell[0]] > 153;
+    this.sight(f, sc);
+    for (const sg of this.signs) {
+      if (sg.cell) sg.s.visible = this.facData[sg.cell[1] * CW + sg.cell[0]] > 153;
+      (sg.s.material as THREE.SpriteMaterial).color.setScalar(this.lightAt(sg.s.position.x, sg.s.position.z, sc) * (sg.place ? signLevel(sg.place, this.U.uHour.value, f.now) * (f.blackout ? 0.45 : 1) : 1));
+    }
     // uShadowM is the light's own matrix object, so it is always the one the shadow map was drawn with.
     this.U.uShadowMap.value = this.sun.shadow.map?.texture ?? null;
     if (this.lightDirty) { this.lightDirty = false; this.r.setRenderTarget(this.lightRT); this.r.render(this.lightScene, this.maskCam); this.r.setRenderTarget(null); }
@@ -1148,7 +1185,7 @@ export class Renderer3D {
     this.shU.uShK.value = (DAY_LIGHT.personShadow * sunW * (1 - 0.6 * wet) + 0.2 * moonW) * dark;
     this.shU.uContact.value = 0.34 + 0.1 * wet;
     this.r.setClearColor(this.bg.setRGB(0.012 + (0.004 - 0.012) * k, 0.014 + (0.005 - 0.014) * k, 0.02 + (0.014 - 0.02) * k));
-    if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
+    if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1) * (1 - 0.85 * Math.max(f.sight?.dark ?? 0, f.sight?.roomK ?? 0)); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
     // The neon signs nearest the camera light the street in front of them, the dressing signs once they have switched on
     // (their light is a shader light too, never a three.js light: NIGHT_LOOK.shaderLights is the cap).
     const nHour = f.hour ?? (k >= 1 ? 0 : 12);
@@ -1199,30 +1236,45 @@ export class Renderer3D {
     } else { old.geometry.dispose(); old.geometry = geo; old.visible = true; }
   }
 
-  /** Lift the lid of the dumpster you peek out of (decision 173): hinged on the far edge, the peek edge rises. */
-  /** Dollhouse look: the same static mesh drawn as up to 25 tiles, so the ones off screen cost nothing. They share one set of buffers. */
-  private chunks(whole: THREE.Mesh, CW: number, CH: number, N = 5) {
-    const src = whole.geometry, P = src.getAttribute('position').array, I = src.index!.array, tiles: number[][] = Array.from({ length: N * N }, () => []);
-    for (let i = 0; i < I.length; i += 3) {
+  /** The town's tiles and the box each can fill on screen (world units across and up, from the world's origin). */
+  private tiles: { m: THREE.Mesh; u0: number; u1: number; v0: number; v1: number }[] = [];
+  /** Only tiles in view are drawn; a frame that redraws the shadow map needs them all, for the shadows that fall into view. */
+  private cullTiles(f: Frame3D, all: boolean) {
+    const c = this.cam, u = (f.camX - f.camY) * KX, v = -(f.camX + f.camY) * 0.35355;
+    for (const t of this.tiles) t.m.visible = all || (t.u1 > u + c.left && t.u0 < u + c.right && t.v1 > v + c.bottom && t.v0 < v + c.top);
+  }
+  /** Dollhouse look: the same static mesh drawn as up to N x N tiles, so the ones off screen cost nothing. They share one set of buffers.
+   *  Tiles, and the faces in them, run from near to far, so the GPU shades little that ends up hidden. That is the building order
+   *  backwards; with `Less` for `LessEqual`, faces that touch still come out in the order they were built, to the pixel. */
+  private chunks(whole: THREE.Mesh, CW: number, CH: number, N: number, order: number) {
+    const src = whole.geometry, P = src.getAttribute('position').array, cell = src.getAttribute('aCell').array, I = src.index!.array, tiles: number[][] = Array.from({ length: N * N }, () => []);
+    for (let i = I.length - 3; i >= 0; i -= 3) {
       // Faces turned from the camera are never seen; without them the double-sided shadow pass leaves no fringe on lowered walls.
       const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
       if ((uy * vz - uz * vy) * KY + (uz * vx - ux * vz) * 0.5 + (ux * vy - uy * vx) * KY <= 0) continue;
       const at = (o: number, size: number) => Math.max(0, Math.min(N - 1, Math.floor((((P[I[i] * 3 + o] + P[I[i + 1] * 3 + o] + P[I[i + 2] * 3 + o]) / 3) / size) * N)));
       tiles[at(2, CH) * N + at(0, CW)].push(I[i], I[i + 1], I[i + 2]);
     }
-    const mat = whole.material as THREE.Material; mat.shadowSide = THREE.DoubleSide;
-    for (const [k, t] of tiles.entries()) {
+    const mat = whole.material as THREE.Material; mat.shadowSide = THREE.DoubleSide; mat.depthFunc = THREE.LessDepth;
+    for (const t of tiles.reverse()) {
       if (!t.length) continue;
       const g = new THREE.BufferGeometry();
       for (const n of Object.keys(src.attributes)) g.setAttribute(n, src.getAttribute(n));
       g.setIndex(t);
-      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-      for (const i of t) for (let q = 0; q < 3; q++) { const v = P[i * 3 + q]; if (v < lo[q]) lo[q] = v; if (v > hi[q]) hi[q] = v; }
+      // Everywhere its vertices can go (VERT_FAC): down to the street with their block, up on top of it (trim), and a little with the wind.
+      const lo = [1e9, 0, 1e9], hi = [-1e9, 0, -1e9], box = { u0: 1e9, u1: -1e9, v0: 1e9, v1: -1e9 }, pad = 0.1;
+      for (const i of t) {
+        const x = P[i * 3], z = P[i * 3 + 2], raw = P[i * 3 + 1], h = cell[i * 3 + 2], y0 = Math.min(0, raw), y1 = Math.max(0, raw) + (h > 2.9 ? h - (h > 9.9 ? 10 : 3) : 0);
+        lo[0] = Math.min(lo[0], x); hi[0] = Math.max(hi[0], x); lo[1] = Math.min(lo[1], y0); hi[1] = Math.max(hi[1], y1); lo[2] = Math.min(lo[2], z); hi[2] = Math.max(hi[2], z);
+        const u = (x - z) * KX, v = -(x + z) * 0.35355;
+        box.u0 = Math.min(box.u0, u - pad); box.u1 = Math.max(box.u1, u + pad); box.v0 = Math.min(box.v0, v + y0 * 0.86603 - pad); box.v1 = Math.max(box.v1, v + y1 * 0.86603 + pad);
+      }
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 0.1);
-      const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = whole.customDepthMaterial;
-      this.district.add(m);
+      const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = whole.customDepthMaterial; m.renderOrder = order;
+      this.district.add(m); this.tiles.push({ m, ...box });
     }
   }
+  /** Lift the lid of the dumpster you peek out of (decision 173): hinged on the far edge, the peek edge rises. */
   private liftLid(b: Frame3D['binLid'] | null) {
     const L = this.lids;
     if (!L) return;
