@@ -1,8 +1,8 @@
 // The flows behind the one mark (decision 209): what the next tap does on each thing, what is skipped, and what danger changes.
 import { describe, expect, it } from 'vitest';
-import { flowOf, loopStep, markOf, takeStep, type Thing } from './flow';
+import { chatNow, flowOf, loopStep, markOf, takeStep, talkMark, type Thing } from './flow';
 import { CITY } from './city';
-import { CUP, DANGER, INSPECTOR, LOOP, START, bagReady, getOff, inChase, inDanger, loopRisk, mood, newSim, queue, tick, type SimState } from './sim';
+import { CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, tick, type SimState } from './sim';
 import { dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
@@ -210,5 +210,89 @@ describe('the metro runs in a circle', () => {
       expect(near).toBeLessThan(INSPECTOR.away + 20);
     }
     expect(caught).toBeGreaterThan(5);
+  });
+});
+
+describe('a chat keeps its mark (decision 218)', () => {
+  const person = (s: SimState) => {
+    const n = s.npcs.find((x) => !x.staff && !x.fixer)!, x: Thing = { kind: 'npc', id: n.id };
+    s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
+    Object.assign(n, { role: 'visitor', contact: undefined, bag: undefined, affinity: 0, loyal: false, tipped: true, warmUntil: 1e9, snubUntil: 0, suspiciousUntil: 0, hostileUntil: 0 });
+    s.pin = null;
+    return { n, x };
+  };
+  const talkTo = (s: SimState, id: number, patience = 2) => { s.talk = { npc: id, patience, max: patience, last: s.t, on: true }; };
+
+  it('says on the way until the step starts', () => {
+    const s = calm(4), b = at(s, 'b', 'bin'), g = CITY[s.d].grid;
+    s.runner.needs = { thirst: 20, hunger: 20, energy: 20 };
+    s.runner.pos = g.nearestWalkable({ x: s.runner.pos.x + 24, y: s.runner.pos.y + 24 });
+    takeStep(s, b);
+    expect(markOf(s, b)).toMatchObject({ progress: 0, going: true });
+    for (let i = 0; i < 400 && !s.runner.current; i++) run(s, 0.25);
+    expect(s.runner.current).not.toBeNull();
+    expect(markOf(s, b)!.going).toBeUndefined();
+  });
+
+  it('shows the stage, what staying may win, and that the next no ends it', () => {
+    const s = calm(4), { n, x } = person(s);
+    expect(talkMark(s, x)).toBeNull();
+    talkTo(s, n.id);
+    expect(talkMark(s, x)).toMatchObject({ step: { word: 'Chatting' }, progress: 0 });
+    expect(chatNow(s, x)).toMatchObject({ hearts: 0, stage: 'Stranger', last: false, spent: false, risk: 'Checks the time' });
+    expect(chatNow(s, x)!.next).toBe('Might share lunch');
+    n.affinity = 1; s.talk!.patience = 1;
+    expect(chatNow(s, x)).toMatchObject({ stage: 'Warm', last: true, risk: 'About to walk off' });
+    n.affinity = 2;
+    expect(chatNow(s, x)!.next).toBe('Lies to hunters for you');
+  });
+
+  it('a loyal friend with no rumour left is not worth staying for', () => {
+    const s = calm(4), { n, x } = person(s);
+    n.affinity = 3; n.loyal = true; talkTo(s, n.id, 99);
+    expect(chatNow(s, x)).toMatchObject({ hearts: 3, spent: true, risk: '' });
+    n.tipped = false; s.clues[0].known = false;
+    expect(chatNow(s, x)).toMatchObject({ spent: false, next: 'May know of a shard' });
+  });
+
+  it('never puts a number in what a chat may bring or cost, whoever they are (decision 219)', () => {
+    const s = calm(4), { n, x } = person(s), said: string[] = [];
+    s.runner.needs = { thirst: 20, hunger: 20, energy: 20 };
+    for (const affinity of [0, 1, 2, 3]) for (const patience of [1, 2, 3]) for (const h of [13, 23]) {
+      Object.assign(n, { affinity, loyal: affinity === 3, stock: { food: 1, water: 1, couch: 1 } }); s.t = h * 60;
+      talkTo(s, n.id, patience); s.flow = null;
+      const c = chatNow(s, x)!; said.push(c.next, c.risk);
+      const m = markOf(s, x); if (m) said.push(m.step.gain, m.step.loss);
+    }
+    s.talk = null; n.warmUntil = 0; n.suspiciousUntil = 1e9; const m = markOf(s, x)!; said.push(m.step.gain, m.step.loss);
+    expect(said.filter((q) => /\d|%/.test(q))).toEqual([]);
+  });
+
+  it('strangers seldom share, warm people often, friends always', () => {
+    const s = calm(4), { n } = person(s);
+    expect(shareChance(s, n)).toBe(0.15); n.affinity = 1; expect(shareChance(s, n)).toBe(0.65); n.affinity = 2; expect(shareChance(s, n)).toBe(1);
+  });
+
+  it('one couch or ride per person in eight hours', () => {
+    const s = calm(4), { n, x } = person(s);
+    s.t = 21 * 60; n.affinity = 2; n.stock.couch = 2; talkTo(s, n.id);
+    expect(canAskBig(s, n, 'couch')).toBe(true);
+    queue(s, { kind: 'npc', npc: n.id, verb: 'couch' }); s.runner.pos = { ...n.pos };
+    for (let i = 0; i < 200 && !n.bigAt; i++) tick(s, 0.25);
+    expect(n.bigAt! - s.t).toBeGreaterThan(479); expect(x.kind).toBe('npc');
+  });
+
+  it('a loyal friend points to the nearest hunter and says which way, then has nothing new for an hour', () => {
+    const s = calm(4), { n, x } = person(s);
+    n.affinity = 3; n.loyal = true; s.runner.pos = { ...n.pos };
+    const h = hunter(s, 'patrol'); h.pos = { x: n.pos.x + 60, y: n.pos.y - 60 };
+    expect(chatNow(s, x)).toBeNull(); talkTo(s, n.id, 99);
+    expect(chatNow(s, x)).toMatchObject({ spent: false, next: 'May spot a hunter' });
+    for (let i = 0; i < 1200 && !s.talk?.point; i++) { h.pos = { x: n.pos.x + 60, y: n.pos.y - 60 }; h.suspicion = 0; tick(s, 0.25); }
+    expect(s.talk!.point!.at).toEqual({ x: n.pos.x + 60, y: n.pos.y - 60 });
+    expect(s.toasts.some((q) => q.who?.id === n.id && /north-east/.test(q.say ?? ''))).toBe(true);
+    expect(hunterSeen(s, n)).toBeNull();
+    expect(chatNow(s, x)!.spent).toBe(true);
+    expect([compass({ x: 0, y: 0 }, { x: 0, y: -9 }), compass({ x: 0, y: 0 }, { x: -9, y: 0 }), compass({ x: 0, y: 0 }, { x: 5, y: 5 })]).toEqual(['north', 'west', 'south-east']);
   });
 });

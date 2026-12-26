@@ -1,13 +1,15 @@
 // The one mark (decision 209): a pill on the thing you face that says what the next tap does. Icon, word, what you gain
 // (mint), what it may cost (red), and a dot for each step still to come. With a mouse it sits on what you point at, near or far. The edge says how the step looks to somebody who
 // sees you: green cover, white neutral, amber odd, red a crime. The ring round the icon fills while a step is under way and breathes on one
-// that runs on. Nothing to do here: no mark.
-import { useEffect, useState } from 'react';
+// that runs on. Taken, but still walking up to it: a light runs round the pill until it starts. In a chat it stays up, with
+// the hearts so far, what staying may bring and how close they are to walking off. Nothing to do here: no mark.
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
-import Animated from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
+import Animated, { Easing, useAnimatedProps, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Svg, { Circle, Rect } from 'react-native-svg';
 import type { GameMark } from '../game/game';
-import type { Seen } from '../../../src/survival/flow';
+import type { Box } from '../../../src/survival/dollhouse/bubbles';
+import type { ChatNow, Seen } from '../../../src/survival/flow';
 import { PAL } from '../../../src/survival/dollhouse/look';
 import { t } from '../../../src/survival/i18n';
 import { breathe, pop } from './anim';
@@ -19,32 +21,71 @@ import { useGame, useGameObj } from './useGame';
 export const SEEN_TONE: Record<Seen, string> = { cover: T.mint, neutral: PAL.cream, odd: T.warn, crime: T.danger };
 const SIZE = 44, R = 20, L = 2 * Math.PI * R;
 
-export type MarkView = Pick<GameMark, 'left' | 'progress'> & { id: string; icon: string; word: string; gain: string; loss: string; seen: Seen; runs: boolean };
-export const viewOf = (m: GameMark): MarkView => ({ id: m.step.id, icon: m.step.icon, word: m.step.word, gain: m.step.gain, loss: m.step.loss, seen: m.step.seen, runs: !!m.step.runs, left: m.left, progress: m.progress });
+export type MarkView = Pick<GameMark, 'left' | 'progress'> & { id: string; icon: string; word: string; gain: string; loss: string; seen: Seen; runs: boolean; going: boolean; chat: ChatNow | null };
+export const viewOf = (m: GameMark): MarkView => ({ id: m.step.id, icon: m.step.icon, word: m.step.word, gain: m.step.gain, loss: m.step.loss, seen: m.step.seen, runs: !!m.step.runs, left: m.left, progress: m.progress, going: !!m.going, chat: m.chat ?? null });
 
+const ARect = Animated.createAnimatedComponent(Rect);
+/** The light that runs round the pill while you walk up to what you took: `w` x `h` is the pill, `rad` its corner. */
+function EdgeSpin({ w, h, rad, tone }: { w: number; h: number; rad: number; tone: string }) {
+  const sw = u(3.5), rx = Math.min(rad, h / 2) - sw / 2, iw = w - sw, ih = h - sw;
+  const len = 2 * (iw + ih - 4 * rx) + 2 * Math.PI * rx, off = useSharedValue(0);
+  useEffect(() => { off.value = withRepeat(withTiming(1, { duration: 1000, easing: Easing.linear }), -1); }, [off]);
+  const run = useAnimatedProps(() => ({ strokeDashoffset: -off.value * len }), [len]);
+  return (
+    <Svg pointerEvents="none" width={w} height={h} style={{ position: 'absolute', left: u(-BORDER), top: u(-BORDER) }}>
+      <ARect animatedProps={run} x={sw / 2} y={sw / 2} width={iw} height={ih} rx={rx} fill="none" stroke={tone} strokeWidth={sw} strokeLinecap="round" strokeDasharray={`${len * 0.3} ${len * 0.7}`} />
+    </Svg>
+  );
+}
+/** Where the chat stands: the hearts and what they make you, the time to the next bubble, and what staying may win or cost.
+ *  `offer`: the pill already says what the next tap brings, so only the risk of staying is left to say. */
+function ChatStage({ c, offer }: { c: ChatNow; offer: boolean }) {
+  return (
+    <View style={{ paddingHorizontal: u(10), paddingBottom: u(5), gap: u(1) }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
+        {[0, 1, 2].map((i) => <Animated.View key={`${i}${i < c.hearts}`} style={i < c.hearts ? pop() : { opacity: 0.25 }}><Icon e="heart" size="sm" color={i < c.hearts ? T.mint : T.ink} /></Animated.View>)}
+        <Text numberOfLines={1} style={font('sm', '800', { color: RAW.white, marginLeft: u(3) })}>{c.stage}</Text>
+        {c.on ? <View style={{ flex: 1, minWidth: u(40), height: u(4), marginLeft: u(6), borderRadius: u(2), backgroundColor: A.white(0.18), overflow: 'hidden' }}>
+          <View style={{ width: `${Math.round(c.beat * 100)}%`, height: '100%', backgroundColor: T.mint }} />
+        </View> : null}
+      </View>
+      {c.on && !offer ? <Text numberOfLines={2} style={font('sm', '700', { color: c.spent ? A.white(0.7) : T.mint })}>{c.spent ? c.next : `+ ${c.next}`}</Text> : null}
+      {c.on && c.risk ? <Text numberOfLines={2} style={font('sm', '700', { color: c.last ? T.danger : T.dangerSoft })}>{`− ${c.risk}`}</Text> : null}
+    </View>
+  );
+}
+
+const BORDER = 2.5;
 /** The pill itself. */
 export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
   const tone = SEEN_TONE[m.seen], pad = usePadPrompts();
-  const p = m.progress, says = [m.word, m.gain && `+ ${m.gain}`, m.loss && `− ${m.loss}`].filter(Boolean).join('. ');
+  const p = m.progress, c = m.chat, rad = c ? u(26) : r.pill;
+  const says = [m.word, m.going && t('On the way'), m.gain && `+ ${m.gain}`, m.loss && `− ${m.loss}`, c?.stage, c?.on && c.next, c?.on && c.risk].filter(Boolean).join('. ');
+  const [box, setBox] = useState({ w: 0, h: 0 });
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={says} onPress={onPress} hitSlop={6} focusable={false}
-      style={({ pressed }) => [{ cursor: 'pointer' } as never, { flexDirection: 'row', alignItems: 'center', gap: u(8), padding: u(4), paddingRight: u(14), borderRadius: r.pill, borderWidth: 2.5, borderColor: tone, backgroundColor: A.bg(0.93), boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}`, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
-      <View style={{ width: u(SIZE), height: u(SIZE), alignItems: 'center', justifyContent: 'center' }}>
-        <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: u(SIZE), height: u(SIZE) }, m.runs && p === null ? breathe : null]}>
-          <Svg width={u(SIZE)} height={u(SIZE)} viewBox={`0 0 ${SIZE} ${SIZE}`}>
-            <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill={PAL.ink} stroke={tone} strokeOpacity={p === null ? 1 : 0.25} strokeWidth={3} />
-            {p === null ? null : <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="none" stroke={tone} strokeWidth={3.5} strokeLinecap="round" strokeDasharray={`${L} ${L}`} strokeDashoffset={L * (1 - p)} transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`} />}
-          </Svg>
-        </Animated.View>
-        <Icon e={m.icon} size={IC.xl} color={T.ink} />
-        {pad ? <PadGlyph btn="a" size={18} style={{ position: 'absolute', left: u(-7), top: u(-7) }} /> : null}
+      onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
+      style={({ pressed }) => [{ cursor: 'pointer' } as never, { borderRadius: rad, borderWidth: u(BORDER), borderColor: m.going ? `${tone}40` : tone, backgroundColor: A.bg(0.93), boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}`, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), padding: u(4), paddingRight: u(14) }}>
+        <View style={{ width: u(SIZE), height: u(SIZE), alignItems: 'center', justifyContent: 'center' }}>
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: u(SIZE), height: u(SIZE) }, m.runs && p === null ? breathe : null]}>
+            <Svg width={u(SIZE)} height={u(SIZE)} viewBox={`0 0 ${SIZE} ${SIZE}`}>
+              <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill={PAL.ink} stroke={tone} strokeOpacity={p === null ? 1 : 0.25} strokeWidth={3} />
+              {p === null ? null : <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="none" stroke={tone} strokeWidth={3.5} strokeLinecap="round" strokeDasharray={`${L} ${L}`} strokeDashoffset={L * (1 - p)} transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`} />}
+            </Svg>
+          </Animated.View>
+          <Icon e={m.icon} size={IC.xl} color={T.ink} />
+          {pad ? <PadGlyph btn="a" size={18} style={{ position: 'absolute', left: u(-7), top: u(-7) }} /> : null}
+        </View>
+        <View style={{ flexShrink: 1 }}>
+          <Text numberOfLines={1} style={font('lg', '800', { color: RAW.white })}>{m.word}</Text>
+          {m.gain ? <Text numberOfLines={2} style={font('sm', '700', { color: T.mint })}>{`+ ${m.gain}`}</Text> : null}
+          {m.loss ? <Text numberOfLines={2} style={font('sm', '700', { color: T.dangerSoft })}>{`− ${m.loss}`}</Text> : null}
+          {m.left ? <View accessibilityLabel={t('{0} more after this', m.left)} style={{ flexDirection: 'row', gap: u(4), marginTop: u(3) }}>{Array.from({ length: Math.min(5, m.left) }, (_, i) => <View key={i} style={{ width: u(5), height: u(5), borderRadius: u(3), backgroundColor: A.white(0.6) }} />)}</View> : null}
+        </View>
       </View>
-      <View style={{ flexShrink: 1 }}>
-        <Text numberOfLines={1} style={font('lg', '800', { color: RAW.white })}>{m.word}</Text>
-        {m.gain ? <Text numberOfLines={2} style={font('sm', '700', { color: T.mint })}>{`+ ${m.gain}`}</Text> : null}
-        {m.loss ? <Text numberOfLines={2} style={font('sm', '700', { color: T.dangerSoft })}>{`− ${m.loss}`}</Text> : null}
-        {m.left ? <View accessibilityLabel={t('{0} more after this', m.left)} style={{ flexDirection: 'row', gap: u(4), marginTop: u(3) }}>{Array.from({ length: Math.min(5, m.left) }, (_, i) => <View key={i} style={{ width: u(5), height: u(5), borderRadius: u(3), backgroundColor: A.white(0.6) }} />)}</View> : null}
-      </View>
+      {c ? <ChatStage c={c} offer={!!m.gain} /> : null}
+      {m.going && box.w ? <EdgeSpin w={box.w} h={box.h} rad={rad} tone={tone} /> : null}
     </Pressable>
   );
 }
@@ -70,10 +111,16 @@ function Pinned({ width }: { width: number }) {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [g]);
+  // Speech bubbles keep clear of the pill: whoever you talk to must be readable (decision 219).
+  const cover = useRef<Box | null>(null);
+  useEffect(() => { g.view.pill = cover.current; });
+  useEffect(() => () => { g.view.pill = null; }, [g]);
+  cover.current = null;
   if (!m || !at) return null;
   // Screen points from here on: always whole on the city, between the top bar and the dock.
   const tail = u(12), edge = u(8), v = g.view;
   const x = Math.max(edge + box.w / 2, Math.min(width - edge - box.w / 2, at.x)), y = Math.max(v.top + box.h + tail + edge, Math.min(v.bottom - edge, at.y));
+  if (box.w) cover.current = { x: x - box.w / 2, y: y - tail - box.h, w: box.w, h: box.h };
   const tx = Math.max(x - box.w / 2 + u(24), Math.min(x + box.w / 2 - u(24), at.x));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).
   const touch = m.hover ? 'none' : 'box-none';
@@ -81,7 +128,7 @@ function Pinned({ width }: { width: number }) {
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: box.w ? 1 : 0 }} />
       <View pointerEvents={touch} {...rightClick(() => g.tap(at.x, at.y, 'interact'))} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-        style={[{ position: 'absolute', left: x - box.w / 2, top: y - tail - box.h, maxWidth: Math.min(width - edge * 2, u(290)), opacity: box.w ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
+        style={[{ position: 'absolute', left: x - box.w / 2, top: y - tail - box.h, maxWidth: Math.min(width - edge * 2, u(330)), opacity: box.w ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
         <Animated.View key={m.id} style={pop()}><MarkPill m={m} onPress={() => g.act()} /></Animated.View>
       </View>
     </View>

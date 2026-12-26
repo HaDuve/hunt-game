@@ -17,7 +17,7 @@ import { storiesAt } from './heights';
 import { CABLE_HANG, cableAt, roofsOf, storeysAt as roofStoreys, seesAcross } from './roofs';
 import { artOn, drawGlyph, drawLabel, labelWidth, sayParts } from './icons';
 import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './radioLook';
-import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, runnerPose } from './figure';
+import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pointing, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
@@ -145,7 +145,7 @@ const PING_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; room?: RoomBox | null; roomK?: number; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
+export type View = { /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; room?: RoomBox | null; roomK?: number; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
   /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 175). */ calm?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
   stage?: { ox: number; oz: number; frame: StageShot; door: number; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
@@ -1572,7 +1572,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const inLid = (p: Pos) => !lid || lid.has(p);
   { const r0 = s.runner, c0 = r0.bin && lid && r0.hiding ? cellOf(r0.bin) : null; RS.binOpen = c0 && RS.peekA.k > 0.01 ? { x: c0.x, y: c0.y, k: ease(0, RS.peekA.k), side: RS.peekA.side } : null; }
   ctx.clearRect(0, 0, v.w, v.h);
-  if (dollhouse()) float.begin(worldText.k, v.tw / 64);
+  if (dollhouse()) { float.begin(worldText.k, v.tw / 64); if (v.pill) float.reserve(v.pill); }
   if (v.stage) { drawStage(ctx, v, s, d, now, dtMs); return; }
   // The dollhouse look's effects are things in the 3D street (dollhouse/marks.ts); null = the classic look's canvas versions below.
   const L: FxList | null = dollhouse() ? RS.R3!.marks() : null, near = nearView(v);
@@ -1840,7 +1840,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // The one you're talking to turns to you and listens.
     const part = npcPart(s, n), acts = s.street ? actingPose(vk, part?.act ?? null, a, now) : null, np = acts ?? partnerFor(n);
     if (L && part && acts && np && fa > 0.02) sig.actProp(L, part.act, cc, a.face, false, fa * Math.min(1, np[PWU]), now, !!v.calm);
-    if (np && !acts) faceTo(a, n.pos, r.pos);
+    // A friend pointing out a hunter turns that way; else the person you talk to faces you.
+    const aim = np && !acts && s.talk?.npc === n.id ? pointing(s) : null;
+    if (np && !acts) faceTo(a, n.pos, aim ?? r.pos);
     // Someone with a laundry bag is worth finding: they swap looks (decision 209).
     if (L && bagReady(s, n) && fa > 0.02) sig.actProp(L, 'laundry', cc, a.face, false, fa, now, !!v.calm, n.id);
     sprites.push({
@@ -1848,7 +1850,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
         const gl = glowFor('npc', n.id), pick = !L ? undefined : gl ? { c: gl.col, k: gl.k } : outlined.has(n.id) ? { c: CROWD_OUTLINE.color, k: 0.2 } : undefined;
-        people.push({ x: cc.x, y: cc.y, look: n.role, a, seed: hash(n.id, s.d, 1), o: { app: n.app, alpha: fa, pose: np, pick } });
+        people.push({ x: cc.x, y: cc.y, look: n.role, a, seed: hash(n.id, s.d, 1), o: { app: n.app, alpha: fa, pose: np, pick, yaw: aim ? Math.atan2(aim.y - n.pos.y, aim.x - n.pos.x) : undefined } });
         if (fa > 0.5) drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, pose: np }, { ...gl, k: gl.k * fa }, now));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; float.over(`npc${n.id}`, p); f(); float.done(); ctx.restore(); });
