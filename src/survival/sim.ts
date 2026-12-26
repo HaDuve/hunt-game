@@ -799,7 +799,7 @@ function workSpots(g: Grid, c: Pos, post: Pos): Pos[] {
   const out = [post], near: Pos[] = [];
   for (let y = c.y * SCALE; y < (c.y + 1) * SCALE; y++) for (let x = c.x * SCALE; x < (c.x + 1) * SCALE; x++) {
     const p = { x, y }, d = dist(p, post);
-    if (d >= 1.5 && d <= 3.5 && g.walkable(p) && g.path(post, p).length <= 4) near.push(p);
+    if (d >= 1.5 && d <= 3.5 && g.walkable(p) && !guestSeat(g, p) && g.path(post, p).length <= 4) near.push(p);
   }
   while (out.length < 3 && near.length) {
     const gap = (p: Pos) => Math.min(...out.map((q) => dist(p, q))), best = near.reduce((a, p) => (gap(p) > gap(a) ? p : a));
@@ -1473,7 +1473,7 @@ export function pieceTile(g: Grid, c: Pos, id: PieceId): Pos {
   if (!m) standing.set(g, (m = new Map()));
   const k = `${id}@${c.x},${c.y}`, hit = m.get(k);
   if (hit) return hit;
-  const { seat, turned } = PIECES[id], f = facing(g, c), q = seat && turn(seat[0], seat[1], f);
+  const { seat, turned } = PIECES[id], f = facing(g, c), q = seat && (turned ? turn(seat[0], seat[1], f) : seat);
   const mid = q ? { x: Math.floor((c.x + q[0]) * SCALE), y: Math.floor((c.y + q[1]) * SCALE) } : pieceMid(g, c, id), cells = turned ? [c, { x: c.x + f[0], y: c.y + f[1] }] : [c];
   let best = g.nearestWalkable(centre(c)), bd = Infinity;
   for (const o of cells) for (let y = o.y * SCALE; y < (o.y + 1) * SCALE; y++) for (let x = o.x * SCALE; x < (o.x + 1) * SCALE; x++) {

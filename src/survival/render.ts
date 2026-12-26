@@ -1884,14 +1884,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       },
     });
   }
-  // The guests of a club or a lecture (guests.ts): they show like the people in a room do, once its roof is off.
+  // The guests of a room (guests.ts): they show like the people in a room do, once its roof is off.
   if (L && !lid && !s.travel) guestsOf(g, hour(s.t)).forEach((q, i) => {
     const p = { x: q.x * SCALE - 0.5, y: q.y * SCALE - 0.5 };
     if (!inView(Math.floor(q.x), Math.floor(q.y)) || underRoof(d, p)) return;
     const key = `g${s.d}:${i}`, fa = fadeOf(key, seen({ x: Math.round(p.x), y: Math.round(p.y) }), now, dtMs), seed = hash(i, s.d, 3);
     if (fa <= 0) return;
     const a = animate(key, p, dtMs);
-    a.face = q.act === 'listen' ? q.face : seed < 0.5 ? -1 : 1;
+    a.face = q.act !== 'dance' ? q.face : seed < 0.5 ? -1 : 1;
     // Nobody dances quite in step.
     const pose = actingPose(key, q.act, a, v.calm ? 0 : now + seed * 5000);
     people.push({ x: q.x, y: q.y, look: GUEST_LOOKS[Math.floor(hash(i, s.d, 4) * GUEST_LOOKS.length)], a, seed, o: { app: { ...stranger(rngOf(i * 7919 + s.d)), work: 'guest' }, alpha: fa, pose } });
