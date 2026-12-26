@@ -11,10 +11,10 @@ vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait()
 
 import { CINE, DEPLOY, Game, type Store } from '../src/game/game';
 import { GameContext } from '../src/ui/useGame';
-import { BARRIERS, CITY } from '../../src/survival/city';
+import { BARRIERS, CITY, CITY_SHAPE } from '../../src/survival/city';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { MARK_CARD, MARK_MIN, baseMarks, markOnPlan, markRect, type MapMark } from '../src/ui/MapMarks';
-import { mapCentre, planRect, spotAt } from '../src/ui/mapGeom';
+import { dropFrame, mapCentre, mapScale, planRect, spotAt } from '../src/ui/mapGeom';
 import { T } from '../src/ui/theme';
 import { YOU_TAG_H, youTagAt, youTagText, youTagWidth } from '../src/ui/youTag';
 
@@ -40,11 +40,43 @@ const cardOk = (m: MapMark) => {
   expect(m.label.length, m.key).toBeGreaterThan(2);
 };
 
+describe('the full-screen map before the drop (decision 229)', () => {
+  const room = { top: 102, bottom: 84, left: 70, right: 296, edge: { top: 8, bottom: 8 } };
+  it('the canvas covers the screen, and the city is as large as the free space allows, clear of the controls', () => {
+    const shapes = [[3, 3], [2, 2], [3, 2], [2, 3]], old = { ...CITY_SHAPE };
+    try {
+      for (const [cols, rows] of shapes) for (const [w, h] of [[390, 844], [360, 640], [820, 1180], [1440, 900], [844, 390]]) {
+        CITY_SHAPE.cols = cols; CITY_SHAPE.rows = rows;
+        const { whole: f, close } = dropFrame(w, h, room), at = `${cols}x${rows} on ${w}x${h}`;
+        for (const x of close ? [f, close] : [f]) {
+          expect(x.canvas, at).toBeGreaterThanOrEqual(w);
+          // The plan and its padding add up to the canvas exactly, so the spots to press sit on the art.
+          expect(x.W * x.k + x.pad.l + x.pad.r, at).toBeCloseTo(x.canvas, 6);
+          expect(x.H * x.k + x.pad.t + x.pad.b, at).toBeCloseTo(h, 6);
+        }
+        // The districts reach across or down nearly all of the free space.
+        const k = mapScale(f.W, f.H), tall = rows * 170 * k / f.H, broad = cols * 116 * k / f.W;
+        expect(Math.max(tall, broad), at).toBeGreaterThan(0.85);
+        expect(Math.max(tall, broad), at).toBeLessThanOrEqual(1);
+        if (w > h) expect(f.side, at).toBe(true);
+      }
+      // Three across and two down on a phone: wider than the screen, so it opens close up.
+      CITY_SHAPE.cols = 3; CITY_SHAPE.rows = 2;
+      const c = dropFrame(390, 844, room);
+      expect(c.close!.canvas).toBeGreaterThan(390);
+      expect(mapScale(c.close!.W, c.close!.H) * c.close!.k).toBeGreaterThan(mapScale(c.whole.W, c.whole.H) * c.whole.k * 1.2);
+    } finally { Object.assign(CITY_SHAPE, old); }
+  });
+});
+
 describe('the start point on the deploy map', () => {
   it('a pin stands on the exact street the run drops you onto, and says so on hover', async () => {
     const { Lineup } = await import('../src/ui/Covers');
     toLineup();
     expect(g.screen).toBe('deploy');
+    g.showDropMap();
+    // Rendered without a layout pass on the mock's 390×844 screen, close up when the city is wide.
+    const fr = dropFrame(390, 844, { top: 102, bottom: 84, left: 70, right: 296, edge: { top: 8, bottom: 8 } }), { W, H } = fr.close ?? fr.whole;
     const html = render(h(Lineup, { insets: { top: 0, bottom: 0 } }));
     const p = spotAt(g.setup.start, g.s.runner.pos, W, H);
     expect(html).toContain(`translate(${p.x},${p.y}) scale(1.3)`);

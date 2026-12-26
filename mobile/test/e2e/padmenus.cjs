@@ -71,7 +71,9 @@ const PAD = () => {
     await p.screenshot({ path: `${out}/pad-tooltip.png` });
     await G(() => window.__game.deploy()); await wait(700);
     await p.screenshot({ path: `${out}/pad-briefing.png` });
-    await pad(B); check('Ⓑ on the briefing: the loadout', (await at()).screen === 'brief', await at());
+    await G(() => window.__game.showDropMap()); await wait(500);
+    await pad(B); check('Ⓑ on the city map: the hunters', (await at()).screen === 'deploy' && !(await G(() => window.__game.dropMap)), await at());
+    await pad(B); check('Ⓑ on the hunters: the loadout', (await at()).screen === 'brief', await at());
     await pad(B); check('Ⓑ on the loadout: the title', (await at()).screen === 'title', await at());
     await ctx.close();
   };

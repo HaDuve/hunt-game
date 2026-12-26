@@ -140,7 +140,7 @@ describe('thumb sticks and controllers (decision 116)', () => {
   });
 
   it('in a run on a keyboard: Ⓐ (E) does what the mark says, Ⓑ leaves; Ⓧ jokers, Ⓨ map, View settings', () => {
-    pad.name = null; // a keyboard: on a controller only Ⓑ leaves the hacks (decision 229)
+    pad.name = null; // a keyboard: on a controller only Ⓑ leaves the hacks (decision 230)
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
@@ -205,7 +205,7 @@ describe('thumb sticks and controllers (decision 116)', () => {
 
 
   it('pushing past the edge of an in-run overlay closes it too, but never settings', async () => {
-    pad.name = null; // a keyboard: on a controller only Ⓑ leaves the hacks (decision 229)
+    pad.name = null; // a keyboard: on a controller only Ⓑ leaves the hacks (decision 230)
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     let edge = false;
