@@ -1,5 +1,5 @@
 // Everyone who runs a place (sim.ts `staff`), dressed for the job so you can tell from across the street: a woman and a man for each kind of
-// work, in a uniform nobody else wears, with a lit name badge and the tool of the trade in hand (decision 229).
+// work, in a uniform nobody else wears, with a lit name badge and the tool of the trade in hand (decision 230).
 import * as THREE from 'three';
 import type { Paint, V3 } from './clay';
 import { lay, type Cast } from './crew';
