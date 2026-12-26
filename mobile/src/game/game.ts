@@ -33,6 +33,7 @@ import {
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
+import { pillFull } from './pill';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
@@ -676,7 +677,12 @@ export class Game {
     return at(Math.max(1, storeysAt(R, s.runner.pos)));
   }
   /** Where the runner stands on screen, lifted onto the roof while up there. */
-  private meOnScreen() {
+  /** Where you stood last frame, and since when you have not moved. */
+  private stoodAt: Pos = { x: -1, y: -1 };
+  private stillSince = -1e9;
+  /** Whether this mark shows its words, or only its circle (pill.ts). */
+  pillFull(m: GameMark) { return pillFull(this.s, m, this.frameNow - this.stillSince); }
+  meOnScreen() {
     const s = this.s, me = tileToCell(s.runner.pos), ms = toScreen(this.view, me.x, me.y);
     return onRoof(s) ? { x: ms.x, y: ms.y - storeysAt(roofs(s), s.runner.pos) * this.view.tw * 0.2 } : ms;
   }
@@ -2631,6 +2637,8 @@ export class Game {
       // Stepped out in the new district: fly back in (the departure shot in reverse).
       if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.loop?.start ?? riding.from, riding.to).dir }; sfx.whoosh(1.2); this.emit(); }
     }
+    const me = glide(s.runner);
+    if (Math.hypot(me.x - this.stoodAt.x, me.y - this.stoodAt.y) > 1e-3) { this.stoodAt = { ...me }; this.stillSince = now; }
     this.droneFrame();
     this.cues.honk();
     this.camera(now, dtMs);

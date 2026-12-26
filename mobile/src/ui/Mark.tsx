@@ -18,8 +18,9 @@ import { t } from '../../../src/survival/i18n';
 import { breathe, pop, shrinkIn } from './anim';
 import { PadGlyph, usePadPrompts } from './glyphs';
 import { Icon } from './Icon';
-import { A, FS, IC, RAW, T, font, r, u, ut } from './theme';
+import { A, FS, IC, RAW, T, font, r, u, useViewport } from './theme';
 import { useGame, useGameObj } from './useGame';
+import { PILL_BESIDE } from '../game/pill';
 
 export const SEEN_TONE: Record<Seen, string> = { cover: T.mint, neutral: PAL.cream, odd: T.warn, crime: T.danger };
 const SIZE = 44, R = 20, L = 2 * Math.PI * R;
@@ -29,13 +30,13 @@ export const viewOf = (m: GameMark): MarkView => ({ id: m.step.id, icon: m.step.
 
 const ARect = Animated.createAnimatedComponent(Rect);
 /** The light that runs round the pill while you walk up to what you took: `w` x `h` is the pill, `rad` its corner. */
-function EdgeSpin({ w, h, rad, tone }: { w: number; h: number; rad: number; tone: string }) {
+function EdgeSpin({ w, h, rad, tone, inset }: { w: number; h: number; rad: number; tone: string; /** The pill's border, which it runs on. */ inset: number }) {
   const sw = u(3.5), rx = Math.min(rad, h / 2) - sw / 2, iw = w - sw, ih = h - sw;
   const len = 2 * (iw + ih - 4 * rx) + 2 * Math.PI * rx, off = useSharedValue(0);
   useEffect(() => { off.value = withRepeat(withTiming(1, { duration: 1000, easing: Easing.linear }), -1); }, [off]);
   const run = useAnimatedProps(() => ({ strokeDashoffset: -off.value * len }), [len]);
   return (
-    <Svg pointerEvents="none" width={w} height={h} style={{ position: 'absolute', left: u(-BORDER), top: u(-BORDER) }}>
+    <Svg pointerEvents="none" width={w} height={h} style={{ position: 'absolute', left: u(-inset), top: u(-inset) }}>
       <ARect animatedProps={run} x={sw / 2} y={sw / 2} width={iw} height={ih} rx={rx} fill="none" stroke={tone} strokeWidth={sw} strokeLinecap="round" strokeDasharray={`${len * 0.3} ${len * 0.7}`} />
     </Svg>
   );
@@ -102,17 +103,19 @@ function ChatStage({ c, offer }: { c: ChatNow; /** The pill already says what th
 }
 
 const BORDER = 2.5;
-/** The pill itself; `m.chat` puts where the chat stands in it. */
-export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
+/** The pill itself; `m.chat` puts where the chat stands in it. `small`: only its circle, with the same tap and the same words for
+ *  a screen reader. `onHold`: a finger or the mouse is on it, so it must not change size under them. */
+export function MarkPill({ m, onPress, small, onHold }: { m: MarkView; onPress: () => void; small?: boolean; onHold?: (on: boolean) => void }) {
   const tone = SEEN_TONE[m.seen], pad = usePadPrompts();
   const p = m.progress, c = m.chat, rad = c ? u(26) : r.pill;
   const says = [m.word, m.going && t('On the way'), m.gain && `+ ${m.gain}`, m.loss && `− ${m.loss}`, ...(m.notes ?? []).map((n) => n.text), c?.stage, c?.on && c.next, c?.on && c.risk].filter(Boolean).join('. ');
   const [box, setBox] = useState({ w: 0, h: 0 });
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={says} onPress={onPress} hitSlop={6} focusable={false}
+    <Pressable accessibilityRole="button" accessibilityLabel={says} onPress={onPress} hitSlop={small ? 8 : 6} focusable={false}
+      onPressIn={() => onHold?.(true)} onPressOut={() => onHold?.(false)} onHoverIn={() => onHold?.(true)} onHoverOut={() => onHold?.(false)}
       onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-      style={({ pressed }) => [{ cursor: 'pointer' } as never, { borderRadius: rad, borderWidth: u(BORDER), borderColor: m.going ? `${tone}40` : tone, backgroundColor: A.bg(0.93), boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}`, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), padding: u(4), paddingRight: u(14) }}>
+      style={({ pressed }) => [{ cursor: 'pointer' } as never, { borderRadius: rad, borderWidth: small ? 0 : u(BORDER), borderColor: m.going ? `${tone}40` : tone, backgroundColor: A.bg(0.93), boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}`, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+      <View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(8) }, small ? null : { padding: u(4), paddingRight: u(14) }]}>
         <View style={{ width: u(SIZE), height: u(SIZE), alignItems: 'center', justifyContent: 'center' }}>
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: u(SIZE), height: u(SIZE) }, m.runs && p === null ? breathe() : null]}>
             <Ring tone={tone} p={p} />
@@ -120,7 +123,7 @@ export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
           <Icon e={m.icon} size={IC.xl} color={T.ink} />
           {pad ? <PadGlyph btn="a" size={18} style={{ position: 'absolute', left: u(-7), top: u(-7) }} /> : null}
         </View>
-        <View style={{ flexShrink: 1 }}>
+        {small ? null : <View style={{ flexShrink: 1 }}>
           <Text numberOfLines={1} style={font('lg', '800', { color: RAW.white })}>{m.word}</Text>
           {m.gain ? <Text numberOfLines={2} style={font('sm', '700', { color: T.mint })}>{`+ ${m.gain}`}</Text> : null}
           {m.loss ? <Text numberOfLines={2} style={font('sm', '700', { color: T.dangerSoft })}>{`− ${m.loss}`}</Text> : null}
@@ -131,22 +134,22 @@ export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
             </View>
           ))}
           {m.left > 1 ? <View accessibilityLabel={t('{0} more after this', m.left)} style={{ flexDirection: 'row', gap: u(4), marginTop: u(3) }}>{Array.from({ length: Math.min(5, m.left) }, (_, i) => <View key={i} style={{ width: u(5), height: u(5), borderRadius: u(3), backgroundColor: A.white(0.6) }} />)}</View> : null}
-        </View>
+        </View>}
       </View>
       {c ? <ChatStage c={c} offer={!!m.gain} /> : null}
-      {m.going && box.w ? <EdgeSpin w={box.w} h={box.h} rad={rad} tone={tone} /> : null}
+      {m.going && box.w ? <EdgeSpin w={box.w} h={box.h} rad={rad} tone={tone} inset={small ? 0 : BORDER} /> : null}
     </Pressable>
   );
 }
 
 /** What stands on a thing: its pill, and beside it the running chat as a circle while the pill is something to ask them for. */
-export function MarkRow({ m, onPress, onUp }: { m: MarkView; onPress: () => void; onUp?: () => void }) {
+export function MarkRow({ m, onUp, ...pill }: Parameters<typeof MarkPill>[0] & { onUp?: () => void }) {
   const asks = asksFor(m);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
       {asks ? <Animated.View key="chat" style={shrinkIn}><ChatDot c={m.chat!} /></Animated.View> : null}
       {m.stay && onUp ? <StayDot m={m.stay} onPress={onUp} /> : null}
-      <Animated.View key={m.id} style={[pop(), { flexShrink: 1 }]}><MarkPill m={asks ? { ...m, chat: null } : m} onPress={onPress} /></Animated.View>
+      <Animated.View key={m.id} style={[pop(), { flexShrink: 1 }]}><MarkPill m={asks ? { ...m, chat: null } : m} {...pill} /></Animated.View>
     </View>
   );
 }
@@ -158,20 +161,24 @@ const rightClick = (act: () => void) => (Platform.OS === 'web' ? { onContextMenu
 export function CityMark({ width }: { width: number }) { return useShown() ? <Pinned width={width} /> : null; }
 function Pinned({ width }: { width: number }) {
   const g = useGameObj();
-  const m = useGame((x) => { const k = x.shown(); return k ? { ...viewOf(k), hover: !!k.hover } : null; });
-  const [at, setAt] = useState<{ x: number; y: number; below?: boolean; tail?: number } | null>(null);
+  const m = useGame((x) => { const k = x.shown(); return k ? { ...viewOf(k), hover: !!k.hover, full: x.pillFull(k) } : null; });
+  const [held, setHeld] = useState(false), beside = useViewport().height < PILL_BESIDE;
+  const [at, setAt] = useState<{ x: number; y: number; below?: boolean; tail?: number; me: { x: number; y: number } | null } | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  // A new thing's pill starts let go: the old one left without its "hover out".
+  const id = m?.id;
+  useEffect(() => setHeld(false), [id]);
   // The city moves under it every frame; nothing re-renders while it stands still.
   useEffect(() => {
     let raf = 0, was = '';
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const k = g.shown(), p = k && g.markAt(k), c = g.dayCardBox, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''}` : '';
-      if (key !== was) { was = key; setAt(p); }
+      const k = g.shown(), p = k && g.markAt(k), c = g.dayCardBox, me = beside && k && !k.hover && !p?.below ? g.meOnScreen() : null, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''},${me ? `${Math.round(me.x)},${Math.round(me.y)}` : ''}` : '';
+      if (key !== was) { was = key; setAt(p && { ...p, me }); }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [g]);
+  }, [g, beside]);
   // Speech bubbles keep clear of the pill: whoever you talk to must be readable (decision 219).
   const cover = useRef<Box | null>(null);
   useEffect(() => { g.view.pill = cover.current; });
@@ -180,23 +187,27 @@ function Pinned({ width }: { width: number }) {
   if (!m || !at) return null;
   // Screen points from here on: always whole on the city, between the top bar and the dock.
   const tail = u(12), edge = u(8), v = g.view;
-  const x0 = Math.max(edge + box.w / 2, Math.min(width - edge - box.w / 2, at.x));
+  // A low screen: beside you, on the side away from the thing, so your head and the thing both stay in view.
+  const me = at.me, body = g.view.tw / 64, side = me && Math.round(box.w / 2 + 14 * body + edge);
+  const right = !!me && (at.x < me.x ? me.x + side! + box.w / 2 <= width - edge : me.x - side! - box.w / 2 < edge);
+  const x0 = me ? me.x + (right ? side! : -side!) : Math.max(edge + box.w / 2, Math.min(width - edge - box.w / 2, at.x));
   // `y`: the pill's tip. Below a room the pill hangs from it, elsewhere it stands on its thing.
   const y = at.below ? Math.max(v.top + edge, Math.min(v.bottom - edge - tail - box.h, at.y)) : Math.max(v.top + box.h + tail + edge, Math.min(v.bottom - edge, at.y));
-  const top = at.below ? y + tail : y - tail - box.h;
+  const top = me ? Math.max(v.top + edge, Math.min(v.bottom - edge - box.h, me.y - 18 * body - box.h / 2)) : at.below ? y + tail : y - tail - box.h;
   // The new-day card and the pill are both to be read: the pill moves beside the card, or waits until it has gone.
   const left = besideCard({ x: x0 - box.w / 2, y: top, w: box.w, h: box.h }, g.dayCardBox, width, edge);
   const x = left === null ? x0 : left + box.w / 2, seen = !!box.w && left !== null;
   if (seen) cover.current = { x: x - box.w / 2, y: top, w: box.w, h: box.h };
   const to = at.tail ?? at.x, tx = Math.max(x - box.w / 2 + u(at.tail === undefined ? 24 : 14), Math.min(x + box.w / 2 - u(at.tail === undefined ? 24 : 14), to));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).
+  const small = !m.full && !held;
   const touch = m.hover || left === null ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
   return (
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: seen && (at.tail !== undefined || Math.abs(at.x - x) <= box.w / 2) ? 1 : 0 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: seen && !me && (at.tail !== undefined || Math.abs(at.x - x) <= box.w / 2) ? 1 : 0 }} />
       <View pointerEvents={touch} {...rightClick(() => g.tap(at.x, at.y, 'interact'))} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-        style={[{ position: 'absolute', left: x - box.w / 2, top, maxWidth: Math.min(width - edge * 2, u(330)), minWidth: at.tail === undefined ? undefined : u(245), opacity: seen ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
-        <MarkRow m={m} onPress={press} onUp={() => g.getUp()} />
+        style={[{ position: 'absolute', left: x - box.w / 2, top, maxWidth: Math.min(width - edge * 2, u(330)), minWidth: at.tail === undefined || small ? undefined : u(245), opacity: seen ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
+        <MarkRow m={m} small={small} onHold={setHeld} onPress={press} onUp={() => g.getUp()} />
       </View>
     </View>
   );

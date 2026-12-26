@@ -6,6 +6,7 @@ import { N_, localize, t } from '../../../src/survival/i18n';
 import { JOKER_DEFS, activeBuffs } from '../../../src/survival/jokers';
 import { partState } from '../../../src/survival/street';
 import { LOOK, type Game } from '../game/game';
+import { NEED_LOW } from '../game/pill';
 import { fmtLeft } from '../game/timeLeft';
 import type { HintBody } from './hint';
 import { districtCard } from './MapHotspots';
@@ -37,13 +38,13 @@ export function outfit(s: Game['s']): Readout & { state: Hidden } {
 }
 
 // ---------- needs ----------
+/** Above it a ring round the icon says "fine"; at or below it the tube shows. */
+export { NEED_LOW };
 const NEED_HINT: Record<string, string> = localize({
   water: 'Drink at a fountain, a tap or a café, or ask a friendly local. Empty too long and you collapse.',
   food: 'Search a bin, ask a local, get soup at a shelter or leftovers at a café. Empty too long and you collapse.',
   zzz: 'Sleep on a bench, in a shelter or on a friend\'s couch. Night is the time; sleeping rough is a risk.',
 });
-/** At or below this a need is worth its tube; above it a ring round the icon says "fine". */
-export const NEED_LOW = 55;
 export type NeedOut = Readout & { v: number; /** Time left until you collapse, when it is empty. */ left: string | null; /** Where the step on the mark would fill it to. */ to?: number };
 export function needs(g: Game): NeedOut[] {
   const s = g.s, r = s.runner, mk = g.shown(), pv = mk && mk.progress === null ? mk.step.preview : undefined;

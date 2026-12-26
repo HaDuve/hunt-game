@@ -1,7 +1,7 @@
 // The HUD in a real run, posed: calm, crisis, paused, a pill, an acting tip, three hacks with a sprint. Saves a shot of each,
 // lists HUD text that is cut with "…" and parts that overlap.
-// Scene `names` puts every district's name up with three stars lit; `signs` taps the console.
-// node hud.cjs <webDir> <outDir> [scenes=calm,crisis,paused,pill,tip,hacks,crime,names,signs] [w=390] [h=844] [controls=tap|thumbs|mouse] [lang=en|de] [ui=] [dpr=2]
+// Scene `names` puts every district's name up with three stars lit; `signs` taps the console, `walk` walks past a dumpster.
+// node hud.cjs <webDir> <outDir> [scenes=calm,crisis,paused,pill,tip,hacks,crime,names,signs,walk] [w=390] [h=844] [controls=tap|thumbs|mouse] [lang=en|de] [ui=] [dpr=2]
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const serve = require('./serve.cjs');
@@ -33,6 +33,7 @@ const check = () => {
   for (const scene of scenes.split(',')) {
     await G((scene) => {
       const g = window.__game, s = g.s, r = s.runner, gr = window.__city[s.d].grid;
+      clearInterval(window.__walk);
       g.tip = null; g.tipsOff = true; g.speed = 1; g.cues.dayCard = null; g.cues.dayPending = null; g.lvl = null; if (s.rpg) s.rpg.picks = 0;
       s.hunters = []; s.leads = []; s.knownLook = null; s.wanted = 0; s.ping.last = null; s.ping.warned = false; s.ping.next = s.t + 503; s.buffs = {};
       Object.assign(s, { flow: null, talk: null, travel: null });
@@ -41,6 +42,7 @@ const check = () => {
       if (scene === 'crisis') { r.needs.thirst = 0; r.needs.hunger = 0; r.needs.energy = 30; r.emptySince.thirst = s.t - 100; r.emptySince.hunger = s.t - 30; s.wanted = 2; s.knownLook = 'worker'; s.ping.last = { t: s.t, d: s.d, at: { ...r.pos } }; }
       if (scene === 'paused') g.setSpeed(0);
       if (scene === 'pill') spot();
+      if (scene === 'walk') { spot(); r.needs.hunger = 90; window.__walk = setInterval(() => { if (r.queue.length) return; const c = gr.cells('b')[0], y = c.y * 8 + 12; window.__side = !window.__side; r.queue.push({ kind: 'walk', to: gr.nearestWalkable({ x: c.x * 8 + (window.__side ? 24 : 4), y }) }); }, 30); }
       if (scene === 'crime') { const c = gr.cells('i')[0] ?? gr.cells('l')[0]; s.t = Math.floor(s.t / 1440) * 1440 + 3 * 60; s.ping.next = s.t + 503; s.npcs.forEach((n) => { n.pos = { x: 2, y: 2 }; n.path = []; }); r.pos = gr.nearestWalkable({ x: c.x * 8 + 4, y: c.y * 8 + 14 }); }
       if (scene === 'tip') { g.tipsOff = false; g.tip = { key: 'part', at: () => r.pos }; }
       if (scene === 'hacks') { for (const k of ['jacket', 'regen', 'reveal']) s.buffs[k] = s.t + 170; r.breath = 0.4; r.winded = false; }
@@ -48,7 +50,8 @@ const check = () => {
       if (g.logOpen) g.closeLog();
       g.emit();
     }, scene);
-    await wait(1200);
+    // Software rendering is slow: the camera needs a while to settle after the jump.
+    await wait(+H < 500 ? 5000 : 2000);
     await p.screenshot({ path: `${out}/${scene}-${W}-${controls}-${lang}${ui ? `-${ui}` : ''}.png` });
     if (scene === 'names') {
       const src = (f) => fs.readFileSync(path.join(__dirname, '../../../src/survival', f), 'utf8'), de = src('i18n.de.ts');
