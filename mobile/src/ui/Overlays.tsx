@@ -18,7 +18,6 @@ const HACK_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
 import { GPS } from '../../../src/survival/render';
 import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { useGame, useGameObj } from './useGame';
-import { feel } from './feel';
 import { FocusLevel, nav, Press } from './focus';
 import { MarkPill, viewOf } from './Mark';
 import { FRAME } from './DollScene';
@@ -72,7 +71,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
     // While you replace one: the new hack stays lit, the old one that goes is red.
     const goes = picked && swap !== undefined, on = picked || (kind === 'draft' && swap === i), tone = goes ? T.danger : T.amber;
     return (
-      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={picked} noFocus={kind === 'draft' && swap !== undefined} onFocusPad={() => { if (!picked) g.selectJoker(kind, i); }} padPress={() => { if (wait) { feel.locked(); return; } g.selectJoker(kind, i); g.confirmJoker(); }} sound="none"
+      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={picked} noFocus={kind === 'draft' && swap !== undefined} onFocusPad={() => { if (!picked) g.selectJoker(kind, i); }} padLocked={!!wait} padPress={() => { g.selectJoker(kind, i); g.confirmJoker(); }} sound="none"
         onHoverIn={() => setPeek({ kind, i })} onHoverOut={() => setPeek((p) => (p && p.kind === kind && p.i === i ? null : p))}
         style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
           on ? { backgroundColor: `${tone}14`, borderColor: tone, transform: [{ translateY: u(-4) }], boxShadow: `0 10px 24px ${A.black(0.45)}, 0 0 0 1px ${tone}33` }

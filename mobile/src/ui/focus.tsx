@@ -11,7 +11,7 @@ import { HINT, hints, useHint, type HintBody } from './hint';
 import { T, RAW, u } from './theme';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
-type Item = { id: string; level: number; seq: number; auto: boolean; node: () => unknown; press: () => void; hold?: { down: () => void; up: () => void }; onFocus?: () => void; tip?: () => HintBody | null | undefined; info?: boolean };
+type Item = { id: string; level: number; seq: number; auto: boolean; node: () => unknown; press: () => void; hold?: { down: () => void; up: () => void }; onFocus?: () => void; tip?: () => HintBody | null | undefined; info?: boolean; locked?: boolean };
 export type Rect = { x: number; y: number; w: number; h: number };
 
 /** Layers: 1 cover screens and in-run cards, 2 overlays (jokers, map, log, overview), 3 settings. */
@@ -40,7 +40,7 @@ class FocusNav {
   add(it: Omit<Item, 'seq'>) { this.items.set(it.id, { ...it, seq: this.seq++ }); }
   /** The ringed button is gone (its card or menu closed): its Ⓐ goes with it, never left hanging over the street. */
   remove(id: string) { this.items.delete(id); if (this.cur === id) { this.cur = null; this.rect = null; this.dropTip(); this.emit(); } }
-  update(id: string, patch: Partial<Item>) { const it = this.items.get(id); if (it) Object.assign(it, patch); }
+  update(id: string, patch: Partial<Item>) { const it = this.items.get(id); if (!it) return; Object.assign(it, patch); if (id === this.cur) this.emit(); }
   private top() {
     let lv = -1;
     for (const it of this.items.values()) lv = Math.max(lv, it.level);
@@ -84,15 +84,13 @@ class FocusNav {
     this.tip = null;
     if (hints.cur?.id.startsWith('ring:')) hints.hide();
   }
-  /** The ringed button's tooltip, now: why a locked one doesn't work. */
-  showTip() {
+  private showTip() {
     if (!this.cur) return;
-    if (this.tip?.tm) clearTimeout(this.tip.tm);
     this.tip = { id: this.cur, on: true, tm: null };
     void this.place();
   }
-  /** The ring is on something that only informs: resting there shows its card, and Ⓐ has nothing to do (owner, Dec 2026). */
-  onInfo() { return !!this.cur && !!this.items.get(this.cur)?.info; }
+  /** Whether Ⓐ does something on the ringed button: not where it only informs, nor while it is locked (owner, Dec 2026). */
+  canPress() { const it = this.cur ? this.items.get(this.cur) : null; return !!it && !it.info && !it.locked; }
   setDevice(d: PadFamily) { if (d !== this.device) { this.device = d; this.emit(); } }
   show() { if (!this.visible) { this.visible = true; this.ensure(); this.emit(); void this.place(); } }
   /** Puts the ring on the layer's autoFocus button again (a panel of new buttons opened in place). */
@@ -222,7 +220,7 @@ export function measure(node: unknown): Promise<Rect | null> {
 export const nav = new FocusNav();
 
 /** Registers a focusable thing; returns its ref and whether the ring is on it. */
-export function useFocusable(opts: { press: () => void; hold?: { down: () => void; up: () => void }; autoFocus?: boolean; onFocus?: () => void; disabled?: boolean; level?: number; tip?: HintBody | null; /** Only informs: Ⓐ does nothing here. */ info?: boolean }) {
+export function useFocusable(opts: { press: () => void; hold?: { down: () => void; up: () => void }; autoFocus?: boolean; onFocus?: () => void; disabled?: boolean; level?: number; tip?: HintBody | null; /** Only informs: Ⓐ does nothing here. */ info?: boolean; /** Ⓐ only answers "no" for now, so it isn't offered. */ locked?: boolean }) {
   const id = useId();
   const ctx = useContext(FocusLevel);
   const ref = useRef<unknown>(null);
@@ -232,11 +230,11 @@ export function useFocusable(opts: { press: () => void; hold?: { down: () => voi
   const off = !!opts.disabled;
   useEffect(() => {
     if (off) return;
-    nav.add({ id, level, auto: !!latest.current.autoFocus, node: () => ref.current, press: () => latest.current.press(), hold: latest.current.hold ? { down: () => latest.current.hold!.down(), up: () => latest.current.hold!.up() } : undefined, onFocus: () => latest.current.onFocus?.(), tip: () => latest.current.tip, info: !!latest.current.info });
+    nav.add({ id, level, auto: !!latest.current.autoFocus, node: () => ref.current, press: () => latest.current.press(), hold: latest.current.hold ? { down: () => latest.current.hold!.down(), up: () => latest.current.hold!.up() } : undefined, onFocus: () => latest.current.onFocus?.(), tip: () => latest.current.tip, info: !!latest.current.info, locked: !!latest.current.locked });
     return () => nav.remove(id);
   }, [id, level, off]);
-  // Which button is marked can change while the panel stays open (the hack sheet's replace step).
-  useEffect(() => { nav.update(id, { auto: !!opts.autoFocus }); }, [id, opts.autoFocus]);
+  // These can change while the panel stays open: the marked button in the hack sheet's replace step, a hack that has recharged.
+  useEffect(() => { nav.update(id, { auto: !!opts.autoFocus, info: !!opts.info, locked: !!opts.locked }); }, [id, opts.autoFocus, opts.info, opts.locked]);
   const focused = useSyncExternalStore(nav.subscribe, () => nav.visible && nav.cur === id, () => false);
   return { ref, focused };
 }
@@ -250,22 +248,25 @@ type PressProps = PressableProps & {
   sound?: PressFeel;
   /** A tooltip or info card: after a hover, on a long press, or under the controller ring. */
   tip?: HintBody | null;
-  /** Locked: a press answers with the "no" sound, a buzz and this reason instead of acting. */
+  /** Locked: a press answers with the "no" sound and a buzz instead of acting, a click or tap also with this reason. The
+   *  controller's ring shows the reason by resting there, like any tooltip. */
   locked?: HintBody | null;
+  /** `padPress` has nothing to do for now (a hack that still recharges): Ⓐ answers "no". */
+  padLocked?: boolean;
   /** No shrink on press (the button moves itself). */
   noScale?: boolean;
 };
 const WEBP = Platform.OS === 'web';
 /** A Pressable a controller can reach: shows the ring when focused, Ⓐ presses it (or runs `padPress`). Every press
  *  sounds and buzzes, a hover ticks, a touch shrinks it a little, and a tip shows on hover, long press or focus. */
-export function Press({ autoFocus, onFocusPad, padPress, noFocus, noRing, level, style, onPress, disabled, sound = 'tap', tip, locked, noScale, onHoverIn, onHoverOut, onLongPress, ...rest }: PressProps) {
+export function Press({ autoFocus, onFocusPad, padPress, padLocked, noFocus, noRing, level, style, onPress, disabled, sound = 'tap', tip, locked, noScale, onHoverIn, onHoverOut, onLongPress, ...rest }: PressProps) {
   const h = useHint(locked ?? tip);
   const run = (e?: unknown) => {
-    if (locked) { feel.locked(); if (e) void h.show(2600); else nav.showTip(); return; }
+    if (locked || (padLocked && !e)) { feel.locked(); if (e) void h.show(2600); return; }
     feel.press(sound);
     if (padPress && !e) padPress(); else onPress?.((e ?? {}) as never);
   };
-  const { ref, focused } = useFocusable({ press: () => run(), autoFocus, onFocus: onFocusPad, disabled: noFocus || !!disabled, level, tip: locked ?? tip });
+  const { ref, focused } = useFocusable({ press: () => run(), autoFocus, onFocus: onFocusPad, disabled: noFocus || !!disabled, level, tip: locked ?? tip, locked: !!locked || padLocked });
   const st = (s: PressableStateCallbackType): StyleProp<ViewStyle> => [!noScale && s.pressed && !disabled && !WEBP ? { transform: [{ scale: 0.96 }] } : null, typeof style === 'function' ? style(s) : style, focused && !noRing && RING, locked && WEBP ? ({ cursor: 'not-allowed' } as unknown as ViewStyle) : null];
   const setRef = (n: unknown) => { ref.current = n; h.ref.current = n; };
   return (

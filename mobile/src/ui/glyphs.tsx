@@ -64,9 +64,9 @@ export function ToolGlyph({ keys, pad, size = 16, style }: { keys: PadBtn; pad: 
   return <PadGlyph btn={usePadPrompts() === 'keys' ? keys : pad} size={size} style={style} />;
 }
 
-/** Ⓐ on the corner of whatever the gold ring is on: what pressing will press. Not on things that only inform. */
+/** Ⓐ on the corner of whatever the gold ring is on: what pressing will press. Not where it does nothing. */
 export function RingPrompt() {
-  const rect = useSyncExternalStore(nav.subscribe, () => (nav.visible && !nav.onInfo() ? nav.rect : null), () => null);
+  const rect = useSyncExternalStore(nav.subscribe, () => (nav.visible && nav.canPress() ? nav.rect : null), () => null);
   if (!rect) return null;
   return <PadGlyph btn="a" size={18} style={{ position: 'absolute', left: rect.x + rect.w - u(11), top: rect.y - u(9), zIndex: 49 }} />;
 }

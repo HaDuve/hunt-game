@@ -46,7 +46,7 @@ const PAD = () => {
     return { ctx, p, G, wait, pad, stick, at, scrolled };
   };
   const menus = async () => {
-    const { ctx, p, G, wait, pad, stick, at, scrolled } = await open({ width: 1000, height: 560 });
+    const { ctx, p, G, wait, pad, stick, at, scrolled } = await open({ width: 1000, height: 620 });
     await pad(DOWN);
     await G(() => window.__game.openSlots()); await wait(500);
     await pad(B); check('Ⓑ on the saves: title', (await at()).screen === 'title');
