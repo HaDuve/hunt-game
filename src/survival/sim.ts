@@ -748,7 +748,7 @@ const postOf = (g: Grid, c: Pos, job: Exclude<Job, 'server'>): Pos => g.nearestW
  *  and no dice of the run's own are used. */
 function staffRooms(s: SimState, d: number, all: Npc[]) {
   const g = CITY[d].grid, free = all.filter((n) => !n.staff);
-// Office workers first, then locals; of those whoever lives closest, so everybody is home by bedtime.
+  // Office workers first, then locals; of those whoever lives closest, so everybody is home by bedtime.
   const order = (n: Npc, c: Pos) => (n.role === 'worker' ? 0 : n.role === 'local' ? 1 : 2) * 1000 + dist(n.home, centre(c));
   for (const cell of ['i', 'l', 'y', 'z'] as const) for (const c of g.cells(cell)) {
     const n = free.reduce<Npc | null>((a, b) => (!a || order(b, c) < order(a, c) ? b : a), null), kind = placeAt(CITY[d], c)!, job = PLACES[kind].job as Exclude<Job, 'server'>;
@@ -2614,9 +2614,11 @@ function handOutBags(s: SimState) {
     const spread = Array.from({ length: BAG.each }, (_, i) => S[Math.floor(hash3(s.rng0 % 100003, d, 740 + i) * S.length)]);
     const sites = [...start, ...near, ...spread].slice(0, Math.max(BAG.each, start.length + near.length));
     const free = ns.filter((n) => !n.staff && !n.fixer && !n.contact && !n.informant);
-    for (const [i, at] of sites.entries()) {
-      const n = free.splice(Math.floor(hash3(s.rng0 % 100003, d, 700 + i) * free.length), 1)[0];
-      if (!n) return;
+    for (const at of sites) {
+      if (!free.length) return;
+      // Whoever lives closest: the walk home after ten is short enough to be in bed by two.
+      const n = free.reduce((a, b) => (dist(b.home, at) < dist(a.home, at) ? b : a));
+      free.splice(free.indexOf(n), 1);
       const by = CITY[d].streets.filter((p) => dist(p, at) < 2.5 * SCALE).slice(0, 4);
       n.bag = by.length ? by : [g.nearestWalkable(at)];
       const h = hour(s.t); if (within(h, BAG.hours)) { n.pos = inCell(s, g, n.bag[n.id % n.bag.length]); n.path = []; }

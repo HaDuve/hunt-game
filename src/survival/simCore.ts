@@ -97,7 +97,9 @@ export function solidAt(s: SimState, p: Pos, self?: Mover): boolean {
   if (s.traffic && vehicleAt(s.traffic, p, BODIES.car)) return true;
   // The people who block a step here: awake locals out on the street (not the one you spend the night with) and the other
   // hackers' bodies in this district.
-  for (const n of s.npcs) if (n && n !== self && onTile(n.pos, p) && s.stay?.npc !== n.id && !npcInBed(s, n)) return true;
+  // Whoever works in a room lets you squeeze past: its aisles are one tile wide (decision 216).
+  const lets = (n: Npc) => self === r && !!n.staff && onShift(n, s.t) && dist(n.pos, n.staff.post) < 10;
+  for (const n of s.npcs) if (n && n !== self && onTile(n.pos, p) && !lets(n) && s.stay?.npc !== n.id && !npcInBed(s, n)) return true;
   for (const x of s.rivals ?? []) if (x.d === s.d && x.body && x.body !== self && onTile(x.body.pos, p)) return true;
   const runs = self === r || (!!self && (s.rivals ?? []).some((x) => x.body === self));
   return runs && streetHunters(s).some((h) => onTile(h.pos, p));

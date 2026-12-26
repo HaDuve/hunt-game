@@ -7,6 +7,7 @@ import {
   roomState, runnerHidden, spotsNear, staffOnPost, tick,
 } from './sim';
 import { districtLight } from './night';
+import { solidAt } from './simCore';
 import { type Pos, cellOf, centre, dist, eq, roomDoorCell } from './world';
 
 const run = (s: SimState, min: number) => { for (let i = 0; i < min * 5; i++) tick(s, 0.2); };
@@ -128,6 +129,12 @@ describe('a closed place', () => {
     expect(runnerHidden(b.s)).toBe(true);
     run(b.s, 40);
     expect(roomIn(b.s)).toEqual(b.c); expect(runnerHidden(b.s)).toBe(true); expect(b.s.trespass).toBeTruthy();
+  });
+  it('has staff who let you past in a one-tile aisle', () => {
+    const { s, c } = at('cafeIn', 12), n = s.npcs.find((x) => x.staff && dist(x.pos, centre(c)) < 6)!;
+    expect(solidAt(s, n.pos, s.runner)).toBe(false);
+    n.staff = undefined;
+    expect(solidAt(s, n.pos, s.runner)).toBe(true);
   });
   it('is no way out of a chase', () => {
     const { s, c } = at('library', 23);
