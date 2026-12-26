@@ -27,6 +27,7 @@ import { Icon, IconG, IconText, splitLead } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { fadeIn, slideIn, youRing } from './anim';
+import { allReadouts } from './readouts';
 import { youTagAt, youTagText, youTagWidth } from './youTag';
 import { CityArt, DistrictLabel, YOU_GLOW, YouGlow, YouHere, mapCentre, metroPath, planBox } from './CityPlan';
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
@@ -150,7 +151,9 @@ const H4 = ({ children }: { children: string }) => <Section>{children}</Section>
 /** The event log; music and sound toggles live here during a run (decision 89). */
 export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
   const g = useGameObj();
-  const l = useGame((x) => x.logOpen ? { rows: x.s.toasts.slice().reverse().map((tm) => ({ time: clock(tm.t).split(' · ')[1], text: tm.text || `💬 “${tm.say}”` })), mus: sfx.musicOn, snd: sfx.soundOn } : null);
+  const l = useGame((x) => x.logOpen && x.logView === 'log' ? { rows: x.s.toasts.slice().reverse().map((tm) => ({ time: clock(tm.t).split(' · ')[1], text: tm.text || `💬 “${tm.say}”` })), mus: sfx.musicOn, snd: sfx.soundOn, bare: !!x.s.setup.street } : null);
+  const signs = useGame((x) => x.logOpen && x.logView === 'signs');
+  if (signs) return <Signs maxWidth={maxWidth} maxHeight={maxHeight} />;
   if (!l) return null;
   return (
     <SheetBackdrop onClose={() => g.closeLog()} maxWidth={maxWidth}>
@@ -162,6 +165,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
             <IconBtn icon="gear" label={t('Settings')} onPress={() => { g.closeLog(); g.openSettings(); }} size={34} />
             <RoundX onPress={() => g.closeLog()} />
           </View>} />
+        {l.bare ? null : <View style={{ paddingHorizontal: u(14), paddingBottom: u(8), alignItems: 'flex-start' }}><Btn tier="ghost" size="sm" onPress={() => g.openSigns()}>{t('What the signs mean')}</Btn></View>}
         <Jobs />
         <ScrollView style={{ paddingHorizontal: u(14) }} contentContainerStyle={{ paddingTop: u(4), paddingBottom: u(14) }}>
           {l.rows.length ? l.rows.map((r, i) => (
@@ -189,6 +193,29 @@ export function LeaveAsk({ maxWidth }: { maxWidth: number }) {
           <Btn tier="primary" autoFocus style={{ flex: 1.5 }} onPress={() => g.keepRunning()}>{t('Keep running')}</Btn>
         </View>
       </Animated.View>
+    </SheetBackdrop>
+  );
+}
+/** Every sign on the console with its name, how it stands and what it means, in the order the console shows them. Behind a
+ *  tap on the console, and a button in the log for the keyboard and a controller. */
+function Signs({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
+  const g = useGameObj(), rows = useGame(allReadouts);
+  return (
+    <SheetBackdrop onClose={() => g.closeLog()} maxWidth={maxWidth}>
+      <View style={[panel, { maxHeight: u(maxHeight * 0.8), overflow: 'hidden' }]}>
+        <Head title={t('What the signs mean')} paused right={<RoundX onPress={() => g.closeLog()} />} />
+        <ScrollView style={{ paddingHorizontal: u(14) }} contentContainerStyle={{ paddingTop: u(4), paddingBottom: u(14), gap: u(12) }}>
+          {rows.map((x) => (
+            <View key={x.title} style={{ flexDirection: 'row', gap: u(10), alignItems: 'flex-start' }}>
+              <View style={token(34, x.tone)}><Icon e={x.icon} size="lg" color={x.tone} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={word('base', '800', { color: T.ink })}>{x.title}{x.sub ? <Text style={font('md', '700', { color: x.tone })}>{`  ${x.sub}`}</Text> : null}</Text>
+                <Text style={font('md', '500', { color: T.ink2 })}>{x.text}</Text>
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      </View>
     </SheetBackdrop>
   );
 }

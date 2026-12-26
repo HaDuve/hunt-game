@@ -7,24 +7,23 @@ import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { CONTRACTS, RARITY, ROMAN, isUnique, SET_AT, SKILLS, SKILL_KEYS, TAGS, contractText, luck, offerRank, offerText, setTier, skillMax, skillOffer, skillRank, tagCount, type Rarity, type SkillKey, type Tag } from '../../../src/survival/rpg';
 import { useGame, useGameObj } from './useGame';
-import { JOKER_DEFS, activeBuffs } from '../../../src/survival/jokers';
-import { fmtLeft } from '../game/timeLeft';
+import { foot } from './readouts';
 import { A, DOLL, DP, font, glass, grad, keycap, mix, panel, shadow, r, RAW, T, tabular, TOUCH, type, u, wellBox } from './theme';
 import { Icon, IconText } from './Icon';
 import { Btn, CloseBtn, Pips, Section, SheetHead } from './kit';
 import { FocusLevel, Press, nav } from './focus';
-import { blink, fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, neonOn, neonPulse, popChip, popFloat, reelSpin, spark, xpFill } from './anim';
+import { fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, neonOn, neonPulse, popChip, popFloat, reelSpin, spark, xpFill } from './anim';
 import { LEVEL_BURST_MS, LEVEL_NEXT_MS, LEVEL_REEL_STOPS, LEVEL_SPIN_MS } from '../game/game';
 
 const popFloatIn = fadeIn(160);
-import { Info, useHint, type HintBody } from './hint';
+import { Info, useHint } from './hint';
 import { Fill, well } from './hudLook';
 import { CUE_MS, type Pop } from '../game/game';
 import { num, t } from '../../../src/survival/i18n';
 
 /** Common, rare, epic, legendary: the game's ink, cyan, magenta and amber. */
 export const RARITY_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
-const POP_TONE: Record<Pop['tone'], string> = { xp: T.mint, good: T.mint, gold: T.amber, rare: T.cyan, epic: T.magenta, need: T.cyan, bad: T.danger };
+const POP_TONE: Record<Pop['tone'], string> = { xp: T.ink, good: T.mint, gold: T.amber, rare: T.cyan, epic: T.magenta, need: T.cyan, bad: T.danger };
 
 /** Numbers and words that float up from where they were earned. Never takes a touch. */
 export function Pops() {
@@ -45,67 +44,34 @@ export function Pops() {
   );
 }
 
-/** One slim row: level, XP, the cover streak, breath while you sprint, the live score. */
+/** The console's foot: your level and a thin XP line in cream, and the cover streak at its end. Breath and running hacks
+ *  join in only while they run; from three hacks on, only the one that ends first says its time. */
 export function RewardStrip() {
-  const x = useGame((g) => { const i = g.rewardInfo(); return i && { ...i, k: Math.round(i.k * 50) / 50, breath: Math.round(i.breath * 20) / 20, score: i.score, /* The scout drone has a strip of its own (Scout.tsx). */ buffs: activeBuffs(g.s).filter((b) => b.j !== 'scout').map((b) => ({ j: b.j, left: Math.ceil(b.left / 5) * 5 })) }; });
+  const g = useGameObj(), x = useGame(foot), tap = () => g.openSigns();
   if (!x) return null;
-  const breathing = x.sprint || x.breath < 1;
-  const levelHint: HintBody = { title: t('Level {0}', x.level), icon: 'star', tone: T.mint, text: t('Street XP: slipping past hunters, good chats, new looks, lost chases and shards all pay. Each level installs an implant for this run.') };
-  const coverHint: HintBody = { title: t('Cover ×{0}', x.cover), icon: 'hide', tone: T.mint, text: t('Stay in character and risky moves pay more XP: close calls, jack-ins, thefts and shards, up to double at ×5. Anything odd, or a chase, drops it to ×1.') };
-  const buffs = x.buffs.map((b) => (
-    <Info key={b.j} hint={{ title: JOKER_DEFS[b.j].name, sub: t('{0} left', fmtLeft(b.left)), icon: JOKER_DEFS[b.j].icon, tone: T.amber, text: JOKER_DEFS[b.j].text }} label={t('{0}, {1} left', JOKER_DEFS[b.j].name, fmtLeft(b.left))} style={{ flexDirection: 'row', alignItems: 'center', gap: u(2) }}>
-      <Icon e={JOKER_DEFS[b.j].icon} size="xs" color={T.amber} />
-      <Text style={[type.num('xs', '800'), tabular, { color: T.amber }]}>{fmtLeft(b.left)}</Text>
-    </Info>
-  ));
-  if (DOLL) return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(20) }}>
-      <Info hint={levelHint} label={t('Level {0}', x.level)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 }}>
-        <Animated.View key={x.level} style={[{ zIndex: 1, height: u(19), paddingHorizontal: u(7), justifyContent: 'center', borderRadius: u(7), borderWidth: 1.5, borderColor: T.bg, backgroundColor: x.picks ? T.amber : T.mint, boxShadow: `inset 0 1.5px 0 ${A.white(0.5)}, inset 0 -2px 0 ${A.black(0.2)}` }, popChip, x.picks ? blink(900, 0.55) : null]}>
-          <Text style={[type.num('xs', '900'), { color: x.picks ? T.amberInk : T.mintInk }]}>{t('LV {0}', x.level)}</Text>
-        </Animated.View>
-        <View style={[well(6), { flex: 1, height: u(11), marginLeft: u(-4), padding: u(2), paddingLeft: u(5) }]}><Fill k={x.k} tone={T.mint} /></View>
-      </Info>
-      {breathing ? (
-        <View accessible accessibilityLabel={t('Breath {0} percent', Math.round(x.breath * 100))} style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
-          <Icon e="hop" size="xs" color={x.winded ? T.danger : T.cyan} />
-          <View style={[well(6), { width: u(44), height: u(11), padding: u(2) }]}><Fill k={x.breath} tone={x.winded ? T.danger : T.cyan} /></View>
-        </View>
-      ) : null}
-      {buffs}
-      <Info hint={coverHint} label={t('Cover streak times {0}', x.cover)} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
-        <View style={[well(6), { flexDirection: 'row', gap: u(2), padding: u(2.5) }]}>
-          {[1, 2, 3, 4, 5].map((i) => <View key={i} style={{ width: u(7), height: u(6), borderRadius: u(2), backgroundColor: i <= x.cover ? (x.cover >= 5 ? T.amber : T.mint) : T.line }} />)}
-        </View>
-        <Text style={[type.num('sm', '900'), { color: x.cover >= 5 ? T.amber : x.cover > 1 ? T.mint : T.ink2 }]}>{`×${x.cover}`}</Text>
-      </Info>
-      <Text accessibilityLabel={t('Score {0}', x.score)} style={[type.num('base', '900'), tabular, { minWidth: u(38), textAlign: 'right' }]}>{num(x.score)}</Text>
-    </View>
-  );
   return (
-    <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: u(8), paddingHorizontal: u(8), height: u(24) }]}>
-      <Info hint={levelHint} label={t('Level {0}', x.level)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>
-        <Animated.View key={x.level} style={[{ paddingHorizontal: u(5), height: u(16), borderRadius: u(r.xs), justifyContent: 'center', backgroundColor: x.picks ? T.amber : `${T.mint}22`, borderWidth: 1, borderColor: x.picks ? T.amber : `${T.mint}88` }, popChip, x.picks ? blink(900, 0.55) : null]}>
-          <Text style={[type.num('xs', '900'), { color: x.picks ? T.amberInk : T.mint }]}>{t('LV {0}', x.level)}</Text>
-        </Animated.View>
-        <View style={{ flex: 1, height: u(6), borderRadius: u(3), backgroundColor: T.well, overflow: 'hidden' }}>
-          <View style={{ width: `${Math.round(x.k * 100)}%`, height: '100%', backgroundColor: T.mint, borderRadius: u(3), transitionProperty: 'width', transitionDuration: 260 } as never} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(14) }}>
+      <Info hint={x.level} label={x.level.label} onTap={tap} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>
+        <Animated.View key={x.level.title} style={[{ flexShrink: 0 }, popChip]}><Text style={[type.num('xs', '800'), { color: x.picks ? T.amber : T.ink2 }]}>{t('LV {0}', Number(x.level.title.replace(/\D+/g, '')))}</Text></Animated.View>
+        <View style={{ flex: 1, height: u(3), borderRadius: u(2), backgroundColor: T.well, overflow: 'hidden' }}>
+          <View style={{ width: `${Math.round(x.xp * 100)}%`, height: '100%', backgroundColor: T.ink2, borderRadius: u(2), transitionProperty: 'width', transitionDuration: 260 } as never} />
         </View>
       </Info>
-      {breathing ? (
-        <View accessible accessibilityLabel={t('Breath {0} percent', Math.round(x.breath * 100))} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
-          <Icon e="hop" size="xs" color={x.winded ? T.danger : T.cyan} />
-          <View style={{ width: u(44), height: u(6), borderRadius: u(3), backgroundColor: T.well, overflow: 'hidden' }}>
-            <View style={{ width: `${Math.round(x.breath * 100)}%`, height: '100%', backgroundColor: x.winded ? T.danger : T.cyan }} />
-          </View>
-        </View>
+      {x.breath !== null ? (
+        <Info hint={x.breathCard} label={x.breathCard.label} onTap={tap} style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
+          <Icon e="hop" size="xs" color={x.breathCard.tone} />
+          <View style={[well(6), { width: u(44), height: u(10), padding: u(2) }]}><Fill k={x.breath} tone={x.breathCard.tone} /></View>
+        </Info>
       ) : null}
-      {buffs}
-      <Info hint={coverHint} label={t('Cover streak times {0}', x.cover)} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}>
-        <Pips n={x.cover} of={5} color={x.cover >= 5 ? T.amber : T.mint} size={6} gap={3} />
-        <Text style={[type.num('sm', '800'), { color: x.cover >= 5 ? T.amber : x.cover > 1 ? T.mint : T.muted }]}>{`×${x.cover}`}</Text>
+      {x.hacks.map((b, i) => (
+        <Info key={b.title} hint={b} label={b.label} onTap={tap} style={{ flexDirection: 'row', alignItems: 'center', gap: u(2) }}>
+          <Icon e={b.icon} size="xs" color={T.amber} />
+          {i === 0 || x.hacks.length < 3 ? <Text style={[type.num('xs', '800'), tabular, { color: T.amber }]}>{b.left}</Text> : null}
+        </Info>
+      ))}
+      <Info hint={x.coverCard} label={x.coverCard.label} onTap={tap} style={[well(6), { flexDirection: 'row', gap: u(2), padding: u(2.5) }]}>
+        {[1, 2, 3, 4, 5].map((i) => <View key={i} style={{ width: u(7), height: u(6), borderRadius: u(2), backgroundColor: i <= x.cover ? (x.cover >= 5 ? T.amber : T.mint) : T.line }} />)}
       </Info>
-      <Text accessibilityLabel={t('Score {0}', x.score)} style={[type.num('md', '800'), tabular, { color: T.ink, minWidth: u(46), textAlign: 'right' }]}>{num(x.score)}</Text>
     </View>
   );
 }

@@ -4,9 +4,9 @@
 import { ScoutBar } from './Scout';
 import { Trade } from './Trade';
 import { Fragment, useEffect, useState } from 'react';
-import { BackHandler, Platform, View, useWindowDimensions } from 'react-native';
+import { BackHandler, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
-import { EASE_SNAP, edgeRamp } from './anim';
+import { EASE_SNAP, edgeRamp, motion } from './anim';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import GameCanvas from './GameCanvas';
 import { Hud, Needs } from './Hud';
@@ -56,7 +56,7 @@ function KeepAwake() {
 export function GameScreen() {
   const g = useGameObj();
   const reducedMotion = useReducedMotion();
-  g.reducedMotion = reducedMotion;
+  g.reducedMotion = reducedMotion; motion.still = reducedMotion;
   // Interface size: the scale is set before anything below renders, and capped so the layout always fits the screen.
   const { width: W, height: H } = useWindowDimensions();
   const k = fitScale(useGame((x) => x.settings.ui), W, H);
@@ -113,7 +113,7 @@ export function GameScreen() {
       <Animated.View {...gone} pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true), away]}
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
         {DOLL
-          ? <View style={[plate(), { paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) }]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}</View>
+          ? <Pressable disabled={ui.test} accessible={false} onPress={() => g.openSigns()} style={[plate(), { paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) }]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}</Pressable>
           : ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}
       </Animated.View>
       <Animated.View {...gone} pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: u(ins.bottom + 8), alignSelf: 'center', width: u(col) }, slide(false), away]}

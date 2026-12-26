@@ -1,9 +1,24 @@
 // The HUD in a real run, posed: calm, crisis, paused, a pill, an acting tip, three hacks with a sprint. Saves a shot of each,
 // lists HUD text that is cut with "…" and parts that overlap.
-// node hud.cjs <webDir> <outDir> [scenes=calm,crisis,paused,pill,tip,hacks] [w=390] [h=844] [controls=tap|thumbs|mouse] [lang=en|de] [ui=] [dpr=2]
+// Scene `names` puts every district's name up with three stars lit; `signs` taps the console.
+// node hud.cjs <webDir> <outDir> [scenes=calm,crisis,paused,pill,tip,hacks,crime,names,signs] [w=390] [h=844] [controls=tap|thumbs|mouse] [lang=en|de] [ui=] [dpr=2]
 const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
 const serve = require('./serve.cjs');
 const [dir, out, scenes = 'calm,crisis,paused,pill,tip,hacks', W = 390, H = 844, controls = 'tap', lang = 'en', ui = '', dpr = 2] = process.argv.slice(2);
+/** In the page: words cut with "…", and words that run into each other. */
+const check = () => {
+  const bad = [], seen = [];
+  for (const e of document.querySelectorAll('div')) {
+    if (![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) || !e.checkVisibility({ opacityProperty: true })) continue;
+    if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === 'ellipsis') bad.push(`cut: ${e.textContent}`);
+    const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect();
+    if (!b.width || b.top > 130) continue;
+    for (const o of seen) if (!o.e.contains(e) && Math.min(o.b.right, b.right) - Math.max(o.b.left, b.left) > 1 && Math.min(o.b.bottom, b.bottom) - Math.max(o.b.top, b.top) > 4) bad.push(`overlap: ${o.e.textContent} / ${e.textContent}`);
+    seen.push({ e, b });
+  }
+  return bad;
+};
 (async () => {
   const phone = controls !== 'mouse', srv = await serve(dir);
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -29,12 +44,26 @@ const [dir, out, scenes = 'calm,crisis,paused,pill,tip,hacks', W = 390, H = 844,
       if (scene === 'crime') { const c = gr.cells('i')[0] ?? gr.cells('l')[0]; s.t = Math.floor(s.t / 1440) * 1440 + 3 * 60; s.ping.next = s.t + 503; s.npcs.forEach((n) => { n.pos = { x: 2, y: 2 }; n.path = []; }); r.pos = gr.nearestWalkable({ x: c.x * 8 + 4, y: c.y * 8 + 14 }); }
       if (scene === 'tip') { g.tipsOff = false; g.tip = { key: 'part', at: () => r.pos }; }
       if (scene === 'hacks') { for (const k of ['jacket', 'regen', 'reveal']) s.buffs[k] = s.t + 170; r.breath = 0.4; r.winded = false; }
+      if (scene === 'names') s.wanted = 3;
+      if (g.logOpen) g.closeLog();
       g.emit();
     }, scene);
     await wait(1200);
     await p.screenshot({ path: `${out}/${scene}-${W}-${controls}-${lang}${ui ? `-${ui}` : ''}.png` });
-    const cut = await G(() => [...document.querySelectorAll('div')].filter((e) => !e.childElementCount && e.textContent.trim() && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === 'ellipsis' && e.checkVisibility({ opacityProperty: true })).map((e) => e.textContent));
-    console.log(scene, cut.length ? `CUT ${JSON.stringify(cut)}` : 'ok');
+    if (scene === 'names') {
+      const src = (f) => fs.readFileSync(path.join(__dirname, '../../../src/survival', f), 'utf8'), de = src('i18n.de.ts');
+      const names = [...src('city.ts').split('const KINDS')[1].split('\n]')[0].matchAll(/\bname: (['"])(.*?)\1/g)].map((m) => m[2]).map((n) => (lang === 'de' && de.match(new RegExp(`"${n}": "([^"]+)"`))?.[1]) || n);
+      console.log('  ', names.length, 'names');
+      for (const [i, n] of names.entries()) {
+        await G((n) => { const g = window.__game; Object.defineProperty(window.__city[g.s.d], 'name', { get: () => n, configurable: true }); g.emit(); }, n); await wait(120);
+        const bad = await G(check); if (bad.length) console.log('  ', n, JSON.stringify(bad));
+        await p.screenshot({ path: `${out}/name${i}-${W}-${lang}.png`, clip: { x: 0, y: 0, width: +W, height: 120 } });
+      }
+      continue;
+    }
+    if (scene === 'signs') { await p.mouse.click(+W / 2, 14); await wait(700); await p.screenshot({ path: `${out}/signs-${W}-${controls}-${lang}.png` }); }
+    const bad = await G(check);
+    console.log(scene, bad.length ? JSON.stringify(bad) : 'ok');
   }
   await b.close(); srv.close();
 })();

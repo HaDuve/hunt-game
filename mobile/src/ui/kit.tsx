@@ -99,7 +99,7 @@ function Chamfer({ w, h, lit, down }: { w: number; h: number; lit: boolean; down
 }
 
 /** A square icon button (dock tools, close, sound toggles). `on`: the active/selected state in cyan. */
-export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, glyph = 0.46, noFocus, style, sound, tip, pad }: { icon: string; label: string; onPress: () => void; size?: number; on?: boolean; dim?: boolean; badge?: number | string | null; glyph?: number; noFocus?: boolean; style?: StyleProp<ViewStyle>; sound?: PressFeel; tip?: HintBody | null; pad?: PadBtn | null }) {
+export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, glyph = 0.46, noFocus, style, sound, tip, pad }: { icon: string; label: string; onPress: () => void; size?: number; on?: boolean; dim?: boolean; glyph?: number; noFocus?: boolean; style?: StyleProp<ViewStyle>; sound?: PressFeel; tip?: HintBody | null; pad?: PadBtn | null }) {
   return (
     <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={on !== undefined ? { selected: on } : undefined} onPress={onPress} hitSlop={4} noFocus={noFocus} sound={sound} tip={tip === undefined ? label : tip} noScale
       style={(s) => {
@@ -110,11 +110,6 @@ export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, gl
           { ...(DOLL ? null : { boxShadow: s.pressed ? `inset 0 1px 2px ${A.black(0.45)}` : `inset 0 1px 0 ${A.white(0.06)}` }), transform: [{ translateY: u(s.pressed ? 1 : hov ? -1 : 0) }, { scale: s.pressed ? 0.94 : 1 }], opacity: dim ? 0.5 : 1 }, style];
       }}>
       <Icon e={icon} size={Math.round(size * glyph)} color={on && !DOLL ? T.cyan : T.ink} />
-      {badge ? (
-        <View style={{ position: 'absolute', top: u(-5), right: u(-5), minWidth: u(17), height: u(17), borderRadius: u(9), backgroundColor: T.coral, alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(4), borderWidth: 1.5, borderColor: T.bg }}>
-          <Text style={type.num('micro', '900')}>{badge}</Text>
-        </View>
-      ) : null}
       {pad ? <PadGlyph btn={pad} size={16} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /> : null}
     </Press>
   );

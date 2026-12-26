@@ -114,7 +114,7 @@ export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
       style={({ pressed }) => [{ cursor: 'pointer' } as never, { borderRadius: rad, borderWidth: u(BORDER), borderColor: m.going ? `${tone}40` : tone, backgroundColor: A.bg(0.93), boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}`, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), padding: u(4), paddingRight: u(14) }}>
         <View style={{ width: u(SIZE), height: u(SIZE), alignItems: 'center', justifyContent: 'center' }}>
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: u(SIZE), height: u(SIZE) }, m.runs && p === null ? breathe : null]}>
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: u(SIZE), height: u(SIZE) }, m.runs && p === null ? breathe() : null]}>
             <Ring tone={tone} p={p} />
           </Animated.View>
           <Icon e={m.icon} size={IC.xl} color={T.ink} />
