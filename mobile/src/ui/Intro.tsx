@@ -158,7 +158,7 @@ function SkipBtn({ top, onSkip, autoFocus }: { top: number; onSkip: () => void; 
       {held ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: A.amber(0.35) }, fillBar]} /> : null}
       <Icon e="skip" size="md" color={T.ink} />
     </Press>
-    <Text aria-hidden style={font(10, '600', { color: RAW.white, textShadowColor: RAW.black, textShadowRadius: u(3), textShadowOffset: { width: 0, height: 1 } })}>{t('Hold to skip')}</Text>
+    <Text aria-hidden style={font('micro', '600', { color: RAW.white, textShadowColor: RAW.black, textShadowRadius: u(3), textShadowOffset: { width: 0, height: 1 } })}>{t('Hold to skip')}</Text>
     </View>
   );
 }
