@@ -1367,7 +1367,7 @@ export class Game {
       // Each object on its own (QA, Dec 2026): a ladder next to a bin is two things. The floor's own spots stay the cell's.
       for (const x of spotsNear(s, p)) {
         const d = dist(x.at, r.pos), ref = OBJECT_SPOTS.has(x.spot) ? refOf(x, p) : undefined, k = `${x.spot}:${ref?.dest ?? ''}`, was = spots.get(k);
-        // The next cell of the same lawn takes the pill over only once it is clearly nearer (decision 230).
+        // The next cell of the same lawn takes the pill over only once it is clearly nearer (decision 231).
         const held = this.floorHeld.get(k), by = !ref && held && eqPos(held, p) ? d - ACT_HOLD : d;
         if (d > ACT_REACH || (x.spot === 'part' && d > PART_REACH) || (was && was.by <= by)) continue;
         spots.set(k, { kind: 'spot', p: ref?.p ?? p, spot: x.spot, ref, d, by });
@@ -1484,7 +1484,7 @@ export class Game {
       const pts = this.shapeOf(x.ref)?.flat();
       if (pts?.length) at = { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) };
       // The floor's own spots (a lawn, a room, your part): over the middle of the cell that glows, a body's height up, so
-      // neither your steps nor the mouse move it (decision 230).
+      // neither your steps nor the mouse move it (decision 231).
       else { const c = cellOf(x.p), p = this.cellOnScreen({ x: (c.x + 0.5) * SCALE - 0.5, y: (c.y + 0.5) * SCALE - 0.5 }); at = { x: p.x, y: p.y - 40 * scale }; }
     }
     return at;

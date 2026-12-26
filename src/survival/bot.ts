@@ -179,7 +179,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (outfitKnown(s) && r.look !== 'hacker') use('jacket');
   if (huntersHere(s).some((h) => (h.mode === 'investigate' || h.suspicion > 30) && dist(h.pos, r.pos) < 30)) { use('mask'); use('scanner'); }
   if (s.npcs.filter((n) => n && dist(n.pos, r.pos) < 20).length >= 3) use('gift');
-  if (onRoof(s)) { use('dronejam'); use('gloves'); use('zipclip'); }
+  if (onRoof(s)) { use('dronejam'); use('gloves'); }
   for (const j of ['datatape', 'implant', 'focus', 'coin', 'stash', 'binmap', 'silver', 'coffee', 'springs'] as const) use(j);
   // Hunters searching for you nearby: tap their radios to see where they all are.
   if (huntersHere(s).some((h) => h.mode === 'investigate' && dist(h.pos, r.pos) < 40)) use('reveal');

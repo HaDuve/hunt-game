@@ -1306,7 +1306,7 @@ export function spotWait(s: SimState, verb: SpotVerb, at: Pos): { wait: number; 
   return { wait: Math.max(0, until - s.t) };
 }
 const markUsed = (s: SimState, verb: SpotVerb, at: Pos) => {
-  const k = useKey(s, verb, at), c = verb === 'ride' && buffOn(s, 'zipclip') ? 0 : LIMIT.cool[verb];
+  const k = useKey(s, verb, at), c = LIMIT.cool[verb];
   if (c) s.used[k] = s.t + c;
   // A bin takes 3 searches, then it's picked clean until the next refill.
   if (verb === 'search') {
@@ -2991,7 +2991,7 @@ function runRunner(s: SimState, dt: number) {
   // A climb or a cable ride is odd for anyone watching.
   if (a.kind === 'spot' && a.verb === 'climb') witnessOOC(s, 20, N_('climbing a building'));
   if (a.kind === 'spot' && a.verb === 'ride') witnessOOC(s, 20, N_('riding a cable'));
-  const left = (a.kind === 'lift' ? ELITE.hold / (1 + skill(s, 'hands')) : a.kind === 'spot' && a.verb === 'ride' && a.land ? dist(a.at, a.land) / ROOF.cableSpeed / (buffOn(s, 'zipclip') ? JOKER_FX.zipclip.speed : 1) : DURATION[a.verb] / (a.verb === 'jack' ? 1 + skill(s, 'hands') : 1))
+  const left = (a.kind === 'lift' ? ELITE.hold / (1 + skill(s, 'hands')) : a.kind === 'spot' && a.verb === 'ride' && a.land ? dist(a.at, a.land) / ROOF.cableSpeed : DURATION[a.verb] / (a.verb === 'jack' ? 1 + skill(s, 'hands') : 1))
     * (a.kind === 'spot' && (a.verb === 'climb' || a.verb === 'descend') ? (buffOn(s, 'gloves') ? JOKER_FX.gloves.k : 1) * (1 - skill(s, 'grip')) : 1);
   r.current = { action: a, left, of: left };
   if (s.street && a.kind === 'spot' && a.verb === 'pickup') r.current.left = r.current.of = STREET.hold;
@@ -4087,7 +4087,6 @@ function playNewJoker(s: SimState, j: Joker) {
       toast(s, t('🧊 The trail goes cold. Nobody is looking for you in particular.'));
       break;
     case 'gloves': toast(s, t('🧤 grip.exe: your hands find every hold.')); break;
-    case 'zipclip': for (const k of Object.keys(s.used)) if (k.startsWith('ride@')) delete s.used[k]; toast(s, t('🧗 zipline.exe: every cable is yours.')); break;
     case 'dronejam': if (s.roof) { s.roof.time = 0; s.roof.warned = false; } toast(s, t('🛸 Drone jammer on. The sky is clear.')); break;
     case 'springs': r.winded = false; toast(s, t('👟 stride.exe tunes your breathing.')); break;
     case 'datatape': if (s.rpg) gainXp(s, Math.round(levelNeed(s.rpg.level) * JOKER_FX.datatape.level)); toast(s, t('📼 A corp data dump. You learn a lot.')); break;
