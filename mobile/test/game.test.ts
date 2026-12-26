@@ -87,7 +87,7 @@ describe('entrance', () => {
     expect(g.lineup).toBe(null);
   });
 
-  it('the hunters come before the map; back goes one screen at a time (decision 228)', () => {
+  it('the hunters come before the map; back goes one screen at a time (decision 229)', () => {
     g.meta.runs = 1; g.meta.perks = ['bottle']; g.meta.loadout = [];
     g.enter(); g.introDone();
     g.showDropMap();
@@ -1798,5 +1798,64 @@ describe('one-tap metro and rides (QA round 7)', () => {
     for (let i = 0; i < 1000 && s.travel; i++) { g.tip = null; clk.advance(1000 / 60, g); }
     expect(s.travel).toBeNull();
     expect(s.d).toBe(first); expect(s.d).not.toBe(from);
+  });
+});
+
+describe('scout drone (decision 228)', () => {
+  const launch = () => {
+    deployed(); g.skipTips();
+    const s = g.s; s.hunters = []; s.npcs = []; s.ping.next = 1e9;
+    s.jokers = ['scout']; g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
+    clk.advance(600, g);
+    return s;
+  };
+  it('the stick flies the drone and you stay where you are; the view zooms out and follows it', () => {
+    const s = launch(), at = { ...s.runner.pos }, cam = { ...g.view.cam };
+    clk.advance(1500, g);
+    const wide = g.view.tw;
+    expect(s.scout).toBeTruthy();
+    g.steer(1, 0); clk.advance(1500, g);
+    expect(dist(s.scout!.at, at)).toBeGreaterThan(5);
+    expect(s.runner.pos).toEqual(at);
+    expect(Math.hypot(g.view.cam.x - cam.x, g.view.cam.y - cam.y)).toBeGreaterThan(1);
+    g.steer(0, 0); g.callDrone(); clk.advance(4000, g);
+    expect(wide).toBeLessThan(g.view.tw * 0.8);
+  });
+  it('lasts 30 real seconds at any speed setting', () => {
+    const s = launch();
+    g.setSpeed(3); const left = g.droneLeft()!;
+    clk.advance(10_000, g);
+    expect(left - g.droneLeft()!).toBeCloseTo(10, 0);
+    clk.advance(21_000, g);
+    expect(s.scout).toBeNull();
+    expect(g.droneLeft()).toBeNull();
+  });
+  it('a tap sends it there, the act key calls it back', () => {
+    const s = launch(), at = { ...s.runner.pos };
+    g.tap(300, 300);
+    expect(s.scout!.to).toBeTruthy();
+    clk.advance(800, g);
+    expect(dist(s.scout!.at, at)).toBeGreaterThan(1);
+    g.act(); clk.advance(50, g);
+    expect(s.scout).toBeNull();
+    expect(s.runner.pos).toEqual(at);
+  });
+  it('a push still held when the drone is back does not walk you off', () => {
+    const s = launch(), at = { ...s.runner.pos };
+    g.steer(1, 0); clk.advance(300, g);
+    g.callDrone(); clk.advance(50, g);
+    g.steer(1, 0); clk.advance(500, g);
+    expect(s.runner.pos).toEqual(at);
+  });
+  it('the new-day card makes way for the drone and comes again once you are up', () => {
+    deployed(true); clk.advance(1500, g); g.skipTips();
+    const s = g.s; s.hunters = []; s.npcs = []; s.ping.next = 1e9;
+    expect(g.dayCard).toBeTruthy();
+    s.jokers = ['scout']; g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
+    clk.advance(3000, g);
+    expect(s.scout).toBeTruthy();
+    expect(g.dayCard).toBeNull();
+    g.callDrone(); clk.advance(3000, g);
+    expect(g.dayCard).toBeTruthy();
   });
 });

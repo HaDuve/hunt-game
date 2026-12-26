@@ -179,7 +179,7 @@ export function pressFraction(e: unknown, rect: Rect, web: boolean): { x: number
 /** What the controls cover on the map before the drop, in screen pixels: the bar on top, the button below and, when they
  *  stand at the sides instead (a wide window), the back button on the left and the button on the right. */
 export type DropRoom = { top: number; bottom: number; left: number; right: number; edge: { top: number; bottom: number } };
-/** How the city sits on a full-screen map (decision 228). The plan is W×H, `k` pixels a unit, `pad` pixels in from the
+/** How the city sits on a full-screen map (decision 229). The plan is W×H, `k` pixels a unit, `pad` pixels in from the
  *  edges of the canvas; the rest of the canvas is more city, so the map reaches every edge. */
 export type DropFrame = { W: number; H: number; k: number; pad: { l: number; t: number; r: number; b: number }; canvas: number; side: boolean };
 /** `whole`: all districts at once, as large as the space the controls leave allows, whether they stand above and below the

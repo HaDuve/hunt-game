@@ -4,7 +4,7 @@
 // Decision 130: three to nine districts on a street map of up to 3×3 squares; the plans scale to fit, and neighbours
 // with no road between them show what's in the way (a canal, a rail cut, an expressway).
 import React, { memo } from 'react';
-import { Circle, Defs, G, LinearGradient, Path, Pattern, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import { Circle, Defs, G, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { BARRIERS, Barrier, CITY, EDGE, ROADS, districtTags } from '../../../src/survival/city';
 import { CELL, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, roadCurve } from './mapGeom';
 
@@ -12,6 +12,7 @@ export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, p
 import { IconG } from './Icon';
 import { districtPaint, MAP_INK as K, signTint } from './mapInk';
 import { DOLL, sans, T } from './theme';
+import { YOU_TAG_H, youTagText, youTagWidth } from './youTag';
 
 const ROOF = new Set('#HCOiclyz');
 const hash = (x: number, y: number, k: number) => { const h = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
@@ -185,6 +186,43 @@ export function YouPin({ x, y, tone = T.amber, s = 1 }: { x: number; y: number; 
       <Path d={hex(13.5, -19)} fill={tone} opacity={0.22} />
       <Path d={hex(10.5, -19)} fill={tone} stroke={K.shadow} strokeWidth={2} strokeLinejoin="round" />
       <IconG e="hacker" x={0} y={-19} size={14} color={K.shadow} weight={2.2} />
+    </G>
+  );
+}
+
+/** How far your glow reaches on the in-run map, in map pixels. */
+export const YOU_GLOW = 46;
+/** The light you stand in on the in-run map (owner feedback: hard to find): the plan under it dims and an amber pool with a
+ *  hot middle glows on top, so it stands out on an amber district too. Goes under the names and icons, so they stay readable.
+ *  `dim` off on a trip, where the light passes over names and the route. */
+export function YouGlow({ x, y, tone = T.amber, dim = true }: { x: number; y: number; tone?: string; dim?: boolean }) {
+  return (
+    <G>
+      <Defs>
+        <RadialGradient id="youGlow" cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor={T.ink} stopOpacity={0.85} />
+          <Stop offset="0.3" stopColor={tone} stopOpacity={0.75} />
+          <Stop offset="0.65" stopColor={tone} stopOpacity={0.25} />
+          <Stop offset="1" stopColor={tone} stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id="youDim" cx="50%" cy="50%" r="50%">
+          <Stop offset="0.4" stopColor={K.shadow} stopOpacity={0.5} />
+          <Stop offset="1" stopColor={K.shadow} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      {dim ? <Circle cx={x} cy={y} r={YOU_GLOW} fill="url(#youDim)" /> : null}
+      <Circle cx={x} cy={y} r={YOU_GLOW} fill="url(#youGlow)" />
+    </G>
+  );
+}
+/** You on the in-run map: the pin, with "You are here" on a tag in the same colour. `tag` is the tag's centre (`youTagAt`). */
+export function YouHere({ x, y, tag, tone = T.amber }: { x: number; y: number; tag: { x: number; y: number }; tone?: string }) {
+  const text = youTagText(), w = youTagWidth(text);
+  return (
+    <G>
+      <YouPin x={x} y={y} tone={tone} />
+      <Rect x={tag.x - w / 2} y={tag.y - YOU_TAG_H / 2} width={w} height={YOU_TAG_H} rx={YOU_TAG_H / 2} fill={tone} stroke={K.shadow} strokeWidth={1.6} />
+      <SvgText fontFamily={sans} x={tag.x} y={tag.y + 3.7} fontSize={10.5} fontWeight="800" fill={K.shadow} textAnchor="middle">{text}</SvgText>
     </G>
   );
 }

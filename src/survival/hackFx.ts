@@ -39,6 +39,7 @@ export const HACK_LOOK: Record<Joker, HackLook> = {
   jacket: { on: 'you', mark: 'a rainbow band sweeps up and down your clothes', color: '#9a7bff' },
   mask: { on: 'you', mark: 'red and cyan glitch blocks flicker round your face', color: '#ff315c' },
   coldtrail: { on: 'you', mark: 'a ring of frost spreads and snow falls', color: '#bfefff' },
+  scout: { on: 'world', mark: 'your drone in the air, a mint ring on the ground under it', color: '#2fe0b8' },
   gloves: { on: 'world', mark: 'ladders glow orange; chalk dust falls off your hands', color: '#ff8a2a' },
   zipclip: { on: 'world', mark: 'cables glow blue with sparks running down; sparks at your hands', color: '#4aa8ff' },
   dronejam: { on: 'you', mark: 'a violet crackle of static over your head', color: '#b06cff' },
@@ -48,6 +49,11 @@ export const HACK_LOOK: Record<Joker, HackLook> = {
   coin: { on: 'you', mark: 'a green coin flips over your shoulder', color: '#4cff9a' },
   implant: { on: 'you', mark: 'a cyan chip spins down into your chest', color: '#56f0ff' },
 };
+
+/** How high your scout drone flies (storeys): over every roof but the tallest. */
+export const SCOUT_H = 5;
+/** Where the scout drone is, in cells. */
+export const scoutCell = (d: { at: Pos }) => ({ x: (d.at.x + 0.5) / SCALE, y: (d.at.y + 0.5) / SCALE });
 
 /** A hack whose look is on now: `k` 0..1 (fades in and out), `age` game minutes since it ran, `left` game minutes to go. */
 export type HackOn = { j: Joker; k: number; age: number; left: number };
@@ -308,6 +314,20 @@ export function drawHacks(v: HackView, s: SimState) {
           if (i) ctx.lineTo(x, yy); else ctx.moveTo(x, yy);
         }
         ctx.stroke();
+        break;
+      }
+      case 'scout': { // Your drone: a quadcopter over a mint ring on the ground.
+        if (!s.scout) break;
+        const c0 = scoutCell(s.scout), g = v.at(c0.x, c0.y), a = v.at(c0.x, c0.y, SCOUT_H), y = a.y + Math.sin(now / 300) * 2 * sc;
+        ctx.strokeStyle = rgba(c, k * 0.9); ctx.lineWidth = 2.5 * sc;
+        ctx.beginPath(); ctx.ellipse(g.x, g.y, 16 * sc, 8 * sc, 0, 0, 7); ctx.stroke();
+        ctx.strokeStyle = rgba(c, k * 0.3); ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(a.x, y); ctx.stroke();
+        ctx.strokeStyle = '#3a3448'; ctx.lineWidth = 2.5 * sc;
+        for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          ctx.beginPath(); ctx.moveTo(a.x, y); ctx.lineTo(a.x + dx * 11 * sc, y + dy * 5.5 * sc); ctx.stroke();
+          ctx.fillStyle = rgba('#dff8f2', 0.6); ctx.beginPath(); ctx.ellipse(a.x + dx * 11 * sc, y + dy * 5.5 * sc - 1.5 * sc, 7 * sc, 2.4 * sc, 0, 0, 7); ctx.fill();
+        }
+        ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(a.x, y, 7 * sc, 4.5 * sc, 0, 0, 7); ctx.fill();
         break;
       }
       case 'springs': { // Lime footprints glow where you step; lime chevrons bounce under your feet.
