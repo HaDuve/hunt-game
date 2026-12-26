@@ -25,6 +25,7 @@ export function youMarker(L: FxList, at: XY, up: number, susp: number, now: numb
   const bob = calm ? 0 : hot ? 0.05 * Math.abs(Math.sin(now / 150)) : 0.018 * Math.sin(now / 420);
   L.toy('marker', at.x, at.y, up + bob, c, 1, calm ? 0 : 0.5 * Math.sin(now / 900), 1.12);
 }
+<<<<<<< HEAD
 /** The line you are hacking in a phone booth (booth.ts), at the phone of the booth in cell `b`. */
 export function boothHack(L: FxList, b: XY, floor: number, now: number, calm: boolean) {
   const sx = b.x + 0.5, sy = b.y + 0.43, q = calm ? 0.5 : 0.5 + 0.5 * Math.sin(now / 90);
@@ -37,6 +38,8 @@ export function target(L: FxList, p: Pos, h: number, now: number) {
   const c = cell(p), k = (now / 1100) % 1;
   L.floor('corners', c.x, c.y, h * STOREY, 0.33 + 0.02 * Math.sin(now / 240), NEON.cyan, 1, 3, 0, Math.PI / 4); L.floor('ring', c.x, c.y, h * STOREY, 0.28 + k * 0.3, NEON.cyan, 1 - k, 1.6, 0.2);
 }
+=======
+>>>>>>> origin/main
 /** The walk you tapped: cream stepping stones and a ring where it ends. */
 export function walkPath(L: FxList, path: readonly Pos[], h: number) {
   for (let i = 3; i < path.length - 2; i += 4) { const c = cell(path[i]); L.floor('dot', c.x, c.y, h * STOREY, 0.045, PAL.cream, 0.95); }
