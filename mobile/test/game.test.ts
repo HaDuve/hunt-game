@@ -328,6 +328,18 @@ describe('loop', () => {
     expect(g.frame(t + 17)).toBe(true);
   });
 
+  it('draws the city only a few times a second while a cover screen hides it', () => {
+    deployed();
+    const drawn = (t0: number) => { let n = 0; for (let t = t0; t < t0 + 1000; t += 10) if (g.worldDue(t)) n++; return n; };
+    expect(drawn(0)).toBe(100);
+    g.screen = 'result';
+    expect(g.worldDue(1000)).toBe(true);
+    expect(drawn(1010)).toBeLessThanOrEqual(5);
+    g.screen = 'title';
+    expect(g.worldDue(2001)).toBe(true);
+    expect(drawn(2010)).toBe(100);
+  });
+
   it('overlays pause the clock and the speed buttons show pause', () => {
     deployed();
     clk.advance(CINE.ms + 300, g);
@@ -518,7 +530,7 @@ describe('action in progress', () => {
     g.act(); // within the guard: a double tap is one tap
     expect(g.s.runner.current).toBe(cur);
     expect(g.s.flow!.done).toEqual(['chat']);
-    // The pill never leaves while you talk (decision 217): hello first, then the chat with its stage.
+    // The pill never leaves while you talk (decision 218): hello first, then the chat with its stage.
     n.warmUntil = 1e9; g.s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; g.s.pin = null;
     for (let i = 0; i < 80 && !g.s.talk?.on; i++) { clk.advance(100, g); expect(g.mark()).not.toBeNull(); }
     expect(g.s.talk?.on).toBe(true);

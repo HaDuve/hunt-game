@@ -213,7 +213,7 @@ describe('the metro runs in a circle', () => {
   });
 });
 
-describe('a chat keeps its mark (decision 217)', () => {
+describe('a chat keeps its mark (decision 218)', () => {
   const person = (s: SimState) => {
     const n = s.npcs.find((x) => !x.staff && !x.fixer)!, x: Thing = { kind: 'npc', id: n.id };
     s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
