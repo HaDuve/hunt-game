@@ -10,7 +10,7 @@ const calm = (seed: number) => { const s = newSim(seed); s.hunters = []; s.ping.
 const run = (s: SimState, min: number) => { for (let i = 0; i < min * 2; i++) { s.runner.needs = { thirst: 90, hunger: 90, energy: 90 }; tick(s, 0.5); } };
 const siteOf = (s: SimState, kind: 'store' | 'container') => dropOffs(CITY[s.d]).findIndex((q) => q.kind === kind);
 
-describe('laundry is part of the city (decision 218)', () => {
+describe('laundry is part of the city (decision 220)', () => {
   it('every laundromat and clothes container is a drop-off you can reach; one bag stands inside each laundromat, none in the street', () => {
     for (const seed of [1, 2, 3, 9]) {
       const s = calm(seed);

@@ -1767,7 +1767,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (L) { sig.shardCase(L, cc, fa, now, hash(c.at.x, c.at.y, 5)); continue; }
     sprites.push({ depth: cc.x + cc.y, draw: () => { ctx.save(); ctx.globalAlpha = fa; deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)); ctx.restore(); } });
   }
-  // The one bag waiting on a laundromat's floor (decision 218).
+  // The one bag waiting on a laundromat's floor (decision 220).
   if (L && !s.travel) for (const q of bagSpots(s)) if (inLid(q.bag)) {
     const cc = tileToCell(q.bag), fa = fadeOf(`l${s.d}:${q.site}`, seen(q.bag), now, dtMs);
     if (fa > 0.02) sig.laundryBag(L, cc, q.owner, fa);

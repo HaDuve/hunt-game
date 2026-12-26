@@ -341,7 +341,7 @@ One bag model for the hand and for the laundromat's floor (`toys.ts` `laundry`, 
 | Wide lumpy foot, tied neck, wavy ruffle | Those three say "laundry sack" at phone size |
 | No loop strap and no arch in the outline | The first version had a loop, a pale body and a sock standing off the other side: in the street it read as a teapot |
 | Cream for the cord, the patch and the sock, with clay stripes | One small story: a sock that did not make it in |
-| 0.78 in the hand, 0.95 on the floor | It must not hide the legs that carry it |
+| 0.5 in the hand, 0.62 on the floor; the ink line is 0.0045 of a cell, as round people | Owner: "a bit too big and definitely have too much black border". The fat line (0.0125) is for marks and effects that float over the city |
 | One bag per laundromat, none in the street | Owner. A thing you can use stands alone, where you look for it |
 
 The room: a wire cart with shirts on its rail, a folded stack and a box of powder on the bench, a neon washer in amber and cyan on the wall. The cart stands in the front corner, out of the way people walk. The clothes container lost the sack beside it and the sleeve in its hatch (owner: "remove this tube hanging out of the container"): nothing is left in the street, and at play size the sleeve read as a pipe. The icon (`iconArt.ts` `laundry`) is the same sack in clay with a cream cord and patch.

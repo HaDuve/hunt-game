@@ -1,4 +1,4 @@
-// The city's laundry (decision 218). People with a washday carry a net bag from home to a drop-off: a laundromat, where it
+// The city's laundry (decision 220). People with a washday carry a net bag from home to a drop-off: a laundromat, where it
 // is washed and they fetch it again, or a clothes container, where it goes through the flap for good. Nothing is left in the
 // street: only one bag at a time stands on a laundromat's floor, for its owner or for you. Rules only; render.ts draws the
 // bags, flow.ts offers them.

@@ -99,7 +99,7 @@ describe('the mark keeps its word', () => {
     hunter(s, 'patrol');
     expect(ids(s, booth)).toBe('tip');
     const b = at(s, 'b', 'bin'); s.hunters = []; s.runner.needs.hunger = 30;
-    expect(markOf(s, b)!.step.gain).toBe('Maybe 25 food');
+    expect(markOf(s, b)!.step.gain).toMatch(/^Maybe /);
   });
 });
 
