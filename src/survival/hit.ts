@@ -7,6 +7,7 @@
 import type { Pos } from './world';
 import { SCALE, cellOf } from './world';
 import type { District } from './city';
+import { PIECES, PLACES, ROOM_SPOTS, type PieceId, type PlaceKind } from './places';
 import { type Roofs, cableAt } from './roofs';
 import { type View, propBoxes, toScreen, wallStands } from './render';
 import { dollhouse } from './dollhouse/look';
@@ -17,7 +18,7 @@ export type HitBox = { x0: number; y0: number; x1: number; y1: number; b: number
 /** A point in cell units, `z` in stories. */
 export type P3 = { x: number; y: number; z: number };
 /** Who the object is to the rules: `spot` and, for roof gear, its id (`dest`). `p` is the tile its steps are asked for. */
-export type ObjRef = { spot: string; p: Pos; dest?: number };
+export type ObjRef = { spot: string; p: Pos; dest?: number; /** A room's piece of furniture. */ piece?: PieceId };
 export type HitObj = ObjRef & {
   /** 'street': usable from the street; 'roof': only up there, on roof island `island`. */
   level: 'street' | 'roof'; island: number;
@@ -115,6 +116,15 @@ export function clueObject(at: Pos): HitObj {
   return { spot: 'clue', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.5 })], depth: c.x + c.y };
 }
 
+/** The pieces of the room at cell (x, y) (decision 216): only those of the room you are in can be pointed at. `at`: where
+ *  you stand for each. */
+export function roomObjects(spot: string, kind: PlaceKind, x: number, y: number): HitObj[] {
+  return PLACES[kind].pieces.map((piece) => {
+    const [x0, y0, x1, y1, h] = PIECES[piece].box;
+    return { spot, piece, p: cellTile(x, y), level: 'street', island: -1, parts: [corners({ x0: x + x0, x1: x + x1, y0: y + y0, y1: y + y1, b: 0, h })], depth: x + y + 1 + (x1 + y1) / 4 };
+  });
+}
+
 /** The objects you can use from where you stand: street ones from the street, your own roof's gear up there. */
 export function objectsFor(all: HitObj[], onRoof: boolean, island: number): HitObj[] {
   return all.filter((o) => (onRoof ? o.level === 'roof' && o.island === island : o.level === 'street'));
@@ -174,8 +184,9 @@ export function objectAt(v: View, objs: HitObj[], pt: XY, pad: number): HitObj |
 }
 
 /** Does spot option `x` (sim.ts spotsNear) belong to object `ref`? Its flow holds only those. */
-export function belongs(ref: ObjRef, x: { spot: string; at: Pos; dest?: number }): boolean {
+export function belongs(ref: ObjRef, x: { spot: string; at: Pos; dest?: number; piece?: PieceId }): boolean {
   if (x.spot !== ref.spot) return false;
+  if (ref.piece || ROOM_SPOTS.has(ref.spot)) return !ref.piece || x.piece === ref.piece;
   if (ref.dest !== undefined) return x.dest === ref.dest;
   // Things without an id (dead drops) are told apart by where they are; a cell's prop is its cell's only one.
   if (!PROP_SPOTS.has(ref.spot)) return Math.abs(x.at.x - ref.p.x) + Math.abs(x.at.y - ref.p.y) < 2;
@@ -183,7 +194,8 @@ export function belongs(ref: ObjRef, x: { spot: string; at: Pos; dest?: number }
 }
 
 /** The object a spot option is, given the tile it was found from (for Act and the controller). */
-export function refOf(x: { spot: string; at: Pos; dest?: number }, from: Pos): ObjRef {
+export function refOf(x: { spot: string; at: Pos; dest?: number; piece?: PieceId }, from: Pos): ObjRef {
+  if (x.piece) { const c = cellOf(from); return { spot: x.spot, p: cellTile(c.x, c.y), piece: x.piece }; }
   if (!PROP_SPOTS.has(x.spot)) return { spot: x.spot, p: x.at, dest: x.dest };
   const c = cellOf(from);
   return { spot: x.spot, p: cellTile(c.x, c.y) };
@@ -192,5 +204,5 @@ export function refOf(x: { spot: string; at: Pos; dest?: number }, from: Pos): O
 export function findObject(objs: HitObj[], ref: ObjRef, clues: Pos[] = []): HitObj | null {
   const same = (a: Pos, b: Pos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 2;
   if (ref.spot === 'clue') { const c = clues.find((q) => same(q, ref.p)); return c ? clueObject(c) : null; }
-  return objs.find((o) => o.spot === ref.spot && (ref.dest !== undefined && o.dest !== undefined ? o.dest === ref.dest : same(o.p, ref.p))) ?? null;
+  return objs.find((o) => o.spot === ref.spot && o.piece === ref.piece && (ref.dest !== undefined && o.dest !== undefined ? o.dest === ref.dest : same(o.p, ref.p))) ?? null;
 }

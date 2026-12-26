@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, SLEEP_FF } from './sim';
+import { DRAIN, scheduleTarget, serving, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, SLEEP_FF } from './sim';
 import { glide } from './simCore';
 import { SCALE, VIEW, centre, dist } from './world';
 import { PIGEONS, flockState, flocksOf } from './pigeons';
@@ -776,7 +776,7 @@ describe('night: light and dark (decision 99)', () => {
   it('lamps light their corner, the middle of a block stays dark, and daytime is all light', () => {
     const s = newSim(3);
     calm(s);
-    const L = districtLight(s.d), g = CITY[s.d].grid;
+    const L = districtLight(s.d, s.t), g = CITY[s.d].grid;
     const lamp = L.sources.find((l) => l.kind === 'lamp')!;
     expect(lamp).toBeTruthy();
     expect(L.map[Math.floor(lamp.y) * g.W + Math.floor(lamp.x)]).toBeGreaterThan(0.85);
@@ -803,7 +803,7 @@ describe('night: light and dark (decision 99)', () => {
   it('a blackout at night puts every lamp out; by day it changes nothing', () => {
     const s = newSim(3);
     calm(s);
-    const lamp = districtLight(s.d).sources.find((l) => l.kind === 'lamp')!;
+    const lamp = districtLight(s.d, s.t).sources.find((l) => l.kind === 'lamp')!;
     s.t = START + 15 * 60;
     expect(ambientLight(s, lamp)).toBeGreaterThan(0.85);
     s.jokers = ['blackout'];
@@ -953,7 +953,7 @@ describe('idle actions and café staff (playtest feedback)', () => {
   });
   it('every café has a barista inside and most a server on the terrace, at work by day and home at night', () => {
     const s = newSim(42);
-    const staff = s.people.flat().filter((n) => n.staff);
+    const staff = s.people.flat().filter((n) => n.staff?.job === 'server' || (n.staff?.job === 'barista' && n.staff.shift[0] === 7));
     expect(staff.some((n) => n.staff!.job === 'barista')).toBe(true);
     expect(staff.some((n) => n.staff!.job === 'server')).toBe(true);
     s.t = DAY + 12 * 60;
@@ -971,7 +971,8 @@ describe('idle actions and café staff (playtest feedback)', () => {
       const verb = c === 'i' ? 'tap' : 'sink';
       const o = spotsNear(s, at).find((x) => x.verb === verb)!;
       expect(o.wait).toBeUndefined();
-      s.runner.pos = CITY[s.d].grid.nearestWalkable(at);
+      // The shop is shut: its water comes through the hatch in the door, asked for from the street.
+      s.runner.pos = { ...o.at };
       s.runner.needs.thirst = 20;
       queue(s, { kind: 'spot', at: o.at, spot: o.spot, verb });
       run(s, 15);
@@ -1045,7 +1046,7 @@ describe('crowd cover (playtest feedback)', () => {
 });
 
 describe('free food any time (playtest feedback)', () => {
-  it('soup and leftovers are served in longer windows, and asked for at any hour with 85% / 25% odds; a no means a short wait', () => {
+  it('soup and leftovers are always given in their windows, and never outside them (decision 216: no hidden dice)', () => {
     const s = newSim(8);
     const at = (h: number) => { s.t = START - 8 * 60 + h * 60; return s; };
     expect(serving(at(14.5), 'soup')).toBe(true);
@@ -1054,8 +1055,8 @@ describe('free food any time (playtest feedback)', () => {
     expect(serving(at(22.5), 'leftovers')).toBe(true);
     expect(serving(at(12), 'leftovers')).toBe(false);
     const rate = (h: number) => {
-      let got = 0;
-      for (let seed = 1; seed <= 120; seed++) {
+      let got = 0, asked = 0;
+      for (let seed = 1; seed <= 12; seed++) {
         const x = newSim(seed); calm(x);
         const g = CITY[x.d].grid, z = g.spots('z')[0];
         if (!z) continue;
@@ -1064,14 +1065,13 @@ describe('free food any time (playtest feedback)', () => {
         queue(x, { kind: 'spot', at: z, spot: 'shelter', verb: 'soup' });
         run(x, 12);
         if (x.runner.needs.hunger > 50) got++;
-        else expect(x.cooldown.soup - x.t).toBeLessThanOrEqual(FREE_FOOD.retry);
+        else expect(x.cooldown.soup).toBe(0);
+        asked++;
       }
-      return got / 120;
+      return got / asked;
     };
-    expect(rate(12)).toBeGreaterThan(0.7);
-    const off = rate(16);
-    expect(off).toBeGreaterThan(0.1);
-    expect(off).toBeLessThan(0.4);
+    expect(rate(12)).toBe(1);
+    expect(rate(16)).toBe(0);
   });
 });
 

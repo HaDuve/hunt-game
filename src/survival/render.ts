@@ -31,7 +31,7 @@ import type { TitleScene } from './titleScene';
 import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
-import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runningOn, onboardK, type Onboard } from './sim';
+import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runningOn, onboardK, type Onboard } from './sim';
 import { glide } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -1629,7 +1629,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // Lamps, lit doorways and phone booths throw pools of light on the ground (the same sources the rules use, decision 99).
   // A copy: headlights (decision 188) join the district's lamps for this frame.
-  const lights = nightK > 0 && !RS.blackoutNow ? [...districtLight(s.d).sources] : [];
+  const lights = nightK > 0 && !RS.blackoutNow ? [...districtLight(s.d, s.t).sources] : [];
   // Rumoured clue areas, path preview, fog on the ground.
   for (const c of s.clues) {
     if (c.d !== s.d || !c.known || lid) continue;
@@ -2220,7 +2220,7 @@ export const STAGE_HOUR = 23.8;
 /** The crew's hideout (decision 159): the 3D renderer shows the server room set and the four of you as figures; only the name plates are 2D. */
 function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: District, now: number, dtMs: number) {
   const st = v.stage!, f = st.frame, g = d.grid;
-  fog3(s, g, g.fov(s.runner.pos));
+  fog3(s, g, g.fov(eyesAt(s)));
   RS.frameDt = dtMs;
   // The crew move and act like people in a run: the same walk and run cycles (animate) and the same action clips (pose.ts).
   const ca = st.crewAlpha ?? 1;

@@ -1,23 +1,23 @@
 {
  "0:oldtown": {
-  "sources": 37,
-  "sourcesSha": "ac678a2b5dacccf27594bde1a50bfed1862d810107810d3b2a0577d500f9a2a8",
-  "mapSha": "f59031c97730734b4d606c2ad03530e8bc80da1dfa35c9accd8a37e6798e06be"
+  "sources": 35,
+  "sourcesSha": "f57d7b2c4b593acc86f292e1b9896b376f2892acb5d6c50ba1e73a024b5eb8ee",
+  "mapSha": "6892039fa6c6bbf6d8fa0fb1276f7df268734396e7a9a8c461423f60e1f8ad98"
  },
  "0:downtown": {
-  "sources": 36,
-  "sourcesSha": "fb285c4ff234cd4178e243d01351ae6d478be524fc8be0d40761b144ffaa57b1",
-  "mapSha": "2c1b35d8b265d84c281b6d9c1ff62c88c5de7bf4ea1f10c1758aac6bd3e015b3"
+  "sources": 34,
+  "sourcesSha": "03a0cd1c76d8f842c83317fc5219a3244b069a270711b093184ffdec1708104f",
+  "mapSha": "04a9385cd0e814f630457fcc3be12dcb786c0d8be947283a2fba3dae4829bd06"
  },
  "0:harbor": {
-  "sources": 34,
-  "sourcesSha": "90dacca543bbdd4fdd1ddfe2c260d3dfca7acf03e7bb399a2fa8cc3f31fdb678",
-  "mapSha": "ac6e7c67b64de8cffeddaef202a0d1aea0c2515e7c97d0eafc6a546444d80139"
+  "sources": 33,
+  "sourcesSha": "1f59ea5a82b198d1fc77048a63f372e037bdea60cd31ea8f2796aa0f3770e97e",
+  "mapSha": "bc97869493bafedc53d8e84b8a48c7a3592895290e9cc2c7f8b3366f9b971f4a"
  },
  "1:riverside": {
-  "sources": 34,
-  "sourcesSha": "a4ffdfb6219db9221af33c2c28dc1f9cda62759a110127e81edf8615abf86f37",
-  "mapSha": "373d3c5e81cde600f96a7ee793f9011dd8b8570c23fbeb5da56d24170fb6d8c2"
+  "sources": 32,
+  "sourcesSha": "23e56c228f7b95144687df6ede9d6bcd72bcdb91325411daeb14ee83f94c324d",
+  "mapSha": "f4221e2f8a240a363f8e11663b5905de176b882d8f2da2464745ca7814dddb96"
  },
  "1:market": {
   "sources": 38,
@@ -25,9 +25,9 @@
   "mapSha": "93fc5edac828a16d1e331b5f5e83d9840d0d5f08ae050bac0f233bb7939cc505"
  },
  "1:campus": {
-  "sources": 35,
-  "sourcesSha": "313911674e76031bce176d8c6cd05606024536522b071383fb5a1bac6a50dee1",
-  "mapSha": "e9629c63a34aaa5b8bd5adca4733d4b8cd3eefe22f90f5bff855c1a82643db08"
+  "sources": 31,
+  "sourcesSha": "7d0f52583080e1c8b085333cbe76c9dd0d68fe70dffb918fb59dffcfc6ddc07a",
+  "mapSha": "553a5a1a29f30b541536b29d7d5ed295b015e47cee6614f69eb03380ffb4a64e"
  },
  "2:station": {
   "sources": 35,
@@ -50,9 +50,9 @@
   "mapSha": "0f0aa5d86d10754d65540305504042e369f0b78994f06ca1a7ddd7cd9157a1fa"
  },
  "3:civic": {
-  "sources": 55,
-  "sourcesSha": "b896cedbb9e41c1659a376107c147620fe9e2131fb5b39efbb615ddf4339f520",
-  "mapSha": "7c18c098e36a78bf2723bb53d24aafe1484e48cf2501e3fa932b604c39ef0230"
+  "sources": 52,
+  "sourcesSha": "6393200b944f6f6e768b379d2a1a7023afa6bacf070e017c96aa318f9b27ad77",
+  "mapSha": "bb7c52395271988f7c2cfa6e689c68c5af6f9859336267c4f1caf53c22b78abd"
  },
  "3:underpass": {
   "sources": 22,

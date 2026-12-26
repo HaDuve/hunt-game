@@ -354,6 +354,8 @@ const ALIAS: Record<string, string> = {
   tap: 'drink', sink: 'drink', dryer: 'search', nap: 'sleep', bed: 'sleep',
   jack: 'tip', pick: 'search', dealJoker: 'ask', dealMeal: 'askFood', dealShard: 'ask',
   descend: 'climb',
+  // The pieces of a room (decision 216).
+  snack: 'pickup', bread: 'pickup', trays: 'pickup', jacket: 'search', records: 'search', picklock: 'search', ticket: 'read', play: 'tip', watch: 'sit:cafeIn', crowd: 'stand', restroom: 'drink',
   // Traffic: the phone out to hack a parked car (the fake-tip clip).
   alarm: 'tip',
   // The parts of the street test are variants (`act:cup`); without one, just wait.

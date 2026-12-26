@@ -103,7 +103,7 @@ describe('meta-progression', () => {
   it('makes the new districts play differently: dark yards, a bright strip, an extra patrol in the civic quarter', () => {
     const run = (key: (typeof KINDS)[number]['key']) => {
       const s = newSim(9, { run: 2, keys: ['oldtown', key, 'harbor'], mirror: false, layout: planCity(3, rngOf(1)), start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
-      const lamps = districtLight(1).sources.filter((x) => x.kind === 'lamp').length;
+      const lamps = districtLight(1, 23 * 60).sources.filter((x) => x.kind === 'lamp').length;
       return { lamps, hunters: s.hunters.filter((h) => h.district === 1).length };
     };
     const base = run('downtown'), yards = run('yards'), strip = run('strip'), civic = run('civic');

@@ -5,7 +5,7 @@ import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
-  bagReady, getOff, inChase, loopOrder, loopRisk, NEED_OK,
+  bagReady, cupComing, roomOffers, getOff, inChase, loopOrder, loopRisk, NEED_OK,
   setSprint,
 } from './sim';
 import { markOf, takeStep } from './flow';
@@ -96,7 +96,7 @@ function threat(s: SimState, m: Mind) {
 /** Pick a tile far from every hunter and out of their sight. */
 function hideSpot(s: SimState, m: Mind): Pos {
   let best = s.runner.pos, score = -1;
-  const nk = nightK(s.t), light = districtLight(s.d).map, W = grid(s).W;
+  const nk = nightK(s.t), light = districtLight(s.d, s.t).map, W = grid(s).W;
   for (let i = 0; i < 60; i++) {
     const F = grid(s).FLOOR;
     const p = F[Math.floor(r01(m) * F.length)];
@@ -281,7 +281,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     m.goal = '';
   }
   /** Nearest place of a kind that lets you do it now (cooldowns, night shut-offs, full shelters). */
-  const nearOk = (ps: Pos[], verb: SpotVerb) => nearestPos(r.pos, ps.filter((p) => spotWait(s, verb, p).wait === 0));
+  const nearOk = (ps: Pos[], verb: SpotVerb) => nearestPos(r.pos, ps.filter((p) => roomOffers(s, verb, p) && spotWait(s, verb, p).wait === 0));
   // 2. Disguise first, and a fresh one once the hunters know this outfit.
   if (r.look === 'hacker' || (outfitKnown(s) && !huntersHere(s).some((h) => h.mode !== 'patrol'))) {
     const bags = people.filter((p) => bagReady(s, p)).map((n) => ({ at: n.pos, a: { kind: 'npc', npc: n.id, verb: 'bag' } as Action }));
@@ -308,9 +308,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (n && r01(m) < 0.5) return talk(n);
     const f = nearOk(FOUNTAINS[d], 'drink');
     const shop = nearOk(SHOPS[d], 'tap');
-    if (shop && h >= 7 && h < 21 && (!f || dist(shop, r.pos) < dist(f, r.pos)) && r01(m) < 0.7) return set('thirst', { kind: 'spot', at: shop, spot: 'shop', verb: 'tap' });
+    if (shop && (!f || dist(shop, r.pos) < dist(f, r.pos)) && r01(m) < 0.7) return set('thirst', { kind: 'spot', at: shop, spot: 'shop', verb: 'tap' });
     const cin = nearOk(CAFES_IN[d], 'order');
-    if (cin && h >= 7 && h < 23 && (!f || dist(cin, r.pos) < dist(f, r.pos)) && (!f || r01(m) < 0.7)) return set('thirst', { kind: 'spot', at: cin, spot: 'cafeIn', verb: 'order' });
+    if (cin && cupComing(s, 'cafeIn', cin) && (!f || dist(cin, r.pos) < dist(f, r.pos)) && (!f || r01(m) < 0.7)) return set('thirst', { kind: 'spot', at: cin, spot: 'cafeIn', verb: 'order' });
     if (!f) { const p2 = giver('water', 99); if (p2) return talk(p2); return; }
     return set('thirst', { kind: 'spot', at: f, spot: 'fountain', verb: 'drink' });
   }
@@ -319,8 +319,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (busyWith('hunger')) return;
     const n = nearest(r.pos, people.filter((p) => willing(s, p) && p.stock.food > 0 && (p.favourAt ?? 0) <= s.t && !p.staff && !p.fixer && dist(p.pos, r.pos) < 30));
     if (n && (N.hunger > 15 || r01(m) < 0.6)) return talk(n);
-    const sh = nearestPos(r.pos, SHELTERS[d]);
-    if (sh && serving(s, 'soup') && s.t >= s.cooldown.soup && dist(sh, r.pos) < 70) return set('hunger', { kind: 'spot', at: sh, spot: 'shelter', verb: 'soup' });
+    const sh = nearOk(SHELTERS[d], 'soup');
+    if (sh && dist(sh, r.pos) < 70) return set('hunger', { kind: 'spot', at: sh, spot: 'shelter', verb: 'soup' });
     const cafe = nearestPos(r.pos, CAFES[d]);
     if (cafe && serving(s, 'leftovers') && s.t >= s.cooldown.leftovers && dist(cafe, r.pos) < 60 && r01(m) < 0.6) return set('hunger', { kind: 'spot', at: cafe, spot: 'cafe', verb: 'leftovers' });
     if (N.hunger < 25 || r01(m) < 0.3) return set('hunger', { kind: 'spot', at: nearestPos(r.pos, BINS[d]), spot: 'bin', verb: 'search' });
@@ -331,10 +331,10 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const hosting = h >= 20 || h < 6, host = !hosting ? undefined : nearest(r.pos, people.filter((p) => p.stock.couch > 0 && (p.bigAt ?? 0) <= s.t && !p.staff && !p.fixer && ['loyal', 'friendly', 'tired'].includes(mood(s, p))));
     if (host && dist(host.pos, r.pos) < 30) return talk(host);
     const bed = nearOk(SHELTERS[d], 'bed');
-    if (bed && (h >= 20 || h < 8) && dist(bed, r.pos) < 90) return set('sleep', { kind: 'spot', at: bed, spot: 'shelter', verb: 'bed' });
+    if (bed && dist(bed, r.pos) < 90) return set('sleep', { kind: 'spot', at: bed, spot: 'shelter', verb: 'bed' });
     const loyal = s.npcs.find((p) => p.loyal && p.stock.couch > 0);
     if (loyal && hosting && (loyal.bigAt ?? 0) <= s.t && r01(m) < 0.5) return talk(loyal);
-    const L = districtLight(d).map, W = g.W;
+    const L = districtLight(d, s.t).map, W = g.W;
     const b = night
       ? BEDS[d].filter((x) => dist(x, r.pos) < 60).sort((x, y) => (L[Math.floor(x.y) * W + Math.floor(x.x)] - L[Math.floor(y.y) * W + Math.floor(y.x)]) * 40 + dist(x, r.pos) * 0.1 - dist(y, r.pos) * 0.1)[0] ?? nearestPos(r.pos, BEDS[d])
       : nearestPos(r.pos, BEDS[d]);
@@ -441,7 +441,7 @@ function countToast(text: string, L: Record<Loop, number>) {
     else if (x.startsWith('📌')) L.notices++;
     else if (x.includes('new outfit')) L.clothes++;
     else if (x.includes('bag of pastries')) L.leftovers++;
-    else if (x.includes('tap in the back')) L.shopTap++;
+    else if (x.includes('tap in the back') || x.includes('through the hatch')) L.shopTap++;
     else if (x.includes('glass of tap water')) L.cup++;
     else if (x.includes('bowl of soup')) L.soup++;
     else if (x.includes('A bed in the shelter')) L.shelterBed++;

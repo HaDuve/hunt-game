@@ -190,7 +190,8 @@ describe('the simulation night light map is untouched (who can see you)', () => 
     const snap = JSON.parse(readFileSync(join(__dirname, 'snapshots/night-light.json'), 'utf8')) as Record<string, { sources: number; sourcesSha: string; mapSha: string }>;
     const got: typeof snap = {};
     eachDistrict((d, j, grp) => {
-      const L = districtLight(j);
+      // Half past nine in the evening; doorways of closed places throw no light (decision 216).
+      const L = districtLight(j, 21.5 * 60);
       got[`${grp}:${d.key}`] = { sources: L.sources.length, sourcesSha: createHash('sha256').update(JSON.stringify(L.sources)).digest('hex'), mapSha: createHash('sha256').update(Buffer.from(L.map.buffer, L.map.byteOffset, L.map.byteLength)).digest('hex') };
     });
     expect(Object.keys(got).length).toBeGreaterThanOrEqual(KINDS.length);

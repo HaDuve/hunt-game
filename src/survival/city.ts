@@ -4,7 +4,8 @@
 // district's north side always leads to the district drawn north of it. Not every pair that touches has a road (a canal,
 // a rail cut or an expressway is in the way); only the metro and the vans skip the map.
 import { DISTRICT_NEON } from './neon';
-import { Cell, Grid, Pos, RoadAxis, SCALE, centre } from './world';
+import { Cell, Grid, INDOOR, Pos, RoadAxis, SCALE, centre } from './world';
+import { type PlaceKind, kindOf as placeKind } from './places';
 import { t, localize } from './i18n';
 
 /** Cells per district side: streets every 4th row/column, 3×3 cell blocks between them, and a one-cell ring of buildings
@@ -317,7 +318,7 @@ function rng(seed: number) {
   };
 }
 
-function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>): { rows: string[]; looks: Uint8Array } {
+function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>): { rows: string[]; looks: Uint8Array; places: Map<number, PlaceKind> } {
   // Seeded by kind, so a district looks the same every run and players can learn it.
   const r = rng(1234 + def.kind * 977);
   const blocks: string[] = [];
@@ -329,7 +330,7 @@ function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>): { rows
   }
   const inside = (x: number, y: number) => x >= EDGE && y >= EDGE && x < CW - EDGE && y < CH - EDGE;
   const g: Cell[][] = Array.from({ length: CH }, (_, y) => Array.from({ length: CW }, (_, x) => (inside(x, y) && ((x - EDGE) % 4 === 0 || (y - EDGE) % 4 === 0) ? '.' : '#') as Cell));
-  const looks = new Uint8Array(CW * CH);
+  const looks = new Uint8Array(CW * CH), places = new Map<number, PlaceKind>();
   blocks.forEach((kind, i) => {
     const bx = i % BLOCKS_X, by = Math.floor(i / BLOCKS_X);
     const opts = VARIANTS[kind];
@@ -339,10 +340,11 @@ function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>): { rows
       const cx = EDGE + bx * 4 + 1 + x, cy = EDGE + by * 4 + 1 + y;
       g[cy][cx] = t[y][x] as Cell;
       looks[cy * CW + cx] = look;
+      if (INDOOR.has(t[y][x] as Cell)) places.set(cy * CW + cx, placeKind(t[y][x], kind));
     }
   });
   for (const side of Object.keys(gates) as Side[]) for (const c of GATES[side]) g[c.y][c.x] = 'G';
-  return { rows: g.map((row) => row.join('')), looks };
+  return { rows: g.map((row) => row.join('')), looks, places };
 }
 
 /** The street grid (owner QA, Dec 2026: traffic): a column or row of cells every 4th one, inside the edge ring. */
@@ -364,6 +366,8 @@ export type District = DistrictDef & {
   grid: Grid; streets: Pos[]; patrol: Pos[]; hasSubway: boolean; hasVans: boolean;
   /** Per cell (y * CW + x), how its block's buildings look: an index into LOOKS, 0 the district's usual (decision 137). */
   looks: Uint8Array;
+  /** What each room is (places.ts), by its cell (y * CW + x). */
+  places: Map<number, PlaceKind>;
 };
 
 // Busier streets: each district's cast plays twice over (different homes, jobs and parks).
@@ -378,7 +382,7 @@ export const SUBWAY: number[] = [];
 export const BARRIERS: { a: number; b: number; kind: Barrier }[] = [];
 /** How many columns and rows of squares the map spans (the classic city counts as 3×3). */
 export const CITY_SHAPE = { cols: 3, rows: 3 };
-const grids = new Map<string, { grid: Grid; looks: Uint8Array }>();
+const grids = new Map<string, { grid: Grid; looks: Uint8Array; places: Map<number, PlaceKind> }>();
 /** Lay out this run's city: the districts in order, on `layout`'s squares (or the classic four spots), optionally
  *  mirrored left to right. */
 export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayout) {
@@ -402,12 +406,12 @@ export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayo
     }
     const sig = `${key}|${Object.keys(gates).sort().join('')}`;
     let built = grids.get(sig);
-    if (!built) { const l = layout_(def, gates); built = { grid: new Grid(l.rows, def.lamps, roadAxis), looks: l.looks }; grids.set(sig, built); }
-    const { grid, looks } = built;
+    if (!built) { const l = layout_(def, gates); built = { grid: new Grid(l.rows, def.lamps, roadAxis), looks: l.looks, places: l.places }; grids.set(sig, built); }
+    const { grid, looks, places } = built;
     // Spots people are put down on directly: on a tile they can stand on, beside a tree or a lamp post standing there.
     const streets = grid.spots('.').map((p) => grid.nearestWalkable(p));
     const entry: District = {
-      ...def, id, gates, grid, looks, streets, map, cell,
+      ...def, id, gates, grid, looks, places, streets, map, cell,
       patrol: [...streets, ...grid.spots('P').map((p) => grid.nearestWalkable(p))],
       hasSubway: grid.cells('S').length > 0,
       hasVans: grid.cells('V').length > 0,

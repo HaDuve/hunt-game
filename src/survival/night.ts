@@ -1,8 +1,9 @@
 // Night: how dark it is, where light falls, and the hunters' flashlights (decisions 99–102, 130, 137).
 // Pure reads of the sim state: the sim ticks the flashlights (runNight in sim.ts), the renderer and the bot read the light.
-import { CITY } from './city';
+import { CITY, type District } from './city';
+import { kindOf, stateAt } from './places';
 import { lampAt } from './props';
-import { Cell, Pos, SCALE, doorFacing } from './world';
+import { Cell, INDOOR, Pos, SCALE, doorFacing } from './world';
 import type { Hunter, SimState } from './sim';
 import { localize } from './i18n';
 
@@ -32,26 +33,43 @@ export const NIGHT = {
 /** Where light comes from in a district: street lamps on block corners, lit doorways of indoor places, phone booths. */
 export type LightSource = { x: number; y: number; r: number; k: number; kind: 'lamp' | 'door' | 'phone' };
 // Keyed by the district's grid: the city is rebuilt every run, so an index alone would go stale.
-const lightCache = new WeakMap<object, { sources: LightSource[]; map: Float32Array }>();
+type Light = { sources: LightSource[]; map: Float32Array };
+const lightCache = new WeakMap<object, Map<string, Light>>();
 /** Lamp cells: the same corners the renderer puts a lamp post on. */
 export const isLampCell = (rows: string[], x: number, y: number, lamps = 1) => rows[y]?.[x] === '.' && lampAt(x, y, lamps);
 /** Street lamps stand on every other street crossing (counted from inside the ring of edge buildings); a bright
  *  district (`lamps` 2) lights every crossing, a dark one (0.5) every fourth (decision 130). */
 /** Street lamps on block corners: placed in props.ts, which the walkable grid reads too (lamp posts are solid). */
 export { lampAt };
-/** The district's light, worked out once (lamps don't move): per tile, 0 (dark) to 1 (under a lamp). */
-export function districtLight(d: number) {
-  const hit = lightCache.get(CITY[d].grid);
+/** The light a room's door throws on the street: none from a closed place, but for a night hatch (decision 216). */
+const doorLit = (d: District, x: number, y: number, h: number) => {
+  const f = doorFacing(d.grid.rows, x, y);
+  if (!f) return false;
+  const c = { x: x - f[0], y: y - f[1] }, cell = d.grid.rows[c.y]?.[c.x] as Cell;
+  return !INDOOR.has(cell) || stateAt(d.places?.get(c.y * d.grid.CW + c.x) ?? kindOf(cell), h) !== 'closed';
+};
+/** The district's light at minute `tm`: per tile, 0 (dark) to 1 (under a lamp). Lamps never move and doors go dark on the
+ *  hour, so it is worked out once for each set of lit doors. */
+export function districtLight(d: number, tm: number): Light {
+  const h = Math.floor((((tm / 60) % 24) + 24) % 24), key = `h${h}`;
+  let hits = lightCache.get(CITY[d].grid);
+  if (!hits) lightCache.set(CITY[d].grid, (hits = new Map()));
+  const hit = hits.get(key);
   if (hit) return hit;
-  const g = CITY[d].grid, rows = g.rows, src: LightSource[] = [];
+  const out = makeLight(CITY[d], h), sig = out.sources.map((l) => `${l.x},${l.y}`).join(';'), same = hits.get(sig) ?? out;
+  hits.set(sig, same); hits.set(key, same);
+  return same;
+}
+function makeLight(D: District, h: number): Light {
+  const g = D.grid, rows = g.rows, src: LightSource[] = [];
   for (let y = 0; y < g.CH; y++)
     for (let x = 0; x < g.CW; x++) {
       const c = rows[y][x] as Cell;
-      if (isLampCell(rows, x, y, CITY[d].lamps)) src.push({ x: (x + 0.15) * SCALE, y: (y + 0.15) * SCALE, ...NIGHT.lamp, kind: 'lamp' });
+      if (isLampCell(rows, x, y, D.lamps)) src.push({ x: (x + 0.15) * SCALE, y: (y + 0.15) * SCALE, ...NIGHT.lamp, kind: 'lamp' });
       if (c === 'T') src.push({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE, ...NIGHT.phone, kind: 'phone' });
       // A doorway: light spills out of a room's door, on the side it faces (decision 137).
       const f = c === 'd' ? doorFacing(rows, x, y) : null;
-      if (f) src.push({ x: (x + 0.5 + f[0] * 0.5) * SCALE, y: (y + 0.5 + f[1] * 0.5) * SCALE, ...NIGHT.door, kind: 'door' });
+      if (f && doorLit(D, x, y, h)) src.push({ x: (x + 0.5 + f[0] * 0.5) * SCALE, y: (y + 0.5 + f[1] * 0.5) * SCALE, ...NIGHT.door, kind: 'door' });
     }
   const map = new Float32Array(g.W * g.H);
   for (const l of src) {
@@ -66,9 +84,7 @@ export function districtLight(d: number) {
         map[i] = Math.min(1, 1 - (1 - map[i]) * (1 - v));
       }
   }
-  const out = { sources: src, map };
-  lightCache.set(g, out);
-  return out;
+  return { sources: src, map };
 }
 /** Where a hunter is looking right now: their heading plus a look-around sweep, wide while searching or standing still. */
 export const sweepWant = (h: Hunter) => (h.mode !== 'patrol' || !h.path.length ? NIGHT.sweep.wide : NIGHT.sweep.narrow);
@@ -91,7 +107,7 @@ export function ambientLight(s: SimState, p: Pos) {
   const k = nightK(s.t);
   if (k <= 0) return 1;
   const g = CITY[s.d].grid, x = Math.max(0, Math.min(g.W - 1, Math.floor(p.x))), y = Math.max(0, Math.min(g.H - 1, Math.floor(p.y)));
-  const base = s.t < s.blackoutUntil ? 0 : districtLight(s.d).map[y * g.W + x];
+  const base = s.t < s.blackoutUntil ? 0 : districtLight(s.d, s.t).map[y * g.W + x];
   // Fading in at dusk: the dark only matters as much as it is night.
   return 1 - k * (1 - base);
 }

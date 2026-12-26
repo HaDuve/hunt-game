@@ -6,6 +6,7 @@ import { CITY, District, EDGE } from './city';
 import { DIRS8, Grid, Pos, SCALE, dist, stepLength } from './world';
 import { ROOF, roofsOf, seesAcross, type Roofs } from './roofs';
 import { vehicleAt, vehicleHides } from './traffic';
+import { within } from './places';
 import { t } from './i18n';
 
 // ---------- tuning the kernel and rivals.ts share ----------
@@ -141,10 +142,14 @@ export function walk(s: SimState, m: Mover, speed: number, dt: number, solid: (p
 }
 // Progress carries over a re-plan (hunters re-plan every game minute mid-chase), so no partial step is lost.
 export const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.nearestWalkable(to)); if (!m.path.length) m.progress = 0; };
-export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || !!s.travel || s.onboard?.phase === 'drive';
+/** Behind the locked door of a restroom (decision 216). */
+export const inRestroom = (s: SimState) => s.runner.idle?.verb === 'restroom';
+export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || inRestroom(s) || !!s.travel || s.onboard?.phase === 'drive';
 export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d && h.mode === 'chase');
 /** Bedtime (22:00–07:00): people walk to their own door and go in. Inside they can't be seen, met, or questioned. */
 export const bedtime = (tm: number) => { const h = hour(tm); return h >= 22 || h < 7; };
+/** At work: whoever runs a room is at their post, and not in bed, for as long as it says (decision 216). */
+export const onShift = (n: Npc, tm: number) => !!n.staff && within((((tm / 60) % 24) + 24) % 24, n.staff.shift);
 /** The street tile at a person's front door (home is the house cell itself). */
 const doors = new WeakMap<Npc, { home: Pos; door: Pos }>();
 export const doorOf = (n: Npc) => {
@@ -154,7 +159,7 @@ export const doorOf = (n: Npc) => {
   doors.set(n, { home: n.home, door });
   return door;
 };
-export const npcInBed = (s: SimState, n: Npc) => bedtime(s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
+export const npcInBed = (s: SimState, n: Npc) => bedtime(s.t) && !onShift(n, s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
 export function note(s: SimState, kind: LogKind, text: string, extra: Partial<LogEntry> = {}) {
   s.log.push({ t: s.t, d: s.d, kind, text, ...extra });
 }

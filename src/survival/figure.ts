@@ -4,7 +4,7 @@
 import { Appearance } from './meta';
 import { Pos } from './world';
 import { clipFor, drive, ease, playing, poseState, type PoseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
-import { DURATION, Npc, SimState, inChase } from './sim';
+import { pieceMid, DURATION, Npc, SimState, inChase } from './sim';
 import { hash } from './props';
 import { HAIR, ROLE_COLOR, SHARD, SKIN, roundRect, shade } from './paint';
 import type { View } from './render';
@@ -370,10 +370,10 @@ export function runnerPose(s: SimState, a: Anim, now: number): Float32Array | nu
   if (cur && cur.action.kind !== 'walk') {
     want = clipFor(cur.action.verb, cur.action.kind === 'spot' ? cur.action.spot : undefined);
     u = Math.max(0, Math.min(1, 1 - cur.left / ((s.street && cur.of) || DURATION[cur.action.verb] || 1)));
-    faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.at);
+    faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.kind === 'spot' && cur.action.piece ? pieceMid(cur.action.at, cur.action.piece) : cur.action.at);
   } else if (r.sleep) want = 'sleep';
   else if (r.hiding) want = 'hidden';
-  else if (r.idle) { want = clipFor(r.idle.verb, r.idle.act ?? r.idle.spot); }
+  else if (r.idle) { want = clipFor(r.idle.verb, r.idle.act ?? r.idle.spot); if (r.idle.piece) faceTo(a, r.pos, pieceMid(r.pos, r.idle.piece)); }
   // Spotted: a start before you bolt.
   const chase = inChase(s);
   if (chase && !chaseWas && !r.sleep && !r.hiding) trigger(RPS, 'flinch', now);

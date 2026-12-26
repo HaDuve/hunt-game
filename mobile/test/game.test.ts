@@ -1285,7 +1285,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
   it('a loyal friend in a crowd comes first, for the mark and under a tap or the mouse (owner QA, Dec 2026)', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
-    const people = g.s.npcs.filter(Boolean);
+    const people = g.s.npcs.filter((n) => n && !n.staff);
     const n0 = people[0];
     people.forEach((n, i) => { n.pos = { x: n0.pos.x + (i % 5) * 0.2, y: n0.pos.y }; n.loyal = false; n.affinity = 0; n.informant = false; });
     g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n0.pos.x - 1, y: n0.pos.y }) };
