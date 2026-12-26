@@ -29,7 +29,7 @@ export type Joker =
   // Hiding.
   | 'jacket' | 'mask' | 'coldtrail' | 'scout'
   // Parkour.
-  | 'gloves' | 'zipclip' | 'dronejam' | 'springs'
+  | 'gloves' | 'dronejam' | 'springs'
   // Level-ups.
   | 'datatape' | 'focus' | 'coin' | 'implant';
 
@@ -67,7 +67,6 @@ export const JOKER_DEFS: Record<Joker, JokerDef> = localize({
   scout: { icon: '🚁', name: JOKER_NAME.scout, short: 'Look around by drone', text: 'You sit down, 20% harder to spot, and fly a drone over the streets for 30 seconds.', group: 'hide', tag: 'tech', rarity: 1, mins: 120 },
 
   gloves: { icon: '🧤', name: JOKER_NAME.gloves, short: 'Climb five times as fast', text: 'For 3 h you climb ladders five times as fast.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
-  zipclip: { icon: '🧗', name: JOKER_NAME.zipclip, short: 'Cables, no cooldown', text: 'For 3 h cables never need to cool down, and you ride them twice as fast.', group: 'parkour', tag: 'runner', rarity: 1, mins: 180 },
   dronejam: { icon: '🛸', name: JOKER_NAME.dronejam, short: 'No drones on the roofs', text: 'For 3 h roof heat stays at zero: no drone comes for you up there.', group: 'parkour', tag: 'tech', rarity: 1, mins: 180 },
   springs: { icon: '👟', name: JOKER_NAME.springs, short: 'More breath to sprint', text: 'Tunes your stride for 3 h: half again as much breath, and it comes back twice as fast.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
 
@@ -120,7 +119,6 @@ export const JOKER_FX = {
   /** `speed`: tiles a game minute at full push. `ease`: game minutes to get up to it. */
   scout: { notice: 0.8, speed: 4, ease: 1.2 },
   gloves: { k: 0.2 },
-  zipclip: { speed: 2 },
   springs: { breath: 1.5, recover: 2 },
   datatape: { level: 0.75 },
   focus: { xp: 2 },
