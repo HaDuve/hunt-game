@@ -24,7 +24,7 @@ function can3D(): boolean {
 
 /** Draw the portrait on `ctx` (W×H css px): the 3D snapshot on its backdrop and frame; without one, backdrop and frame only. Never throws.
  *  `again`: called once the person in it has arrived, to draw it then. */
-export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app: Appearance | undefined, o: { nemesis?: boolean; bare?: boolean; full?: boolean; hood?: string; rim?: string; cctv?: boolean }, again?: () => void) {
+export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app: Appearance | undefined, o: { nemesis?: boolean; bare?: boolean; full?: boolean; hood?: string; rim?: string; cctv?: boolean; unmasked?: boolean }, again?: () => void) {
   try {
     const req = portraitRequest(look, app, o, can3D(), snaps.failed);
     if (req.source === '3d') {
@@ -35,7 +35,7 @@ export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: numbe
       if (wait) wait.then(again, () => {});
       const snap = wait ? null : snaps.get(req.key, () => renderPortraitCanvas(req.model, px.w * 2, px.h * 2));
       if (snap) {
-        portraitBackdrop(ctx, W, H, o);
+        portraitBackdrop(ctx, W, H, o, look);
         const sh = H, sw = H * (snap.width / snap.height);
         ctx.drawImage(snap, (W - sw) / 2, 0, sw, sh);
         portraitFrame(ctx, W, H, look, o);
@@ -44,11 +44,11 @@ export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: numbe
     }
   } catch { /* any 3D failure: the empty frame below */ }
   ctx.clearRect(0, 0, W, H);
-  try { portraitBackdrop(ctx, W, H, o); portraitFrame(ctx, W, H, look, o); } catch { /* nothing to show */ }
+  try { portraitBackdrop(ctx, W, H, o, look); portraitFrame(ctx, W, H, look, o); } catch { /* nothing to show */ }
 }
 
 /** `w` × `h` in design points: drawn at the Interface size's screen size, so it stays sharp. */
-export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12, ring, bare, full, fade, hood, rim, cctv }: { rim?: string; cctv?: boolean; look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
+export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12, ring, bare, full, fade, hood, rim, cctv, unmasked }: { /** An officer with the helmet off. */ unmasked?: boolean; rim?: string; cctv?: boolean; look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
   const w = Math.round(u(dw)), h = Math.round(u(dh));
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
@@ -59,10 +59,10 @@ export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     let live = true;
-    const paint = () => { if (!live) return; ctx.clearRect(0, 0, w, h); paintPortrait(ctx, w, h, look, app, { nemesis, bare, full, hood, rim, cctv }, paint); };
+    const paint = () => { if (!live) return; ctx.clearRect(0, 0, w, h); paintPortrait(ctx, w, h, look, app, { nemesis, bare, full, hood, rim, cctv, unmasked }, paint); };
     paint();
     return () => { live = false; };
-  }, [look, app, nemesis, w, h, bare, full, hood, rim, cctv]);
+  }, [look, app, nemesis, w, h, bare, full, hood, rim, cctv, unmasked]);
   return <canvas ref={ref} style={{ width: w, height: h, borderRadius: u(radius), display: 'block', boxShadow: ring, flex: 'none', ...(fade ? FADE : null) }} />;
 }
 /** Fades out to the left and bottom (the end screen's art, decision 92). */

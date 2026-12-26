@@ -6,7 +6,7 @@ import { PLACES } from '../places';
 import { portraitKey } from '../portrait3d';
 import { defaultSetup, newSim } from '../sim';
 import { modelOf, posed, type Person } from './actors';
-import { AT_WORK, CAST, FOLKS, castOf, type Folk } from './casting';
+import { AT_WORK, CAST, FOLKS, castOf, faceOf, unmasked, type Folk } from './casting';
 import { PHONE_DETAIL } from './clay';
 import { load, type FolkKey, type Scan } from './folk';
 import { FOLK } from './folk/index';
@@ -29,6 +29,17 @@ describe('people', () => {
       expect(Math.min(...ys), name).toBeGreaterThan(-0.6); expect(Math.min(...ys), name).toBeLessThan(0.4);
       expect(Math.max(...ys), name).toBeGreaterThan(26); expect(Math.max(...ys), name).toBeLessThan(31);
       expect(Math.abs(Math.max(...zs) + Math.min(...zs)), name).toBeLessThan(1.6);
+    }
+  });
+  it('officers take their helmets off: a woman or a man as their look says, a dozen faces, a whole head on a body without one', () => {
+    const faces = new Set<FolkKey>();
+    for (let skin = 0; skin < 6; skin++) for (let hair = 0; hair < 8; hair++) for (const len of [0, 1, 2, 3] as const) for (const beard of [false, true]) faces.add(faceOf(app({ skin, hair, len, beard })));
+    expect(faces.size).toBe(13); expect(faceOf(app({ len: 3 }))).toMatch(/F$/); expect(faceOf(app({ len: 0 }))).toMatch(/M$/); expect(faceOf(app({ beard: true, len: 3 }))).toMatch(/M$/);
+    for (const f of faces) {
+      const u = unmasked(scans.hunter, scans[f]), on = (m: typeof u.body, scan: number) => { let n = 0; for (const i of m.index) if (i < scan && m.a.aBone[i] === B.head) n++; return n; };
+      expect(on(u.head, scans[f].n), f).toBeGreaterThan(900); expect(on(u.body, scans.hunter.n), f).toBeLessThan(120);
+      // Bare from the neck up: no mask, no goggles, no hat among the gear.
+      for (let i = scans.hunter.n; i < u.body.n; i++) expect([B.head, B.hatA, B.hatB, B.hatC, B.hatD]).not.toContain(u.body.a.aBone[i]);
     }
   });
   it.each(FOLKS)('%s: gear fits the budget, on the desktop and in the phone set', (k) => {

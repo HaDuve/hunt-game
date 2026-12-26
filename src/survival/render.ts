@@ -43,7 +43,7 @@ import { drawHacks, track } from './hackFx';
 import { JOKER_FX } from './jokers';
 import { t } from './i18n';
 import { quarter } from './dollhouse/districts';
-import { dollhouse } from './dollhouse/look';
+import { PAL, dollhouse } from './dollhouse/look';
 import { kerbs, paintGround } from './dollhouse/ground';
 import type { Extras, Fowl, Person, Van } from './dollhouse/actors';
 import * as float from './dollhouse/bubbles';
@@ -1114,10 +1114,12 @@ function plate(ctx: CanvasRenderingContext2D, x: number, y: number, text: string
   ctx.restore();
 }
 /** The portrait's spotlight backdrop (`bare` has none), under the 3D snapshot (#57). */
-export function portraitBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number, opts: { nemesis?: boolean; tint?: string; bare?: boolean } = {}) {
+export function portraitBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number, opts: { nemesis?: boolean; tint?: string; bare?: boolean } = {}, look: Look = 'hunter') {
   if (opts.bare) return;
+  // Friendly faces in the dollhouse look: a plum wall in lamplight, like the rooms round them.
+  const home = dollhouse() && look !== 'hunter' && !opts.nemesis;
   const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
-  g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
+  g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : home ? PAL.plumLight : '#24345a')); g.addColorStop(1, home ? PAL.plum : '#0c1020');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 }
 /** The neon rim round a framed portrait (NEON colours, #57), over the 3D snapshot. */
@@ -1125,7 +1127,8 @@ export function portraitFrame(ctx: CanvasRenderingContext2D, W: number, H: numbe
   if (opts.bare) return;
   const rim = portraitRim(look, opts.nemesis), lw = Math.max(1.5, W * 0.025);
   ctx.save();
-  ctx.shadowColor = rim; ctx.shadowBlur = lw * 3; ctx.strokeStyle = rim; ctx.lineWidth = lw;
+  if (rim !== PAL.cream) { ctx.shadowColor = rim; ctx.shadowBlur = lw * 3; } // a painted trim doesn't glow
+  ctx.strokeStyle = rim; ctx.lineWidth = lw;
   ctx.beginPath(); ctx.rect(lw / 2, lw / 2, W - lw, H - lw); ctx.stroke();
   ctx.restore();
 }
