@@ -10,7 +10,7 @@ import { useGame, useGameObj } from './useGame';
 import { JOKER_DEFS, activeBuffs } from '../../../src/survival/jokers';
 /** Minutes left on a timed hack, as the strip shows it: 3h, 45m. */
 const fmtLeft = (m: number) => (m >= 60 ? `${Math.round(m / 60)}h` : `${m}m`);
-import { A, DOLL, DP, font, glass, grad, keycap, mix, panel, shadow, r, RAW, T, tabular, type, u } from './theme';
+import { A, DOLL, DP, font, glass, grad, keycap, mix, panel, shadow, r, RAW, T, tabular, TOUCH, type, u } from './theme';
 import { Icon, IconText } from './Icon';
 import { CloseBtn, Pips, Section, SheetHead } from './kit';
 import { FocusLevel, Press, nav } from './focus';
@@ -21,7 +21,7 @@ const popFloatIn = fadeIn(160);
 import { Info, useHint, type HintBody } from './hint';
 import { Fill, well } from './hudLook';
 import { CUE_MS, type Pop } from '../game/game';
-import { t } from '../../../src/survival/i18n';
+import { num, t } from '../../../src/survival/i18n';
 
 /** Common, rare, epic, legendary: the game's ink, cyan, magenta and amber. */
 export const RARITY_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
@@ -80,7 +80,7 @@ export function RewardStrip() {
         </View>
         <Text style={[type.num('sm', '900'), { color: x.cover >= 5 ? T.amber : x.cover > 1 ? T.mint : T.ink2 }]}>{`×${x.cover}`}</Text>
       </Info>
-      <Text accessibilityLabel={t('Score {0}', x.score)} style={[type.num('base', '900'), tabular, { minWidth: u(38), textAlign: 'right' }]}>{x.score.toLocaleString('en-US')}</Text>
+      <Text accessibilityLabel={t('Score {0}', x.score)} style={[type.num('base', '900'), tabular, { minWidth: u(38), textAlign: 'right' }]}>{num(x.score)}</Text>
     </View>
   );
   return (
@@ -106,7 +106,7 @@ export function RewardStrip() {
         <Pips n={x.cover} of={5} color={x.cover >= 5 ? T.amber : T.mint} size={6} gap={3} />
         <Text style={[type.num('sm', '800'), { color: x.cover >= 5 ? T.amber : x.cover > 1 ? T.mint : T.muted }]}>{`×${x.cover}`}</Text>
       </Info>
-      <Text accessibilityLabel={t('Score {0}', x.score)} style={[type.num('md', '800'), tabular, { color: T.ink, minWidth: u(46), textAlign: 'right' }]}>{x.score.toLocaleString('en-US')}</Text>
+      <Text accessibilityLabel={t('Score {0}', x.score)} style={[type.num('md', '800'), tabular, { color: T.ink, minWidth: u(46), textAlign: 'right' }]}>{num(x.score)}</Text>
     </View>
   );
 }
@@ -377,37 +377,27 @@ export function Jobs() {
 
 // ---------- score and leaderboard ----------
 const GRADE_TONE: Record<string, string> = { S: T.amber, A: T.mint, B: T.cyan, C: T.ink2 };
-/** The run's score on the debrief: the number, what made it, and where it stands. */
-export function ScoreCard() {
+/** The run on one line: the score, days and shards (amber where it beat your best), where it stands, and the way to the board. */
+export function ScoreLine({ days, shards, best }: { days: string; shards: string; best: { days?: number; shards?: number } }) {
   const g = useGameObj();
   const st = useGame((x) => x.standing && { ...x.standing.entry, best: x.standing.best, online: x.standing.online });
   if (!st) return null;
   const on = st.online;
-  const rank = on === 'off' ? t('Leaderboard offline') : on === 'sending' ? t('Posting…') : on === 'failed' ? t('Board unreachable. Your score posts next time.') : on === 'refused' ? t('The board did not accept this score.') : t('#{0} today · #{1} all time', on.day, on.all);
+  const rank = on === 'off' ? t('Leaderboard offline') : on === 'sending' ? t('Posting…') : on === 'failed' ? t('Board unreachable. Your score posts next time.') : on === 'refused' ? t('The board did not accept this score.') : t('#{0} today · #{1} all time', num(on.day), num(on.all));
+  const part = (text: string, up?: number) => <Text style={{ color: up ? T.amber : T.ink2 }}>{` · ${text}`}</Text>;
   return (
-    <View style={[{ borderWidth: 1, borderColor: st.best ? `${T.amber}88` : T.line, borderRadius: u(r.md), padding: u(12), gap: u(8), backgroundColor: T.well }, DOLL ? { borderWidth: 2, borderColor: st.best ? T.amber : DP.ink, boxShadow: shadow.lift, ...grad(`linear-gradient(180deg, ${DP.plumMid}, ${DP.plum})`) } : null]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
-        <View style={{ flex: 1 }}>
-          <Text style={type.tele('micro', st.best ? T.amber : T.muted)}>{st.best ? t('NEW BEST') : 'SCORE'}</Text>
-          <Text style={[type.display('d2'), tabular, { color: st.best ? T.amber : T.ink }]}>{st.score.toLocaleString('en-US')}</Text>
-        </View>
-        <Press accessibilityRole="button" accessibilityLabel={t('Leaderboard')} tip={t('Leaderboard')} onPress={() => g.openBoard()}
-          style={(s) => ({ flexDirection: 'row', alignItems: 'center', gap: u(6), height: u(40), paddingHorizontal: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: T.line, backgroundColor: (s as { hovered?: boolean }).hovered ? T.wellHi : 'transparent', cursor: 'pointer', ...(DOLL ? keycap({ hovered: (s as { hovered?: boolean }).hovered, pressed: s.pressed }) : null) } as never)}>
-          <Icon e="crown" size="md" color={T.amber} /><Text style={type.label('md')}>{t('Board')}</Text>
-        </Press>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), minHeight: u(TOUCH) }}>
+      <View accessible accessibilityLabel={`${st.best ? t('NEW BEST') : t('SCORE')} ${num(st.score)}, ${t('{0} days', days)}, ${t('{0} shards', shards)}. ${rank}`} style={{ flex: 1 }}>
+        <Text style={[type.num('md', '700'), { color: T.ink2 }]}><Text style={[type.num('xl', '900'), tabular, { color: st.best ? T.amber : T.ink }]}>{num(st.score)}</Text>{part(t('{0} days', days), best.days)}{part(t('{0} shards', shards), best.shards)}</Text>
+        <Text style={type.meta('sm')}>{st.best ? <Text style={{ color: T.amber }}>{`${t('NEW BEST')} · `}</Text> : null}{rank}</Text>
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(6) }}>
-        <Chip label={t('Level {0}', st.level)} tone={T.mint} />
-        <Chip label={t('{0} close call{1}', st.close, st.close === 1 ? '' : 's')} tone={T.cyan} />
-        {st.grade ? <Chip label={t('Best chase {0}', st.grade)} tone={GRADE_TONE[st.grade] ?? T.ink2} /> : null}
-      </View>
-      <Text style={type.meta('md')}>{rank}</Text>
+      <Press accessibilityRole="button" accessibilityLabel={t('Leaderboard')} tip={t('Leaderboard')} onPress={() => g.openBoard()}
+        style={(s) => ({ flexDirection: 'row', alignItems: 'center', gap: u(6), minHeight: u(TOUCH), paddingHorizontal: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: T.line, backgroundColor: (s as { hovered?: boolean }).hovered ? T.wellHi : 'transparent', cursor: 'pointer', ...(DOLL ? keycap({ hovered: (s as { hovered?: boolean }).hovered, pressed: s.pressed }) : null) } as never)}>
+        <Icon e="crown" size="md" color={T.amber} /><Text style={type.label('md')}>{t('Board')}</Text>
+      </Press>
     </View>
   );
 }
-const Chip = ({ label, tone }: { label: string; tone: string }) => (
-  <View style={{ height: u(22), paddingHorizontal: u(8), borderRadius: r.pill, justifyContent: 'center', borderWidth: 1, borderColor: `${tone}66`, backgroundColor: `${tone}14` }}><Text style={[type.num('sm', '700'), { color: tone }]}>{label}</Text></View>
-);
 
 /** The leaderboard sheet: the shared boards, today and all time. */
 export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
@@ -440,7 +430,7 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
                   {row.won ? <Icon e="door" size="sm" color={T.mint} /> : null}
                   {row.grade ? <Text style={[type.num('sm', '800'), { color: GRADE_TONE[row.grade] ?? T.ink2, width: u(12), textAlign: 'center' }]}>{row.grade}</Text> : <View style={{ width: u(12) }} />}
                   <Text style={[type.num('sm', '600'), tabular, { color: T.ink2, width: u(38), textAlign: 'right' }]}>{t('LV {0}', row.level)}</Text>
-                  <Text style={[type.num('md', '800'), tabular, { width: u(62), textAlign: 'right' }]}>{row.score.toLocaleString('en-US')}</Text>
+                  <Text style={[type.num('md', '800'), tabular, { width: u(62), textAlign: 'right' }]}>{num(row.score)}</Text>
                 </View>
               ))}
           </ScrollView>
