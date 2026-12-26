@@ -32,10 +32,10 @@ function snapshot(req: ReturnType<typeof portraitRequest>, full: boolean): Promi
 }
 
 /** `w` × `h` in design points: drawn at the Interface size's screen size, so it stays sharp. */
-export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12, ring, bare, full, fade, hood, rim, cctv }: { rim?: string; cctv?: boolean; look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
+export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12, ring, bare, full, fade, hood, rim, cctv, unmasked }: { /** An officer with the helmet off. */ unmasked?: boolean; rim?: string; cctv?: boolean; look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
   const w = Math.round(u(dw)), h = Math.round(u(dh));
   // The request is memoised on what changes the figure; `st` records the snapshot (or its failure) for one key.
-  const o = useMemo(() => ({ nemesis, bare, full, hood, rim, cctv }), [nemesis, bare, full, hood, rim, cctv]);
+  const o = useMemo(() => ({ nemesis, bare, full, hood, rim, cctv, unmasked }), [nemesis, bare, full, hood, rim, cctv, unmasked]);
   const key = portraitKey(look, app, o);
   const req = useMemo(() => portraitRequest(look, app, o, has3D, snaps.failed), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const [st, setSt] = useState<{ key: string; img: SkImage | null; failed: boolean }>(() => ({ key: req.key, img: req.source === '3d' ? snaps.peek(req.key) ?? null : null, failed: false }));
@@ -47,7 +47,7 @@ export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12
     return () => { live = false; };
   }, [req.key, req.source, full]); // eslint-disable-line react-hooks/exhaustive-deps
   const img = st.key === req.key ? st.img : snaps.peek(req.key) ?? null;
-  const back = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => portraitBackdrop(c, w, h, o)), [nemesis, w, h, bare]);
+  const back = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => portraitBackdrop(c, w, h, o, look)), [look, nemesis, w, h, bare]);
   const frame = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => portraitFrame(c, w, h, look, o)), [look, nemesis, w, h, bare]);
   const body = <Group><Picture picture={back} />{img ? <SkImageView image={img} x={0} y={0} width={w} height={h} fit="contain" /> : null}<Picture picture={frame} /></Group>;
   return (

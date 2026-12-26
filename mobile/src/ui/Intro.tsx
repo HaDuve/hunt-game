@@ -5,9 +5,10 @@ import { Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
-import { A, DOLL, keycap, font, grad, r, RAW, sans, T, monoFace, u, fsz, useViewport } from './theme';
+import { A, DOLL, keycap, font, grad, r, RAW, sans, T, monoFace, u, fsz, useViewport, word } from './theme';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
+import { Btn } from './kit';
 import { Press } from './focus';
 import { t } from '../../../src/survival/i18n';
 
@@ -18,7 +19,7 @@ const CAP = 96; // room under the art for the caption
 
 /** The plan over the morning city (the intro's last beat): three key shards light one by one, then the backdoor, then a
  *  sun for every day to survive, as a card on top of the world. */
-function PlanCard({ ms, op, top, big }: { ms: number; op: number; top: number; big: boolean }) {
+function PlanCard({ ms, op, top, big }: { ms: number; op: number; top: number; /** How much larger than drawn: a fifth on phones, more where there's room. */ big: number }) {
   const on = (at: number) => Math.max(0, Math.min(1, (ms - at) / 350));
   const tile = (k: number, e: 'shard' | 'door', at: number, c: string) => (
     <View key={k} style={{ width: u(46), height: u(46), borderRadius: u(12), borderWidth: 2, borderColor: c, backgroundColor: A.black(0.55), alignItems: 'center', justifyContent: 'center', opacity: 0.25 + 0.75 * on(at), transform: [{ scale: 0.85 + 0.15 * on(at) }] }}>
@@ -26,7 +27,7 @@ function PlanCard({ ms, op, top, big }: { ms: number; op: number; top: number; b
     </View>
   );
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: u(top), left: 0, right: 0, alignItems: 'center', opacity: op, zIndex: 2, transform: [{ scale: big ? 1.45 : 1 }, { translateY: u(big ? 14 : 0) }] }}>
+    <View pointerEvents="none" style={{ position: 'absolute', top: u(top), left: 0, right: 0, alignItems: 'center', opacity: op, zIndex: 2, transformOrigin: 'top', transform: [{ scale: big }] }}>
       <View style={{ alignItems: 'center', gap: u(10), paddingVertical: u(14), paddingHorizontal: u(18), borderRadius: u(16), backgroundColor: A.black(0.5), borderWidth: 1, borderColor: T.lineHi }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
           {[0, 1, 2].map((k) => tile(k, 'shard', 500 + k * 450, T.cyan))}
@@ -35,8 +36,8 @@ function PlanCard({ ms, op, top, big }: { ms: number; op: number; top: number; b
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6), opacity: 0.3 + 0.7 * on(2500) }}>
           {Array.from({ length: SURVIVE_DAYS }, (_, k) => <Icon key={k} e="sun" size="md" color={ms > 2600 + k * 260 ? T.amber : RAW.x5a5f75} />)}
-          <Text style={font('md', '700', { color: RAW.white, marginLeft: u(6) })}>{t('Survive {0} days', SURVIVE_DAYS)}</Text>
         </View>
+        <Text style={word('lg', '800', { color: RAW.white, opacity: on(2500) })}>{t('Survive {0} days', SURVIVE_DAYS)}</Text>
       </View>
     </View>
   );
@@ -119,38 +120,46 @@ export function IntroShots({ now, next, skip, insets }: {
           <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0.1, ...grad(`repeating-linear-gradient(0deg, ${RAW.black} 0px, ${RAW.black} 2px, transparent 2px, transparent 5px)`) }} />
         </View>
       ) : null}
-      {f.id === 'plan' ? <PlanCard ms={f.ms} op={f.plan} top={height * 0.07 + 24 + insets.top} big={width >= 700} /> : null}
-      <LinePlate line={f.line} tv={t('CRIME FORECAST')} bottom={insets.bottom} />
+      {f.id === 'plan' ? <PlanCard ms={f.ms} op={f.plan} top={height * 0.07 + 24 + insets.top} big={height < 480 ? 1 : width >= 700 ? 1.45 : 1.2} /> : null}
+      {/* The last beat says the goal once, on its card. */}
+      <LinePlate line={f.id === 'plan' ? null : f.line} tv={t('CRIME FORECAST')} bottom={insets.bottom} />
       <View pointerEvents="none" style={{ position: 'absolute', bottom: u(26 + insets.bottom), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: u(6), zIndex: 2 }}>
         {Array.from({ length: f.count }, (_, k) => <View key={k} style={{ width: u(22), height: u(3), borderRadius: u(1), backgroundColor: k < f.shot ? T.ink : k === f.shot ? T.amber : A.white(0.22) }} />)}
       </View>
-      <Press accessibilityRole="button" accessibilityLabel={t('Next')} onPress={next} autoFocus style={{ position: 'absolute', bottom: u(16 + insets.bottom), right: u(16), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, ...(DOLL ? keycap() : null), zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
+      {last ? (
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), bottom: u(44 + insets.bottom), alignItems: 'center', zIndex: 3 }}>
+          <Btn tier="primary" size="lg" autoFocus icon="play" label={t('Run')} onPress={skip} style={{ width: '100%', maxWidth: u(400) }} />
+        </View>
+      ) : <Press accessibilityRole="button" accessibilityLabel={t('Next')} onPress={next} autoFocus style={{ position: 'absolute', bottom: u(16 + insets.bottom), right: u(16), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, ...(DOLL ? keycap() : null), zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
         <Icon e="chevR" size="md" color={T.ink} />
-      </Press>
-      <SkipBtn top={14 + insets.top} onSkip={skip} run={last} />
+      </Press>}
+      {last ? null : <SkipBtn top={14 + insets.top} onSkip={skip} />}
     </Press>
   );
 }
 
 /** Skip the opening (I1): hold for half a second, so a stray tap never throws the story away; a quick tap says how.
- *  The controller's Ⓐ skips at once (a deliberate press). On the last card it's the ▶ and a plain tap runs. */
+ *  The controller's Ⓐ skips at once (a deliberate press). What to do stands under the key. The last card has no ⏭: its one key runs. */
 const HOLD_SKIP = 500;
-function SkipBtn({ top, onSkip, run, autoFocus }: { top: number; onSkip: () => void; run?: boolean; autoFocus?: boolean }) {
+function SkipBtn({ top, onSkip, autoFocus }: { top: number; onSkip: () => void; autoFocus?: boolean }) {
   const [held, setHeld] = useState(false);
   const tm = useRef<ReturnType<typeof setTimeout> | null>(null);
   const done = useRef(false);
   const stop = () => { if (tm.current) clearTimeout(tm.current); tm.current = null; setHeld(false); };
   useEffect(() => () => stop(), []);
   return (
-    <Press accessibilityRole="button" accessibilityLabel={run ? t('Run') : t('Hold to skip')} autoFocus={autoFocus} tip={run ? t('Run') : t('Hold to skip')} sound={run ? 'confirm' : 'none'}
+    <View pointerEvents="box-none" style={{ position: 'absolute', top: u(top), right: u(14), alignItems: 'flex-end', gap: u(4), zIndex: 3 }}>
+    <Press accessibilityRole="button" accessibilityLabel={t('Hold to skip')} autoFocus={autoFocus} tip={t('Hold to skip')} sound="none"
       padPress={onSkip}
-      onPressIn={() => { if (run) return; done.current = false; setHeld(true); tm.current = setTimeout(() => { done.current = true; setHeld(false); sfx.sfx('open'); sfx.buzz(20); onSkip(); }, HOLD_SKIP); }}
+      onPressIn={() => { done.current = false; setHeld(true); tm.current = setTimeout(() => { done.current = true; setHeld(false); sfx.sfx('open'); sfx.buzz(20); onSkip(); }, HOLD_SKIP); }}
       onPressOut={() => { if (!done.current) stop(); }}
-      onPress={() => { if (run) onSkip(); }}
-      style={(st) => ({ position: 'absolute', top: u(top), right: u(14), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (st as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, ...(DOLL ? keycap({ hovered: (st as { hovered?: boolean }).hovered, pressed: st.pressed }) : null), zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6), overflow: 'hidden', cursor: 'pointer' }) as never}>
+      onPress={() => {}}
+      style={(st) => ({ borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (st as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, ...(DOLL ? keycap({ hovered: (st as { hovered?: boolean }).hovered, pressed: st.pressed }) : null), minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6), overflow: 'hidden', cursor: 'pointer' }) as never}>
       {held ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: A.amber(0.35) }, fillBar]} /> : null}
-      <Icon e={run ? 'play' : 'skip'} size="md" color={T.ink} />
+      <Icon e="skip" size="md" color={T.ink} />
     </Press>
+    <Text aria-hidden style={font('micro', '600', { color: RAW.white, textShadowColor: RAW.black, textShadowRadius: u(3), textShadowOffset: { width: 0, height: 1 } })}>{t('Hold to skip')}</Text>
+    </View>
   );
 }
 const fillBar = { width: '100%', animationName: { from: { width: '0%' }, to: { width: '100%' } }, animationDuration: `${HOLD_SKIP}ms`, animationTimingFunction: 'linear' } as never;

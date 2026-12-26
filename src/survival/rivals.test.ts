@@ -1,7 +1,8 @@
-import { ALIASES, HOODS } from './meta';
+import { ALIASES, HOODS, HUNTER } from './meta';
 import { describe, expect, it } from 'vitest';
 import { DAY, START, mood, newSim, queue, tick, defaultSetup, CHASE_RUN, huntersHere, RIVALS, rivalsLeft, colourRivals, SIDES, BODY, SPEED } from './sim';
-import { CHATTER } from './rivals';
+import { CHATTER, RIVAL_HANDLES } from './rivals';
+import { HACKERS } from './cast';
 import { dist } from './world';
 import { CITY } from './city';
 
@@ -29,6 +30,10 @@ describe('other hackers (QA feedback: the corp hunts every hacker)', () => {
     run(s, RIVALS.every);
     expect(s.rivals!.every((x) => x.last !== null)).toBe(true);
     expect(s.toasts.slice(before).some((t) => /pinged/i.test(t.text))).toBe(false);
+  });
+  it('one name, one person: no name is in two of the four lists (handles, crew, hunters, hackers)', () => {
+    const all = [...ALIASES, ...RIVAL_HANDLES, ...HUNTER, ...HACKERS.map((h) => h.name)];
+    expect(all.filter((n, i) => all.indexOf(n) !== i)).toEqual([]);
   });
   it("a rival ping in your district pulls the nearest patrolling hunter away to search it", () => {
     const s = newSim(62);

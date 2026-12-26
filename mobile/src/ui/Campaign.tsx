@@ -9,7 +9,7 @@ import { KINDS } from '../../../src/survival/city';
 import type { Ending, SlotInfo } from '../game/game';
 import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
-import { mix, A, DOLL, DP, font, grad, keycap, leftEdge, r, RAW, shadow, T, type, u, useViewport, word } from './theme';
+import { mix, A, DOLL, DP, font, grad, keycap, leftEdge, r, RAW, shadow, T, TOUCH, type, u, useViewport, word } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Pips } from './kit';
 import { Slam } from './Slam';
@@ -18,7 +18,7 @@ import { bin, blink, dealIn, fadeIn, glitchCut, popChip, slam } from './anim';
 import { TWIST_MS, credits, epilogue, hijack } from './ending';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
-import { CountStat, CoverScroll, FigureArt, NemesisCard, STAT_HINT, StepBar, fill } from './Covers';
+import { CountStat, CoverScroll, FigureArt, NemesisCard, STAT_HINT, TopBar, fill, runClock } from './Covers';
 import { Info, type HintBody } from './hint';
 import { GoalTrack } from './GoalTrack';
 import { t, localize } from '../../../src/survival/i18n';
@@ -37,8 +37,8 @@ export function SlotPicker({ insets }: Insets) {
   const active = slots.find((s) => s.active);
   return (
     <CoverScroll kind="slots" insets={insets}
-      head={<Animated.View style={bin(0)}><StepBar step={0} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.closeSlots()} size={40} pad={erasing === null ? 'b' : null} />} right={DOLL ? undefined : <Icon e="slots" size="lg" color={T.ink2} />} /></Animated.View>}
-      footer={<Btn tier="primary" size="lg" autoFocus={erasing === null} icon="play" accessibilityLabel={active && !active.empty ? t('Play as {0}', active.alias) : t('Start a new game')} onPress={() => g.enter()} />}>
+      head={<TopBar insets={insets} back={{ label: t('Title'), onPress: () => g.closeSlots() }} pad={erasing === null} right={DOLL ? undefined : <Icon e="slots" size="lg" color={T.ink2} />} />}
+      footer={<Btn tier="primary" size="lg" autoFocus={erasing === null} icon="play" label={active && !active.empty ? active.run === null ? t('Play as {0}', active.alias) : t('Continue: {0}', runClock(active.run)) : t('Start a new game')} onPress={() => g.enter()} />}>
       {slots.map((s, i) => (
         <Animated.View key={s.i} style={[{ gap: u(8) }, dealIn(i * 80)]}>
           <SlotCard s={s} erasing={erasing === s.i} onPick={() => { g.useSlot(s.i); g.openSlots(); }} onErase={() => g.askErase(s.i)} />
@@ -64,35 +64,35 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
         <View style={{ width: u(44), height: u(44), borderRadius: u(22), alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: s.active ? `${T.amber}88` : T.line }}>
           <Icon e="plus" size="lg" color={s.active ? T.amber : T.ink2} />
         </View>
+        <Text style={type.label('base')}>{t('New save')}</Text>
         {s.active ? <View style={{ marginLeft: 'auto' }}><Badge tone="amber" solid icon="check" /></View> : null}
       </Press>
     );
   }
   const hood = hoodOf(s.hood);
-  const label = t('Slot {0}: {1}, {2} runs, {3} of {4} copies out{5}{6}', s.i + 1, s.alias, s.runs, s.leaks, LEAKS, s.ng ? t(', New Game+ {0}', s.ng) : '', s.nemesis ? t(', hunted by {0}', s.nemesis) : '');
-  // A corp dossier (#62): a file tab with the slot's number, the photo, the name, and the leak pips as the file's stamp.
+  const label = t('Slot {0}: {1}, {2} runs, {3} of {4} copies out{5}{6}', s.i + 1, s.alias, s.runs, s.leaks, LEAKS, s.ng ? t(', New Game+ {0}', s.ng) : '', s.nemesis ? t(', hunted by {0}', s.nemesis) : '') + (s.run !== null ? `. ${t('Continue: {0}', runClock(s.run))}` : '');
+  // A corp dossier (#62): the photo, the name, how far the leak is, and LEAKED once the story broke.
   return (
     <View>
       <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: s.active }} onPress={onPick} disabled={erasing}
-        style={(ps) => [{ minHeight: u(104), paddingRight: u(56), borderRadius: u(r.sm), borderWidth: 1, borderLeftWidth: DOLL ? 1 : 3, overflow: 'hidden',
+        style={(ps) => [{ minHeight: u(104), paddingRight: u(62), borderRadius: u(r.sm), borderWidth: 1, borderLeftWidth: DOLL ? 1 : 3, overflow: 'hidden',
           borderColor: erasing ? T.danger : s.active ? T.amber : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, borderLeftColor: erasing ? T.danger : hood,
           boxShadow: s.active && !erasing ? `0 0 0 3px ${T.amber}22, 0 10px 30px ${A.black(0.45)}` : `0 8px 22px ${A.black(0.4)}` },
           grad(`linear-gradient(120deg, ${hood}1f, ${A.sheet(0.96)} 45%)`), DOLL ? { backgroundColor: DP.plum, borderWidth: 2, borderColor: erasing ? T.danger : s.active ? T.amber : DP.ink, borderLeftColor: undefined, borderRadius: u(r.md), boxShadow: shadow.lift, ...grad(`linear-gradient(120deg, ${hood}55, ${DP.plumMid} 38%, ${DP.plum})`) } : null, erasing ? { opacity: 0.5, filter: 'grayscale(1)' } : null,
           { transform: [{ translateY: u(ps.pressed ? 1.5 : 0) }] }] as never}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), paddingHorizontal: u(12), paddingVertical: u(5), borderBottomWidth: 1, borderBottomColor: T.line, backgroundColor: A.black(0.3), ...(DOLL ? { marginRight: u(-56), paddingRight: u(16) } : null) }}>
-          <Text style={type.tele('micro', s.active ? T.amber : T.muted)}>{t('File 0{0}', s.i + 1)}</Text>
-          <View style={{ flex: 1 }} />
-          {s.ng ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}><Icon e="crown" size="xs" color={T.amber} /><Text style={type.num('sm', '800')}>{`+${s.ng}`}</Text></View> : null}
-          <Text style={type.tele('micro', s.leaks >= LEAKS ? T.mint : DOLL ? mix(T.magenta, DP.cream, 0.55) : T.magenta)}>{s.leaks >= LEAKS ? t('Leaked') : t('Classified')}</Text>
-        </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12), paddingVertical: u(10), paddingLeft: u(12) }}>
           <Portrait look="hacker" hood={hood} w={52} h={64} radius={4} ring={`0 0 0 1.5px ${hood}88`} />
           <View style={{ flex: 1, minWidth: 0, gap: u(7) }}>
-            <Text numberOfLines={1} style={[type.title('xl'), erasing ? { textDecorationLine: 'line-through' } : null]}>{s.alias || '—'}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
+              <Text numberOfLines={1} style={[type.title('xl'), { flexShrink: 1 }, erasing ? { textDecorationLine: 'line-through' } : null]}>{s.alias || '—'}</Text>
+              {s.ng ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}><Icon e="crown" size="xs" color={T.amber} /><Text style={type.num('sm', '800')}>{`+${s.ng}`}</Text></View> : null}
+              {s.leaks >= LEAKS ? <Text style={type.tele('micro', T.mint)}>{t('Leaked')}</Text> : null}
+            </View>
+            {s.run !== null ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}><Icon e="play" size="xs" color={T.amber} /><Text numberOfLines={1} style={font('md', '700', { color: T.amber })}>{t('Continue: {0}', runClock(s.run))}</Text></View> : null}
             {/* Each record explains itself: hover (or tap) for a mini card. */}
             <GoalTrack crew={s.crew} ng={s.ng} wins={s.wins} size="sm" />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: u(10) }}>
-              <Info hint={STAT_HINT.runs(s.runs, s.wins)} label={t('{0} runs', s.runs)} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}><Icon e="play" size="xs" color={T.ink2} /><Text style={[type.num('md', '700'), { color: T.ink2 }]}>{s.runs}</Text></Info>
+              <Info hint={STAT_HINT.runs(s.runs, s.wins)} label={t('{0} runs', s.runs)} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}><Text style={[type.num('md', '700'), { color: T.ink2 }]}>{s.runs === 1 ? t('1 run') : t('{0} runs', s.runs)}</Text></Info>
               <Info hint={STAT_HINT.maps(s.unlocked)} label={t('{0} of {1} districts', s.unlocked, KINDS.length)} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}><Icon e="map" size="sm" color={T.ink2} /><Pips n={s.unlocked} of={KINDS.length} size={4} gap={2} square color={T.ink2} /></Info>
               {s.nem ? <Info hint={STAT_HINT.nemesis(s.nem)} label={t('Hunted by {0}', s.nem.name)} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), maxWidth: u(120) }}><Icon e="skull" size="xs" color={T.danger} /><Text numberOfLines={1} style={font('md', '700', { color: T.dangerPale })}>{s.nem.name}</Text></Info> : null}
             </View>
@@ -101,7 +101,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
       </Press>
       <View style={{ position: 'absolute', right: u(10), top: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', gap: u(6) }}>
         {s.active && !erasing ? <Badge tone="amber" solid icon="check" /> : null}
-        {erasing ? null : <IconBtn icon="trash" label={t('Erase slot {0}', s.i + 1)} onPress={onErase} size={36} dim />}
+        {erasing ? null : <IconBtn icon="trash" label={t('Erase slot {0}', s.i + 1)} onPress={onErase} size={TOUCH} dim />}
       </View>
     </View>
   );

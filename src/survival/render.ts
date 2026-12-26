@@ -44,7 +44,7 @@ import { drawHacks, track } from './hackFx';
 import { JOKER_FX } from './jokers';
 import { t } from './i18n';
 import { quarter } from './dollhouse/districts';
-import { dollhouse } from './dollhouse/look';
+import { PAL, dollhouse } from './dollhouse/look';
 import { kerbs, paintGround } from './dollhouse/ground';
 import type { Extras, Fowl, Person, Van } from './dollhouse/actors';
 import * as float from './dollhouse/bubbles';
@@ -1117,10 +1117,12 @@ function plate(ctx: CanvasRenderingContext2D, x: number, y: number, text: string
   ctx.restore();
 }
 /** The portrait's spotlight backdrop (`bare` has none), under the 3D snapshot (#57). */
-export function portraitBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number, opts: { nemesis?: boolean; tint?: string; bare?: boolean } = {}) {
+export function portraitBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number, opts: { nemesis?: boolean; tint?: string; bare?: boolean } = {}, look: Look = 'hunter') {
   if (opts.bare) return;
+  // Friendly faces in the dollhouse look: a plum wall in lamplight, like the rooms round them.
+  const home = dollhouse() && look !== 'hunter' && !opts.nemesis;
   const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
-  g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
+  g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : home ? PAL.plumLight : '#24345a')); g.addColorStop(1, home ? PAL.plum : '#0c1020');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 }
 /** The neon rim round a framed portrait (NEON colours, #57), over the 3D snapshot. */
@@ -1128,7 +1130,8 @@ export function portraitFrame(ctx: CanvasRenderingContext2D, W: number, H: numbe
   if (opts.bare) return;
   const rim = portraitRim(look, opts.nemesis), lw = Math.max(1.5, W * 0.025);
   ctx.save();
-  ctx.shadowColor = rim; ctx.shadowBlur = lw * 3; ctx.strokeStyle = rim; ctx.lineWidth = lw;
+  if (rim !== PAL.cream) { ctx.shadowColor = rim; ctx.shadowBlur = lw * 3; } // a painted trim doesn't glow
+  ctx.strokeStyle = rim; ctx.lineWidth = lw;
   ctx.beginPath(); ctx.rect(lw / 2, lw / 2, W - lw, H - lw); ctx.stroke();
   ctx.restore();
 }
@@ -1651,7 +1654,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       if (lid && LID_HIDES.has(tm) && !lid.has({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE })) continue;
       // The geometry is already on the GPU; only the walls-down factors and the gate signs are worked out here.
       if (tm === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, tm !== '#', storiesAt(d, x, y));
-      else if (tm === 'G' && !indoors && !v.over) sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
+      else if (tm === 'G' && !indoors && !v.scene && !v.over) sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
     }
   // Roof gear without 3D (decision 174): ladders as two rails up the wall, cables as a sagging line between masts.
   // Ladders (decision 177): safety yellow over a near-black outline, so they stand out on every wall; at night their
@@ -2118,8 +2121,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const susp0 = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         if (!hidden) {
           // In a booth its floor is under you, not the pavement.
-          if (L) { if (bk < 0.5 && !v.over) sig.youDisc(L, cc, me.h + sink, susp0, now); }
-          else if (!v.over) {
+          if (v.scene || v.over) { /* no ring under you on the title or in an ending */ } else if (L) { if (bk < 0.5) sig.youDisc(L, cc, me.h + sink, susp0, now); }
+          else {
           // Selection disc under you, coloured like the plumbob.
           const col = susp0 >= 100 ? dangerRGB : susp0 >= 50 ? '255,176,46' : '61,220,132';
           const pulse = 1 + Math.sin(now / 350) * 0.06;
@@ -2131,7 +2134,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         // Feet to marker, as the canvas has it: 33 units over you, 20 lying down, over the rim in a dumpster.
         // Indoors the ring under you is enough (indoor audit): the arrow would be the first thing you see in every room.
-        if (L && !s.stay && !v.over && !(inside && !me.h)) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep ? 0.36 : inBin ? 0.56 + 0.1 * peekK : 0.72), susp0, now, !!v.calm);
+        if (L && !s.stay && !v.scene && !v.over && !(inside && !me.h)) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep ? 0.36 : inBin ? 0.56 + 0.1 * peekK : 0.72), susp0, now, !!v.calm);
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
           if (!s.stay && !L) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
@@ -2237,7 +2240,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     grd.addColorStop(0, `rgba(${col},0)`); grd.addColorStop(1, `rgba(${col},${a})`);
     ctx.fillStyle = grd; ctx.fillRect(0, 0, v.w, v.h);
   }
-  if (!v.over) for (const o of overlays) o();
+  // No signs, name plates or markers over the title or an ending: only the city and its people.
+  if (!v.scene && !v.over) for (const o of overlays) o();
   // Speech bubbles.
   for (const b of bubbles) {
     if (now > b.until) continue;

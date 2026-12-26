@@ -34,7 +34,7 @@ import { MapHotspots, districtCard } from './MapHotspots';
 import { t } from '../../../src/survival/i18n';
 
 /** A dimmed backdrop with a bottom sheet; tapping outside closes it. */
-function SheetBackdrop({ onClose, children, maxWidth }: { onClose: () => void; children: React.ReactNode; maxWidth: number }) {
+export function SheetBackdrop({ onClose, children, maxWidth }: { onClose: () => void; children: React.ReactNode; maxWidth: number }) {
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.72), justifyContent: 'flex-end', alignItems: 'center', padding: u(10) }, fadeIn(200)]}>
       <Press noFocus accessibilityLabel={t('Close')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} />
@@ -172,6 +172,23 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
           )) : <Text style={[type.meta('md'), { paddingVertical: u(8) }]}>{t('Nothing yet.')}</Text>}
         </ScrollView>
       </View>
+    </SheetBackdrop>
+  );
+}
+/** The one question before a run is left (menu audit, 1). Nothing is lost by leaving, so both answers are plain keys. */
+export function LeaveAsk({ maxWidth }: { maxWidth: number }) {
+  const g = useGameObj();
+  const open = useGame((x) => x.leaveAsk);
+  if (!open) return null;
+  return (
+    <SheetBackdrop onClose={() => g.closeLeave()} maxWidth={maxWidth}>
+      <Animated.View style={[panel, slideIn, { padding: u(16), gap: u(14) }]}>
+        <Text style={[type.title('lg'), { textAlign: 'center' }]}>{t('Leave this run? It is saved.')}</Text>
+        <View style={{ flexDirection: 'row', gap: u(8) }}>
+          <Btn style={{ flex: 1 }} onPress={() => g.leaveRun()}>{t('Leave now')}</Btn>
+          <Btn tier="primary" autoFocus style={{ flex: 1.5 }} onPress={() => g.keepRunning()}>{t('Keep running')}</Btn>
+        </View>
+      </Animated.View>
     </SheetBackdrop>
   );
 }

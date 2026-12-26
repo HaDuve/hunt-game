@@ -7,9 +7,10 @@ import { HeadPart, Look, headParts } from './figure';
 import { HAIR, ROLE_COLOR, shade } from './paint';
 import { Citizen, citizenOf, hunterKitOf } from './cast';
 import { NEON } from './neon';
-import { dollhouse } from './dollhouse/look';
+import { PAL, dollhouse } from './dollhouse/look';
 
 export type PortraitOpts = {
+  /** A named officer without the helmet and the mask: their own face over their kit (the hunters screen). */ unmasked?: boolean;
   nemesis?: boolean; tint?: string; bare?: boolean; full?: boolean; hood?: string;
   /** The rim light's colour, overriding the look's own (the debrief sets it from its tone: danger, mint or muted). */
   rim?: string;
@@ -37,7 +38,7 @@ export function portraitSource(available3D: boolean, failed = false): PortraitSo
  */
 export function portraitKey(look: Look, app: Appearance | undefined, o: PortraitOpts = {}): string {
   const a = app ? `${app.skin}.${app.hair}.${app.len}.${app.beard ? 1 : 0}${app.fem === undefined ? '' : app.fem ? 'w' : 'm'}${app.work ?? ''}${look === 'hunter' ? `.k${hunterKitOf(app)}` : ''}` : '-';
-  return [look, a, o.nemesis ? 'n' : '', o.full ? 'f' : '', o.bare ? 'b' : '', look === 'hacker' ? (o.hood ?? '') : '', o.rim ?? '', o.cctv ? 'c' : '', ...(dollhouse() ? ['doll'] : [])].join('|');
+  return [look, a, o.nemesis ? 'n' : '', o.full ? 'f' : '', o.bare ? 'b' : '', look === 'hacker' ? (o.hood ?? '') : '', o.rim ?? '', o.cctv ? 'c' : '', o.unmasked && !o.nemesis ? 'u' : '', ...(dollhouse() ? ['doll'] : [])].join('|');
 }
 
 /** The colour of the body (hoodie, jacket) as the 2D figure paints it. */
@@ -48,9 +49,10 @@ export function bodyColor(look: Look, hood?: string): string {
 /** How strong the rim light is: hunters glow in the same red as the nemesis, but dimmer. */
 export const portraitRimGain = (look: Look, nemesis?: boolean): number => (look === 'hunter' && !nemesis ? 0.6 : 1);
 
-/** What the neon rim is: the nemesis and hunters glow in the one danger red, your own crew in cyan, everyone else magenta. */
+/** What the neon rim is: the nemesis and hunters glow in the one danger red, your own crew in cyan, everyone else magenta. In the dollhouse look only
+ *  hunters are neon: friendly faces have a cream trim, for warm means people live here (STYLE.md §1). */
 export function portraitRim(look: Look, nemesis?: boolean): string {
-  return nemesis || look === 'hunter' ? NEON.danger : look === 'hacker' ? NEON.cyan : NEON.magenta;
+  return nemesis || look === 'hunter' ? NEON.danger : dollhouse() ? PAL.cream : look === 'hacker' ? NEON.cyan : NEON.magenta;
 }
 
 /** The scene's data, in head units (skull radius 1, +x forward, +y up): the head parts and a plain body. Pure. */
@@ -60,7 +62,7 @@ export type PortraitModel = {
   /** The cast model to build (castGL.ts): a hacker by colour, a hunter by kit. Bystanders have none and keep the plain body. */
   hood?: string; kit?: number; hair?: string; nemesis?: boolean; citizen?: Citizen; len?: number;
   /** The dollhouse look: the street model instead (dollhouse/bust.ts), which needs the whole appearance. */
-  doll?: boolean; app?: Appearance;
+  doll?: boolean; app?: Appearance; unmasked?: boolean;
   /** World-space frame the camera looks at: the top and bottom of the picture on the y axis, in head units. */
   top: number; bottom: number;
 };
@@ -75,7 +77,7 @@ export function portraitModel(look: Look, app: Appearance | undefined, o: Portra
   // Head and shoulders: 17 model units (a head is 3.3 of them) with the head a third down. Full length: the whole BODY, feet at the bottom edge.
   const top = o.full ? BODY.frameTop : 1.7, bottom = o.full ? BODY.frameBottom : top - 17 / 3.3;
   return {
-    parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, cctv: !!o.cctv, rim: o.rim ?? portraitRim(look, o.nemesis), rimGain: portraitRimGain(look, o.nemesis), look, top, bottom, ...(dollhouse() ? { doll: true, app } : {}),
+    parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, cctv: !!o.cctv, rim: o.rim ?? portraitRim(look, o.nemesis), rimGain: portraitRimGain(look, o.nemesis), look, top, bottom, ...(dollhouse() ? { doll: true, app, unmasked: look === 'hunter' && !!o.unmasked && !o.nemesis } : {}),
     ...(look === 'hacker' ? { hood: o.hood } : look === 'hunter' ? { kit: hunterKitOf(app), hair: HAIR[(app?.hair ?? 0) % HAIR.length], nemesis: !!o.nemesis }
       : { citizen: citizenOf(look, app) ?? undefined, hair: HAIR[(app?.hair ?? 0) % HAIR.length], len: app?.len ?? 1 }),
   };

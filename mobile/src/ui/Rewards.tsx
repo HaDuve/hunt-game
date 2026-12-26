@@ -10,9 +10,9 @@ import { useGame, useGameObj } from './useGame';
 import { JOKER_DEFS, activeBuffs } from '../../../src/survival/jokers';
 /** Minutes left on a timed hack, as the strip shows it: 3h, 45m. */
 const fmtLeft = (m: number) => (m >= 60 ? `${Math.round(m / 60)}h` : `${m}m`);
-import { A, DOLL, DP, font, glass, grad, keycap, mix, panel, shadow, r, RAW, T, tabular, TOUCH, type, u } from './theme';
+import { A, DOLL, DP, font, glass, grad, keycap, mix, panel, shadow, r, RAW, T, tabular, TOUCH, type, u, wellBox } from './theme';
 import { Icon, IconText } from './Icon';
-import { CloseBtn, Pips, Section, SheetHead } from './kit';
+import { Btn, CloseBtn, Pips, Section, SheetHead } from './kit';
 import { FocusLevel, Press, nav } from './focus';
 import { blink, fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, neonOn, neonPulse, popChip, popFloat, reelSpin, spark, xpFill } from './anim';
 import { LEVEL_BURST_MS, LEVEL_NEXT_MS, LEVEL_REEL_STOPS, LEVEL_SPIN_MS } from '../game/game';
@@ -399,6 +399,8 @@ export function ScoreLine({ days, shards, best }: { days: string; shards: string
   );
 }
 
+/** The board's height: ten rows of this many points. */
+const BOARD_ROWS = 10, BOARD_ROW = 34;
 /** The leaderboard sheet: the shared boards, today and all time. */
 export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
   const g = useGameObj();
@@ -410,21 +412,34 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
       <Press noFocus accessibilityLabel={t('Close leaderboard')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeBoard()} />
       <FocusLevel.Provider value={3}>
         <View style={[panel, { width: '100%', maxWidth: u(maxWidth), maxHeight: u(maxHeight * 0.8), padding: u(14), gap: u(10), overflow: 'hidden' }]}>
-          <SheetHead title={t('Leaderboard')} icon="crown" kicker={t('Best runs')} right={<CloseBtn onPress={() => g.closeBoard()} />} />
+          <SheetHead title={t('Leaderboard')} icon="crown" right={<CloseBtn onPress={() => g.closeBoard()} />} />
           <View style={{ flexDirection: 'row', gap: u(6) }}>
             {tabs.map((tm) => (
               <Press key={tm.k} accessibilityRole="tab" accessibilityState={{ selected: b.kind === tm.k }} accessibilityLabel={tm.label} onPress={() => g.openBoard(tm.k)} autoFocus={b.kind === tm.k}
-                style={{ flex: 1, height: u(36), alignItems: 'center', justifyContent: 'center', borderRadius: u(r.sm), borderWidth: 1, borderColor: b.kind === tm.k ? T.amber : T.line, backgroundColor: b.kind === tm.k ? `${T.amber}1c` : T.well, cursor: 'pointer', ...(DOLL ? keycap({ on: b.kind === tm.k }) : null) } as never}>
+                style={{ flex: 1, height: u(TOUCH), alignItems: 'center', justifyContent: 'center', borderRadius: u(r.sm), borderWidth: 1, borderColor: b.kind === tm.k ? T.amber : T.line, backgroundColor: b.kind === tm.k ? `${T.amber}1c` : T.well, cursor: 'pointer', ...(DOLL ? keycap({ on: b.kind === tm.k }) : null) } as never}>
                 <Text style={[type.label('md'), { color: b.kind === tm.k ? (DOLL ? T.ink : T.amber) : T.ink2 }]}>{tm.label}</Text>
               </Press>
             ))}
           </View>
-          <ScrollView style={{ flexGrow: 0 }}>
-            {b.loading ? <Text style={[type.meta('md'), { paddingVertical: u(14), textAlign: 'center' }]}>{t('Loading…')}</Text>
-              : !b.rows ? <Text style={[type.meta('md'), { paddingVertical: u(14), textAlign: 'center' }]}>{b.online ? t('The board did not answer. Try again in a moment.') : t('The leaderboard is offline.')}</Text>
-              : !b.rows.length ? <Text style={[type.meta('md'), { paddingVertical: u(14), textAlign: 'center' }]}>{t('No runs yet. Be the first.')}</Text>
+          {/* As tall as ten rows whatever is in it, so the tabs stay put while a board loads, fails or is empty. */}
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1, height: u(BOARD_ROWS * BOARD_ROW) }}>
+            {!b.rows?.length ? (
+              <View>
+                {Array.from({ length: BOARD_ROWS }, (_, i) => <View key={i} aria-hidden style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(BOARD_ROW), paddingHorizontal: u(6), borderBottomWidth: 1, borderBottomColor: T.edge, opacity: b.loading ? 1 : 0.4 }}>
+                  <Text style={[type.num('md', '800'), tabular, { width: u(26), color: T.muted }]}>{i + 1}</Text>
+                  <View style={{ height: u(8), width: `${46 - (i * 7) % 19}%`, borderRadius: u(4), backgroundColor: T.line }} /><View style={{ flex: 1 }} />
+                  <View style={{ height: u(8), width: u(38), borderRadius: u(4), backgroundColor: T.line }} />
+                </View>)}
+                <View accessibilityLiveRegion="polite" style={{ position: 'absolute', left: 0, right: 0, top: u(BOARD_ROW * 2), alignItems: 'center', gap: u(12) }}>
+                  <View style={[wellBox, { paddingVertical: u(12), paddingHorizontal: u(16), alignItems: 'center', gap: u(10), maxWidth: '92%', backgroundColor: T.bg }]}>
+                    <Text style={font('md', '700', { color: T.ink, textAlign: 'center' })}>{b.loading ? t('Loading…') : b.rows ? t('No runs yet. Be the first.') : b.online ? t('The board did not answer. Try again in a moment.') : t('The leaderboard is offline.')}</Text>
+                    {!b.loading && !b.rows && b.online ? <Btn tier="secondary" size="md" label={t('Try again')} onPress={() => g.openBoard(b.kind)} /> : null}
+                  </View>
+                </View>
+              </View>
+            )
               : b.rows.map((row) => (
-                <View key={row.rank} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), paddingVertical: u(7), paddingHorizontal: u(6), borderBottomWidth: 1, borderBottomColor: T.edge, backgroundColor: row.you ? `${T.amber}14` : 'transparent', borderRadius: u(r.xs) }}>
+                <View key={row.rank} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(BOARD_ROW), paddingHorizontal: u(6), borderBottomWidth: 1, borderBottomColor: T.edge, backgroundColor: row.you ? `${T.amber}14` : 'transparent', borderRadius: u(r.xs) }}>
                   <Text style={[type.num('md', '800'), tabular, { width: u(26), color: row.rank <= 3 ? T.amber : T.muted }]}>{row.rank}</Text>
                   <Text numberOfLines={1} style={[type.label('md'), { flex: 1, color: row.you ? T.amber : T.ink }]}>{row.name}</Text>
                   {row.won ? <Icon e="door" size="sm" color={T.mint} /> : null}

@@ -5,7 +5,7 @@ describe('contact lore cards', () => {
   it('gives every role a hook, lore and a line on when to find them; the same person always gets the same lore', () => {
     for (const role of ['worker', 'cleaner', 'visitor', 'local'] as const) {
       const l = contactLore({ name: 'Ada Lind', role });
-      expect(l.tag).toBe(CONTACT_LORE[role].tag);
+      expect(l.hook).toBe(CONTACT_LORE[role].hook);
       expect(CONTACT_LORE[role].lore).toContain(l.lore);
       expect(l.use.length).toBeGreaterThan(10);
       expect(contactLore({ name: 'Ada Lind', role })).toEqual(l);

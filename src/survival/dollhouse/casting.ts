@@ -2,12 +2,12 @@
 import type { Appearance } from '../meta';
 import type { Look } from '../figure';
 import { HACKERS, citizenOf, hackerOf } from '../cast';
-import { CORPS } from './corps';
+import { CORPS, UNMASKED } from './corps';
 import { CREW, type Cast } from './crew';
 import { CROWD, GUESTS, guestOf, type Pair } from './crowd';
 import { Fit, tuck } from './fit';
-import { dressed, type Scan } from './folk';
-import { held } from './people';
+import { dressed, type FolkKey, type Scan } from './folk';
+import { B, SLOT, held } from './people';
 import { Sculpt } from './sculpt';
 import { STAFF, uniform } from './staff';
 
@@ -33,4 +33,24 @@ export function castOf(look: Look, o: { app?: Appearance; hood?: string; nemesis
 export function build(k: Folk, s: Scan) {
   const c = CAST[k], g = new Sculpt(), f = new Fit(s); c.gear?.(g, f); if (!(k in CORPS)) g.toy(() => held(g));
   const all = dressed(s, g); if (c.tuck !== undefined) tuck(all.a.position, s.bone, s.n, f.brow, c.tuck); return all;
+}
+/** The faces under the corp's helmets, for portraits of named officers. By hair, as the officer's look says it: men with none, short or a beard, women with a bob or long. */
+const FACES = { bare: ['robeM', 'workM', 'chefM'], short: ['sleevesM', 'waiterM', 'pressM'], beard: ['clerkM'], bob: ['pressF', 'vestF', 'teeF'], long: ['clerkF', 'longF', 'hoodieF'] } as const satisfies Record<string, readonly FolkKey[]>;
+/** Whose face an officer has: always the same one for the same look. A bald one goes by skin alone, for nothing else tells them apart. Pure. */
+export function faceOf(a: Appearance): FolkKey {
+  if (womanly(a)) { const q = FACES[a.len > 2 ? 'long' : 'bob']; return q[(a.skin + a.hair) % 3]; }
+  return a.beard ? FACES.beard[0] : a.len ? FACES.short[(a.skin + a.hair) % 3] : FACES.bare[a.skin % 3];
+}
+/** One half of a scanned person: the head with its bare neck, or everything else. */
+function half(s: Scan, head: boolean): Scan {
+  const up = (i: number) => s.bone[i] === B.head || (s.slot[i] === SLOT.skin && s.pos[i * 3 + 1] > COLLAR), idx: number[] = [];
+  for (let t = 0; t < s.idx.length; t += 3) if ([0, 1, 2].every((j) => up(s.idx[t + j])) === head) idx.push(s.idx[t], s.idx[t + 1], s.idx[t + 2]);
+  return { ...s, idx: new Uint32Array(idx) };
+}
+/** Where a bare neck goes under the armour's collar, figure units. */
+const COLLAR = 20.4;
+/** An officer's body from the neck down, in full kit, and the head that goes on it. */
+export function unmasked(body: Scan, face: Scan) {
+  const g = new Sculpt(); UNMASKED.gear!(g, new Fit(body));
+  return { body: dressed(half(body, false), g), head: dressed(half(face, true), new Sculpt()) };
 }

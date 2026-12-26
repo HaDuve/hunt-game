@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <title>%WEB_TITLE%</title>
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+    <!-- The first page: up while the game's script loads, replaced by the app's first render. Same colours as the title. -->
+    <style>
+      html,
+      body {
+        background: #0b0e15;
+      }
+      #boot {
+        margin: auto;
+        text-align: center;
+        color: #f4e3c8;
+        font: 800 44px/1 system-ui, sans-serif;
+        letter-spacing: -1px;
+      }
+      #boot i {
+        display: block;
+        height: 3px;
+        margin-top: 18px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, transparent, #ffc847, transparent) 0 0 / 50% 100% no-repeat rgba(255, 200, 71, 0.18);
+        animation: boot 1.4s ease-in-out infinite alternate;
+      }
+      @keyframes boot {
+        to {
+          background-position: 100% 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot i {
+          animation: none;
+          background: #ffc847;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript> You need to enable JavaScript to run this app. </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"><div id="boot" role="status">MANHUNT<i></i></div></div>
+  </body>
+</html>

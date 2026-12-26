@@ -1,5 +1,5 @@
-// Settings (decision 116): controls (tap to move, or thumb sticks), interface size with a live preview, controller status, the
-// legend of each control (Controls.tsx), sound, tips.
+// Settings, what is changed most first (menu audit, 8): music and sound, interface size with a live preview, language, then the
+// controls (tap to move or thumb sticks, the legend of each control, controller status) and the tips.
 // Opens from the title, the 📜 log during a run, or the controller's View/Select button; the run pauses while it is open.
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View, type GestureResponderEvent } from 'react-native';
@@ -8,13 +8,13 @@ import { useGame, useGameObj } from './useGame';
 import { FocusLevel, measure, Press } from './focus';
 import { A, DOLL, DP, font, glass, keycap, maxFit, mix, panel, r, T, TOUCH, type, u, uiScale, UI_MAX, UI_MIN, ut, useViewport, wellBox, word } from './theme';
 import { Icon } from './Icon';
-import { Badge, Btn, CloseBtn, Meter, MicroGrid } from './kit';
+import { Badge, Btn, CloseBtn, Meter, MicroGrid, SheetHead } from './kit';
 import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
+import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import { snapUi, type Controls } from '../game/game';
 import { ControlsLegend } from './Controls';
 import { touchMode, type ControlMode } from '../game/controlMode';
-import { dollhouse, lookOffered } from '../../../src/survival/dollhouse/look';
 import { LANGS, LANG_NAME, t, localize, type Lang } from '../../../src/survival/i18n';
 
 // Each control scheme is its picture plus one line on how it plays, and each button or key sits beside the icon and the name
@@ -33,7 +33,7 @@ const ON = DOLL ? T.amber : T.cyan;
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, look: lookOffered() ? dollhouse() : null, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, pointer: x.lastPointer, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn ? sfx.musicLevel : 0, snd: sfx.soundOn ? sfx.soundLevel : 0, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, pointer: x.lastPointer, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
   // The tab whose controls show: the control in use when the sheet opened, then only a press on a tab changes it (decision 212).
   const [picked, setPicked] = useState<ControlMode | null>(null);
   const open = !!st;
@@ -48,21 +48,24 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
       <Animated.View style={[panel, rise(220), { width: u(Math.min(width - 20, 460)), maxHeight: u(height - insets.top - insets.bottom - 20), overflow: 'hidden' }]}>
         {DOLL ? null : <MicroGrid opacity={0.3} />}
         <View style={{ paddingTop: u(16), paddingHorizontal: u(16), paddingBottom: u(6) }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }} accessible accessibilityLabel={st.run ? t('Settings, game paused') : t('Settings')}>
-            <Icon e="gear" size="xl" color={ON} />
-            {st.run ? <Icon e="pause" size="md" color={T.amber} /> : null}
-            <View style={{ flex: 1 }} />
-            <CloseBtn onPress={() => g.closeSettings()} />
-          </View>
+          <SheetHead title={t('Settings')} icon="gear" paused={st.run} right={<CloseBtn onPress={() => g.closeSettings()} />} />
         </View>
         <ScrollView contentContainerStyle={{ padding: u(16), paddingTop: u(8), gap: u(10) }}>
+          <Volume icon="music" label={t('Music')} level={st.mus} onSet={(v) => g.setMusicLevel(v)} autoFocus />
+          <Volume icon={st.snd ? 'sound' : 'mute'} label={t('Sound')} level={st.snd} onSet={(v, settled) => g.setSoundLevel(v, settled)} />
+          {canVibrate(st.touch) ? <Toggle icon="vibrate" label={t('Vibration')} on={st.vib} onPress={() => g.toggleVibrate()} /> : null}
+          <Rule />
+          <UiSizePicker size={st.ui} onPick={(k) => g.setUiSize(k)} />
+          <Rule />
+          <LangPicker lang={st.lang} onPick={(l) => g.setLanguage(l)} />
+          <Rule />
           <ModeRow shown={tab} used={st.mode} onPick={setPicked} />
           {/* On a computer the tap / thumb sticks choice stays out of the way until Twin stick is pressed (owner, Dec 2026). */}
           {st.touch || tab === 'twinstick' ? <View style={{ flexDirection: 'row', gap: u(8) }} accessibilityRole="radiogroup">
           {CONTROLS.map((c) => {
             const on = st.controls === c.k;
             return (
-              <Press key={c.k} autoFocus={on} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={c.name} onPress={() => { g.setControls(c.k); if (st.touch) setPicked(touchMode(c.k)); }}
+              <Press key={c.k} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={c.name} onPress={() => { g.setControls(c.k); if (st.touch) setPicked(touchMode(c.k)); }}
                 style={(ps) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: u(8), paddingVertical: u(14), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? `${T.cyan}99` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line, backgroundColor: on ? `${T.cyan}12` : T.well }, DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed, on }) : null,
                   { transform: [{ translateY: u(ps.pressed ? 1 : 0) }] }]}>
                 <View style={{ flexDirection: 'row', gap: u(14), height: u(48), alignItems: 'center', justifyContent: 'center' }}>
@@ -77,10 +80,6 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           })}
           </View> : null}
           <ControlsLegend scheme={g.schemeFor(tab)} />
-          {web ? <Text style={type.body('sm')}>{t('The control you are using glows.')}</Text> : null}
-
-          <Rule />
-          <UiSizePicker size={st.ui} onPick={(k) => g.setUiSize(k)} />
 
           {/* Controllers work on the web only for now: the app shows no controller section until they do. */}
           {web || st.pad ? (<>
@@ -92,25 +91,6 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
               {st.pad ? <Icon e="check" size="md" color={T.mint} weight={3} /> : null}
             </View>
           </>) : null}
-
-          {st.look !== null ? (<>
-            <Rule />
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-              <Icon e="house" size="md" color={T.ink2} />
-              <Text style={[type.label('base'), { flex: 1 }]} numberOfLines={1}>{t('New look')}</Text>
-              <View style={{ width: u(104) }}><Toggle icon="star" label={t('New look')} on={st.look} onPress={() => g.setLook(!st.look)} /></View>
-            </View>
-            {st.look !== DOLL ? <Text style={type.body('sm')}>{t('The city changes now, the menus at the next start.')}</Text> : null}
-          </>) : null}
-
-          <Rule />
-          <LangPicker lang={st.lang} onPick={(l) => g.setLanguage(l)} />
-          <Rule />
-          <View style={{ flexDirection: 'row', gap: u(8) }}>
-            <Toggle icon="music" label={t('Music')} on={st.mus} onPress={() => g.toggleMusic()} />
-            <Toggle icon={st.snd ? 'sound' : 'mute'} label={t('Sound')} on={st.snd} onPress={() => g.toggleSound()} />
-            <Toggle icon="vibrate" label={t('Vibration')} on={st.vib} onPress={() => g.toggleVibrate()} />
-          </View>
           {st.tips ? (<>
             <Rule />
             <Btn tier="secondary" icon="bulb" onPress={() => g.replayTips()}>{t('Show first-time tips again')}</Btn>
@@ -134,7 +114,7 @@ const ModeRow = ({ shown, used, onPick }: { shown: ControlMode; used: ControlMod
             { borderRadius: u(r.sm), borderWidth: 1.5, borderColor: live ? T.cyan : DOLL ? 'transparent' : T.line, backgroundColor: on ? (DOLL ? mix(DP.plum, T.amber, 0.2) : `${T.amber}22`) : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : DOLL ? T.well : 'transparent' },
             live ? { boxShadow: `0 0 ${u(10)}px ${A.cyan(0.65)}, inset 0 0 ${u(8)}px ${A.cyan(0.25)}` } : null]}>
           <Icon e={m.icon} size="lg" color={col} />
-          <Text style={font('xs', '700', { color: col, textAlign: 'center' })} numberOfLines={1}>{m.name}</Text>
+          <Text style={font('xs', '700', { color: col, textAlign: 'center' })} numberOfLines={2}>{m.name}</Text>
         </Press>
       );
     })}
@@ -162,12 +142,14 @@ const LangPicker = ({ lang, onPick }: { lang: Lang; onPick: (l: Lang) => void })
 );
 /** A hairline between groups: the groups are their contents, no headings. */
 const Rule = () => <View style={{ height: u(1), backgroundColor: T.line, marginVertical: u(4) }} />;
+/** Whether this device has a motor to buzz: phones do; tablets from Apple, computers and iOS browsers don't. */
+const canVibrate = (touch: boolean) => Platform.OS === 'web' ? touch && typeof navigator !== 'undefined' && 'vibrate' in navigator : !(Platform.OS === 'ios' && Platform.isPad);
 /** An on/off switch row: cyan when on, quiet when off. */
 const Toggle = ({ label, on, onPress, icon }: { label: string; on: boolean; onPress: () => void; icon: string }) => (
-  <Press accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress} style={(ps) => [{ flex: 1, minHeight: u(TOUCH), borderRadius: u(r.sm), flexDirection: 'row', alignItems: 'center', gap: u(9), paddingHorizontal: u(12), borderWidth: 1,
+  <Press accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress} style={(ps) => [{ minHeight: ut(TOUCH), borderRadius: u(r.sm), flexDirection: 'row', alignItems: 'center', gap: u(9), paddingHorizontal: u(12), borderWidth: 1,
     backgroundColor: on ? `${T.cyan}12` : T.well, borderColor: on ? `${T.cyan}77` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line }, DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed }) : null, { transform: [{ translateY: u(ps.pressed ? 1 : 0) }] }]}>
     <Icon e={icon} size="md" color={on ? ON : T.muted} />
-    <View style={{ flex: 1 }} />
+    <Text style={[type.label('base'), { flex: 1 }]}>{label}</Text>
     <View style={{ width: u(30), height: u(18), borderRadius: u(9), padding: u(2), backgroundColor: on ? (DOLL ? T.mint : T.cyan) : DOLL ? A.black(0.4) : A.white(0.14), alignItems: on ? 'flex-end' : 'flex-start' }}>
       <View style={{ width: u(14), height: u(14), borderRadius: u(7), backgroundColor: on ? T.bg : T.ink2 }} />
     </View>
@@ -184,23 +166,8 @@ function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => v
   const [drag, setDrag] = useState<number | null>(null);
   const v = drag ?? size;
   const capped = v > cap + 0.001;
-  const pct = (x: number) => `${((x - UI_MIN) / (UI_MAX - UI_MIN)) * 100}%` as const;
   // the − and + buttons move to the next tenth, so they land on round sizes
   const step = (dir: 1 | -1) => onPick(dir > 0 ? Math.floor(size * 10 + 1e-6) / 10 + 0.1 : Math.ceil(size * 10 - 1e-6) / 10 - 0.1);
-  // a drag: the track is measured once on touch-down; the finger's last x is kept so a quick tap still lands if it lifts first
-  const track = useRef<unknown>(null), box = useRef<{ x: number; w: number } | null>(null), finger = useRef({ x: 0, up: false });
-  const at = (px: number, b: { x: number; w: number }) => snapUi(UI_MIN + ((px - b.x) / b.w) * (UI_MAX - UI_MIN));
-  const grant = (e: GestureResponderEvent) => {
-    finger.current = { x: e.nativeEvent.pageX, up: false };
-    box.current = null;
-    void measure(track.current).then((m) => {
-      if (!m) return;
-      box.current = { x: m.x, w: Math.max(1, m.w) };
-      if (finger.current.up) onPick(at(finger.current.x, box.current)); else setDrag(at(finger.current.x, box.current));
-    });
-  };
-  const move = (e: GestureResponderEvent) => { finger.current.x = e.nativeEvent.pageX; if (box.current) setDrag(at(finger.current.x, box.current)); };
-  const release = () => { finger.current.up = true; setDrag(null); if (box.current) onPick(at(finger.current.x, box.current)); };
   const label = `${Math.round(v * 100)}%`;
   return (
     <View style={{ gap: u(10) }}>
@@ -212,34 +179,77 @@ function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => v
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
         <SizeStep e="minus" label={t('Smaller interface')} disabled={size <= UI_MIN + 0.001} onPress={() => step(-1)} />
-        <View accessible accessibilityRole="adjustable" accessibilityLabel={t('Interface size')}
-          accessibilityValue={{ min: Math.round(UI_MIN * 100), max: Math.round(UI_MAX * 100), now: Math.round(v * 100), text: label }}
-          {...(Platform.OS === 'web' ? { 'aria-valuemin': Math.round(UI_MIN * 100), 'aria-valuemax': Math.round(UI_MAX * 100), 'aria-valuenow': Math.round(v * 100), 'aria-valuetext': label } : null)}
-          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-          onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
-          onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
-          onResponderGrant={grant} onResponderMove={move} onResponderRelease={release} onResponderTerminate={release}
-          style={{ flex: 1, height: ut(TOUCH), justifyContent: 'center', paddingHorizontal: u(11), cursor: 'pointer' } as never}>
-          <View ref={track as never} collapsable={false} style={{ height: u(22), justifyContent: 'center' }}>
-          {/* the rail: filled to the value, the stretch past what fits here dimmed and hatched amber */}
-          <View style={{ height: u(8), borderRadius: u(4), backgroundColor: T.well, borderWidth: 1, borderColor: T.line, overflow: 'hidden' }}>
-            {cap < UI_MAX ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: pct(cap), right: 0, backgroundColor: A.amber(0.12) }} /> : null}
-            <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: pct(Math.min(v, cap)), backgroundColor: ON }} />
-          </View>
-          {/* 100% and 150% ticks */}
-          {[1, 1.5].map((x) => <View key={x} pointerEvents="none" style={{ position: 'absolute', left: pct(x), top: '50%', width: 1, height: u(14), marginTop: -u(7), backgroundColor: T.lineHi }} />)}
-          <View pointerEvents="none" style={{ position: 'absolute', left: pct(v), top: '50%', width: u(22), height: u(22), marginLeft: -u(11), marginTop: -u(11), borderRadius: u(11),
-            backgroundColor: DOLL ? DP.cream : drag !== null ? T.ink : T.cyan, borderWidth: 2, borderColor: capped ? T.amber : T.bg, ...(DOLL ? { boxShadow: `0 2px 5px ${A.black(0.5)}, inset 0 -3px 0 ${DP.creamShade}` } : null) }} />
-          </View>
-        </View>
+        <Track label={t('Interface size')} text={label} v={v} min={UI_MIN} max={UI_MAX} cap={cap} ticks={[1, 1.5]} snap={snapUi} onDrag={setDrag} onSet={onPick} onStep={step} />
         <SizeStep e="plus" label={t('Larger interface')} disabled={size >= UI_MAX - 0.001} onPress={() => step(1)} />
       </View>
       <UiSizeSample />
     </View>
   );
 }
-const SizeStep = ({ e, label, disabled, onPress }: { e: string; label: string; disabled: boolean; onPress: () => void }) => (
-  <Press accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} tip={label}
+/** The one slider of this sheet: drag or tap the rail. `cap`: past it the screen can't follow, so that stretch is dimmed.
+ *  `onDrag` hears the value under the finger, null once it lifts; `onSet` the one it lifts on. */
+function Track({ label, text, v, min, max, cap = max, ticks = [], snap, onDrag, onSet, onStep }: {
+  label: string; text: string; v: number; min: number; max: number; cap?: number; ticks?: number[]; snap: (v: number) => number;
+  onDrag: (v: number | null) => void; onSet: (v: number) => void; onStep: (dir: 1 | -1) => void;
+}) {
+  const [held, setHeld] = useState(false);
+  const pct = (x: number) => `${((x - min) / (max - min)) * 100}%` as const;
+  // The track is measured once on touch-down; the finger's last x is kept so a quick tap still lands if it lifts first.
+  const track = useRef<unknown>(null), box = useRef<{ x: number; w: number } | null>(null), finger = useRef({ x: 0, up: false });
+  const at = (px: number, b: { x: number; w: number }) => snap(min + ((px - b.x) / b.w) * (max - min));
+  const drag = (x: number) => { setHeld(true); onDrag(x); }, drop = () => { setHeld(false); onDrag(null); };
+  const grant = (e: GestureResponderEvent) => {
+    finger.current = { x: e.nativeEvent.pageX, up: false };
+    box.current = null;
+    void measure(track.current).then((m) => {
+      if (!m) return;
+      box.current = { x: m.x, w: Math.max(1, m.w) };
+      if (finger.current.up) onSet(at(finger.current.x, box.current)); else drag(at(finger.current.x, box.current));
+    });
+  };
+  const move = (e: GestureResponderEvent) => { finger.current.x = e.nativeEvent.pageX; if (box.current) drag(at(finger.current.x, box.current)); };
+  const release = () => { finger.current.up = true; drop(); if (box.current) onSet(at(finger.current.x, box.current)); };
+  const range = { min: Math.round(min * 100), max: Math.round(max * 100), now: Math.round(v * 100) };
+  return (
+    <View accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ ...range, text }}
+      {...(Platform.OS === 'web' ? { 'aria-valuemin': range.min, 'aria-valuemax': range.max, 'aria-valuenow': range.now, 'aria-valuetext': text } : null)}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => onStep(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+      onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
+      onResponderGrant={grant} onResponderMove={move} onResponderRelease={release} onResponderTerminate={release}
+      style={{ flex: 1, height: ut(TOUCH), justifyContent: 'center', paddingHorizontal: u(11), cursor: 'pointer' } as never}>
+      <View ref={track as never} collapsable={false} style={{ height: u(22), justifyContent: 'center' }}>
+        <View style={{ height: u(8), borderRadius: u(4), backgroundColor: T.well, borderWidth: 1, borderColor: T.line, overflow: 'hidden' }}>
+          {cap < max ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: pct(cap), right: 0, backgroundColor: A.amber(0.12) }} /> : null}
+          <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: pct(Math.min(v, cap)), backgroundColor: ON }} />
+        </View>
+        {ticks.map((x) => <View key={x} pointerEvents="none" style={{ position: 'absolute', left: pct(x), top: '50%', width: 1, height: u(14), marginTop: -u(7), backgroundColor: T.lineHi }} />)}
+        <View pointerEvents="none" style={{ position: 'absolute', left: pct(v), top: '50%', width: u(22), height: u(22), marginLeft: -u(11), marginTop: -u(11), borderRadius: u(11),
+          backgroundColor: DOLL ? DP.cream : held ? T.ink : T.cyan, borderWidth: 2, borderColor: v > cap + 0.001 ? T.amber : T.bg, ...(DOLL ? { boxShadow: `0 2px 5px ${A.black(0.5)}, inset 0 -3px 0 ${DP.creamShade}` } : null) }} />
+      </View>
+    </View>
+  );
+}
+/** Music or sound (menu audit, 8): one row, 0 to 100%, where 0 is off. You hear it change under your finger. */
+function Volume({ icon, label, level, onSet, autoFocus }: { icon: string; label: string; level: number; onSet: (v: number, settled: boolean) => void; autoFocus?: boolean }) {
+  const [drag, setDrag] = useState<number | null>(null);
+  const v = drag ?? level, step = (dir: 1 | -1) => onSet(level + dir * 0.1, true);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
+      <Icon e={icon} size="md" color={v ? ON : T.muted} />
+      <View style={{ width: u(54) }}>
+        <Text style={type.label('base')} numberOfLines={1}>{label}</Text>
+        <Text style={type.tele('micro', T.ink2)}>{v ? `${Math.round(v * 100)}%` : t('Off')}</Text>
+      </View>
+      <SizeStep e="minus" label={t('{0} quieter', label)} disabled={level <= 0} autoFocus={autoFocus && level > 0} onPress={() => step(-1)} />
+      <Track label={label} text={v ? `${Math.round(v * 100)}%` : t('Off')} v={v} min={0} max={1} snap={(x) => Math.round(Math.min(1, Math.max(0, x)) * 10) / 10}
+        onDrag={(x) => { if (x !== null && x !== drag) onSet(x, false); setDrag(x); }} onSet={(x) => onSet(x, true)} onStep={step} />
+      <SizeStep e="plus" label={t('{0} louder', label)} disabled={level >= 1} autoFocus={autoFocus && level <= 0} onPress={() => step(1)} />
+    </View>
+  );
+}
+const SizeStep = ({ e, label, disabled, onPress, autoFocus }: { e: string; label: string; disabled: boolean; onPress: () => void; autoFocus?: boolean }) => (
+  <Press autoFocus={autoFocus} accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} tip={label}
     style={(ps) => [{ width: ut(TOUCH), height: ut(TOUCH), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', borderWidth: 1, opacity: disabled ? 0.4 : 1,
       backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line }, DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed }) : null, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
     <Icon e={e} size="md" color={T.ink} weight={2.4} />
@@ -253,7 +263,7 @@ function UiSizeSample() {
       <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: u(6), paddingHorizontal: u(8), height: u(40) }]}>
         <Icon e="sun" size="sm" color={T.amber} />
         <Text style={type.num('lg', '800')}>13:40</Text>
-        <Text style={[type.tele('micro', T.muted), { letterSpacing: u(0.2) }]}>D1/3</Text>
+        <Text style={[type.tele('micro', T.muted), { letterSpacing: u(0.2) }]}>{`${t('D{0}', 1)}/${SURVIVE_DAYS}`}</Text>
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(5), minWidth: 0, paddingLeft: u(6), borderLeftWidth: 1, borderLeftColor: T.line }}>
           <Icon e="oldtown" size="sm" color={T.cyan} />
           <Text numberOfLines={1} style={font('md', '700', { flexShrink: 1 })}>{t('Old Town')}</Text>
@@ -267,7 +277,7 @@ function UiSizeSample() {
           <View style={{ width: u(30), height: u(30), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.cyan}1a`, borderWidth: 1, borderColor: `${T.cyan}44` }}>
             <Icon e="bin" size="md" color={T.cyan} />
           </View>
-          <Text numberOfLines={1} style={font('sm', '600', { textAlign: 'center' })}>{t('Search bin')}</Text>
+          <Text numberOfLines={2} style={font('sm', '600', { textAlign: 'center' })}>{t('Search bin')}</Text>
         </View>
         <View style={{ flex: 1, gap: u(6), minWidth: 0 }}>
           <Text numberOfLines={2} style={type.body('md')}>{t('Stay ordinary and you\'re just another face.')}</Text>

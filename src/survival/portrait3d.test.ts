@@ -6,6 +6,7 @@ import { NEON } from './neon';
 import { MAX_HEAD_PARTS } from './figure';
 import { Appearance } from './meta';
 import { portraitFrame } from './render';
+import { PAL, setDollhouse } from './dollhouse/look';
 import * as THREE from 'three';
 import { buildPortraitScene } from './portraitGL';
 import { headParts } from './figure';
@@ -116,6 +117,21 @@ describe('native snapshot outcome (#57 review)', () => {
     expect(portraitRim('hunter')).toBe(NEON.danger);
     expect(portraitModel('hunter', A).rimGain).toBeLessThan(portraitModel('hunter', A, { nemesis: true }).rimGain);
     expect(portraitRimGain('worker')).toBe(1);
+  });
+});
+
+describe('officers without their helmets (menu audit 3) and the light behind friends (18)', () => {
+  const o = { skin: 1, hair: 2, len: 1 as const, beard: false, kit: 1 };
+  it('an unmasked officer is a picture of their own; a nemesis is already bareheaded', () => {
+    expect(portraitKey('hunter', o, { unmasked: true })).not.toBe(portraitKey('hunter', o));
+    expect(portraitKey('hunter', o, { unmasked: true, nemesis: true })).toBe(portraitKey('hunter', o, { nemesis: true }));
+  });
+  it('only hunters have a neon rim in the dollhouse look', () => {
+    setDollhouse(true);
+    try {
+      expect(portraitModel('hunter', o, { unmasked: true }).unmasked).toBe(true); expect(portraitModel('hacker', undefined, { unmasked: true }).unmasked).toBe(false);
+      expect(portraitRim('hunter')).toBe(NEON.danger); expect(portraitRim('hacker')).toBe(PAL.cream); expect(portraitRim('local')).toBe(PAL.cream);
+    } finally { setDollhouse(false); }
   });
 });
 

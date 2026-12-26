@@ -36,6 +36,8 @@ export interface InputCtx {
   /** The controls card before the first run's GO. */
   readonly controlsOpen: boolean;
   readonly levelUp: boolean;
+  /** "Leave this run?" is up. */
+  readonly leaving: boolean;
   readonly jokersOpen: boolean;
   readonly mapOpen: boolean;
   readonly logOpen: boolean;
@@ -135,7 +137,7 @@ export class InputRouter {
     // Cover screens and overlays: the stick or d-pad moves the gold focus ring between buttons; Ⓐ presses the ringed one
     // (holding it on the hold-to-deploy button); Ⓑ backs out (decision 118).
     if (c.padUsed) yield { t: 'ringShow' };
-    const uiUp = c.screen !== 'none' || c.settingsOpen || c.controlsOpen || c.levelUp || c.jokersOpen || c.mapOpen || c.logOpen || c.overview || c.tip || c.opening;
+    const uiUp = c.screen !== 'none' || c.settingsOpen || c.controlsOpen || c.leaving || c.levelUp || c.jokersOpen || c.mapOpen || c.logOpen || c.overview || c.tip || c.opening;
     if (uiUp && !this.uiWas && dirWas) this.carried = true;
     if (!uiUp || !dir) this.carried = false;
     this.uiWas = uiUp;

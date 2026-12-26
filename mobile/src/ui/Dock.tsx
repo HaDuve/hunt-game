@@ -6,7 +6,7 @@
 import { CAT, DECK } from '../../../src/survival/names';
 import { Text, View } from 'react-native';
 import { Press } from './focus';
-import { ToolGlyph } from './glyphs';
+import { PadGlyph, ToolGlyph } from './glyphs';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { tipFor } from '../game/game';
@@ -40,15 +40,30 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
     </View>
   );
   const shell = DOLL ? [plate(), { padding: u(8), paddingBottom: u(10) }] : [glass, { padding: u(8), borderRadius: u(r.lg) }];
-  if (!frame) return <View style={[shell, { gap: u(8) }]}>{body}{tools}</View>;
+  if (!frame) return <View pointerEvents="box-none"><PauseKeys /><View style={[shell, { gap: u(8) }]}>{body}{tools}</View></View>;
   // Thumb sticks: a first-time tip floats above the dock
   // without changing its height.
   return (
     <View pointerEvents="box-none">
+      <PauseKeys />
       {mode === 'tip' ? <View style={[shell, { position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: u(8) }]}><TipCard /></View> : null}
       {frame.row ? <View pointerEvents="none" style={{ height: u(frame.row) }} /> : <View pointerEvents="none" style={{ height: u(7) }} />}
       <View style={shell}>{tools}</View>
     </View>
+  );
+}
+
+/** While you stand paused (menu audit, 1): the way to Settings and out of the run, on a small plate over the dock, so the
+ *  street stays readable and the dock keeps its height. */
+function PauseKeys() {
+  const g = useGameObj();
+  const on = useGame((x) => x.canLeave());
+  if (!on) return null;
+  return (
+    <Animated.View style={[{ position: 'absolute', bottom: '100%', alignSelf: 'center', marginBottom: u(8), flexDirection: 'row', gap: u(8), padding: u(8), paddingBottom: u(10) }, DOLL ? plate() : [glass, { borderRadius: u(r.lg) }], rise(180)]}>
+      <View><Btn noFocus size="md" icon="gear" onPress={() => g.openSettings()}>{t('Settings')}</Btn><PadGlyph btn="select" size={16} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /></View>
+      <View><Btn noFocus size="md" icon="🚪" onPress={() => g.askLeave()}>{t('Leave run')}</Btn><PadGlyph btn="b" size={16} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /></View>
+    </Animated.View>
   );
 }
 
@@ -131,9 +146,9 @@ function TipCard() {
         </View>
       </View>
       <Text style={[type.body('md'), { color: T.ink, marginTop: u(9), marginBottom: u(11), marginHorizontal: u(2) }]}>{key === 'you' && mouse ? t("The city is the corp's search grid now. Left-click to move; right-click people and places. The mark says what the next click does.") : tm.text}</Text>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: u(8) }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: u(8) }}>
         <Btn tier="ghost" size="sm" onPress={() => g.dismissTip(true)} hitSlop={6}>{t('Skip all tips')}</Btn>
-        <Btn tier="primary" size="md" autoFocus onPress={() => g.dismissTip()} style={{ paddingHorizontal: u(26) }}>{t('Got it')}</Btn>
+        <Btn tier="primary" size="md" autoFocus onPress={() => g.dismissTip()} style={{ paddingHorizontal: u(26), marginLeft: 'auto' }}>{t('Got it')}</Btn>
       </View>
     </Animated.View>
   );

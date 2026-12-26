@@ -38,7 +38,6 @@ import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
-import { chooseLook } from '../../../src/survival/dollhouse/look';
 import * as shots from '../../../src/survival/dollhouse/shots';
 import { CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, INTRO_TURN, IntroFrame, IntroPlace, debriefData, endWord, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -54,7 +53,7 @@ export { DAY_CARD_MS, DAY_GOALS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, dayGoal
 import { clearOfCard, type CardBox } from './dayGoal';
 export { STREET_TIPS, TIPS, TIP_CALM_MS, tipFor } from './tips';
 export type { Tip } from './tips';
-import { sceneFor } from '../../../src/survival/titleScene';
+import { sceneFor, titleFrame } from '../../../src/survival/titleScene';
 import { GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 import { LANGS, type Lang, N_, localize, setLang, t } from '../../../src/survival/i18n';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
@@ -426,11 +425,11 @@ export class Game {
     this.board = new Board(store);
     void this.board.resend();
     this.profile = new Profile(store, finePointer);
+    this.checkRun();
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
     setLang(this.settings.lang);
-    chooseLook(this.settings.look);
     this.input = new ControlModeResolver(this.settings.mode, this.settings.controls);
     this.view.cam = tileToCell(this.s.runner.pos);
     this.last = this.clk.now();
@@ -471,7 +470,7 @@ export class Game {
   /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
   shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
   /** An overlay holds the clock: map, log, jokers, settings or the controls card (a trip draws the map itself, so that one doesn't count then). */
-  paused() { return this.settingsOpen || this.controlsOpen || !!this.lvl || !!this.trade || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
+  paused() { return this.settingsOpen || this.controlsOpen || !!this.lvl || !!this.trade || this.leaveAsk || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
   /** The run stands still: an overlay is open or the player pressed ❚❚. Holds everywhere, rides and nights included. */
   onHold() { return this.speed === 0 || this.paused(); }
   setLayout(w: number, h: number, top: number, bottom: number) {
@@ -788,7 +787,8 @@ export class Game {
   setSpeed(i: number) {
     // A tip holds the clock: any key that says "go on" closes it.
     if (this.tip) { if (i) this.speed = i; else return; this.dismissTip(); sfx.sfx('speed'); return; }
-    this.speed = i; sfx.sfx('speed'); this.emit(); }
+    this.speed = i; sfx.sfx('speed'); if (!i) this.saveRun(); this.emit();
+  }
   togglePause() { this.setSpeed(this.tip ? this.speed || 1 : this.speed ? 0 : 1); }
   stop() { if (inputLocked(this.s)) return; if (this.s.scout) { this.callDrone(); return; } cancel(this.s, 0); this.emit(); }
   approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.pointAt(p); if (this.speed === 0) this.speed = 1; }
@@ -1019,11 +1019,14 @@ export class Game {
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
   /** Ⓑ, Esc and Android's back button, on every menu alike (owner, Dec 2026): closes what lies on top, else goes one step
    *  back. Where you have to choose first (an implant, a perk, the ending) or can't leave (the metro) it answers "no". In the
-   *  street, with nothing open, it pauses. False when there's nothing to close, so the system can leave the app. */
+   *  street, with nothing open, it pauses, and once more asks whether to leave the run. False when there's nothing to close, so the system can leave the app. */
   back(): boolean {
     // On top of everything else, in the order they are drawn (GameScreen).
     if (this.settingsOpen) { this.closeSettings(); return true; }
     if (this.controlsOpen) { this.closeControls(); return true; }
+    if (this.leaveAsk) { this.closeLeave(); return true; }
+    if (this.locksOpen) { this.showLocks(false); return true; }
+    if (this.giveUpAsk) { this.askGiveUp(false); return true; }
     if (this.boardOpen) { this.closeBoard(); return true; }
     if (this.breakout || this.screen === 'breakout') { this.breakoutSkip(); return true; }
     switch (this.screen) {
@@ -1047,7 +1050,7 @@ export class Game {
     if (this.mapOpen) { if (this.s.travel) return this.cant(); this.closeMap(); return true; }
     if (this.s.scout) { this.callDrone(); return true; }
     if (this.speed !== 0) { this.setSpeed(0); return true; }
-    return false;
+    return this.askLeave();
   }
   private cant() { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); return true; }
   /** From "which hack does it replace" back to the new hacks. */
@@ -1055,6 +1058,9 @@ export class Game {
   toggleMusic() { sfx.unlock(); const v = sfx.toggleMusic(); this.emit(); return v; }
   /** Turning sound on plays a test blip, so you hear that it worked. */
   toggleSound() { sfx.unlock(); const v = sfx.toggleSound(); if (v) setTimeout(() => sfx.sfx('toast'), 80); this.emit(); return v; }
+  /** The volume sliders, 0 (off) to 1. `settled`: the finger let go, so a sound shows how loud it is now. */
+  setMusicLevel(v: number) { sfx.unlock(); sfx.setMusicLevel(v); this.emit(); }
+  setSoundLevel(v: number, settled = true) { sfx.unlock(); sfx.setSoundLevel(v); if (settled) sfx.sfx('toast'); this.emit(); }
   toggleVibrate() { const v = sfx.toggleVibrate(); this.emit(); return v; }
 
   // ---------- hints ----------
@@ -1242,9 +1248,10 @@ export class Game {
   /**
    * The window lost focus or the app went to the background (QA round 7): pause the run behind the settings sheet,
    * quietly, and leave it paused on return so the player picks it up themselves. A pause the player already set
-   * (settings, map, log, jokers, a level-up) stays as it is.
+   * (settings, map, log, jokers, a level-up) stays as it is. The run is saved first: the app may never come back.
    */
   away() {
+    this.saveRun();
     if (!this.started || this.s.result || this.paused()) return;
     this.settingsOpen = true; this.emit();
   }
@@ -1260,12 +1267,6 @@ export class Game {
     if (this.settings.lang === l || !LANGS.includes(l)) return;
     this.profile.patchSettings({ lang: l });
     setLang(l);
-    sfx.tick(0.8); this.emit();
-  }
-  /** The new city look (dollhouse/look.ts): the world and the portraits change on the next frame, and the choice is remembered. */
-  setLook(on: boolean) {
-    this.profile.patchSettings({ look: on });
-    chooseLook(on);
     sfx.tick(0.8); this.emit();
   }
   /** Interface size: applies at once (the settings sheet is its own live preview) and persists. */
@@ -1682,6 +1683,7 @@ export class Game {
       get screen() { return g.screen; },
       get settingsOpen() { return g.settingsOpen; },
       get controlsOpen() { return g.controlsOpen; },
+      get leaving() { return g.leaveAsk; },
       get levelUp() { return !!g.lvl || !!g.trade; },
       get jokersOpen() { return g.jOpen; },
       get mapOpen() { return g.mapOpen; },
@@ -1732,7 +1734,7 @@ export class Game {
       case 'openJokers': this.openJokers(); return;
       case 'closeJokers': this.closeJokers(); return;
       case 'closeMapLog': this.mapOpen = false; this.logOpen = false; this.emit(); return;
-      case 'stop': this.stop(); return;
+      case 'stop': if (!this.askLeave()) this.stop(); return;
       case 'act': this.act(); return;
       case 'next': this.next(); return;
       case 'toggleMap': this.toggleMap(); return;
@@ -1746,8 +1748,12 @@ export class Game {
 
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
+    this.startOn(newSim(seed, plan)); colourRivals(this.s, this.meta.you.hood);
+  }
+  /** A run's state takes the stage, new or saved: everything the last one left behind goes. */
+  private startOn(s: SimState) {
     this.breakout = null; this.controlsOpen = false; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
-    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.picked = null; this.flowThing = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
+    this.s = s; this.speed = 0; this.leaveAsk = false; this.logOpen = false; this.jOpen = false; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.picked = null; this.flowThing = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = []; this.trade = null;
@@ -1756,6 +1762,74 @@ export class Game {
     this.cues.reset();
     this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort; this.droneWas = this.droneHome = this.pushSpent = false;
   }
+  // ---------- leaving a run and coming back (menu audit, 1) ----------
+  /** The question before a run is left. */
+  leaveAsk = false;
+  /** The list of mods still locked, over the loadout. */
+  locksOpen = false;
+  showLocks(on: boolean) { if (this.locksOpen === on || (on && this.screen !== 'brief')) return; this.locksOpen = on; sfx.sfx(on ? 'open' : 'close'); this.emit(); }
+  /** The title asks to hold before the saved run is given up. */
+  giveUpAsk = false;
+  /** The slot held a run this version can't play any more: the title says so once. */
+  runLost = false;
+  /** The game hour of the last save: a run saves itself at every full hour, on pause and when the app goes away. */
+  private savedHour = -1;
+  /** The clock of the run you left in this slot, in game minutes; null when there is none. */
+  get savedRun(): number | null { return this.profile.runHead()?.t ?? null; }
+  /** A real run, past its opening and not yet over. */
+  private keepable() { return this.started && this.screen === 'none' && !this.s.result && !bare(this.s) && !this.breakout; }
+  saveRun() {
+    if (!this.keepable()) return;
+    this.savedHour = Math.floor(this.s.t / 60);
+    this.profile.saveRun({ s: this.s, extra: { used: [...this.usedThisRun], spotted: this.spottedThisRun, pin: this.gpsPin, levels: this.lvlQueue } });
+  }
+  /** A saved run that can't be played any more goes, and the title says so, instead of a ▶ that leads nowhere. Lays out
+   *  the saved city, so call it before the title's own is made. */
+  private checkRun() {
+    this.runLost = this.profile.hasRun() && !this.profile.loadRun();
+    if (this.runLost) this.profile.dropRun();
+  }
+  /** Back into the run you left: the same minute, street and dice. It stands still first if a hunter is after you. */
+  private resumeRun(): boolean {
+    const saved = this.profile.loadRun();
+    if (!saved) return false;
+    const { s, extra } = saved;
+    this.setup = s.setup; this.runSeed = s.rng0;
+    this.startOn(s);
+    this.usedThisRun = new Set(extra.used); this.spottedThisRun = extra.spotted; this.gpsPin = extra.pin as typeof this.gpsPin; this.lvlQueue = extra.levels;
+    // What was already on screen when you left is no news.
+    this.alertFor = s.spotted; this.departSeen = s.travel;
+    this.cues.seen(s.toasts);
+    this.savedHour = Math.floor(s.t / 60);
+    this.spoils = null; this.giveUpAsk = false;
+    sfx.stopDrone(); sfx.lidRain(0);
+    this.screen = 'none';
+    this.land(false);
+    if (levelBusy(s) === 'chase') this.speed = 0;
+    this.emit();
+    return true;
+  }
+  /** You stand paused with nothing else open: the way out shows. */
+  canLeave() { return this.keepable() && this.speed === 0 && !this.paused() && !this.tip && !this.overview; }
+  /** "Leave this run?", from a street that stands still. False when there is nothing to leave. */
+  askLeave(): boolean {
+    if (!this.canLeave()) return false;
+    this.leaveAsk = true; sfx.sfx('open'); this.emit();
+    return true;
+  }
+  closeLeave() { if (!this.leaveAsk) return; this.leaveAsk = false; sfx.sfx('close'); this.emit(); }
+  /** "Keep running": the question goes and the clock runs again. */
+  keepRunning() { this.closeLeave(); this.setSpeed(1); }
+  leaveRun() {
+    if (!this.leaveAsk) return;
+    this.leaveAsk = false;
+    this.saveRun();
+    this.nextRun();
+  }
+  askGiveUp(on: boolean) { if (this.giveUpAsk === on) return; this.giveUpAsk = on; sfx.sfx(on ? 'open' : 'close'); this.emit(); }
+  /** The saved run is over for good; ▶ starts a new one. */
+  giveUpRun() { this.giveUpAsk = false; this.profile.dropRun(); sfx.boom(0.6); sfx.buzz([40, 30, 80]); this.emit(); }
+
   // ---------- the street test (decision 207) ----------
   /** Street test runs started since the page was opened, for the end card. */
   streetRuns = 0;
@@ -1781,10 +1855,12 @@ export class Game {
     // A check runs at normal speed: it is only 3 seconds, and it is the game.
     if (st.checker !== null && this.speed > 1) this.speed = 1;
   }
-  /** The first tap on the title: sound on, then the intro (first time) or the briefing. */
+  /** The first tap on the title: sound on, then back into the run you left, the intro (first time) or the briefing. */
   enter() {
     sfx.unlock();
     sfx.boom(1); sfx.glitch(); sfx.buzz(40);
+    if (this.profile.hasRun() && this.resumeRun()) return;
+    this.runLost = false;
     if (!this.introSeen) return this.intro();
     sfx.startDrone();
     this.toBrief(); this.emit();
@@ -1933,12 +2009,15 @@ export class Game {
     this.profile.setHood(i); setRunnerHood(HOODS[i].c); sfx.tick(0.8); this.emit();
   }
   replayTips() { this.profile.clearTips(); this.tipsOff = false; this.emit(); }
-  togglePerk(k: Meta['perks'][number]) {
+  /** Takes a mod along or leaves it. False, and nothing changed, when every slot is taken: you choose what comes off. */
+  togglePerk(k: Meta['perks'][number]): boolean {
     const m = this.meta;
     m.loadout = m.loadout.filter((p) => m.perks.includes(p));
     if (m.loadout.includes(k)) m.loadout = m.loadout.filter((p) => p !== k);
-    else { m.loadout.push(k); if (m.loadout.length > m.slots) m.loadout.shift(); }
+    else if (m.loadout.length >= m.slots) return false;
+    else m.loadout.push(k);
     this.saveMeta(); sfx.tick(0.8); this.emit();
+    return true;
   }
   /** The threat (decisions 87, 108, 229): who is hunting you, then the map with your start on it; hold to deploy drops you in. */
   deploy() {
@@ -2133,7 +2212,8 @@ export class Game {
     this.breakoutGo(this.controlsSkipped);
   }
   /** The run is on: back to the normal zoom, location card, control. */
-  land() {
+  /** `fresh`: a run that starts now, not one you came back to, so the day card has something new to say. */
+  land(fresh = true) {
     const now = this.clk.now();
     this.started = true; this.speed = 1;
     this.cine = null; this.relax = { from: this.cineVal, t0: now };
@@ -2142,7 +2222,7 @@ export class Game {
     const d = district(this.s);
     this.loccard = { id: this.uid++, small: clock(this.s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: t('{0} hunters here · {1}', huntersHere(this.s).length, d.edge) };
     this.later(() => { this.flags.deploying = false; this.emit(); }, BREAKOUT.bars);
-    if (!bare(this.s)) this.dayPending = dayOf(this.s.t);
+    if (fresh && !bare(this.s)) this.dayPending = dayOf(this.s.t);
     this.emit();
   }
   /** Close a run once: nemesis, contacts and the unlock cards (decision 83). */
@@ -2228,7 +2308,7 @@ export class Game {
   // ---------- save slots (decision 151) ----------
   slotList(): SlotInfo[] { return this.profile.slotList(); }
   /** Slots open from the title only: never with a run or its debrief in progress. */
-  openSlots() { if (this.screen !== 'title') return; this.screen = 'slots'; sfx.tick(0.8); this.emit(); }
+  openSlots() { if (this.screen !== 'title') return; this.giveUpAsk = false; this.screen = 'slots'; sfx.tick(0.8); this.emit(); }
   closeSlots() { if (this.screen !== 'slots') return; this.erasing = null; this.screen = 'title'; this.emit(); }
   /** The save that asks "hold to erase" right now, null when none does. */
   erasing: number | null = null;
@@ -2254,6 +2334,7 @@ export class Game {
   private freshSlot(newPlayer: boolean) {
     this.spoils = null; this.finale = null; this.started = false;
     if (newPlayer) this.tipsOff = false;
+    this.checkRun();
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
@@ -2497,6 +2578,7 @@ export class Game {
     this.timeScale += ((this.tip ? 0 : now < this.cues.slowUntil ? 0.35 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
     if (this.timeScale < 0.01 || now < this.spotFreezeUntil || now < this.cues.hitStopUntil) this.timeScale = 0;
     if (s.result && !this.endAt) {
+      if (!bare(s)) this.profile.dropRun();
       this.mapOpen = this.logOpen = false; this.jOpen = false; this.lvl = null; this.trade = null;
       this.endAt = now + (s.result.kind === 'collapsed' ? 4800 : CINE.ms + 900);
       this.ending(now);
@@ -2540,6 +2622,7 @@ export class Game {
         tick(s, slice);
         minutes -= slice;
       }
+      if (Math.floor(s.t / 60) !== this.savedHour) this.saveRun();
       // Stepped out in the new district: fly back in (the departure shot in reverse).
       if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.loop?.start ?? riding.from, riding.to).dir }; sfx.whoosh(1.2); this.emit(); }
     }
@@ -2574,6 +2657,8 @@ export class Game {
   private lastEmit = -1e9;
   /** The follow camera before the 📡 overview blends in. */
   private base = { cam: { x: 0, y: 0 }, cy: 0, tw: 64 };
+  /** Where the title's logo stands (screen points), while the title is up. */
+  titleLogo: { x: number; y: number; w: number; h: number } | null = null;
   private camera(now: number, dtMs: number) {
     const view = this.view, s = this.s, b = this.base;
     b.tw = this.tw(now);
@@ -2592,8 +2677,14 @@ export class Game {
     // From the window seat it frames what you watch: halfway between you and the far pavement, with you still in the picture.
     const out = !this.view.film && s.runner.idle?.verb === 'watch' ? acrossStreet(s) : null;
     if (out) { const c = tileToCell(out), dx = c.x - target.x, dy = c.y - target.y, k = Math.min(0.5, WATCH_LEAD / (Math.hypot(dx, dy) || 1)); target.x += dx * k; target.y += dy * k; }
-    if (!this.started) {
+    const title = this.screen === 'title' && !this.started ? titleFrame(view.w, view.h, b.tw, this.titleLogo) : null;
+    if (title) {
+      // The title holds your crew still in the open part of the screen; the street only breathes.
+      b.cy = title.y; target.x += Math.sin(now / 9000) * 0.5 - title.dx / b.tw; target.y += Math.cos(now / 11000) * 0.4 + title.dx / b.tw;
+    } else if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
+    }
+    if (!this.started) {
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);
     }
     const k = this.camCut() ? 1 : Math.min(1, dtMs / 250);
@@ -2601,7 +2692,7 @@ export class Game {
     // Too far to pan: a cut. The scout drone's way back is flown, however far it went.
     const off = Math.hypot(target.x - b.cam.x, target.y - b.cam.y);
     if (off < 1) this.droneHome = false;
-    if (off > 6 && !s.scout && !this.droneHome) b.cam = { ...target };
+    if ((off > 6 || title) && !s.scout && !this.droneHome) b.cam = { ...target };
     b.cam = { x: b.cam.x + (target.x - b.cam.x) * k, y: b.cam.y + (target.y - b.cam.y) * k };
     // A run's opening (decision 159): the camera is scripted, and ends on the street's opening frame.
     if (this.screen === 'breakout') {

@@ -45,8 +45,8 @@ export const CHATTER = localize({
 /** A line from a pool by hash of the run, the clock and who: varied, and no dice spent. */
 const vary = (s: SimState, k: number, xs: string[]) => xs[Math.abs(Math.imul((s.rng0 ^ Math.floor(s.t)) + k * 7919, 0x9e3779b1) >>> 7) % xs.length];
 export const BODY = { run: 1.485, doomed: 0.99, walk: 0.99, notice: 22, held: 15, grace: 90, spread: 5, flee: 0.3, past: 0.8, lull: 600, say: 5 };
-/** Never one of the player's ALIASES (meta.ts), so nobody shares your handle. */
-export const RIVAL_HANDLES = ['Glitch', 'Byte', 'Vex', 'Rook', 'Wisp', 'Lumen', 'Quill', 'Dyno'];
+/** Never one of the player's ALIASES, a hunter's name (meta.ts) or one of the nine hackers (cast.ts): one name, one person. */
+export const RIVAL_HANDLES = ['Byte', 'Wisp', 'Lumen', 'Dyno', 'Fennec', 'Corvid', 'Sparrow', 'Velvet'];
 export type Rival = {
   id: number; name: string; d: number; at: Pos; next: number; moveAt: number;
   /** Their hoodie colour (index into HOODS): one each, never yours. Marks their pings on the maps. */

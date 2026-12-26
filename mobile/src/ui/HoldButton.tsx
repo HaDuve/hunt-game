@@ -69,7 +69,8 @@ export function HoldButton({ onDone, label, danger, ms = danger ? 2000 : HOLD_MS
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onDone, danger]);
-  const lit = state !== 'idle';
+  // Deploying is a screen's main button: solid amber like every other, darker amber filling it. Erasing stays an outline.
+  const solid = DOLL && !danger, lit = solid || state !== 'idle';
   // A controller holds Ⓐ on it the same way (decision 118).
   const pad = useFocusable({ press: () => {}, hold: { down: () => downRef.current(), up: () => upRef.current() }, autoFocus });
   const setHost = (el: unknown) => { host.current = el; pad.ref.current = el; };
@@ -83,16 +84,16 @@ export function HoldButton({ onDone, label, danger, ms = danger ? 2000 : HOLD_MS
         onResponderGrant: down, onResponderRelease: up, onResponderTerminate: up,
       })}
       style={NO_SELECT}>
-      <Animated.View style={[{ borderRadius: u(r.xs), minHeight: u(60), paddingHorizontal: u(16), overflow: 'hidden', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: u(8), backgroundColor: `${tone}24`, borderWidth: 1.5, borderColor: tone, boxShadow: state === 'done' ? `0 0 0 4px ${tone}55, 0 0 40px ${tone}88` : `0 10px 30px ${A.black(0.6)}, 0 0 24px ${tone}22, inset 0 1px 0 ${A.white(0.12)}` }, DOLL ? { ...hudKey({ tone }, 18), ...(state === 'done' ? { boxShadow: `0 0 0 4px ${tone}55, 0 0 32px ${tone}88` } : null) } : null, state === 'down' ? shake : null, pad.focused && state !== 'done' && RING]}>
-        <View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p * 100}%` }, grad(`linear-gradient(90deg, ${deep}, ${tone} 85%, ${danger ? T.dangerPale : RAW.xffe08a})`)]} />
-        <Brackets color={tone} len={9} weight={2} />
+      <Animated.View style={[{ borderRadius: u(r.xs), minHeight: u(60), paddingHorizontal: u(16), overflow: 'hidden', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: u(8), backgroundColor: `${tone}24`, borderWidth: 1.5, borderColor: tone, boxShadow: state === 'done' ? `0 0 0 4px ${tone}55, 0 0 40px ${tone}88` : `0 10px 30px ${A.black(0.6)}, 0 0 24px ${tone}22, inset 0 1px 0 ${A.white(0.12)}` }, DOLL ? { ...hudKey({ tone, lit: solid, down: state === 'down' }, 18), ...(state === 'done' ? { boxShadow: `0 0 0 4px ${tone}55, 0 0 32px ${tone}88` } : null) } : null, state === 'down' ? shake : null, pad.focused && state !== 'done' && RING]}>
+        <View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p * 100}%` }, solid ? { backgroundColor: deep } : grad(`linear-gradient(90deg, ${deep}, ${tone} 85%, ${danger ? T.dangerPale : RAW.xffe08a})`)]} />
+        {solid ? null : <Brackets color={tone} len={9} weight={2} />}
         {/* No words (decision 141): a finger pressing, and the bar filling under it is the "hold". */}
         <Icon e="tap" size="xl" color={lit ? ink : tone} />
         <Icon e={danger ? 'trash' : 'play'} size={danger ? 'md' : 'sm'} color={lit ? ink : tone} />
         {/* Decision 147: the one word a tap-first player needs; a tap alone does nothing here. */}
         <Text selectable={false} style={[word('base', '900', { color: lit ? ink : tone, letterSpacing: u(3), textTransform: 'uppercase' }), NO_SELECT]}>{label}</Text>
         {/* the empty track the hold fills: you can see there is a bar to fill before you touch it */}
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(3), backgroundColor: `${tone}33` }} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(3), backgroundColor: solid ? `${deep}88` : `${tone}33` }} />
       </Animated.View>
     </View>
   );
