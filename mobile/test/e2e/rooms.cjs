@@ -48,7 +48,7 @@ if (require.main === module) (async () => {
   const pages = await Promise.all(CITIES.map(async (_, i) => { const o = await open(b, srv.url, { lang, w: W, h: H }); await load(o.G, i); return { ...o, all: await roomsOf(o.G), list: [] }; }));
   pages.forEach((o, i) => { for (const r of o.all) { total++; if (only !== 'all' && !only.split(',').includes(r.kind)) continue; if (!every && seen.has(r.kind)) continue; seen.add(r.kind); o.list.push({ ...r, hour: PLACES[r.kind], name: `${r.kind} ${CITIES[i][r.d]} ${r.x},${r.y}` }); } });
   await Promise.all(pages.map(async ({ p, G, wait, list }) => {
-    await G(() => window.__hold()); if (list[0]) { await enter(G, list[0]); await G(() => window.__step(100, 30)); }
+    await G(() => window.__hold()); await wait(400); if (list[0]) { await enter(G, list[0]); await G(() => window.__step(100, 30)); }
     for (const r of list) {
       await enter(G, r); await G(() => window.__step(100, 24)); await wait(30); await G(() => window.__step(33, 2));
       shots.push([r.name, (await p.screenshot({ type: 'jpeg', quality: 88 })).toString('base64')]);
