@@ -794,12 +794,16 @@ function setOff(n: Npc) {
   if (c) w.spots = workSpots(d.grid, c, w.post);
 }
 /** Up to three places to work in a room (indoor audit): the post, then the free tiles of the same room farthest from the ones
- *  before, all a few steps' walk from the post. The door cell is the customers'. */
+ *  before, all a few steps' walk from the post. The door cell is the customers'. Never right in front of a piece of furniture,
+ *  where their body would take every tap meant for it. */
 function workSpots(g: Grid, c: Pos, post: Pos): Pos[] {
-  const out = [post], near: Pos[] = [];
+  const out = [post], near: Pos[] = [], kind = g.places?.get(c.y * g.CW + c.x), f: Facing = doorFacing(g.rows, c.x, c.y) ?? [1, 0];
+  // On screen, in cells: a body is 0.2 wide and reaches from 0.08 to 0.36 over its feet (hit.ts offBody).
+  const things = (kind ? PLACES[kind].pieces : []).filter((id) => id !== 'floor').map((id) => { const [x0, y0, x1, y1] = boxOf(id, f), u = c.x + (x0 + x1) / 2, v = c.y + (y0 + y1) / 2; return { x: (u - v) / 2, y: (u + v) / 4 - PIECES[id].box[4] * 0.1 }; });
+  const hides = (p: Pos) => { const u = (p.x + 0.5) / SCALE, v = (p.y + 0.5) / SCALE, x = (u - v) / 2, y = (u + v) / 4; return things.some((q) => Math.abs(q.x - x) < 0.11 && q.y < y - 0.02 && q.y > y - 0.42); };
   for (let y = c.y * SCALE; y < (c.y + 1) * SCALE; y++) for (let x = c.x * SCALE; x < (c.x + 1) * SCALE; x++) {
     const p = { x, y }, d = dist(p, post);
-    if (d >= 1.5 && d <= 3.5 && g.walkable(p) && !guestSeat(g, p) && g.path(post, p).length <= 4) near.push(p);
+    if (d >= 1.5 && d <= 3.5 && g.walkable(p) && !guestSeat(g, p) && !hides(p) && g.path(post, p).length <= 4) near.push(p);
   }
   while (out.length < 3 && near.length) {
     const gap = (p: Pos) => Math.min(...out.map((q) => dist(p, q))), best = near.reduce((a, p) => (gap(p) > gap(a) ? p : a));

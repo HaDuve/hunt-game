@@ -14,7 +14,7 @@ import { Icon } from './Icon';
 import { CoverScroll, Freeze } from './Covers';
 import { debriefTone } from './debrief';
 import { Slam } from './Slam';
-import { binShort, fadeIn } from './anim';
+import { binShort } from './anim';
 import { token, well } from './hudLook';
 
 /** How each state looks: a colour and an icon, so it reads at a glance and without colour too. */
@@ -54,7 +54,7 @@ export function StreetResult({ insets }: { insets: { top: number; bottom: number
   const heading = { win: 'ESCAPED', caught: 'CAUGHT', late: t('TOO LATE'), collapsed: 'COLLAPSED' }[d.kind];
   return (
     <CoverScroll kind="result" insets={insets} footer={<Btn tier="primary" size="lg" autoFocus icon="play" onPress={() => g.startStreet()}>{t('Again')}</Btn>}>
-      <Animated.View style={[{ opacity: 0 }, fadeIn(100)]}><Freeze kind={d.kind} heading={heading}><Slam text={heading} meaning={debriefTone(d.kind).meaning} size={44} spacing={3} /></Freeze></Animated.View>
+      <Freeze kind={d.kind} heading={heading}><Slam text={heading} still meaning={debriefTone(d.kind).meaning} size={44} spacing={3} /></Freeze>
       <Animated.View style={[{ alignItems: 'center', gap: u(10) }, binShort(250)]}>
         <Text style={[type.body('lg'), { textAlign: 'center' }]}>{d.text}</Text>
         <Badge icon="play"><Text style={type.num('md')}>{t('Run {0}', d.runs)}</Text></Badge>

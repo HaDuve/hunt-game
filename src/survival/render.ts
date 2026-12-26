@@ -149,7 +149,7 @@ const PING_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
+export type View = { /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean;
   /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 175). */ calm?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
   stage?: { ox: number; oz: number; frame: StageShot; door: number; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
@@ -1636,7 +1636,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       if (lid && LID_HIDES.has(tm) && !lid.has({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE })) continue;
       // The geometry is already on the GPU; only the walls-down factors and the gate signs are worked out here.
       if (tm === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, tm !== '#', storiesAt(d, x, y));
-      else if (tm === 'G' && !indoors) sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
+      else if (tm === 'G' && !indoors && !v.over) sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
     }
   // Roof gear without 3D (decision 174): ladders as two rails up the wall, cables as a sagging line between masts.
   // Ladders (decision 177): safety yellow over a near-black outline, so they stand out on every wall; at night their
@@ -1661,7 +1661,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const lights = nightK > 0 && !RS.blackoutNow ? [...districtLight(s.d, s.t).sources] : [];
   // Rumoured clue areas, path preview, fog on the ground.
   for (const c of s.clues) {
-    if (c.d !== s.d || !c.known || lid) continue;
+    if (c.d !== s.d || !c.known || lid || v.over) continue;
     const cc = tileToCell(c.hint), p = toScreen(v, cc.x, cc.y);
     const R = c.r / SCALE;
     if (L) { sig.signalArea(L, cc, R, now); continue; }
@@ -1686,7 +1686,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   if (dollhouse() && !s.travel) float.keepClear('runner', lifted(v, tileToCell(anims.get('runner') ?? me.pos), me.h));
   // Other hackers' last pings (QA feedback): thin violet rings with their handle, quieter than yours.
-  for (const x of s.rivals ?? []) {
+  if (!v.over) for (const x of s.rivals ?? []) {
     const lp = x.last;
     if (!lp || indoors || lp.d !== s.d || x.caught !== null || s.t - lp.t >= RIVALS.shown || lid) continue;
     const cc = tileToCell(lp.at), p = toScreen(v, cc.x, cc.y);
@@ -1720,7 +1720,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.restore();
   }
   // The last ping: a red circle where hunters think you are.
-  const pg = s.ping.last;
+  const pg = v.over ? null : s.ping.last;
   if (pg && pg.d === s.d && s.t - pg.t < PING.shown && !lid) {
     const cc = tileToCell(pg.at), p = toScreen(v, cc.x, cc.y);
     const R = pg.r / SCALE, fade = 1 - (s.t - pg.t) / PING.shown;
@@ -1766,8 +1766,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   const r = s.runner;
   // Steering by stick or keys (direct movement) has no goal to mark: only a walk you tapped shows its way.
-  if (L && r.path.length && !r.drive) sig.walkPath(L, r.path, me.h);
-  else if (r.path.length && !r.drive) {
+  const way = r.path.length > 0 && !r.drive && !v.over;
+  if (L && way) sig.walkPath(L, r.path, me.h);
+  else if (way) {
     ctx.fillStyle = 'rgba(255,225,77,0.9)';
     for (let i = 3; i < r.path.length; i += 4) {
       const c = tileToCell(r.path[i]), p = toScreen(v, c.x, c.y);
@@ -1780,12 +1781,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Fog of war: what you can see, as a small texture the 3D renderer smooths over the ground.
   fog3(s, g, vis);
   sight3(s, g, vis, dtMs, v.dark ?? 0);
-  if (!lid && !s.travel) gpsGround(ctx, v, s, now, L);
+  if (!lid && !s.travel && !v.over) gpsGround(ctx, v, s, now, L);
 
   // People.
   const scale = v.tw / 64;
-  const exitShown = r.clues >= shardsNeeded(s) && s.exit.d === s.d;
-  for (const c of s.clues) if (c.d === s.d && inLid(c.at)) {
+  const exitShown = !v.over && r.clues >= shardsNeeded(s) && s.exit.d === s.d;
+  if (!v.over) for (const c of s.clues) if (c.d === s.d && inLid(c.at)) {
     const fa = fadeOf(`c${s.d}:${c.at.x},${c.at.y}`, seen(c.at), now, dtMs);
     if (fa <= 0.01) continue;
     const cc = tileToCell(c.at);
@@ -1798,7 +1799,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (fa > 0.02) sig.laundryBag(L, cc, q.owner, fa);
   }
   // Pigeons (decision 152): perched, circling or pecking; small grey birds with a green-violet neck so they read as pigeons.
-  const fowl: Fowl[] = [], more: Extras = { birds: fowl, home: s.stay && dollhouse() ? s.stay.house : null };
+  const fowl: Fowl[] = [], more: Extras = { birds: fowl, home: s.stay && dollhouse() ? s.stay.house : null, plain: v.over };
   // In a shelter bed you lie under the blanket, head on the pillow (indoor audit). Hidden from hunters is not hidden from you.
   const bed = L && !s.stay && !s.travel ? shelterBed(s) : null, pillow = bed && { x: bed.x, y: bed.y + yourBed(bed.x) };
   if (pillow) {
@@ -1850,7 +1851,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     sprites.push({ depth: hx + hy + 1.6, draw: () => livingRoom(ctx, v, s, hx, hy, host, now, dollhouse() ? people : undefined) });
   }
   partnerPose(s, now);
-  const outlined = new Set(crowdOutlined(s).map((x) => x.id));
+  const outlined = new Set(v.over ? [] : crowdOutlined(s).map((x) => x.id));
   for (const n of s.npcs) {
     if (s.stay?.npc === n.id) continue;
     if (npcInBed(s, n)) continue; // gone in for the night
@@ -1909,9 +1910,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   for (const k of [...RS.inViewSince.keys()]) if (!stillInView.has(k)) RS.inViewSince.delete(k);
   sweepFades(now);
   // Behind a lock at night: the panel by the door blinks faster and its dial runs out until it calls a hunter (indoor audit).
-  const alarm = indoors ? alarmLeft(s) : null, den = alarm === null ? null : roomIn(s), way = den && doorFacing(g.rows, den.x, den.y);
-  if (den && way && alarm !== null) overlays.push(() => {
-    const [u, w] = turn(ALARM_PANEL.u, ALARM_PANEL.v, way), foot = toScreen(v, den.x + u, den.y + w), p = { x: foot.x, y: foot.y - (ALARM_PANEL.y / STOREY) * v.tw * 0.2 }, on = v.calm || Math.floor(now / (120 + 480 * alarm)) % 2 === 0;
+  const alarm = indoors ? alarmLeft(s) : null, den = alarm === null ? null : roomIn(s), face = den && doorFacing(g.rows, den.x, den.y);
+  if (den && face && alarm !== null) overlays.push(() => {
+    const [u, w] = turn(ALARM_PANEL.u, ALARM_PANEL.v, face), foot = toScreen(v, den.x + u, den.y + w), p = { x: foot.x, y: foot.y - (ALARM_PANEL.y / STOREY) * v.tw * 0.2 }, on = v.calm || Math.floor(now / (120 + 480 * alarm)) % 2 === 0;
     if (on) { ctx.save(); const q = 6 * scale, h = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, q); h.addColorStop(0, 'rgba(255,70,80,0.95)'); h.addColorStop(0.3, 'rgba(255,60,70,0.5)'); h.addColorStop(1, 'rgba(255,60,70,0)'); ctx.fillStyle = h; ctx.beginPath(); ctx.arc(p.x, p.y, q, 0, 7); ctx.fill(); ctx.restore(); }
     float.warning('alarm', { x: p.x, y: p.y + 24 * scale }, alarm, 'bang', now, !!v.calm);
   });
@@ -1932,7 +1933,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       ctx.restore();
     });
   }
-  const rev = revealing(s);
+  const rev = !v.over && revealing(s);
   for (const h of huntersHere(s)) {
     if (!inLid(h.pos)) continue;
     // Coming in from next door: fading in as they walk up the road-out pocket (owner, Dec 2026).
@@ -2088,8 +2089,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const susp0 = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         if (!hidden) {
           // In a booth its floor is under you, not the pavement.
-          if (L) { if (bk < 0.5) sig.youDisc(L, cc, me.h + sink, susp0, now); }
-          else {
+          if (L) { if (bk < 0.5 && !v.over) sig.youDisc(L, cc, me.h + sink, susp0, now); }
+          else if (!v.over) {
           // Selection disc under you, coloured like the plumbob.
           const col = susp0 >= 100 ? dangerRGB : susp0 >= 50 ? '255,176,46' : '61,220,132';
           const pulse = 1 + Math.sin(now / 350) * 0.06;
@@ -2101,7 +2102,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         // Feet to marker, as the canvas has it: 33 units over you, 20 lying down, over the rim in a dumpster.
         // Indoors the ring under you is enough (indoor audit): the arrow would be the first thing you see in every room.
-        if (L && !s.stay && !(inside && !me.h)) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep ? 0.36 : inBin ? 0.56 + 0.1 * peekK : 0.72), susp0, now, !!v.calm);
+        if (L && !s.stay && !v.over && !(inside && !me.h)) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep ? 0.36 : inBin ? 0.56 + 0.1 * peekK : 0.72), susp0, now, !!v.calm);
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
           if (!s.stay && !L) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
@@ -2132,7 +2133,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     for (const b of beams) { L.beam(b.fan.map(tileToCell), 1); if (inBeam(s, b.h, r.pos) && !runnerHidden(s)) { const c = tileToCell(b.h.pos); L.bit('glow', c.x, c.y, 0.3, 0.55 + 0.08 * Math.sin(now / 90), '#ffe9bf', 1); L.bit('spark', c.x, c.y, 0.3, 0.24, '#fff4da', 1, now / 1400, 1, 1); } }
     if (s.drone && !s.travel) sig.drone3(L, s.drone, me.h, now);
     if (r.stun && !s.travel) sig.stun3(L, tileToCell(me.pos), me.h, now);
-    if (!s.travel && !v.scene) {
+    if (!s.travel && !v.scene && !v.over) {
       const rc = tileToCell(anims.get('runner') ?? me.pos), at = (q: { kind: string; id: number }, p: Pos) => tileToCell(anims.get(q.kind === 'npc' ? `n${s.d}:${q.id}` : `h${q.id}`) ?? p);
       const st = { x: rc.x, y: rc.y, h: me.h, hidden: runnerHidden(s) || !!r.sleep };
       track(st, now);
@@ -2158,7 +2159,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (white > 0) { const p = toScreen(v, me.pos.x / SCALE, me.pos.y / SCALE), g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, Math.max(v.w, v.h) * 0.62); g.addColorStop(0, `rgba(255,250,236,${(1.3 * white).toFixed(3)})`); g.addColorStop(0.45, `rgba(255,222,150,${(0.62 * white).toFixed(3)})`); g.addColorStop(1, 'rgba(255,196,110,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, v.w, v.h); }
   if (!L) for (const b of beams) drawBeam(ctx, v, s, b.h, b.fan, inBeam(s, b.h, r.pos) && !runnerHidden(s), now);
   if (!L && s.drone && !s.travel) drawDrone(ctx, v, s, me, now);
-  if (up && !s.travel && !r.stun) heatMeter(ctx, v, lifted(v, tileToCell(me.pos), me.h), roofHeat(s), now, !!L);
+  if (up && !s.travel && !r.stun && !v.over) heatMeter(ctx, v, lifted(v, tileToCell(me.pos), me.h), roofHeat(s), now, !!L);
   if (!L && r.stun && !s.travel) { const p = lifted(v, tileToCell(me.pos), me.h); stunSparks(ctx, p, v.tw / 64, now); }
   if (lid) lid.draw(ctx, v);
   // Vision: the world beyond what you can see fades into dusk (the close camera's own dark, sight.ts, takes over from it).
@@ -2188,7 +2189,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.restore();
   }
   // Every hack you run shows while it runs (hackFx.ts, owner QA Dec 2026): on you, or on what it acts on.
-  if (!s.travel && !v.scene && !L) {
+  if (!s.travel && !v.scene && !L && !v.over) {
     const ra = anims.get('runner'), rc = tileToCell(ra ?? me.pos);
     drawHacks({
       ctx, now, calm: !!v.calm, w: v.w, h: v.h, tw: v.tw,
@@ -2207,7 +2208,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     grd.addColorStop(0, `rgba(${col},0)`); grd.addColorStop(1, `rgba(${col},${a})`);
     ctx.fillStyle = grd; ctx.fillRect(0, 0, v.w, v.h);
   }
-  for (const o of overlays) o();
+  if (!v.over) for (const o of overlays) o();
   // Speech bubbles.
   for (const b of bubbles) {
     if (now > b.until) continue;
@@ -2232,7 +2233,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     } else bubble(ctx, p.x, p.y - 36 * scale, b.say, sc, fade);
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
-  if (!s.travel && !lid && v.marks !== false) {
+  if (!s.travel && !lid && v.marks !== false && !v.over) {
     const marks: { p: Pos; cell?: { x: number; y: number }; icon: string; col: string }[] = [];
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: WORLD_SIGN.reveal, col: NEON.danger });
     if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });

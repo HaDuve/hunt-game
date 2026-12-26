@@ -32,7 +32,7 @@ export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike'; rider?: { jacket: st
 /** One pigeon: where it stands or flies (cells; `z` up, in tile widths of screen height), its heading, wings beating, head down. */
 export type Fowl = { x: number; y: number; z: number; dir: number; flap: boolean; peck: number; alpha: number };
 /** Everything else that moves this frame. `home`: the cell of the room you sleep in. */
-export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells. */ blanket?: { x: number; y: number } | null };
+export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells. */ blanket?: { x: number; y: number } | null; /** No red ring under the hunters (the run is over). */ plain?: boolean };
 
 /** World size of one figure unit (render3d.ts heads(): 0.0135 / KY), and of one storey. */
 const U = 0.0135 / 0.61237, SH = 0.2 / 0.61237;
@@ -277,7 +277,7 @@ export class Actors {
       this.write(row, BONES); this.dress(row, p, k);
       if (p.o.pick) { this.pick(m); m.prows!.setX(m.picked++, row); }
       const holo = p.o.holo;
-      if (HUNT(k) && !holo) { if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } }
+      if (HUNT(k) && !holo && !more.plain) { if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } }
       put(m, holo ? !!holo.x && HUNT(k) : HUNT(k) || !!p.o.me);
     }
     for (const v of vans) { if (row >= ROWS) break; if (v.alpha <= 0.02) continue; const k = v.kind ?? 'van', [l, w] = PAD[k]; this.van(row, v, now); if (reds < 48) { this.dims.setXYZW(reds, Math.cos(v.dir), Math.sin(v.dir), l, w); this.pools.setXYZW(reds++, v.x + 0.02, 0, v.y + 0.02, -v.alpha); } put(this.model(k)!); }
