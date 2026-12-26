@@ -12,7 +12,8 @@ import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS, onStreetLine } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { type PartPlace, bare, inPart, partNow, partOption, streetSetup } from '../../../src/survival/street';
-import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
+import { roadToward } from '../../../src/survival/gpsRoute';
+import { pocketEnd } from '../../../src/survival/transit';
 import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
@@ -255,7 +256,7 @@ export class Game {
   /** When you last took a joker from a draft (wall clock ms): the joker button glows for a second. */
   jokerTook = 0;
   /** The hack picked out on the sheet. `swap` is the new hack (its place in the draft) you chose with a full deck: the
-   *  hack picked out in the hand is then the one it replaces (decision 214). */
+   *  hack picked out in the hand is then the one it replaces (decision 215). */
   jSel: { kind: 'hand' | 'draft'; i: number; swap?: number } | null = null;
   /** When the sheet last asked which hack to replace: a double tap never answers it. */
   private swapSince = -1e9;
@@ -623,8 +624,8 @@ export class Game {
   clearPin() { if (this.gpsPin) { this.gpsPin = null; this.emit(); } }
   /** Where the waypoint's route ends in the district you're in: the street tile at the pin, or the road out toward it. */
   pinHere(): Pos | null { return this.pinShown()?.walk ?? null; }
-  /** The waypoint as the street shows it: the exact spot (`at`, null on the way out of another district) and where the
-   *  route there ends (`walk`). */
+  /** The waypoint as the street shows it: the exact spot (`at`) and where the route there ends (`walk`). In another
+   *  district there is no goal to show here (`at` null; owner, Dec 2026): only arrows, right into the road to take. */
   pinShown(): { at: Pos | null; walk: Pos } | null {
     const p = this.gpsPin, s = this.s;
     if (!p || s.travel) return null;
@@ -632,16 +633,8 @@ export class Game {
     // The road sign that gets you there soonest: fewest districts to cross, then the shortest walk (gpsRoute).
     const road = roadToward(s.d, s.runner.pos, p.d, p.walk);
     if (!road) return null;
-    // The goal sits a cell before the sign on your way there, not under it (owner, Dec 2026). Re-planned as you move,
-    // and held once you're within a cell of the road out so it doesn't slide along with you.
-    const key = `${s.d}|${road.side}${road.lane}`, pos = s.runner.pos, c = this.outStop;
-    if (!c || c.key !== key || (dist(pos, c.from) >= 4 && dist(pos, road.at) > STOP_BACK + 2)) {
-      this.outStop = { key, from: { ...pos }, stop: stopBefore(grid(s).path(pos, road.at), road.at) };
-    }
-    return { at: null, walk: this.outStop!.stop };
+    return { at: null, walk: pocketEnd(grid(s), road.side, road.lane) };
   }
-  /** The GPS stop before the road sign on the way out, and where you stood when it was planned. */
-  private outStop: { key: string; from: Pos; stop: Pos } | null = null;
   private checkPin() {
     const p = this.gpsPin, s = this.s;
     if (p && !bare(s) && p.d === s.d && !s.travel && dist(p.walk, s.runner.pos) < 3) { this.gpsPin = null; sfx.sfx('toast'); this.emit(); }
@@ -767,7 +760,7 @@ export class Game {
     this.jSel = swap === undefined ? { kind, i } : { kind, i, swap };
     sfx.tick(0.8); this.emit();
   }
-  /** Leave the new hacks and keep the deck as it is (a full deck, decision 214). */
+  /** Leave the new hacks and keep the deck as it is (a full deck, decision 215). */
   skipDraft() {
     if (!this.jOpen || !this.s.draft) return;
     skipDraft(this.s); sfx.sfx('close');

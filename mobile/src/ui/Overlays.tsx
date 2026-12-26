@@ -59,7 +59,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
   // A controller presses a card's own letter (decision 205): no ring here, and new hacks come before your deck.
   const letters = useGame((x) => x.jOpen && x.lettersOn);
   useEffect(() => { nav.setMuted(letters); return () => nav.setMuted(false); }, [letters]);
-  // A full deck asks which hack the new one replaces (decision 214): the ring goes down to your deck.
+  // A full deck asks which hack the new one replaces (decision 215): the ring goes down to your deck.
   const swap = j?.sel?.swap;
   useEffect(() => { if (swap !== undefined) nav.refocus(); }, [swap]);
   // A mouse over a card previews its text without picking it (W1 "jokers hover preview").

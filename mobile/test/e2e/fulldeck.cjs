@@ -1,4 +1,4 @@
-// A shard with a full deck (decision 214): pick a new hack, then replace an old one or skip. Real taps, clicks and keys.
+// A shard with a full deck (decision 215): pick a new hack, then replace an old one or skip. Real taps, clicks and keys.
 // node fulldeck.cjs <webDir> <outDir> [phone|landscape|desktop]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');

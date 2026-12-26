@@ -56,7 +56,7 @@ describe('a shard\'s draft', () => {
   });
 });
 
-describe('a full deck (decision 214)', () => {
+describe('a full deck (decision 215)', () => {
   const full = () => { const s = newSim(3); s.jokers = ['smoke', 'scan', 'decoy']; s.draft = ['coffee', 'mask', 'reveal']; return s; };
   it('still gets a shard\'s draft', () => {
     const s = newSim(3); calm(s);

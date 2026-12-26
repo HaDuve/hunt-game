@@ -2130,7 +2130,7 @@ function finishInner(s: SimState, a: Action) {
         earn(s, 'shard'); loot(s, 1);
         toast(s, r.clues >= CLUES ? t('💾 Key decrypted! The backdoor is in {0}. It opens at {1}.', CITY[s.exit.d].name, exitAt()) : t('💾 Key shard {0}/{1} recovered. Decrypting… {2}%', r.clues, CLUES, Math.round((r.clues / CLUES) * 100)));
         // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 184).
-        // A full deck gets the offer too: the new hack replaces an old one, or you skip it (decision 214).
+        // A full deck gets the offer too: the new hack replaces an old one, or you skip it (decision 215).
         const k = Math.pow(LUCK_STEP, luck(s)), first = drawJokers(JOKERS.filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
         s.draft = [...first, ...drawJokers(JOKERS.filter((j) => !first.includes(j)), 2, k, () => rand(s))];
         toast(s, t('{0} Pick a {1}!', CAT.joker.emoji, CAT.joker.one));

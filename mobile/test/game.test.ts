@@ -1,12 +1,12 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
+import { roadToward } from '../../src/survival/gpsRoute';
 import { bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
 import { islandAt, storeysAt } from '../../src/survival/roofs';
-import { CITY, GATES, ROADS, gateArrival, onStreetLine } from '../../src/survival/city';
+import { CITY, GATES, ROADS, gateArrival, gateAt as roadAt, onStreetLine } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
 import { SCALE, centre, dist } from '../../src/survival/world';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
@@ -576,7 +576,7 @@ describe('hud', () => {
     expect(Date.now() - g.jokerTook).toBeLessThan(1000);
   });
 
-  describe('a draft with a full deck (decision 214)', () => {
+  describe('a draft with a full deck (decision 215)', () => {
     const offer = () => {
       deployed();
       clk.advance(CINE.ms + 300, g);
@@ -1220,11 +1220,9 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     g.setPin(far.id, 0.8123, 0.2047);
     const road = roadToward(here, g.s.runner.pos, far.id, g.gpsPin!.walk)!;
     expect(Object.values(CITY[here].gates)).toContain(road.to);
-    // The goal sits a cell before the sign on your street route there, not under it.
-    const path = CITY[here].grid.path(g.s.runner.pos, road.at);
-    expect(path.length).toBeGreaterThan(STOP_BACK);
-    expect(g.pinShown()).toEqual({ at: null, walk: path[path.length - 1 - STOP_BACK] });
-    expect(dist(g.pinShown()!.walk, road.at)).toBeGreaterThan(STOP_BACK / 2);
+    // No goal here: the route runs right into the road to take.
+    expect(g.pinShown()!.at).toBeNull();
+    expect(roadAt(here, g.pinShown()!.walk)).toEqual({ side: road.side, lane: road.lane });
     expect(road.at).toEqual(gateArrival(here, road.to, road.lane));
     g.s.d = far.id;
     expect(g.pinShown()!.at).toEqual({ x: 0.8123 * far.grid.W, y: 0.2047 * far.grid.H });
