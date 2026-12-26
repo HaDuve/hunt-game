@@ -1,7 +1,7 @@
 // The owner's QA-round hacks (jokers.ts): the table is whole, drafts lean on rarity and Luck, and each new one does what its card says.
 import { describe, expect, it } from 'vitest';
 import { ALL_JOKERS, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_GROUPS, START_JOKERS, activeBuffs, buffOn, drawJokers, type Joker } from './jokers';
-import { queue, breathMax, dayOf, hearsRadio, huntersHere, newSim, noticeRange, outfitKnown, tick, useJoker } from './sim';
+import { queue, breathMax, dayOf, hearsRadio, huntersHere, newSim, noticeRange, outfitKnown, pickJoker, skipDraft, tick, useJoker } from './sim';
 import { luck } from './rpg';
 import { glyphOf } from './icons';
 import { CITY } from './city';
@@ -53,6 +53,38 @@ describe('a shard\'s draft', () => {
       expect(new Set(s.draft).size).toBe(3);
       expect(s.draft!.some((j) => JOKER_DEFS[j].group === 'chase')).toBe(true);
     }
+  });
+});
+
+describe('a full deck (decision 214)', () => {
+  const full = () => { const s = newSim(3); s.jokers = ['smoke', 'scan', 'decoy']; s.draft = ['coffee', 'mask', 'reveal']; return s; };
+  it('still gets a shard\'s draft', () => {
+    const s = newSim(3); calm(s);
+    const c = s.clues[0];
+    s.d = c.d; s.npcs = s.people[c.d]; s.jokers = ['smoke', 'scan', 'decoy'];
+    s.runner.pos = CITY[c.d].grid.nearestWalkable(c.at);
+    queue(s, { kind: 'spot', at: c.at, spot: 'clue', verb: 'pickup' });
+    for (let i = 0; i < 90 && !s.draft; i++) tick(s, 0.25);
+    expect(s.draft?.length).toBe(3);
+    expect(s.jokers).toEqual(['smoke', 'scan', 'decoy']);
+  });
+  it('the new hack takes the place of the one you drop', () => {
+    const s = full();
+    pickJoker(s, 'mask', 1);
+    expect(s.jokers).toEqual(['smoke', 'mask', 'decoy']);
+    expect(s.draft).toBeNull();
+  });
+  it('without a hack to drop, nothing changes and the offer stands', () => {
+    const s = full();
+    pickJoker(s, 'mask'); pickJoker(s, 'mask', 7);
+    expect(s.jokers).toEqual(['smoke', 'scan', 'decoy']);
+    expect(s.draft).toHaveLength(3);
+  });
+  it('skipping drops the offer and keeps the deck', () => {
+    const s = full();
+    skipDraft(s);
+    expect(s.jokers).toEqual(['smoke', 'scan', 'decoy']);
+    expect(s.draft).toBeNull();
   });
 });
 

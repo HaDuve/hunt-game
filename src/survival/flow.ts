@@ -8,7 +8,7 @@ import { t } from './i18n';
 import { bare } from './street';
 import {
   type Action, CUP, DEALS, DURATION, type Deal, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, WARM,
-  bagReady, bedsOpen, cafeOpen, canAskBig, cupComing, dealt, givesAgain, grid, handSize, hour, huntersHere, inChase, inDanger, libraryOpen, liftHolds, loopRisk, mood, noticesLeft, npcInBed, outfitGood,
+  bagReady, bedsOpen, cafeOpen, canAskBig, cupComing, dealt, givesAgain, grid, hour, huntersHere, inChase, inDanger, libraryOpen, liftHolds, loopRisk, mood, noticesLeft, npcInBed, outfitGood,
   queue, serving, shareable, spotsNear, staffOnPost,
 } from './sim';
 import { type Pos, cellOf, dist } from './world';
@@ -208,7 +208,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     }
     case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Shard clue'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), t('New outfit'), t('Looks odd'), 'odd', a), !outfitGood(s)); break;
-    case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) || s.jokers.length >= handSize(s) ? t('The shard') : t('A shard and a hack'), '', 'neutral', a)); break;
+    case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('The shard') : t('A shard and a hack'), '', 'neutral', a)); break;
     case 'subway': add(o('go'), (a) => step('board', 'metro', t('Board'), t('Leave the district'), t('Looks odd'), 'odd', a, { runs: true, big: true })); break;
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Leave the district'), t('Looks odd'), 'odd', a, { runs: true, big: true })); break;
     case 'traffic': add(o('alarm'), (a) => step('alarm', 'uplink', t('Set off alarm'), t('All eyes on the car'), t('Hunters come look'), 'neutral', a)); break;

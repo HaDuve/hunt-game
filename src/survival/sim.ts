@@ -210,7 +210,7 @@ export const GOAL_LEASH = 3 * SCALE;
 /** This close to a remembered goal and the walk picks up again (tiles). */
 export const GOAL_REACH = 3;
 /** One-time skills (jokers.ts holds the table). You start with one random joker (plus a safehouse with the Safehouse key
- *  perk), and draft one of three after each clue; hold at most three. */
+ *  perk), and draft one of three after each clue; hold at most three (with a full hand the new one replaces an old one). */
 export { type Joker, JOKERS, JOKER_INFO, buffOn, activeBuffs } from './jokers';
 /** A safehouse is this many city blocks (3×3 cells) away. */
 export const SAFEHOUSE_BLOCKS = [1, 3] as const;
@@ -2129,12 +2129,11 @@ function finishInner(s: SimState, a: Action) {
         if (bare(s)) { toast(s, t('💾 You have it. The exit is open: walk out.')); return; }
         earn(s, 'shard'); loot(s, 1);
         toast(s, r.clues >= CLUES ? t('💾 Key decrypted! The backdoor is in {0}. It opens at {1}.', CITY[s.exit.d].name, exitAt()) : t('💾 Key shard {0}/{1} recovered. Decrypting… {2}%', r.clues, CLUES, Math.round((r.clues / CLUES) * 100)));
-        if (s.jokers.length < handSize(s)) {
-          // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 184).
-          const k = Math.pow(LUCK_STEP, luck(s)), first = drawJokers(JOKERS.filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
-          s.draft = [...first, ...drawJokers(JOKERS.filter((j) => !first.includes(j)), 2, k, () => rand(s))];
-          toast(s, t('{0} Pick a {1}!', CAT.joker.emoji, CAT.joker.one));
-        } else toast(s, t('{0} Your {1} is full.', CAT.joker.emoji, DECK.one));
+        // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 184).
+        // A full deck gets the offer too: the new hack replaces an old one, or you skip it (decision 214).
+        const k = Math.pow(LUCK_STEP, luck(s)), first = drawJokers(JOKERS.filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
+        s.draft = [...first, ...drawJokers(JOKERS.filter((j) => !first.includes(j)), 2, k, () => rand(s))];
+        toast(s, t('{0} Pick a {1}!', CAT.joker.emoji, CAT.joker.one));
       }
     }
     if (a.verb === 'leave') {
@@ -3529,10 +3528,14 @@ function runPing(s: SimState) {
     : r.sleep?.quality === 'couch' ? t('📡 PING! The walls blur it. {0} hunter{1} search outside; you\'re safe in here.', hs.length, hs.length === 1 ? '' : 's')
     : t('📡 PING! {0} hunter{1} closing in on where you were.', hs.length, hs.length === 1 ? '' : 's'));
 }
-export function pickJoker(s: SimState, j: Joker) {
+export const deckFull = (s: SimState) => s.jokers.length >= handSize(s);
+/** Take `j` from the draft. With a full deck it needs `drop`, the place of the old hack it replaces; without one nothing happens. */
+export function pickJoker(s: SimState, j: Joker, drop?: number) {
   if (!s.draft?.includes(j)) return;
+  if (!deckFull(s)) s.jokers.push(j);
+  else if (drop !== undefined && s.jokers[drop]) s.jokers[drop] = j;
+  else return;
   s.draft = null;
-  if (s.jokers.length < handSize(s)) s.jokers.push(j);
   toast(s, t('{0} {1} {2} loaded on your {3}.', CAT.joker.emoji, JOKER_INFO[j].icon, JOKER_INFO[j].name, DECK.one));
 }
 /** When a hack's effect ends, as known the moment you run it (game minutes; `s.t` or earlier for an instant one).
@@ -3570,6 +3573,8 @@ function runJokerLive(s: SimState) {
 export const jokerRunning = (s: SimState, j: Joker) => s.jokerLive?.[j] !== undefined;
 /** Burner phone: minutes until this joker can be played again (0 = ready). Counts the rest of a running effect too. */
 export const jokerWait = (s: SimState, j: Joker) => Math.max(0, Math.ceil((s.jokerReady?.[j] ?? 0) - s.t));
+/** Leave the draft: no new hack, the deck stays as it is. */
+export function skipDraft(s: SimState) { s.draft = null; }
 export function useJoker(s: SimState, i: number) {
   const j = s.jokers[i];
   if (!j || inputLocked(s) || s.result || jokerWait(s, j) > 0) return;

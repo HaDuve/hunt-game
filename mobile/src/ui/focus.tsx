@@ -156,6 +156,8 @@ export function useFocusable(opts: { press: () => void; hold?: { down: () => voi
     nav.add({ id, level, auto: !!latest.current.autoFocus, node: () => ref.current, press: () => latest.current.press(), hold: latest.current.hold ? { down: () => latest.current.hold!.down(), up: () => latest.current.hold!.up() } : undefined, onFocus: () => latest.current.onFocus?.(), tip: () => latest.current.tip });
     return () => nav.remove(id);
   }, [id, level, off]);
+  // Which button is marked can change while the panel stays open (the hack sheet's replace step).
+  useEffect(() => { nav.update(id, { auto: !!opts.autoFocus }); }, [id, opts.autoFocus]);
   const focused = useSyncExternalStore(nav.subscribe, () => nav.visible && !nav.muted && nav.cur === id, () => false);
   return { ref, focused };
 }

@@ -117,7 +117,7 @@ export function GameScreen() {
       <Thumbs width={side ? (width - col) / 2 : width} bottom={thumbsBottom} side={side} />
       <ShotPause bottom={ins.bottom} />
       <Overview maxWidth={Math.min(sheetW, 460)} bottom={ins.bottom} />
-      <Jokers maxWidth={sheetW} />
+      <Jokers maxWidth={sheetW} width={width - 20} height={height - ins.top - ins.bottom - 20} />
       <LevelUp maxWidth={sheetW} maxHeight={height - ins.top - ins.bottom - 24} />
       {/* The map is 340:500: on a short screen (or a large interface size) its width follows the height, so its header stays on screen. */}
       <CityMap maxWidth={Math.min(sheetW, 460, Math.round((height - ins.top - ins.bottom - 150) * 340 / 500) + 16)} />

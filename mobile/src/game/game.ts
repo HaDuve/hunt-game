@@ -22,7 +22,7 @@ import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject
 import {
   CLUES, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
-  colourRivals, rivalColour, dayOf, handSize, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
+  colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
@@ -254,7 +254,11 @@ export class Game {
   jOpen = false;
   /** When you last took a joker from a draft (wall clock ms): the joker button glows for a second. */
   jokerTook = 0;
-  jSel: { kind: 'hand' | 'draft'; i: number } | null = null;
+  /** The hack picked out on the sheet. `swap` is the new hack (its place in the draft) you chose with a full deck: the
+   *  hack picked out in the hand is then the one it replaces (decision 214). */
+  jSel: { kind: 'hand' | 'draft'; i: number; swap?: number } | null = null;
+  /** When the sheet last asked which hack to replace: a double tap never answers it. */
+  private swapSince = -1e9;
   tip: { key: string; at: () => Pos } | null = null;
   get tipsSeen(): Set<string> { return this.profile.tipsSeen; }
   tipsOff = false;
@@ -757,13 +761,30 @@ export class Game {
     this.emit();
   }
   toggleJokers() { if (this.jOpen) this.closeJokers(); else this.openJokers(); }
-  selectJoker(kind: 'hand' | 'draft', i: number) { this.jSel = { kind, i }; sfx.tick(0.8); this.emit(); }
+  selectJoker(kind: 'hand' | 'draft', i: number) {
+    // Choosing what to replace stays that until you go back to the new hacks.
+    const swap = kind === 'hand' ? this.jSel?.swap : undefined;
+    this.jSel = swap === undefined ? { kind, i } : { kind, i, swap };
+    sfx.tick(0.8); this.emit();
+  }
+  /** Leave the new hacks and keep the deck as it is (a full deck, decision 214). */
+  skipDraft() {
+    if (!this.jOpen || !this.s.draft) return;
+    skipDraft(this.s); sfx.sfx('close');
+    this.closeJokers();
+  }
   confirmJoker() {
     const sel = this.jSel, s = this.s;
     if (!sel) return;
     // Taking a new joker closes the menu; the joker button glows a moment to show where it went (playtest feedback).
-    if (sel.kind === 'draft' && s.draft) {
-      pickJoker(s, s.draft[sel.i]);
+    if (s.draft && (sel.kind === 'draft' || sel.swap !== undefined)) {
+      if (sel.kind === 'draft' && deckFull(s)) {
+        this.jSel = { kind: 'hand', i: 0, swap: sel.i }; this.swapSince = this.frameNow;
+        sfx.tick(1); this.emit();
+        return;
+      }
+      if (sel.swap !== undefined && this.frameNow - this.swapSince < STEP_GUARD_MS) { sfx.buzz(8); return; }
+      if (sel.swap === undefined) pickJoker(s, s.draft[sel.i]); else pickJoker(s, s.draft[sel.swap], sel.i);
       this.jokerTook = Date.now();
       this.closeJokers();
       return;
@@ -801,7 +822,7 @@ export class Game {
     if (this.tip) { this.dismissTip(); return true; }
     // The level-up waits for its pick: back only skips the burst and the spin.
     if (this.lvl) { this.skipLevelBurst(); return true; }
-    if (this.jOpen) { this.closeJokers(); return true; }
+    if (this.jOpen) { if (this.jSel?.swap !== undefined) this.selectJoker('draft', this.jSel.swap); else this.closeJokers(); return true; }
     if (this.logOpen) { this.closeLog(); return true; }
     if (this.mapOpen && !this.s.travel) { this.closeMap(); return true; }
     if (this.speed !== 0) { this.setSpeed(0); return true; }
@@ -1217,16 +1238,19 @@ export class Game {
     this.flowThing = null; this.picked = { x, at: { ...s.runner.pos } };
     sfx.tick(0.8); this.look(); this.emit();
   }
-  /** The hacks a letter can press, as the sheet shows them: new ones to pick from first, then your deck. */
-  hackLetters(): { kind: 'hand' | 'draft'; i: number }[] {
-    return [...(this.s.draft ?? []).map((_, i) => ({ kind: 'draft' as const, i })), ...this.s.jokers.map((_, i) => ({ kind: 'hand' as const, i }))];
+  /** What a letter can press, as the sheet shows it: new hacks to pick from first, then your deck, then Skip. */
+  hackLetters(): { kind: 'hand' | 'draft' | 'skip'; i: number }[] {
+    return [...(this.s.draft ?? []).map((_, i) => ({ kind: 'draft' as const, i })), ...this.s.jokers.map((_, i) => ({ kind: 'hand' as const, i })), ...(this.canSkip() ? [{ kind: 'skip' as const, i: 0 }] : [])];
   }
+  /** The sheet offers Skip: new hacks and no room for one. */
+  canSkip() { return !!this.s.draft && deckFull(this.s); }
   /** Which four hacks the letters are on: 0, or 1 while the left trigger is held (2 with the right one too). */
   letterPage = 0;
   /** A letter pressed on the hack sheet: the hack that carries it. */
   pressLetter(i: number) {
     const s = this.s, h = this.jOpen ? this.hackLetters()[i] : null;
-    if (!h || (h.kind === 'hand' && jokerWait(s, s.jokers[h.i]))) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); return; }
+    if (!h || (h.kind === 'hand' && this.jSel?.swap === undefined && jokerWait(s, s.jokers[h.i]))) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); return; }
+    if (h.kind === 'skip') { this.skipDraft(); return; }
     this.selectJoker(h.kind, h.i); this.confirmJoker();
   }
   private walkToGoal(at: Pos) {

@@ -7,7 +7,6 @@ describe('world cues (log overlays removed, QA round Dec 2026)', () => {
     expect(toastCue('⏳ Not again yet: try in 2h.')?.word).toBe('WAIT 2h');
     expect(toastCue('⏳ Not again yet: try in 25 min.')?.word).toBe('WAIT 25m');
     expect(toastCue('🚪 Sealed until 22:00.')?.word).toBe('SEALED TILL 22:00');
-    expect(toastCue('🃏 Your deck is full.')?.tone).toBe('bad');
   });
   it('danger is big and red; leads and hacks have their own tone', () => {
     expect(toastCue('📞 😠 They called the corp on you!')).toEqual({ word: 'CALLED IN', tone: 'bad', big: true });
