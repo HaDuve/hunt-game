@@ -107,3 +107,5 @@ export const neonPulse = (color: string, ms = 1100) => run({
 }, ms, { ease: 'ease-in-out', count: 'infinite', dir: 'alternate', fill: 'none' });
 /** The neon switches on when the epic reel lands: two quick flickers, then lit for good. */
 export const neonOn = (delay: number) => run({ '0%': { opacity: 0 }, '12%': { opacity: 1 }, '20%': { opacity: 0.2 }, '30%': { opacity: 1 }, '40%': { opacity: 0.45 }, '100%': { opacity: 1 } }, 420, { delay, ease: 'linear' });
+/** You on the city map: a ring that spreads from your spot and fades, over and over. */
+export const youRing = (delay = 0) => run({ '0%': { opacity: 0.95, transform: [{ scale: 0.15 }] }, '100%': { opacity: 0, transform: [{ scale: 1.15 }] } }, 2000, { delay, ease: 'ease-out', count: 'infinite' });
