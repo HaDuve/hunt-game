@@ -371,7 +371,9 @@ export function faceTo(a: Anim, p: Pos, q: Pos) {
 /** The piece of the room you are in that you turn to. */
 const pieceSpot = (s: SimState, id: PieceId): Pos => { const c = roomIn(s); return c ? pieceMid(grid(s), c, id) : s.runner.pos; };
 /** `booth`: you are using a phone booth (booth.ts), which says when your hands are at the phone. */
-export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView | null = null): Float32Array | null {
+export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView | null = null, film?: string | null): Float32Array | null {
+  // An ending's film has its own say, whatever you were doing.
+  if (film !== undefined) { chaseWas = false; ARC.on = false; return drive(RPS, film, -1, now, a.moving > 0.3); }
   const r = s.runner, cur = r.current;
   let want: string | null = null, u = -1;
   if (booth && (!cur || (cur.action.kind === 'spot' && cur.action.spot === 'phone'))) want = booth.busy >= 0 ? clipFor(booth.verb, 'phone') : null;

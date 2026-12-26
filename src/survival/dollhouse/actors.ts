@@ -11,6 +11,8 @@ import { DYE_FRAG, DYE_VERT, dressed, dyeUniforms, scan } from './folk';
 import { blanket, home } from './rooms';
 import { SIGHT_GLSL } from '../sight';
 import { vanMesh } from './van';
+import { backdoorMesh } from './backdoor';
+import { DOOR, type Backdoor } from '../endfilm';
 import { BIRD, CAR, bikeMesh, birdMesh, carMesh } from './vehicles';
 import { PAL } from './look';
 import { NEON, blend } from '../neon';
@@ -32,11 +34,11 @@ export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike'; rider?: { jacket: st
 /** One pigeon: where it stands or flies (cells; `z` up, in tile widths of screen height), its heading, wings beating, head down. */
 export type Fowl = { x: number; y: number; z: number; dir: number; flap: boolean; peck: number; alpha: number };
 /** Everything else that moves this frame. `home`: the cell of the room you sleep in. */
-export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells. */ blanket?: { x: number; y: number } | null; /** No red ring under the hunters (the run is over). */ plain?: boolean };
+export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells. */ blanket?: { x: number; y: number } | null; /** No red ring under the hunters (the run is over). */ plain?: boolean; /** The way out of the city: how far it is open (0..1), and whether it would let you through yet. */ door?: Backdoor & { open: number; way: boolean } };
 
 /** World size of one figure unit (render3d.ts heads(): 0.0135 / KY), and of one storey. */
 const U = 0.0135 / 0.61237, SH = 0.2 / 0.61237;
-const THINGS = ['van', 'car', 'taxi', 'bike', 'bird', 'home', 'blanket'] as const;
+const THINGS = ['van', 'car', 'taxi', 'bike', 'bird', 'home', 'blanket', 'backdoor'] as const;
 type Thing = (typeof THINGS)[number];
 type Kind = Folk | Thing;
 export const KINDS: readonly Kind[] = [...FOLKS, ...THINGS];
@@ -53,7 +55,7 @@ const SEEN: readonly Kind[] = [...HACKERS.map((h) => h.key), 'hunter', 'marshal'
 /** Hunters, whichever armour they wear. */
 const HUNT = (k: Kind) => k === 'hunter' || k === 'marshal';
 /** How the things are built. Nothing is modelled until it is in view; people come from casting.ts. */
-export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, bird: birdMesh, home: () => { const k = new Clay(); home(k); return k; }, blanket: () => { const k = new Clay(); blanket(k); return k; } };
+export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, bird: birdMesh, backdoor: backdoorMesh, home: () => { const k = new Clay(); home(k); return k; }, blanket: () => { const k = new Clay(); blanket(k); return k; } };
 const person = (k: Kind): k is Folk => k in CAST;
 const ROWS = 160, TEX_W = BONES * 3 + SLOTS + 2;
 
@@ -283,6 +285,7 @@ export class Actors {
     for (const v of vans) { if (row >= ROWS) break; if (v.alpha <= 0.02) continue; const k = v.kind ?? 'van', [l, w] = PAD[k]; this.van(row, v, now); if (reds < 48) { this.dims.setXYZW(reds, Math.cos(v.dir), Math.sin(v.dir), l, w); this.pools.setXYZW(reds++, v.x + 0.02, 0, v.y + 0.02, -v.alpha); } put(this.model(k)!); }
     for (const b of more.birds ?? []) { if (row >= ROWS) break; if (b.alpha <= 0.02) continue; this.bird(row, b, now); put(this.model('bird')!); }
     if (more.home && row < ROWS) { this.M[0].makeTranslation(more.home.x, 0.004, more.home.y); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.home.x + 0.5, 0, more.home.y + 0.5); this.slot(row, SLOT.rim, '#000000'); put(this.model('home')!); }
+    if (more.door && row < ROWS) { this.backdoor(row, more.door); put(this.model('backdoor')!); }
     if (more.blanket && row < ROWS) { this.M[0].makeTranslation(more.blanket.x, 0.004, more.blanket.y); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.blanket.x + 0.4, 0, more.blanket.y); this.slot(row, SLOT.rim, '#000000'); put(this.model('blanket')!); }
     this.tex.needsUpdate = true;
     (this.pool.geometry as THREE.InstancedBufferGeometry).instanceCount = reds; this.pool.visible = reds > 0; this.pools.needsUpdate = this.dims.needsUpdate = true;
@@ -495,6 +498,15 @@ export class Actors {
     this.slot(row, SLOT.top, '#a9a6bd'); this.slot(row, SLOT.trim, '#5f5b78'); this.slot(row, SLOT.rim, '#c8c0ff', 0.5); this.misc(row, b.alpha, 1, -9, b.x, 0, b.y);
   }
 
+  /** The backdoor in its wall. The leaf hangs on the post away from the camera, so open it never hides who goes through. */
+  private backdoor(row: number, d: NonNullable<Extras['door']>) {
+    const m = this.M[0].set(d.nx, 0, -d.ny, d.x, 0, 1, 0, 0, d.ny, 0, d.nx, d.y, 0, 0, 0, 1), hinge = (d.nx ? -1 : 1) * DOOR.half;
+    this.M[1].copy(m).multiply(this.t.makeTranslation(0.08, 0, hinge)).multiply(this.t.makeRotationY(-Math.sign(hinge) * d.open * 1.75)).multiply(this.t.makeTranslation(-0.08, 0, -hinge));
+    if (d.shed) this.M[2].copy(m); else this.M[2].makeScale(0, 0, 0);
+    this.write(row, 3);
+    this.slot(row, SLOT.glow, '#fff0c4', 0.06 + 1.1 * d.open); this.slot(row, SLOT.trim, d.way ? PAL.mint : PAL.amber); this.slot(row, SLOT.rim, '#8fb8ff', 0.4);
+    this.misc(row, 1, 1, -9, d.x + d.nx * 0.3, 0, d.y + d.ny * 0.3);
+  }
   private van(row: number, v: Van, now: number) {
     const c = Math.cos(v.dir), n = Math.sin(v.dir), kind = v.kind ?? 'van';
     // Vehicles are modelled in tiles (an eighth of a cell), and drawn a little tall like the people beside them.

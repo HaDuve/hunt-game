@@ -5,6 +5,7 @@
 import { CAT } from '../../../src/survival/names';
 import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
+import { FILM, endFilm, filmFocus, filmMe } from '../../../src/survival/endfilm';
 import { artOn, drawGlyph, drawLabel, labelWidth } from '../../../src/survival/icons';
 import { dollhouse } from '../../../src/survival/dollhouse/look';
 import { nightK } from '../../../src/survival/night';
@@ -359,7 +360,7 @@ export class Game {
   get pops() { return this.cues.pops; } set pops(v) { this.cues.pops = v; }
   flash = 0;
   /** Board classes of the browser build: chased, starving, deploying, ending, end-*, cinebars, menu. */
-  flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '' as '' | 'caught' | 'win' | 'collapsed' | 'late', cinebars: false, catchPhase: '' as '' | CatchPhase };
+  flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '' as '' | 'caught' | 'win' | 'collapsed' | 'late', cinebars: false, catchPhase: '' as '' | CatchPhase, /** ESCAPED may show: the door is shut behind you. */ word: false };
   /** Clock of the last frame drawn (render uses it for how long people have been in view). */
   drawNow = 0;
   /** The frame clock (camera animations are timed on it, so a zoom-out always starts at 0, never mid-way). */
@@ -499,6 +500,7 @@ export class Game {
   private chaseAt = 0;
   private chaseZoom(now: number) {
     const dt = Math.min(100, Math.max(0, now - this.chaseAt)); this.chaseAt = now;
+    if (this.view.film?.kind === 'win') return this.chaseZ; // through the backdoor in the zoom the run had
     const want = inChase(this.s) && !this.s.result && !this.s.travel ? CHASE_ZOOM : 1;
     this.chaseZ += (want - this.chaseZ) * (this.camCut() ? 1 : Math.min(1, dt / (want > this.chaseZ ? 200 : 500)));
     if (Math.abs(want - this.chaseZ) < 0.002) this.chaseZ = want; // settle exactly, so cached sprites are used again
@@ -520,7 +522,7 @@ export class Game {
   private engageZoom(now: number) {
     const dt = Math.min(100, Math.max(0, now - this.engageAt)); this.engageAt = now;
     // Paused behind an overlay or the 📡 overview: the camera holds where it is.
-    if (this.paused() || this.overview) return this.engageZ;
+    if (this.paused() || this.overview || this.view.film?.kind === 'win') return this.engageZ;
     const want = this.reducedMotion ? 1 : this.engageWant(now);
     this.engageZ += (want - this.engageZ) * (this.camCut() ? 1 : Math.min(1, dt / (want > this.engageZ ? ENGAGE_ZOOM.inMs : ENGAGE_ZOOM.outMs)));
     if (Math.abs(want - this.engageZ) < 0.002) this.engageZ = want;
@@ -1749,7 +1751,8 @@ export class Game {
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = []; this.trade = null;
-    this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '' };
+    this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '', word: false };
+    this.view.film = null; this.filmAt = 0;
     this.cues.reset();
     this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort; this.droneWas = this.droneHome = this.pushSpent = false;
   }
@@ -2366,9 +2369,12 @@ export class Game {
   /** The catch sequence (decision 163): when it began (0: no catch), and the phases it has been through, in order. */
   catchAt = 0;
   catchSeen: CatchPhase[] = [];
+  /** When the ending's film began (endfilm.ts). */
+  private filmAt = 0;
   /** The phase the catch is in now, or null when there is none. */
   catchNow(now: number): CatchPhase | null { return this.catchAt ? catchPhase(now - this.catchAt) : null; }
   private catchTick(now: number) {
+    if (this.view.film) this.view.film.ms = now - this.filmAt;
     if (!this.catchAt) { this.view.caught = 0; return; }
     const ph = catchPhase(now - this.catchAt);
     if (this.catchSeen[this.catchSeen.length - 1] !== ph) this.catchSeen.push(ph);
@@ -2378,8 +2384,8 @@ export class Game {
   /** The red target lock closing on the runner, in screen pixels, for the UI overlay (Effects.tsx): null outside the lock phase onward. */
   catchLockBox(reducedMotion = false, now = this.drawNow) {
     if (!this.catchAt) return null;
-    const c = tileToCell(this.s.runner.pos);
-    return lockBox(now - this.catchAt, toScreen(this.view, c.x, c.y), this.view.w, this.view.h, reducedMotion);
+    const f = this.view.film, m = f ? filmMe(f) : { ...runnerLevel(this.s) }, c = tileToCell(m.pos), p = toScreen(this.view, c.x, c.y);
+    return lockBox(now - this.catchAt, { x: p.x, y: p.y - m.h * this.view.tw * 0.2 }, this.view.tw, this.view.w, this.view.h, reducedMotion);
   }
   /** The frame clock the world and its people animate on: it stops at the moment of the catch for the freeze frame. */
   worldClock(now: number, dtMs: number) {
@@ -2396,6 +2402,7 @@ export class Game {
     this.radio = null; this.alert = null; this.cues.clearForEnding();
     this.flags.chased = false; this.flags.starving = false;
     this.flags.ending = true; this.flags.endKind = res.kind;
+    this.view.film = endFilm(s, runnerLevel(s)); this.filmAt = now;
     if (res.kind === 'caught') {
       // The freeze frame holds still, then the slow push-in starts (the run still ends when it always did).
       this.cine = { from: this.cineVal, to: CINE.end, t0: now + CATCH.freeze };
@@ -2406,12 +2413,14 @@ export class Game {
       this.catchAt = now;
       sfx.sting(); this.later(() => sfx.buzz([80, 50, 200]), 450); this.later(() => sfx.slam(), CATCH.freeze + CATCH.grade + CATCH.lock);
     } else if (res.kind === 'win') {
-      this.cine = { from: this.cineVal, to: 0.3, t0: now };
+      // You run through the backdoor and it shuts: the camera keeps the zoom the run had, and the word waits for the door.
+      this.cine = null;
       this.flags.cinebars = true;
-      if (!this.reducedMotion) this.cues.pulseFx('white');
       const tally = runTally(s);
       this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : t('{0} days · {1} shards', `${tally.days}/${SURVIVE_DAYS}`, `${tally.shards}/${CLUES}`), endWord('win'), '');
-      sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]);
+      const over = this.view.film, still = (f: () => void) => () => { if (this.view.film === over && this.s.result?.kind === 'win') f(); };
+      const land = still(() => { this.flags.word = true; sfx.fanfare(); sfx.buzz([30, 60, 30, 60, 120, 60, 200]); this.emit(); });
+      if (over) { sfx.sfx('door'); this.later(still(() => sfx.whoosh(1.2)), FILM.act); this.later(still(() => sfx.sfx('door')), FILM.through); this.later(land, FILM.word); } else land();
       // Then the score itself turns major and carries you through the debrief.
       this.later(() => { if (this.s.result?.kind === 'win') sfx.music('victory'); }, 4200);
     } else if (res.kind === 'late') {
@@ -2578,9 +2587,10 @@ export class Game {
     // Up on the roofs (decision 174) the camera rises with you: a storey is 0.2 tiles up the screen, 0.4 cells back on both axes.
     if (lv?.h && !s.scout) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
     // Indoors the camera settles on the room and its front area, instead of on you: both are furnished (decision 223).
-    if (this.room && this.roomNow()) { const q = this.room; target.x = (q.x0 + q.x1) / 2; target.y = (q.y0 + q.y1) / 2; }
+    if (this.view.film) { const f = this.view.film, m = filmMe(f), c = tileToCell(filmFocus(f)); target.x = c.x - 0.4 * m.h; target.y = c.y - 0.4 * m.h; }
+    else if (this.room && this.roomNow()) { const q = this.room; target.x = (q.x0 + q.x1) / 2; target.y = (q.y0 + q.y1) / 2; }
     // From the window seat it frames what you watch: halfway between you and the far pavement, with you still in the picture.
-    const out = s.runner.idle?.verb === 'watch' ? acrossStreet(s) : null;
+    const out = !this.view.film && s.runner.idle?.verb === 'watch' ? acrossStreet(s) : null;
     if (out) { const c = tileToCell(out), dx = c.x - target.x, dy = c.y - target.y, k = Math.min(0.5, WATCH_LEAD / (Math.hypot(dx, dy) || 1)); target.x += dx * k; target.y += dy * k; }
     if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
