@@ -111,6 +111,11 @@ export class Presenter {
   /** Lines from before you came back to a saved run: in the log already, so none of them pops up again. */
   seen(toasts: readonly object[]) { for (const tm of toasts) this.seenToast.add(tm); }
 
+  /** The run is over: the alarm, bubbles, cards and pops leave the screen, so the ending has it to itself. */
+  clearForEnding() {
+    this.alertbar = 0; this.fx = null; this.loccard = null; this.pops = [];
+    this.bubbles = []; this.saysLater.clear();
+  }
   /** A hunter just spotted you: the alert bar, a sting and a buzz. */
   spotted() {
     this.alertbar = this.host.nextId();
@@ -239,7 +244,7 @@ export class Presenter {
       if (!this.host.logOpen) this.unread++;
       // The log line itself stays in the log. A heard radio relay comes in over the radio flash; anything else that only
       // the line said floats up off the runner as a world cue.
-      if (radioToast(tm.text)) { if (!this.radio) this.radioRelay(tm.text); continue; }
+      if (radioToast(tm.text)) { if (!this.radio && !this.host.s.result) this.radioRelay(tm.text); continue; }
       const c = this.host.s.result ? null : toastCue(untranslate(tm.text));
       if (c) this.cue(c.word, c.tone, splitLead(tm.text).icon ?? undefined, c.big);
     }

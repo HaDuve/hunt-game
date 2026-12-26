@@ -732,15 +732,15 @@ function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
 export function Result({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const d = useGame((x) => (x.screen === 'result' ? x.debrief() : null)) as Debrief | null;
-  const next = useGame((x) => ({ step: x.resultStep(), best: x.spoils?.settled.best ?? {}, leak: x.spoils?.settled.leak ?? 0, crew: x.meta.crew, ng: x.meta.ng }));
+  const next = useGame((x) => ({ step: x.resultStep(), ready: x.resultReady(), best: x.spoils?.settled.best ?? {}, leak: x.spoils?.settled.leak ?? 0, crew: x.meta.crew, ng: x.meta.ng }));
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (!d) return null;
   const { notes, tips } = debriefNotes(d);
   let n = 0;
   const delay = () => [0, 0, 250, 400, 550, 700, 850][Math.min(6, n++)] ?? 1000;
   return (
-    <CoverScroll kind="result" insets={insets} footer={<Cta step={next.step} onPress={() => g.afterResult()} />}>
-      <Animated.View style={[{ opacity: 0 }, fadeIn(100)]}><Freeze kind={d.kind} heading={d.heading}><Slam text={d.heading} meaning={debriefTone(d.kind).meaning} size={44} spacing={3} /></Freeze></Animated.View>
+    <CoverScroll kind="result" insets={insets} footer={<Cta step={next.step} wait={!next.ready} onPress={() => g.afterResult()} />}>
+      <Freeze kind={d.kind} heading={d.heading}><Slam text={d.heading} still meaning={debriefTone(d.kind).meaning} size={44} spacing={3} /></Freeze>
       {d.sections.filter((s) => s.kind === 'scene').map((s, i) => s.kind === 'scene' ? (
         <Animated.View key={i} style={binShort(delay())}>
           <View style={[{ flexDirection: 'row', gap: u(12), alignItems: 'flex-start', borderWidth: 1, borderColor: T.line, borderRadius: u(r.md), padding: u(14), boxShadow: DOLL ? shadow.lift : `0 10px 30px ${A.black(0.4)}`, overflow: 'hidden' }, grad(`linear-gradient(180deg, ${A.panelTop(0.96)}, ${A.sheet(0.96)})`), DOLL ? { borderWidth: 2, borderColor: DP.ink } : null]}>
@@ -924,8 +924,9 @@ const CTA_LABEL = localize({ pick: 'To the unlocks', next: 'Continue', run: 'Bac
 function LeakRow({ crew, ng }: { crew: { hood: number }[]; ng: number }) {
   return <GoalTrack crew={crew} ng={ng} size="lg" fresh />;
 }
-export const Cta = ({ step, onPress, disabled }: { step: keyof typeof CTA_ICON; onPress: () => void; disabled?: boolean }) => (
-  <Btn tier="primary" size="lg" disabled={disabled} onPress={onPress} autoFocus icon={CTA_ICON[step]} accessibilityLabel={CTA_LABEL[step]} />
+/** `wait`: too early to leave the page. It stays under the controller's ring, dim and silent, then lights up. */
+export const Cta = ({ step, onPress, disabled, wait }: { step: keyof typeof CTA_ICON; onPress: () => void; disabled?: boolean; wait?: boolean }) => (
+  <Btn sound={wait ? 'none' : undefined} style={wait ? { opacity: 0.4 } : null} tier="primary" size="lg" disabled={disabled} onPress={onPress} autoFocus icon={CTA_ICON[step]} accessibilityLabel={CTA_LABEL[step]} />
 );
 /** Was the catch fair: scales or dice, and the verdict in words (decision 147). Its card says what counted against you. */
 const Verdict = ({ v }: { v: { tone: 'fair' | 'luck'; text: string; mistakes: number; why?: string[] } }) => {

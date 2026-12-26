@@ -47,7 +47,7 @@ export class Board {
       st.online = typeof a === 'string' ? a : a.rank;
       // A better run still waiting on the device means this one is not the best, whatever the backend knows so far.
       const left = this.unsent();
-      st.best = typeof a !== 'string' && typeof a.best === 'number' && entry.score >= a.best && !(left && left.score > entry.score);
+      st.best = typeof a !== 'string' && typeof a.best === 'number' && entry.score > 0 && entry.score >= a.best && !(left && left.score > entry.score);
       if (typeof a !== 'string' && left) this.wait(() => { void this.resend(); }, RESEND_GAP);
     }).then(onChange);
     return st;

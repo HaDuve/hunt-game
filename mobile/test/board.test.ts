@@ -40,6 +40,11 @@ describe('the shared leaderboard', () => {
     await flush(); await flush();
     expect(s.best).toBe(false);
   });
+  it('a score of 0 is never a new best, even as the first run', async () => {
+    const s = new Board(memStore(), 'https://b.test', answer(true, { rank: { day: 1, all: 1 }, best: 0 })).record(e(0));
+    await flush(); await flush();
+    expect(s.best).toBe(false);
+  });
   it('a backend that fails, throws or answers junk marks the run unposted, never crashes', async () => {
     for (const net of [answer(false, {}), answer(true, 'junk'), (async () => { throw new Error('offline'); }) as Net, (() => { throw new TypeError('Illegal invocation'); }) as Net]) {
       const b = new Board(memStore(), 'https://b.test', net);
