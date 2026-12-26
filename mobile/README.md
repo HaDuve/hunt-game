@@ -1,4 +1,4 @@
-# Survive the City: React Native
+# Manhunt: React Native
 
 The game from `../src/survival` as one Expo app for **Android, iOS and web**, on phones and tablets.
 
