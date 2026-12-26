@@ -59,7 +59,7 @@ describe('the window seat', () => {
     expect(g.lineOfSight(from, to)).toBe(true); expect(Math.hypot(to.x - from.x, to.y - from.y)).toBeLessThanOrEqual(24);
     idle(s, 'watch', 'cafeIn', 'window'); expect(eyesAt(s)).toEqual(from);
     const map = new Uint8Array(g.CW * g.CH * 4).fill(255), box = roomBox(g.rows, c.x, c.y)!; dimBox(map, g.CW, box);
-    expect([...new Set(map)].sort()).toEqual([SIGHT.dim, 255]); expect(map.filter((q) => q < 255)).toHaveLength(8);
+    expect([...new Set(map)].sort((a, b) => a - b)).toEqual([SIGHT.dim, 255]); expect(map.filter((q) => q < 255)).toHaveLength(8);
   });
 });
 
