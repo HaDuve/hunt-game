@@ -1552,6 +1552,8 @@ function streetSpots(s: SimState, p: Pos): SpotOption[] {
   return out;
 }
 export const PART_LABEL: Record<PartAct, string> = localize({ cup: '☕ Sit with a cup', phone: '📞 Stand on the phone', sweep: '🧹 Sweep the sidewalk', photo: '📷 Take photos', sit: '🪑 Sit for a while' });
+/** Where you use the phone booth under `p` from: the tile before its door, on the side the camera sees (booth.ts draws the rest). */
+export const boothDoor = (g: Grid, p: Pos): Pos => { const c = cellOf(p); return g.nearestWalkable({ x: c.x * SCALE + SCALE / 2, y: c.y * SCALE + SCALE - 1 }); };
 /** Spots the runner can use near a tapped tile. */
 export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const g = grid(s);
@@ -1564,7 +1566,7 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const at = centre(cellOf(p));
   if (c === 'F') out.push({ at, spot: 'fountain', verb: 'drink' });
   if (c === 'b') { out.push({ at, spot: 'bin', verb: 'search' }); out.push({ at, spot: 'bin', verb: 'hide' }); }
-  if (c === 'T') { out.push({ at, spot: 'phone', verb: 'tip' }); out.push({ at, spot: 'phone', verb: 'jack', label: t('📟 Jack in') }); }
+  if (c === 'T') { const door = boothDoor(g, p); out.push({ at: door, spot: 'phone', verb: 'tip' }); out.push({ at: door, spot: 'phone', verb: 'jack', label: t('📟 Jack in') }); }
   if (c === 'N') out.push({ at, spot: 'board', verb: 'read' });
   if (c === 'K') out.push({ at, spot: 'clothes', verb: 'swap' });
   if (c === 'C') { out.push({ at: p, spot: 'cafe', verb: 'sit', label: t('☕ Take a table') }); out.push({ at: p, spot: 'cafe', verb: 'order' }); if (serving(s, 'leftovers')) out.push({ at: p, spot: 'cafe', verb: 'leftovers' }); }
@@ -2962,7 +2964,7 @@ function runRunner(s: SimState, dt: number) {
   // A vehicle that's gone calls the plan off; a car alarm is hacked from across the street.
   if (a.kind === 'spot' && a.veh !== undefined && !carOf(s, a.veh)) { r.queue.shift(); r.path = []; toast(s, t('🚗 It drove off.')); return; }
   const tp = targetPos(s, a);
-  const near = a.kind === 'spot' && a.verb === 'act' ? 0.5 : a.kind === 'spot' && a.verb === 'alarm' ? CARS.range : a.kind === 'spot' && MOVE_VERBS.has(a.verb) ? 1.2 : a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : a.kind === 'lift' ? ELITE.reach : REACH;
+  const near = a.kind === 'spot' && a.verb === 'act' ? 0.5 : a.kind === 'spot' && a.verb === 'alarm' ? CARS.range : a.kind === 'spot' && MOVE_VERBS.has(a.verb) ? 1.2 : a.kind === 'spot' && a.spot === 'phone' ? 2 : a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : a.kind === 'lift' ? ELITE.reach : REACH;
   // A walk to where someone stands ends next to them (people are solid).
   const close = a.kind === 'walk' ? eq(r.pos, g.nearestWalkable(tp)) || (dist(r.pos, g.nearestWalkable(tp)) < 1.5 && solidAt(s, g.nearestWalkable(tp), r)) : dist(r.pos, tp) <= near;
   if (!close) {

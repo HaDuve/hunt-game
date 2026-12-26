@@ -61,7 +61,7 @@ const once = <T>(make: () => T) => { let v: T | undefined; return () => (v ??= m
 /** The round signs the renderer hangs on a prop (render.ts scene3D, dollhouse look; sized as render3d.ts draws them). */
 const badgesOf = (tm: string): Badge[] => {
   const r = (size: number) => size * 0.675 * (43 / 48);
-  return tm === 'T' ? [{ x: 0.5, y: 0.5, z: 2.65 * SH, r: r(0.14) }] : tm === 'K' ? [{ x: 0.57, y: 0.55, z: 1.85 * SH, r: r(0.13) }] : tm === 'S' ? [{ x: 0.855, y: 0.855, z: 2.4 * SH, r: r(0.17) }] : [];
+  return tm === 'T' ? [{ x: 0.5, y: 0.5, z: 3.37 * SH, r: r(0.14) }] : tm === 'K' ? [{ x: 0.57, y: 0.55, z: 1.85 * SH, r: r(0.13) }] : tm === 'S' ? [{ x: 0.855, y: 0.855, z: 2.4 * SH, r: r(0.17) }] : [];
 };
 /** A ladder's edge sinks with its wall, so it is traced again when the wall has moved. */
 function ladderArt(d: District, l: Roofs['ladders'][number], storeys: number) {

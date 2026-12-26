@@ -4,9 +4,9 @@ import { blend } from '../neon';
 import { fenceLinks, FENCE_HALF, gateRunsNS, hash, isHedge, junkCell, parkClutter, PLANTERS, treesAt, wallJunk } from '../props';
 import type { Bld, RecBox, Scene3D } from '../render3d';
 import type { Piece } from '../dressing';
-import { Clay, type Paint, type V3 } from './clay';
+import { Clay, type GeoSink, type Paint, type V3 } from './clay';
 import { PAL } from './look';
-import { bench, booth, clothesBin, crates, cup, dumpster, dumpsterLid, fountain, lamp, parkedVan, planter, stool, terrace } from './props';
+import { bench, booth, boothDoor, boothReceiver, clothesBin, crates, cup, dumpster, dumpsterLid, fountain, lamp, parkedVan, planter, stool, terrace } from './props';
 import { icon, screen, signFace, wallSign } from './signs';
 import { quarter, pickOf, type Quarter } from './districts';
 import { canvas, club, container, curtain, deck, finish, pillar, ribs, shed, tentTop } from './facade';
@@ -44,6 +44,7 @@ const CAFES = [['#b7664d', PAL.teal, PAL.leaf], ['#7f9c86', '#8a5232', PAL.clay]
 
 export class TownBuilder {
   k = new Clay(); lids = new Clay(); /** Lamps and parasols: their own mesh, because they fade in front of people. */ thin = new Clay(); wins: Win[] = [];
+  boothAt: { x: number; y: number }[] = [];
   lidAt: { x: number; y: number; v0: number; n: number }[] = [];
   private cafe = new Map<string, number>(); private cuts = 0; private pads = 0;
   /** Walls that carry a ladder or a neon sign: nothing else hangs there. */
@@ -497,7 +498,7 @@ k.at([0.4, 0.012, 0.8], () => {
     const { k } = this; k.cell = [-1, -1, 0];
     this.base();
     for (const p of this.town.props) k.at([p.x, 0, p.y], () => {
-      if (p.kind === 'B') bench(k, p.x, p.y); else if (p.kind === 'T') booth(k, p.x, p.y); else if (p.kind === 'K') clothesBin(k, p.x, p.y); else if (p.kind === 'C') { this.thin.cell = [-2.29 - p.x, -2.29 - p.y, 0]; const l = this.sc.lamps.find((q) => Math.hypot(q.x - p.x - 0.3, q.y - p.y - 0.3) < 0.42); this.thin.at([p.x, 0, p.y], () => terrace(this.thin, k, p.x, p.y, !!l)); } else if (p.kind === 'F') fountain(k); else if (p.kind === 'V') parkedVan(k, p.x, p.y); else if (p.kind === 'W') crates(k, p.x, p.y);
+      if (p.kind === 'B') bench(k, p.x, p.y); else if (p.kind === 'T') { booth(k, p.x, p.y); this.boothAt.push({ x: p.x, y: p.y }); } else if (p.kind === 'K') clothesBin(k, p.x, p.y); else if (p.kind === 'C') { this.thin.cell = [-2.29 - p.x, -2.29 - p.y, 0]; const l = this.sc.lamps.find((q) => Math.hypot(q.x - p.x - 0.3, q.y - p.y - 0.3) < 0.42); this.thin.at([p.x, 0, p.y], () => terrace(this.thin, k, p.x, p.y, !!l)); } else if (p.kind === 'F') fountain(k); else if (p.kind === 'V') parkedVan(k, p.x, p.y); else if (p.kind === 'W') crates(k, p.x, p.y);
       else { dumpster(k, p.x, p.y); const v0 = this.lids.pos.length / 3; this.lids.at([p.x, 0, p.y], () => dumpsterLid(this.lids, p.x, p.y)); this.lidAt.push({ x: p.x, y: p.y, v0, n: this.lids.pos.length / 3 - v0 }); }
     });
     for (const l of this.sc.lamps) this.thin.cell = [-2 - l.x, -2 - l.y, 0], this.thin.at([l.x, 0, l.y], () => lamp(this.thin, 0.55 / 0.61237, hash(l.x * 8, l.y * 8, 3), this.inWay(l.x, l.y)));
@@ -508,6 +509,12 @@ k.at([0.4, 0.012, 0.8], () => {
       for (let i = 0; i < n; i++) { const t = rnd(q.x * 4 + i, q.y * 4 + q.side, 70); k.box(q.from + i * w + 0.004, 0, 0.315, q.from + (i + 1) * w - 0.004, 0.02 + t * 0.006, 0.36, { c: blend(PAL.kerb, PAL.plumLight, 0.1 + t * 0.35), r: 0.007, hi: 0.4, foot: 0.7 }); }
     }, [0, [Math.PI, Math.PI / 2, 0, -Math.PI / 2][q.side], 0]);
     for (const c of this.town.corners) k.block(c.x, 0, c.y, 0.17, 0.021, 0.17, { c: PAL.kerb, top: blend(PAL.paver, PAL.kerb, 0.4), r: 0.008, hi: 0.4, foot: 0.7 });
+  }
+  /** The phone booths' doors and receivers, for a small mesh of their own: the booth you use opens. Both sides of a door, since it
+   *  swings. Per booth, where its door and its receiver start in `g`, and where they end. */
+  booths(g: GeoSink): { x: number; y: number; door: number; hook: number; end: number }[] {
+    const put = (x: number, y: number, draw: (k: Clay) => void) => { const k = new Clay(), v0 = g.pos.length / 3; k.edge = this.k.edge; k.cell = [-1, -1, 0]; k.at([x, 0, y], () => draw(k)); k.into(g, true); return v0; };
+    return this.boothAt.map(({ x, y }) => ({ x, y, door: put(x, y, (k) => boothDoor(k, x, y)), hook: put(x, y, boothReceiver), end: g.pos.length / 3 }));
   }
   /** What the cells grow and hold (props.ts places all of it): parks, hedges, fences, gates, tubs, the metro, wall junk. */
   private grow() {

@@ -248,6 +248,18 @@ const DEFS: Record<string, ClipDef> = {
     osc: [['hipX', 0.35, 1400], ['hx', 0.2, 900], ['bx', 0.3, 1600], ['glow', 0.15, 300]], oscIn: [0.3, 0.86],
     prop: Prop.Phone,
   },
+  /** In a phone booth (booth.ts): take the receiver off its hook, bring it to your ear, the other hand talking along. */
+  'tip:phone': {
+    mode: 'idle', ms: 620,
+    keys: [{ u: 0 }, { u: 0.45, e: 'io', lean: 0.08, fx: 4, fy: 0.4, bx: 1.4, by: 4 }, { u: 1, e: 'io', lean: 0, fx: 1.5, fy: -2.3, hx: 0.1, hy: 0.1, bx: 2.2, by: 2.8 }],
+    osc: [['hipX', 0.35, 1700], ['hx', 0.3, 1100], ['bx', 0.8, 640], ['by', 0.8, 820, 1]],
+  },
+  /** In a phone booth: both hands at the phone's keypad, typing fast, a look up at the screen now and then. */
+  'jack:phone': {
+    mode: 'idle', ms: 420,
+    keys: [{ u: 0 }, { u: 1, e: 'out', lean: 0.12, hy: 0.35, fx: 3.9, fy: 1.2, bx: 3.8, by: 0.9, glow: 1 }],
+    osc: [['fy', 0.6, 230], ['by', 0.6, 290, 1.3], ['fx', 0.4, 610], ['bx', 0.35, 470, 2], ['hy', -0.35, 2300, 0, 'pulse'], ['hipX', 0.25, 2100]],
+  },
   /** The notice board: look up, hand to the chin. */
   read: {
     mode: 'sim', ms: 1250,

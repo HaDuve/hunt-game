@@ -25,6 +25,13 @@ export function youMarker(L: FxList, at: XY, up: number, susp: number, now: numb
   const bob = calm ? 0 : hot ? 0.05 * Math.abs(Math.sin(now / 150)) : 0.018 * Math.sin(now / 420);
   L.toy('marker', at.x, at.y, up + bob, c, 1, calm ? 0 : 0.5 * Math.sin(now / 900), 1.12);
 }
+/** The line you are hacking in a phone booth (booth.ts), at the phone of the booth in cell `b`. */
+export function boothHack(L: FxList, b: XY, floor: number, now: number, calm: boolean) {
+  const sx = b.x + 0.5, sy = b.y + 0.43, q = calm ? 0.5 : 0.5 + 0.5 * Math.sin(now / 90);
+  // The phone's little screen flickers and throws bits of code up the glass.
+  L.bit('glow', sx, sy, floor + 0.52, 0.17 + 0.03 * q, NEON.cyan, 0.6 + 0.25 * q, 0, 1, 1);
+  if (!calm) for (let i = 0; i < 5; i++) { const t = (now / 900 + i / 5) % 1, u = Math.sin(i * 2.4 + Math.floor(now / 900 + i / 5) * 1.7); L.bit('spark', sx + u * 0.11, sy + 0.02, floor + 0.46 + t * 0.26, 0.022, i % 2 ? NEON.magenta : NEON.cyan, Math.sin(t * Math.PI), t * 2, 1, 1); }
+}
 /** What you tapped, while you choose. */
 export function target(L: FxList, p: Pos, h: number, now: number) {
   const c = cell(p), k = (now / 1100) % 1;

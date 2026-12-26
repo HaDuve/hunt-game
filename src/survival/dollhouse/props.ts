@@ -1,7 +1,7 @@
 // Street furniture, each in a cell's own frame: x east, y up, z south, 0..1 is one cell; a person is 0.55 tall.
 // Every object keeps the footprint and height of the one it replaces (render.ts), so hit shapes, hiding and paths still fit.
 import { blend } from '../neon';
-import { hash } from '../props';
+import { BOOTH, hash } from '../props';
 import { Clay, type Paint, type V3 } from './clay';
 import { PAL } from './look';
 import { SLOT } from './people';
@@ -73,28 +73,45 @@ export function lamp(k: Clay, h: number, seed: number, slim = false) {
   else k.at([0.0, 0.33, 0.024], () => { k.box(-0.03, -0.045, 0, 0.03, 0.045, 0.004, { c: PAL.cream, r: 0.002, foot: 0.95 }); k.box(-0.02, -0.01, 0.003, 0.02, 0.03, 0.006, { c: PAL.clay, r: 0.002 }); }, [0, 0.35, 0.06]);
 }
 
-/** Phone booth: glazed timber box with a lit crown, the handset off its hook. */
+/** Phone booth: glazed timber box with a lit crown, hollow, because you step inside. Its door and receiver move, so they are pieces of their own. */
 export function booth(k: Clay, x: number, y: number) {
-  const c = metal(PAL.clay, { hi: 0.35, foot: 0.7 }), a = 0.345, b = 0.655, m = 0.5;
-  k.box(a - 0.015, 0, a - 0.015, b + 0.015, 0.05, b + 0.015, metal(PAL.plumMid));
-  for (const u of [a, b]) for (const w of [a, b]) k.box(u - 0.018, 0.04, w - 0.018, u + 0.018, 0.64, w + 0.018, c);
-  k.box(a - 0.005, 0.05, a - 0.005, b + 0.005, 0.17, b + 0.005, c);
-  // Inside: back wall, shelf, phone and receiver with a curly cord.
-  k.box(a, 0.17, a, b, 0.6, a + 0.02, { c: PAL.cream, glow: '#7a5a34', foot: 0.9 }); k.box(a, 0.17, a, a + 0.02, 0.6, b, { c: PAL.creamShade, glow: '#7a5a34', foot: 0.9 });
-  k.box(m - 0.07, 0.31, a + 0.02, m + 0.07, 0.49, a + 0.075, metal(PAL.tealDark, { foot: 0.9 })); k.box(m - 0.05, 0.415, a + 0.072, m + 0.05, 0.47, a + 0.082, { c: PAL.mint, glow: PAL.mint, r: 0.004 });
-  for (let i = 0; i < 9; i++) k.box(m - 0.035 + (i % 3) * 0.026, 0.33 + Math.floor(i / 3) * 0.024, a + 0.072, m - 0.018 + (i % 3) * 0.026, 0.346 + Math.floor(i / 3) * 0.024, a + 0.084, { c: PAL.cream, r: 0.003 });
-  k.bend([[m + 0.095, 0.44, a + 0.09], [m + 0.115, 0.38, a + 0.11], [m + 0.095, 0.32, a + 0.09]], 0.014, metal(PAL.ink, { hi: 0.4 }), 6, 5, 0.014, true); k.bend([[m + 0.095, 0.32, a + 0.09], [m + 0.05, 0.25, a + 0.13], [m, 0.27, a + 0.09], [m, 0.31, a + 0.07]], 0.006, { c: PAL.ink }, 8, 4);
-  // Glazing bars on the two sides you see.
-  for (const v of [0.3, 0.44]) { k.box(a, v - 0.007, b - 0.008, b, v + 0.007, b + 0.008, c); k.box(b - 0.008, v - 0.007, a, b + 0.008, v + 0.007, b, c); }
-  k.box(m - 0.007, 0.17, b - 0.008, m + 0.007, 0.58, b + 0.008, c); k.box(b - 0.008, 0.17, m - 0.007, b + 0.008, 0.58, m + 0.007, c);
+  const c = metal(PAL.clay, { hi: 0.35, foot: 0.7 }), { a, b } = BOOTH, m = 0.5;
+  k.box(a - 0.015, 0, a - 0.015, b + 0.015, BOOTH.floor, b + 0.015, metal(PAL.plumMid));
+  for (const u of [a, b]) for (const w of [a, b]) k.box(u - 0.018, 0.04, w - 0.018, u + 0.018, 0.87, w + 0.018, c);
+  k.box(a - 0.005, 0.05, a - 0.005, b + 0.005, 0.17, a + 0.02, c); k.box(a - 0.005, 0.05, a, a + 0.02, 0.17, b, c); k.box(b - 0.008, 0.05, a, b + 0.005, 0.17, b, c);
+  // Inside: back wall, shelf, phone and a curly cord.
+  k.box(a, 0.17, a, b, 0.83, a + 0.02, { c: PAL.cream, glow: '#7a5a34', foot: 0.9 }); k.box(a, 0.17, a, a + 0.02, 0.83, b, { c: PAL.creamShade, glow: '#7a5a34', foot: 0.9 });
+  k.at([0, 0.13, 0], () => {
+    k.box(m - 0.07, 0.31, a + 0.02, m + 0.07, 0.49, a + 0.075, metal(PAL.tealDark, { foot: 0.9 })); k.box(m - 0.05, 0.415, a + 0.072, m + 0.05, 0.47, a + 0.082, { c: PAL.mint, glow: PAL.mint, r: 0.004 });
+    for (let i = 0; i < 9; i++) k.box(m - 0.035 + (i % 3) * 0.026, 0.33 + Math.floor(i / 3) * 0.024, a + 0.072, m - 0.018 + (i % 3) * 0.026, 0.346 + Math.floor(i / 3) * 0.024, a + 0.084, { c: PAL.cream, r: 0.003 });
+    k.bend([[m + 0.095, 0.32, a + 0.09], [m + 0.05, 0.25, a + 0.13], [m, 0.27, a + 0.09], [m, 0.31, a + 0.07]], 0.006, { c: PAL.ink }, 8, 4);
+  });
+  // Glazing bars on the side you see; the door has its own.
+  for (const v of [0.33, 0.49, 0.65]) k.box(b - 0.008, v - 0.007, a, b + 0.008, v + 0.007, b, c);
+  k.box(b - 0.008, 0.17, m - 0.007, b + 0.008, 0.81, m + 0.007, c);
+  // Crown: a lit fascia and a domed cap with an antenna.
+  k.box(a - 0.03, 0.81, a - 0.03, b + 0.03, 0.9, b + 0.03, { ...c, r: 0.02, foot: 0.9 });
+  k.box(a + 0.01, 0.828, b + 0.026, b - 0.01, 0.882, b + 0.036, { c: PAL.cream, glow: PAL.bulb, r: 0.008, foot: 1 }); k.box(b + 0.026, 0.828, a + 0.01, b + 0.036, 0.882, b - 0.01, { c: PAL.cream, glow: PAL.bulb, r: 0.008, foot: 1 });
+  k.at([m, 0.895, m], () => k.lathe(0, 0, [[0.225, 0], [0.2, 0.035], [0.12, 0.062], [0, 0.07]], { ...c, hi: 0.08, foot: 1 }, 4), [0, Math.PI / 4, 0]);
+  k.tube([[a + 0.06, 0.91, a + 0.06], [a + 0.05, 1.07, a + 0.05]], 0.007, { c: PAL.ink }, 4); k.ball(a + 0.05, 1.08, a + 0.05, 0.014, 0.014, 0.014, { c: PAL.magenta, glow: PAL.magenta }, 6, 4);
+}
+
+/** The booth's door, shut: a glazed leaf with the ad screen on its foot, hung on the left post (render3d.ts swings it). */
+export function boothDoor(k: Clay, x: number, y: number) {
+  const c = metal(PAL.clay, { hi: 0.35, foot: 0.7 }), { a, b } = BOOTH, m = 0.5, u0 = a + 0.02, u1 = b - 0.02;
+  k.box(u0, 0.055, b - 0.008, u1, 0.17, b + 0.005, c); k.box(u0, 0.79, b - 0.008, u1, 0.808, b + 0.008, c);
+  for (const u of [u0, u1 - 0.016]) k.box(u, 0.16, b - 0.008, u + 0.016, 0.8, b + 0.008, c);
+  for (const v of [0.33, 0.49, 0.65]) k.box(u0, v - 0.007, b - 0.008, u1, v + 0.007, b + 0.008, c);
+  k.box(m - 0.007, 0.17, b - 0.008, m + 0.007, 0.8, b + 0.008, c);
+  k.box(u1 - 0.014, 0.4, b + 0.006, u1 - 0.002, 0.48, b + 0.022, metal('#c79a4a', { hi: 0.5 }));
   // A little ad screen low on the street side.
   k.box(a + 0.035, 0.065, b, b - 0.035, 0.155, b + 0.012, { c: PAL.ink, r: 0.006 }); k.box(a + 0.047, 0.075, b + 0.01, b - 0.047, 0.145, b + 0.016, { c: '#4fc9d8', glow: PAL.cyan, r: 0.003, foot: 1 }); k.tube([[m - 0.06, 0.095, b + 0.019], [m - 0.02, 0.125, b + 0.019], [m + 0.02, 0.1, b + 0.019], [m + 0.06, 0.13, b + 0.019]], 0.006, { c: PAL.magenta, glow: PAL.magenta, foot: 1 }, 4);
-  // Crown: a lit fascia and a domed cap with an antenna.
-  k.box(a - 0.03, 0.58, a - 0.03, b + 0.03, 0.67, b + 0.03, { ...c, r: 0.02, foot: 0.9 });
-  k.box(a + 0.01, 0.598, b + 0.026, b - 0.01, 0.652, b + 0.036, { c: PAL.cream, glow: PAL.bulb, r: 0.008, foot: 1 }); k.box(b + 0.026, 0.598, a + 0.01, b + 0.036, 0.652, b - 0.01, { c: PAL.cream, glow: PAL.bulb, r: 0.008, foot: 1 });
-  k.at([m, 0.665, m], () => k.lathe(0, 0, [[0.225, 0], [0.2, 0.035], [0.12, 0.062], [0, 0.07]], { ...c, hi: 0.08, foot: 1 }, 4), [0, Math.PI / 4, 0]);
-  k.tube([[a + 0.06, 0.68, a + 0.06], [a + 0.05, 0.84, a + 0.05]], 0.007, { c: PAL.ink }, 4); k.ball(a + 0.05, 0.85, a + 0.05, 0.014, 0.014, 0.014, { c: PAL.magenta, glow: PAL.magenta }, 6, 4);
   if (hash(x, y, 805) < 0.8) k.at([0.62, 0.24, b + 0.012], () => { k.box(-0.035, -0.03, 0, 0.035, 0.03, 0.004, { c: PAL.amber, r: 0.002 }); }, [0, 0, -0.15]);
+}
+/** The receiver on its hook: gone from there while you hold it. */
+export function boothReceiver(k: Clay) {
+  const { a } = BOOTH, m = 0.5;
+  k.bend([[m + 0.095, 0.57, a + 0.09], [m + 0.115, 0.51, a + 0.11], [m + 0.095, 0.45, a + 0.09]], 0.014, metal(PAL.cream, { hi: 0.4 }), 6, 5, 0.014, true);
 }
 
 /** Clothes bank: round-shouldered, a hatch, its picture on two sides. */
