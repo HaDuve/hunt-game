@@ -1781,7 +1781,7 @@ describe('one-tap metro and rides (QA round 7)', () => {
   });
 });
 
-describe('scout drone (decision 227)', () => {
+describe('scout drone (decision 228)', () => {
   const launch = () => {
     deployed(); g.skipTips();
     const s = g.s; s.hunters = []; s.npcs = []; s.ping.next = 1e9;
@@ -1826,5 +1826,16 @@ describe('scout drone (decision 227)', () => {
     g.callDrone(); clk.advance(50, g);
     g.steer(1, 0); clk.advance(500, g);
     expect(s.runner.pos).toEqual(at);
+  });
+  it('the new-day card makes way for the drone and comes again once you are up', () => {
+    deployed(true); clk.advance(1500, g); g.skipTips();
+    const s = g.s; s.hunters = []; s.npcs = []; s.ping.next = 1e9;
+    expect(g.dayCard).toBeTruthy();
+    s.jokers = ['scout']; g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
+    clk.advance(3000, g);
+    expect(s.scout).toBeTruthy();
+    expect(g.dayCard).toBeNull();
+    g.callDrone(); clk.advance(3000, g);
+    expect(g.dayCard).toBeTruthy();
   });
 });

@@ -547,7 +547,7 @@ export type SimState = {
   revealUntil: number;
   /** Since when you've stood still (🫣 optic camo); unset while you move or act. */
   stillSince?: number;
-  /** Your scout drone in the air (🚁, decision 227): where it is over the street and how fast it goes (tiles, tiles a game minute), the way you push it (length 0..1) or the spot you sent it to. */
+  /** Your scout drone in the air (🚁, decision 228): where it is over the street and how fast it goes (tiles, tiles a game minute), the way you push it (length 0..1) or the spot you sent it to. */
   scout?: Scout | null;
   /** Smoke bomb clouds on the streets (decision 175): hunters can't see into or through them while they're thick. Optional for older saves. */
   smoke?: SmokeCloud[];
@@ -4096,7 +4096,7 @@ function playNewJoker(s: SimState, j: Joker) {
     case 'implant': if (s.rpg) { s.rpg.picks++; s.rpg.boost = (s.rpg.boost ?? 0) + 1; } toast(s, t('💠 proto.exe unlocks a prototype implant. Pick one: epic or better.')); break;
   }
 }
-// ---------- the scout drone (🚁, decision 227) ----------
+// ---------- the scout drone (🚁, decision 228) ----------
 export type Scout = { at: Pos; v: Pos; push: Pos | null; to: Pos | null };
 /** You sit down where you are (in a dumpster you stay in it) and the drone goes up. */
 function launchScout(s: SimState) {

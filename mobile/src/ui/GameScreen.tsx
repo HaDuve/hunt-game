@@ -104,7 +104,7 @@ export function GameScreen() {
       <GameCanvas width={W} height={H} />
       <Fragment key={lang}>
       <CityMark width={W} />
-      <Effects h={height} />
+      <Effects h={height} hud={hudB} />
       <Pops />
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true)]}
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>

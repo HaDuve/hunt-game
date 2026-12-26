@@ -49,7 +49,8 @@ import { Presenter, type PresenterHost } from './presenter';
 export { BUBBLE, CLOSE_SLOW_MS, CUE_MS, HIT_STOP_MS, LADDER_MS, radioToast, type Beat, type Pop } from './presenter';
 import { Profile, SAVE_SLOTS, type Controls, type Settings, type SlotInfo, type Store, snapUi } from './profile';
 export { Profile, SAVE_SLOTS, UI_MAX, UI_MIN, UI_STEP, parseSettings, snapUi, type Controls, type Settings, type SlotInfo, type Store } from './profile';
-export { DAY_CARD_MS, DAY_GOALS, dayCardText, dayGoals, type DayCard } from './dayGoal';
+export { DAY_CARD_MS, DAY_GOALS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, dayGoals, type DayCard } from './dayGoal';
+import { clearOfCard, type CardBox } from './dayGoal';
 export { STREET_TIPS, TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
@@ -341,6 +342,8 @@ export class Game {
   get radio() { return this.cues.radio; } set radio(v) { this.cues.radio = v; }
   get unread() { return this.cues.unread; } set unread(v) { this.cues.unread = v; }
   get beat() { return this.cues.beat; } set beat(v) { this.cues.beat = v; }
+  /** What the new-day card covers, measured by the UI; null when it is away. The camera keeps you below it, action pills beside it. */
+  dayCardBox: CardBox | null = null;
   get dayCard() { return this.cues.dayCard; } set dayCard(v) { this.cues.dayCard = v; }
   get dayPending() { return this.cues.dayPending; } set dayPending(v) { this.cues.dayPending = v; }
   get fx() { return this.cues.fx; } set fx(v) { this.cues.fx = v; }
@@ -430,7 +433,7 @@ export class Game {
     b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
     b.register({ kind: 'menu', active: () => this.paused() && !this.lvl && !this.trade, calmMs: MENU_CALM_MS });
-    b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
+    b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null && !this.s.scout, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
     b.register({ kind: 'trade', active: () => !!this.trade, want: () => !!this.s.trade, open: (now) => this.openTrade(now), calmMs: MENU_CALM_MS, priority: BUSY_PRIORITY.trade });
     b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
     b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
@@ -964,6 +967,8 @@ export class Game {
     this.closeJokers();
     // The smoke bomb goes off on the street (decision 175): its pop and hiss, a hit in the hand and the pad.
     if (j === 'smoke' && s.smoke?.at(-1)?.t === s.t) { sfx.smokeBomb(); sfx.buzz([45, 30, 18]); rumble(260, 0.8); }
+    // The drone's strip takes the new-day card's slot under the HUD: the card makes way and comes again once you are up.
+    if (j === 'scout' && s.scout && this.dayCard) { this.dayPending = this.dayCard.day; this.dayCard.at = -1e9; }
     if (j === 'scout' && s.scout) { this.waypoints = []; this.droneAt = this.frameNow; sfx.whoosh(1.4); sfx.buzz([20, 40, 20]); }
     if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; sfx.whoosh(1.2); this.emit(); }
   }
@@ -2487,7 +2492,7 @@ export class Game {
     const view = this.view, s = this.s, b = this.base;
     b.tw = this.tw(now);
     view.top = this.layout.top; view.bottom = this.layout.bottom;
-    const want = (view.top + view.bottom) / 2 + b.tw * 0.18;
+    const want = clearOfCard((view.top + view.bottom) / 2 + b.tw * 0.18, this.dayCardBox?.bottom ?? 0, b.tw, view.bottom);
     b.cy = b.cy ? b.cy + (want - b.cy) * Math.min(1, dtMs / 200) : want;
     // While leaving, the camera stays where you set off: the departure shot pulls back from there, not from where you'll arrive.
     const leaving = s.travel && (this.departFx || this.departSeen !== s.travel);

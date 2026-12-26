@@ -1,4 +1,4 @@
-// The scout drone's strip (scout.exe, decision 227), under the HUD while it flies: the seconds it has left, draining, and
+// The scout drone's strip (scout.exe, decision 228), under the HUD while it flies: the seconds it has left, draining, and
 // the key that calls it back. Steering is the same as walking, so nothing here explains it.
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';

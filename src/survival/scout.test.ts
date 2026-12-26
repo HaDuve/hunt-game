@@ -1,4 +1,4 @@
-// The scout drone hack (decision 227): you sit still and a drone looks round for 30 real seconds.
+// The scout drone hack (decision 228): you sit still and a drone looks round for 30 real seconds.
 import { describe, expect, it } from 'vitest';
 import { JOKER_DEFS, JOKER_FX } from './jokers';
 import { MIN_PER_SEC, flyScout, grid, inChase, landScout, newSim, noticeRange, queue, roofs, sees, sendScout, tick, useJoker } from './sim';

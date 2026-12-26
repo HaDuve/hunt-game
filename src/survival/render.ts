@@ -1595,7 +1595,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
   // Someone up on a roof (decision 174): from the street you see them only along the roof's edge.
   const R = roofs(s), up = onRoof(s);
-  // With the scout drone up (decision 227) you look down from it: roofs too, and the houses open round what it finds.
+  // With the scout drone up (decision 228) you look down from it: roofs too, and the houses open round what it finds.
   const air = s.scout?.at ?? null, seenAt = (p: Pos, z: number) => (z > 0 && !up && !air ? seesAcross(R, g, s.runner.pos, 0, p, 1, 40) : seen(p));
   const me = runnerLevel(s);
   RS.frameDt = dtMs;
