@@ -49,6 +49,7 @@ export { BUBBLE, CLOSE_SLOW_MS, CUE_MS, HIT_STOP_MS, LADDER_MS, radioToast, type
 import { Profile, SAVE_SLOTS, type Controls, type Settings, type SlotInfo, type Store, snapUi } from './profile';
 export { Profile, SAVE_SLOTS, UI_MAX, UI_MIN, UI_STEP, parseSettings, snapUi, type Controls, type Settings, type SlotInfo, type Store } from './profile';
 export { DAY_CARD_MS, DAY_GOALS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, dayGoals, type DayCard } from './dayGoal';
+import { clearOfCard, type CardBox } from './dayGoal';
 export { STREET_TIPS, TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
@@ -340,6 +341,8 @@ export class Game {
   get radio() { return this.cues.radio; } set radio(v) { this.cues.radio = v; }
   get unread() { return this.cues.unread; } set unread(v) { this.cues.unread = v; }
   get beat() { return this.cues.beat; } set beat(v) { this.cues.beat = v; }
+  /** What the new-day card covers, measured by the UI; null when it is away. The camera keeps you below it, action pills beside it. */
+  dayCardBox: CardBox | null = null;
   get dayCard() { return this.cues.dayCard; } set dayCard(v) { this.cues.dayCard = v; }
   get dayPending() { return this.cues.dayPending; } set dayPending(v) { this.cues.dayPending = v; }
   get fx() { return this.cues.fx; } set fx(v) { this.cues.fx = v; }
@@ -2444,7 +2447,7 @@ export class Game {
     const view = this.view, s = this.s, b = this.base;
     b.tw = this.tw(now);
     view.top = this.layout.top; view.bottom = this.layout.bottom;
-    const want = (view.top + view.bottom) / 2 + b.tw * 0.18;
+    const want = clearOfCard((view.top + view.bottom) / 2 + b.tw * 0.18, this.dayCardBox?.bottom ?? 0, b.tw, view.bottom);
     b.cy = b.cy ? b.cy + (want - b.cy) * Math.min(1, dtMs / 200) : want;
     // While leaving, the camera stays where you set off: the departure shot pulls back from there, not from where you'll arrive.
     const leaving = s.travel && (this.departFx || this.departSeen !== s.travel);

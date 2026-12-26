@@ -6,6 +6,22 @@ import { t, localize } from '../../../src/survival/i18n';
 /** The card comes in two steps (real ms), one at a time in the same slot, so it never reaches down over the runner: the
  *  headline (day x/x), then the day's goals. */
 export const DAY_HEAD_MS = 1800, DAY_GOALS_MS = 3400;
+/** Where the camera centres the runner's feet (screen y) while a card reaches down to `cardB` (0: no card): lower than `want`
+ *  if the card would come within DAY_GAP of the head, but never so low that the feet leave the space above the dock. */
+export const DAY_GAP = 28, RUNNER_TALL = 0.5;
+export const clearOfCard = (want: number, cardB: number, tw: number, bottom: number): number =>
+  cardB ? Math.max(want, Math.min(cardB + DAY_GAP + tw * RUNNER_TALL, bottom - tw * 0.1)) : want;
+/** What the card covers, measured by the UI (screen points): it is centred, `w` wide, and spans `top` to `bottom`. */
+export type CardBox = { w: number; top: number; bottom: number };
+/** Where an action pill (its box, on a screen `width` wide) goes while the card is up: its own x when the two don't meet, the
+ *  x beside the card on the side it is on when there is room, or null: hidden until the card has gone. */
+export function besideCard(pill: { x: number; y: number; w: number; h: number }, card: CardBox | null, width: number, gap: number): number | null {
+  if (!card) return pill.x;
+  const l = (width - card.w) / 2 - gap, r = (width + card.w) / 2 + gap;
+  if (pill.y >= card.bottom + gap || pill.y + pill.h <= card.top - gap || pill.x + pill.w <= l || pill.x >= r) return pill.x;
+  const x = pill.x + pill.w / 2 < width / 2 ? l - pill.w : r;
+  return x >= gap && x + pill.w <= width - gap ? x : null;
+}
 /** How long the whole card stays up. Other big moments wait behind it. */
 export const DAY_CARD_MS = DAY_HEAD_MS + DAY_GOALS_MS;
 
