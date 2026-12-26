@@ -1,4 +1,4 @@
-// Survive the City, React Native edition. Rules, rendering, story and sound are the browser game's own
+// Manhunt, React Native edition. Rules, rendering, story and sound are the browser game's own
 // code (../src/survival); this app hosts them on iOS, Android and the web.
 import { useEffect, useState } from 'react';
 import { Dimensions, Platform, View } from 'react-native';
