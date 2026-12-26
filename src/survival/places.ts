@@ -90,6 +90,8 @@ export const PIECES: Record<PieceId, Piece> = {
   soup: { verbs: ['soup'], box: [0.6, 0.3, 0.9, 0.5, 0.9] },
   water: { verbs: ['sink'], box: [1.14, 0.08, 1.36, 0.24, 0.9], self: true, turned: true },
 };
+/** The alarm panel on the tall wall by the street door: its middle, `y` in cells up. */
+export const ALARM_PANEL = { u: 1.88, v: 0.06, y: 0.3 };
 /** The window by the street. */
 const PANE: Box = [1.93, 0.06, 1.97, 0.36];
 /** What a guest does: dance, listen to a lecture, sit over a cup or with a book, sit, or stand at a shelf or a machine. */

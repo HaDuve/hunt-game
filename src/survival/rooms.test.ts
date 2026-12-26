@@ -3,7 +3,7 @@ import { CITY, type DistrictKey, STARTER, buildCity } from './city';
 import { castOf } from './dollhouse/casting';
 import { GUESTS } from './dollhouse/crowd';
 import type { PlaceKind } from './places';
-import { defaultSetup, newSim, staffOnPost, tick, whoIs } from './sim';
+import { defaultSetup, doorstep, newSim, queue, spotsNear, staffOnPost, tick, whoIs } from './sim';
 import { onShift } from './simCore';
 import { stranger } from './meta';
 
@@ -41,4 +41,21 @@ describe('rooms (indoor audit)', () => {
     }
     expect(on).toBeGreaterThan(1000);
   }, 120000);
+  it('you get from the street to every piece, past the guests and the staff', () => {
+    CITY.forEach((D, d) => {
+      const seen = new Set<string>(), g = D.grid;
+      for (const [k, kind] of D.places!) {
+        if (seen.has(kind)) continue;
+        seen.add(kind);
+        const c = { x: k % g.CW, y: Math.floor(k / g.CW) }, s = newSim(3), out = doorstep(g, c);
+        s.hunters = []; s.d = d; s.npcs = s.people[d]; s.t = 13 * 60; s.runner.pos = { ...out };
+        for (let i = 0; i < 8; i++) tick(s, 0.25);
+        for (const o of spotsNear(s, { x: c.x * 8 + 5, y: c.y * 8 + 4 }).filter((q) => q.piece)) {
+          Object.assign(s.runner, { pos: { ...out }, queue: [], path: [], idle: null, current: null }); s.toasts.length = 0;
+          queue(s, { ...o, kind: 'spot' } as never); for (let i = 0; i < 4; i++) tick(s, 0.25);
+          expect(s.toasts.map((q) => q.text), `${D.name} ${kind} ${o.piece}`).not.toContain('Can’t get there.');
+        }
+      }
+    });
+  }, 30000);
 });

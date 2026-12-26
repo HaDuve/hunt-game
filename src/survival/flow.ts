@@ -8,8 +8,8 @@ import { t } from './i18n';
 import { PIECES, ROOM_SPOTS, type PieceId } from './places';
 import { bare } from './street';
 import {
-  type Action, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canTrade, chatChance, crimeWitness, cupComing,
-  dealt, district, givesAgain, grid, heartsWon, hour, hunterSeen, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, placeAt, shareChance, whoIs,
+  type Action, CALL, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canTrade, chatChance, crimeWitness, cupComing,
+  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, placeAt, roomIn, shareChance, whoIs,
   queue, shareable, spotsNear, waiterAt,
 } from './sim';
 import { type Pos, cellOf, dist } from './world';
@@ -34,7 +34,7 @@ export type Step = {
   /** What it does in the sim; null for a shout, which is only heard. */
   action: Action | null;
 };
-export type Mark = { step: Step; /** Steps still to come after it. */ left: number; /** Under way: 0 on the way there, then 0..1. */ progress: number | null; /** Taken, and you are still walking up to it. */ going?: boolean };
+export type Mark = { step: Step; /** What you are in the middle of in a room, while the step is something more to do there. */ stay?: Mark; /** Steps still to come after it. */ left: number; /** Under way: 0 on the way there, then 0..1. */ progress: number | null; /** Taken, and you are still walking up to it. */ going?: boolean };
 /** Where a chat stands and what staying in it is worth, for the mark. */
 export type ChatNow = {
   /** 0 to 3: stranger, warm, friend, loyal. */
@@ -315,6 +315,28 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
   const l = out.filter((q) => !(chase && RESTS.has(q.id)));
   // Under the lid already, there is nothing to dig for from outside; and in danger the search comes after the lid.
   return first.length ? [...l.filter((q) => first.includes(q.id)), ...l.filter((q) => !first.includes(q.id) && !(x.spot === 'bin' && q.id === 'search'))] : l;
+}
+
+/** Sitting, browsing, watching, dancing or locked in: the mark stays as the way out of it (indoor audit), and says what it
+ *  does for you. Where it ends by itself, `progress` is the time left, running down to 0. */
+export function stayMark(s: SimState): Mark | null {
+  const i = s.runner.idle, c = i && roomIn(s);
+  if (!i || !c) return null;
+  const left = idleLeft(s), out = (icon: string, word: string, gain: string, loss = ''): Mark => ({ step: step('up', icon, word, gain, loss, 'cover', null, { runs: true }), left: 0, progress: left });
+  switch (i.verb) {
+    case 'browse': return out(i.piece === 'magazines' ? 'news' : 'cart', t('Move on'), t('Shoppers cover you'));
+    case 'watch': return out('eye', t('Get up'), t('You see the street'), t('They see you up close'));
+    case 'crowd': return i.piece === 'floor' ? out('music', t('Stop dancing'), t('The crowd covers you')) : out('book', t('Get up'), t('The crowd covers you'));
+    case 'restroom': return out('restroom', t('Unlock'), t('Hunters can’t see you'), left === null ? '' : t('Ring empty: they knock'));
+    default: return out(i.spot === 'library' ? 'book' : i.spot === 'cafeIn' ? 'coffee' : 'bench', t('Get up'), t('Guests cover you'));
+  }
+}
+/** Somebody in your room is on the phone about you: the way out comes first, with their dial. */
+export function fleeMark(s: SimState): (Mark & { npc: number }) | null {
+  const w = s.callWarn, n = w && w.d === s.d ? s.npcs[w.npc] : null, c = roomIn(s);
+  if (!w || !n || !c) return null;
+  const a = s.runner.queue[0], out = doorstep(grid(s), c), going = a?.kind === 'walk' && dist(a.to, out) < 1;
+  return { npc: w.npc, step: step('flee', 'door', t('Leave'), t('Out of {0}’s sight', whoIs(n, true)), t('They describe you'), 'odd', { kind: 'walk', to: out }), left: 0, progress: Math.max(0, Math.min(1, (w.until - s.t) / CALL.warn)), ...(going ? { going } : {}) };
 }
 
 /** On the metro's loop the mark offers the way out: the station coming up, and what staying on would risk. */

@@ -1587,6 +1587,11 @@ function runRooms(s: SimState) {
     toast(s, '', h.pos, { kind: 'hunter', id: h.id }, t('Hm. That door was locked.'));
   }
 }
+/** How long until the alarm panel of the closed room you are in calls a hunter (1 to 0); null when none is counting. */
+export function alarmLeft(s: SimState): number | null {
+  const q = s.trespass;
+  return !q || q.grace || q.sent || inRestroom(s) ? null : Math.max(0, 1 - (s.t - q.since) / CLOSED.alarm);
+}
 /** Where your eyes are: at the glass while you sit in a window seat. */
 export function eyesAt(s: SimState): Pos {
   const c = s.runner.idle?.verb === 'watch' ? roomIn(s) : null;
@@ -1741,7 +1746,8 @@ function witnessOOC(s: SimState, minutes = 30, what = N_('doing something odd'),
   r.oocWhat = what;
   for (const n of s.npcs) if (!npcInBed(s, n) && !gawking(s, n) && dist(n.pos, r.pos) < 20 && eyesOn(s, n.pos)) n.suspiciousUntil = s.t + 180;
   thinkLess(s, illegal);
-  react(s, REACT[what] ?? REACT.odd);
+  // A crime has its own shout (crime): no "Weird…" beside it.
+  if (!illegal) react(s, REACT[what] ?? REACT.odd);
 }
 /** What people who like you make of it when they see you do something odd or break the law (decision 222): the chance it
  *  costs you a heart with them, and the game minutes before the same person can think less of you again. A loyal friend
@@ -2941,6 +2947,15 @@ const OVERHEAR: Partial<Record<SpotKind, string>> = localize({
   laundry: '🧺 Two people folding sheets complain that their phones drop out: a 📶 shard signal',
   library: '📖 Two students whisper about a wifi dead zone: a 📶 shard signal',
 });
+/** How much is left (1 to 0) of something you do in a room that ends by itself, null when it doesn't. runIdle ends it. */
+export function idleLeft(s: SimState): number | null {
+  const i = s.runner.idle, k = i ? s.t - i.since : 0, left = (max: number) => Math.max(0, Math.min(1, 1 - k / max));
+  if (!i) return null;
+  if (i.verb === 'restroom') return s.trespass ? null : left(LIMIT.restroomMax);
+  if (i.piece === 'magazines') return left(LIMIT.magazinesMax);
+  if (i.piece === 'backrow') return 1 - (s.t % 60) / 60;
+  return null;
+}
 /** Sitting, relaxing or browsing: a little rest, nothing odd after a few minutes; a chase or closing time gets you up. */
 function runIdle(s: SimState) {
   const r = s.runner, i = r.idle!;

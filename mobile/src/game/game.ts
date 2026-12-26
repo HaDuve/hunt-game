@@ -34,7 +34,7 @@ import {
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
-import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, helloMark, loopStep, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
+import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { chooseLook } from '../../../src/survival/dollhouse/look';
@@ -1467,14 +1467,18 @@ export class Game {
     const off = loopStep(s);
     if (off) return { step: off, left: 0, progress: null, on: null };
     if (s.travel || s.escort || inputLocked(s)) return null;
-    const goal = gpsGoal(s);
-    const on = (x: Thing) => this.markOn(x);
+    const flee = fleeMark(s);
+    if (flee) return { ...flee, on: { kind: 'npc', id: flee.npc } };
+    const goal = gpsGoal(s), stay = stayMark(s);
+    // In the middle of something in a room: the way out of it, beside whatever more there is to do there.
+    const on = (x: Thing): GameMark | null => { const m = this.markOn(x); return !stay ? m : m && m.on === this.flowThing ? { ...m, stay } : { ...stay, on: this.flowThing ?? x }; };
     // The flow you are in keeps the mark, whoever steps closer: even when it has nothing left to offer.
     const at = this.flowThing && thingPos(s, this.flowThing);
     if (this.flowThing && s.flow?.key === thingKey(this.flowThing) && (busyNow(s) || (at && dist(at, r.pos) <= ACT_REACH))) {
       const m = on(this.flowThing);
       if (m || busyNow(s)) return m;
     }
+    if (stay) return { ...stay, on: this.flowThing ?? { kind: 'spot', spot: s.runner.idle!.spot, p: { ...r.pos }, ref: { spot: s.runner.idle!.spot, p: { ...r.pos }, piece: s.runner.idle!.piece } } };
     if (r.hiding && r.bin) return on({ kind: 'spot', spot: 'bin', p: r.bin });
     if (r.sleep) return null;
     const pk = this.picked;
@@ -1519,6 +1523,8 @@ export class Game {
   private take(x: Thing): boolean {
     const s = this.s;
     if (x.kind === 'rival') { const ok = this.shout(x.id); this.markCache.at = -1e9; return ok; }
+    const up = this.mark();
+    if (up?.on && up.on.kind !== 'goal' && (up.step.id === 'up' || up.step.id === 'flee') && thingKey(up.on) === thingKey(x)) { this.act(); return true; }
     // Already on it (or in the chat): the mark shows that, so another tap is not a mistake.
     if (this.markOn(x)?.progress != null) { sfx.buzz(8); return false; }
     const st = takeStep(s, x);
@@ -1591,12 +1597,18 @@ export class Game {
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     if (s.scout) { this.callDrone(); return; }
     const m = this.look();
+    if (m?.step.id === 'flee' && !m.going) { this.leaveRoom(m.step); return; }
+    if (m?.step.id === 'up' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.getUp(); return; }
     if (!m || !m.on) { if (!busyNow(s)) sfx.sfx('locked'); return; }
     // Under way, or the next step only just came up: a double tap never takes two.
     if (m.progress !== null || this.frameNow - this.stepSince < STEP_GUARD_MS) { sfx.buzz(8); return; }
     if (m.on.kind === 'goal') { this.walkToGoal(m.on.at); return; }
     this.take(m.on);
   }
+  /** Out of the seat, the crowd or the restroom you are in. */
+  getUp() { if (!this.s.runner.idle) return; cancel(this.s, 0); this.flowThing = null; sfx.sfx('tap'); sfx.buzz(12); this.markCache.at = -1e9; this.look(); this.emit(); }
+  /** Drop everything and walk out of the room. */
+  private leaveRoom(st: Step) { cancel(this.s, 0); this.s.runner.queue = []; queue(this.s, st.action!); this.flowThing = null; this.picked = null; if (this.speed === 0) this.speed = 1; sfx.sfx('tap'); sfx.buzz(12); this.markCache.at = -1e9; this.look(); this.emit(); }
   /** Moves the controller highlight along a row: level-up, joker and spoils cards. */
   menuMove(dir: 'up' | 'down' | 'left' | 'right') {
     const step = { up: 0, down: 0, left: -1, right: 1 }[dir];

@@ -1,7 +1,7 @@
 // Isometric pseudo-3D renderer for the survival PoC. Draws one district on a canvas:
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
-import { FITS, type Facing, PLACES, type PieceId, type PlaceKind, turnBox } from './places';
+import { ALARM_PANEL, FITS, type Facing, PLACES, type PieceId, type PlaceKind, turn, turnBox } from './places';
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt, roomDoorCell } from './world';
 import { guestsOf } from './guests';
@@ -36,7 +36,7 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, type Onboard } from './sim';
+import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, type Onboard } from './sim';
 import { glide } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -1862,7 +1862,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const a = animate(`n${s.d}:${n.id}`, glide(n), dtMs);
     const cc = tileToCell(a);
     // The one you're talking to turns to you and listens.
-    const part = npcPart(s, n), acts = s.street ? actingPose(vk, part?.act ?? null, a, now) : null, np = acts ?? partnerFor(n);
+    // Whoever is calling you in holds the receiver to their ear, and faces you.
+    const calls = s.callWarn?.npc === n.id && s.callWarn.d === s.d;
+    if (calls) faceTo(a, n.pos, r.pos);
+    const part = npcPart(s, n), acts = actingPose(vk, calls ? 'phone' : part?.act ?? null, a, now), np = acts ?? partnerFor(n);
     // A friend pointing out a hunter turns that way; else the person you talk to faces you.
     const aim = np && !acts && s.talk?.npc === n.id ? pointing(s) : null;
     if (np && !acts) faceTo(a, n.pos, aim ?? r.pos);
@@ -1898,6 +1901,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   });
   for (const k of [...RS.inViewSince.keys()]) if (!stillInView.has(k)) RS.inViewSince.delete(k);
   sweepFades(now);
+  // Behind a lock at night: the panel by the door blinks faster and its dial runs out until it calls a hunter (indoor audit).
+  const alarm = indoors ? alarmLeft(s) : null, den = alarm === null ? null : roomIn(s), way = den && doorFacing(g.rows, den.x, den.y);
+  if (den && way && alarm !== null) overlays.push(() => {
+    const [u, w] = turn(ALARM_PANEL.u, ALARM_PANEL.v, way), foot = toScreen(v, den.x + u, den.y + w), p = { x: foot.x, y: foot.y - (ALARM_PANEL.y / STOREY) * v.tw * 0.2 }, on = v.calm || Math.floor(now / (120 + 480 * alarm)) % 2 === 0;
+    if (on) { ctx.save(); const q = 6 * scale, h = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, q); h.addColorStop(0, 'rgba(255,70,80,0.95)'); h.addColorStop(0.3, 'rgba(255,60,70,0.5)'); h.addColorStop(1, 'rgba(255,60,70,0)'); ctx.fillStyle = h; ctx.beginPath(); ctx.arc(p.x, p.y, q, 0, 7); ctx.fill(); ctx.restore(); }
+    float.warning('alarm', { x: p.x, y: p.y + 24 * scale }, alarm, 'bang', now, !!v.calm);
+  });
   // A local about to call you in (decision 103): a phone over their head and a ring running out.
   const cw = s.callWarn;
   if (cw && cw.d === s.d && s.npcs[cw.npc] && seen(s.npcs[cw.npc].pos) && inLid(s.npcs[cw.npc].pos)) {

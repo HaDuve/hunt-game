@@ -238,7 +238,7 @@ export class Presenter {
       // the line said floats up off the runner as a world cue.
       if (radioToast(tm.text)) { if (!this.radio) this.radioRelay(tm.text); continue; }
       const c = this.host.s.result ? null : toastCue(untranslate(tm.text));
-      if (c) this.cue(c.word, c.tone, splitLead(tm.text).icon ?? undefined, c.big);
+      if (c) this.cue(c.word, c.tone, splitLead(tm.text).icon ?? undefined, c.big, c.there ? tm.at : undefined);
     }
     // Lines that waited for their speaker's last bubble to clear (one bubble a head, QA notes).
     if (!this.host.s.result) for (const [k, q] of this.saysLater) if (now >= q.at) { this.saysLater.delete(k); this.say(q.who, q.say, now); }
@@ -251,9 +251,9 @@ export class Presenter {
     this.host.later(() => { if (this.radio?.id === id) { this.radio = null; this.host.emit(); } }, RADIO_MS);
   }
   /** A world cue: a word that floats up off the runner, in place of the old toast over the street. */
-  cue(word: string, tone: Pop['tone'], icon?: string, big = false) {
+  cue(word: string, tone: Pop['tone'], icon?: string, big = false, at: Pos = this.host.s.runner.pos) {
     if (!this.host.started) return;
-    this.popAt({ at: this.host.s.runner.pos }, word, tone, icon, true, big ? CUE_MS.big : CUE_MS.small);
+    this.popAt({ at }, word, tone, icon, true, big ? CUE_MS.big : CUE_MS.small);
   }
 
   // ---------- the director (decision 88) ----------

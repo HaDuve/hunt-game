@@ -6,7 +6,7 @@ import { Clay, type Paint, type V3 } from './clay';
 import { PAL } from './look';
 import { icon } from './signs';
 import { front3 } from './fronts';
-import { type Facing, PLACES, type PieceId, type PlaceKind, boxOf, turnBox } from '../places';
+import { ALARM_PANEL, type Facing, PLACES, type PieceId, type PlaceKind, boxOf, turnBox } from '../places';
 import { stool } from './props';
 
 /** A colour in the room's own lamplight. */
@@ -81,6 +81,9 @@ export function pieces3(k: Clay, kind: PlaceKind, f: Facing, lit: Lit) {
     MODEL[id]?.(k, lit, glows);
   }
   front3(k, kind, f, lit, glows);
+  // The alarm panel by the door: a small box with a red lamp. render.ts lights it once you break in.
+  const { u, v, y } = ALARM_PANEL, plate = (r: number, d: number, p: Paint) => { const [x0, z0, x1, z1] = turnBox([u - r, v - 0.012, u + r, v + d], f); k.box(x0, y - r, z0, x1, y + r, z1, p); };
+  plate(0.036, 0.004, lit(PAL.creamShade, 0.45, { r: 0.008 })); plate(0.014, 0.012, { c: '#c8343c', glow: '#5a1218', r: 0.004, foot: 1 });
 }
 export type Glows = (c: string, glow: string) => Paint;
 const basin = (k: Clay, lit: Lit, glows: Glows, x: number, z: number, f: 1 | 0) => k.at([x, 0, z], () => {

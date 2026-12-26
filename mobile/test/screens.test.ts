@@ -53,7 +53,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '
 
 describe('the pill in a chat (owner, Dec 2026)', () => {
   const chat = { hearts: 1, stage: 'Warm', next: 'May give you a ride', spent: false, risk: 'Checks the time', last: false, on: true, beat: 0.5 };
-  const base = { icon: 'chat', gain: '', loss: '', seen: 'cover' as const, runs: true, left: 0, progress: 0.5, going: false, chat };
+  const base = { icon: 'chat', gain: '', loss: '', seen: 'cover' as const, runs: true, left: 0, progress: 0.5, going: false, chat, stay: null };
   it('is one pill while you only talk; something to ask for opens beside it and the chat closes to a circle', async () => {
     const { MarkRow } = await import('../src/ui/Mark');
     const talk = text(render(h(MarkRow, { m: { ...base, id: 'talking', word: 'Chatting' }, onPress: () => {} })));
