@@ -10,7 +10,9 @@ export type LevelsTask = { kind: 'levels'; seed: number };
 export type Levels = { ups: number[]; xp: Record<string, number>; realSec: number; level: number; win: boolean };
 /** One street test run (streetWorker.ts plays these). */
 export type StreetTask = { kind: 'street'; seed: number; style: StreetStyle };
-export type Task = RunTask | DaysTask | LevelsTask | StreetTask;
+/** One chase route, mouse and stick (chaseWorker.ts runs these). `hand`: which of padHand.ts HANDS. */
+export type ChaseTask = { kind: 'chase'; seed: number; hand: string };
+export type Task = RunTask | DaysTask | LevelsTask | StreetTask | ChaseTask;
 
 /** Environment variables that override the sim's tables for one measurement, and the table each one changes:
  *  MOB='{"chance":0.2}' npm run balance. */

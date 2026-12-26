@@ -53,9 +53,9 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
   ] },
   // One button for the mark, one for the next thing (decision 209); the tools are on the bumpers and the d-pad.
   controller: { icon: 'pad', name: 'Controller', binds: [
-    { by: 'L stick', icons: ['walk'], does: 'Move' }, { by: '', glyphs: ['run'], icons: ['shoe'], does: 'Sprint', lit: ['run'] },
+    { by: 'L stick', icons: ['walk'], does: 'Move' }, { by: 'R stick', icons: ['log'], does: 'Scroll menus' }, { by: '', glyphs: ['run'], icons: ['shoe'], does: 'Sprint', lit: ['run'] },
     { by: '', glyphs: ['a'], icons: ['hand'], does: 'Do what the mark says', lit: ['a'] }, { by: '', glyphs: ['y'], icons: ['more'], does: 'Next thing', lit: ['y'] },
-    { by: '', glyphs: ['b', 'lb'], icons: ['chevL'], does: 'Back or stop', lit: ['b', 'lb'] },
+    { by: '', glyphs: ['b'], icons: ['chevL'], does: 'Back or stop', lit: ['b', 'lb'] },
     { by: '', glyphs: ['x', 'rb'], icons: [CAT.joker.glyph], does: CAT.joker.Many, lit: ['x', 'rb'] },
     { by: 'D-pad ▲', icons: ['map'], does: 'City map', lit: ['up'] }, { by: 'D-pad ▼', icons: ['log'], does: 'Log', lit: ['down'] },
     { by: 'D-pad ◀ ▶', icons: ['fast'], does: 'Speed', lit: ['left', 'right'] }, { by: '', glyphs: ['start'], icons: ['pause'], does: 'Pause', lit: ['start'] },

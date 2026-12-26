@@ -50,20 +50,24 @@ function deadzone(x: number, y: number, d = 0.18) {
 export function readPad(): PadFrame | null {
   listen();
   const down = new Set<PadBtn>();
-  let x = 0, y = 0, name: string | null = null, fromPad = false;
+  let x = 0, y = 0, scroll = 0, name: string | null = null, fromPad = false;
   const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { getGamepads?: () => (Gamepad | null)[] }) : null;
   const pads = nav?.getGamepads ? Array.from(nav.getGamepads() ?? []) : [];
   for (const p of pads) {
     if (!p || !p.connected) continue;
     name ??= prettyName(p.id);
     for (const [i, b] of STANDARD) if (p.buttons[i]?.pressed) { down.add(b); fromPad = true; }
-    // The left trigger, held, moves the letters on to the next four (decision 205); the right one, held, sprints. Pressing the
+    // The left trigger, held, moves the letters on to the next three (decision 205); the right one, held, sprints. Pressing the
     // left stick in does nothing: it clicks by accident when pushed hard to its edge (decision 204).
     if ((p.buttons[6]?.value ?? 0) > 0.5) { down.add('lt'); fromPad = true; }
     if ((p.buttons[7]?.value ?? 0) > 0.5) { down.add('run'); fromPad = true; }
     const s = deadzone(p.axes[0] ?? 0, p.axes[1] ?? 0);
     if (Math.hypot(s.x, s.y) > 0.5) fromPad = true;
     if (Math.hypot(s.x, s.y) > Math.hypot(x, y)) { x = s.x; y = s.y; }
+    // The right stick only scrolls menus, up and down.
+    const c = deadzone(p.axes[2] ?? 0, p.axes[3] ?? 0);
+    if (Math.abs(c.y) > 0.5) fromPad = true;
+    if (Math.abs(c.y) > Math.abs(scroll)) scroll = c.y;
   }
   const keys = new Set([...held, ...tapped]);
   const fromKeys = keys.size > 0 || keyHit, hitKey = keyHit;
@@ -76,7 +80,7 @@ export function readPad(): PadFrame | null {
   if (m > 1) { x /= m; y /= m; }
   if (!listening && !pads.length) return null;
   // Which device drove this frame, for the control mode: the controller wins a frame both touched.
-  return { x, y, down, name, from: fromPad ? 'pad' : fromKeys ? 'keys' : null, keyHit: hitKey };
+  return { x, y, down, name, scroll, from: fromPad ? 'pad' : fromKeys ? 'keys' : null, keyHit: hitKey };
 }
 
 /** "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)" → "Xbox Wireless Controller". */

@@ -4,7 +4,7 @@ import { EDGE_CLOSE_MS, InputRouter, STEER, edgeClosable, type Command, type Inp
 
 const street: InputCtx = {
   padName: 'Pad', padLit: null, padUsed: true, letters: false, letterPage: 0, screen: 'none', settingsOpen: false, controlsOpen: false, levelUp: false, jokersOpen: false,
-  mapOpen: false, logOpen: false, overview: false, tip: false, inRun: true, travel: false,
+  mapOpen: false, logOpen: false, overview: false, opening: false, tip: false, inRun: true, travel: false,
   edgePush: null, ringActive: false,
 };
 const frame = (down: PadBtn[] = [], x = 0, y = 0): PadFrame => ({ x, y, down: new Set(down), name: 'Pad' });
@@ -26,6 +26,7 @@ describe('input router', () => {
     ['View opens settings', ['select'], {}, [{ t: 'openSettings' }]],
     ['bumpers change speed', ['rb'], {}, [{ t: 'speed', step: 1 }]],
     ['an overlay with no focus ring yet waits', ['a'], { tip: true }, []],
+    ['Ⓑ leaves an overlay with no focus ring', ['b'], { tip: true }, [{ t: 'back' }]],
     ['Ⓑ on a cover screen backs out', ['b'], { inRun: false, screen: 'title', ringActive: true }, [{ t: 'ringSync' }, { t: 'back' }]],
     ['View in settings closes them', ['select'], { settingsOpen: true, ringActive: true }, [{ t: 'ringSync' }, { t: 'closeSettings' }]],
     ['Ⓐ on the ring presses it', ['a'], { screen: 'title', inRun: false, ringActive: true }, [{ t: 'ringSync' }, { t: 'ringDown' }]],
@@ -40,11 +41,14 @@ describe('input router', () => {
     ['Ⓨ moves the mark on', ['y'], {}, [{ t: 'next' }]],
     ['Ⓑ leaves', ['b'], {}, [{ t: 'stop' }]],
     ['Ⓧ opens the hacks', ['x'], {}, [{ t: 'openJokers' }]],
-    ['the left trigger moves the hacks on four', ['lt', 'b'], { letterPage: 1, jokersOpen: true, ringActive: true }, [{ t: 'letter', i: 5 }]],
+    ['the left trigger moves the hacks on three', ['lt', 'y'], { letterPage: 1, jokersOpen: true, ringActive: true }, [{ t: 'letter', i: 5 }]],
     ['LB stops', ['lb'], {}, [{ t: 'stop' }]],
     ['RB opens the hacks', ['rb'], {}, [{ t: 'openJokers' }]],
-    ['a letter runs a hack', ['x'], { jokersOpen: true, ringActive: true }, [{ t: 'letter', i: 2 }]],
-    ['LB closes the hacks', ['lb'], { jokersOpen: true, ringActive: true }, [{ t: 'closeJokers' }]],
+    ['a letter runs a hack', ['x'], { jokersOpen: true, ringActive: true }, [{ t: 'letter', i: 1 }]],
+    ['Ⓑ closes the hacks like any menu', ['b'], { jokersOpen: true, ringActive: true }, [{ t: 'back' }]],
+    ['Ⓑ closes the hacks with the left trigger held too', ['lt', 'b'], { letterPage: 1, jokersOpen: true, ringActive: true }, [{ t: 'back' }]],
+    ['LB closes the hacks', ['lb'], { jokersOpen: true, ringActive: true }, [{ t: 'back' }]],
+    ['RB closes the hacks it opened', ['rb'], { jokersOpen: true, ringActive: true }, [{ t: 'closeJokers' }]],
     ['▶ is faster', ['right'], {}, [{ t: 'speed', step: 1 }]],
     ['◀ is slower', ['left'], {}, [{ t: 'speed', step: -1 }]],
     ['Ⓑ still backs out of the map', ['b'], { mapOpen: true, ringActive: true }, [{ t: 'ringSync' }, { t: 'back' }]],
@@ -54,12 +58,24 @@ describe('input router', () => {
     expect(once(down, { letters: true, ...c })).toEqual(want);
   });
 
-  it('controller letters: the left trigger tells the game which four, with the right one a third four of a long deck', () => {
+  it('controller letters: the left trigger tells the game which three, with the right one a third three of a long deck', () => {
     const page = (down: PadBtn[], c: Partial<InputCtx> = {}) => once(down, { letters: true, ...c }).filter((x) => x.t === 'letterPage');
     expect(page(['lt'])).toEqual([{ t: 'letterPage', page: 1 }]);
     expect(page(['lt', 'run'])).toEqual([{ t: 'letterPage', page: 1 }]);
     expect(page(['lt', 'run'], { jokersOpen: true })).toEqual([{ t: 'letterPage', page: 2 }]);
     expect(page([], { letterPage: 1 })).toEqual([{ t: 'letterPage', page: 0 }]);
+  });
+
+  it('the right stick scrolls whatever menu is open, and nothing on the street', () => {
+    const push = (c: Partial<InputCtx>) => route(new InputRouter(), { ...frame(), scroll: 0.8 }, c).filter((x) => x.t === 'scroll');
+    const want = [{ t: 'scroll', y: 0.8 }];
+    expect(push({})).toEqual([]);
+    expect(push({ logOpen: true, ringActive: true })).toEqual(want);
+    expect(push({ settingsOpen: true, ringActive: true })).toEqual(want);
+    expect(push({ inRun: false, screen: 'slots', ringActive: true })).toEqual(want);
+    expect(push({ letters: true, jokersOpen: true, ringActive: true })).toEqual(want);
+    // It is the controller too: its glyphs come up, and the mouse doesn't take over while it's held.
+    expect([...new InputRouter().frame({ ...frame(), scroll: -1 }, 0, street)]).toContainEqual({ t: 'mode', note: { kind: 'pad', fresh: true } });
   });
 
   it('a press counts once: held, it gives nothing more', () => {

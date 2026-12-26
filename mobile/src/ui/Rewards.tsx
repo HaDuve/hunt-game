@@ -286,15 +286,15 @@ function Pick({ c, i, on }: { c: Card; i: number; on: boolean }) {
   ] as [string, string][] };
   const h = useHint(tip);
   const mouse = () => nav.mode === 'mouse' && g.lastPointer !== 'touch';
-  // Off the mouse (a finger, controller, keys) the selected pick always shows its card.
-  useEffect(() => { if (on && !mouse()) void h.show(); }, [on, c.key]);
+  // Off the mouse the selected pick always shows its card: at once under a finger, once the ring rests on it otherwise.
+  useEffect(() => { if (!on || mouse()) return; if (nav.mode === 'controller' || nav.mode === 'keyboard') { h.soon(); return h.hide; } void h.show(); }, [on, c.key]);
   const size = 76;
   return (
     <View ref={h.ref as never} collapsable={false}>
       {c.rarity >= 2 ? <Neon tone={tone} size={size} legendary={c.rarity >= 3} /> : null}
       <Press accessibilityRole="button" accessibilityLabel={`${RARITY[c.rarity].name} ${k.name}: ${c.text}`} sound="none" autoFocus={on} noRing
         onFocusPad={() => g.selectSkill(i)}
-        onHoverIn={() => { g.selectSkill(i); h.hoverIn(120); }} onHoverOut={() => h.hoverOut()}
+        onHoverIn={() => { g.selectSkill(i); h.hoverIn(); }} onHoverOut={() => h.hoverOut()}
         onPress={() => { if (on || mouse()) { h.hide(); g.takeSkill(i); } else g.selectSkill(i); }}
         style={(st) => [{ cursor: 'pointer' } as never, { width: u(size), height: u(size), borderRadius: u(size / 2), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${tone}2a` : `${tone}14`, borderWidth: on ? 2.5 : c.rarity ? 1.5 : 1, borderColor: on ? tone : `${tone}${c.rarity ? 'aa' : '66'}`, boxShadow: `0 0 ${on ? 28 : c.rarity >= 2 ? 20 : c.rarity ? 12 : 0}px ${tone}${on ? '99' : '66'}, 0 8px 18px ${A.black(0.4)}`, ...(DOLL ? medal(tone, on, c.rarity) : null), transform: [{ translateY: u(st.pressed ? 1 : on ? -4 : 0) }, { scale: on ? 1.08 : 1 }], transitionProperty: 'transform, box-shadow', transitionDuration: 140 } as never]}>
         <Icon e={k.icon} size="hero" color={tone} />

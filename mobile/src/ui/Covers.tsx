@@ -406,7 +406,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
     <Btn tier="primary" size="lg" autoFocus icon="chevR" accessibilityLabel={t('Run as {0}', b.alias)} onPress={() => g.deploy()} />
   );
   return (
-    <CoverScroll kind="brief" col={col} insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} col={col} />}>
+    <CoverScroll kind="brief" col={col} insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} pad={b.draft === null ? 'b' : null} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} col={col} />}>
       <Animated.Text style={[type.tele('sm', T.muted), { letterSpacing: u(2.2), marginBottom: u(-6) }, bin(0)]}>{t('TONIGHT YOU RUN AS')}</Animated.Text>
       {b.draft === null ? (
         <Animated.View style={[{ flexDirection: 'row', alignItems: 'center' }, bin(0)]}>
@@ -527,8 +527,8 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
           {(() => {
             const clockChip = <Animated.View style={popChip} accessible accessibilityLabel={`${b.start}, ${b.time}`}><Badge icon={b.night ? 'moon' : 'sun'}><Text style={type.num('md')}>{b.time}</Text></Badge></Animated.View>;
             return b.back
-              ? <StepBar step={2} left={<IconBtn icon="chevL" label={t('Back to loadout')} onPress={() => g.backToLoadout()} size={40} />} right={clockChip} />
-              : <StepBar step={1} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />} right={clockChip} />;
+              ? <StepBar step={2} left={<IconBtn icon="chevL" label={t('Back to loadout')} onPress={() => g.backToLoadout()} size={40} pad="b" />} right={clockChip} />
+              : <StepBar step={1} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} pad="b" />} right={clockChip} />;
           })()}
         </Animated.View>
         <BriefMap anim fit />

@@ -178,11 +178,12 @@ describe('thumb sticks and controllers (decision 116)', () => {
     expect(g.s.flow?.done).toHaveLength(1);
     expect(g.mark()!.on).toEqual(second);
     press('lb');
-    // Hacks: the second card is Ⓑ.
+    // Hacks: the second card is Ⓧ; Ⓑ closes the sheet and runs nothing.
     g.s.draft = null; g.s.jokers = ['smoke', 'reveal', 'smoke'] as never;
     press('rb'); expect(g.jOpen).toBe(true);
-    press('y'); expect(g.jOpen).toBe(true); expect(g.s.jokers).toHaveLength(3);
-    press('b'); expect(g.jOpen).toBe(false);
+    press('b'); expect(g.jOpen).toBe(false); expect(g.s.jokers).toHaveLength(3); expect(jokerWait(g.s, 'smoke')).toBe(0);
+    press('rb'); expect(g.jOpen).toBe(true);
+    press('x'); expect(g.jOpen).toBe(false);
     // Run: gone from the deck, or recharging with the burner mod.
     expect(g.s.jokers.filter((k) => k === 'reveal' && !jokerWait(g.s, k))).toEqual([]);
     expect(jokerWait(g.s, 'smoke')).toBe(0);

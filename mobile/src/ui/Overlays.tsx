@@ -22,7 +22,7 @@ import { FocusLevel, nav, Press } from './focus';
 import { Letter } from './Letters';
 import { MarkPill, viewOf } from './Mark';
 import { FRAME } from './DollScene';
-import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, TOUCH, type, u, word } from './theme';
+import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, TOUCH, TOUCH_SM, type, u, word } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
@@ -47,7 +47,7 @@ const Head = ({ title, icon, kicker, paused, right }: { title: string; icon?: st
     <SheetHead title={title} icon={icon} kicker={kicker} paused={paused} right={right} />
   </View>
 );
-const RoundX = ({ onPress, label = t('Close'), pad }: { onPress: () => void; label?: string; pad?: 'b' | 'lb' }) => <CloseBtn onPress={onPress} label={label} pad={pad} />;
+const RoundX = ({ onPress, label = t('Close') }: { onPress: () => void; label?: string }) => <CloseBtn onPress={onPress} label={label} />;
 
 /** A phone on its side: the new hacks and your deck sit side by side, and the buttons share a row. */
 const SHORT = 560;
@@ -107,7 +107,12 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
       <FocusLevel.Provider value={2}>
       <View style={[panel, { width: '100%', maxWidth: u(side ? Math.min(width, 860) : maxWidth), maxHeight: u(height), padding: u(side ? 10 : 14), gap: u(side ? 4 : 10), overflow: 'hidden' }]}>
         <MicroGrid opacity={0.35} />
-        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker={side ? undefined : t('One-shot exploits')} paused={!side} right={<RoundX pad={letters ? 'lb' : 'b'} onPress={() => g.closeJokers()} />} />
+        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker={side ? undefined : t('One-shot exploits')} paused={!side} right={swap === undefined ? <RoundX onPress={() => g.closeJokers()} /> : (
+          <View style={{ flexDirection: 'row', gap: u(8) }}>
+            <IconBtn icon="chevL" label={t('Back to the new {0}', CAT.joker.many)} onPress={() => g.unswap()} size={TOUCH_SM} sound="back" pad="b" />
+            <CloseBtn onPress={() => g.closeJokers()} pad={null} />
+          </View>
+        )} />
         <ScrollView style={{ flexGrow: 0, flexShrink: 1, marginHorizontal: u(-6) }} contentContainerStyle={{ gap: u(10), paddingHorizontal: u(6), paddingVertical: u(4) }} showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: side ? 'row' : 'column', gap: u(side ? 16 : 10) }}>
         {j.draft ? <View style={[{ gap: u(10) }, side ? { flex: 1 } : null]}><H4>{t('New {0}: pick one', CAT.joker.one)}</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</View> : null}

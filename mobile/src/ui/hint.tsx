@@ -31,8 +31,9 @@ class Hints {
 }
 export const hints = new Hints();
 const WEB = Platform.OS === 'web';
-/** Hover delay before a tooltip shows (a mouse passing over shows nothing), and how long a touch card stays. */
-export const HINT = { hoverMs: 350, infoHoverMs: 200, touchMs: 3500 };
+/** How long the mouse or the controller ring rests on something before its tooltip shows (passing over shows nothing: owner,
+ *  Dec 2026), and how long a touch card stays. */
+export const HINT = { hoverMs: 300, touchMs: 3500 };
 
 /** Shows `body` next to the element under `ref`. Hover: after a beat. Long press or `show()`: at once, for a while. */
 export function useHint(body: HintBody | undefined | null) {
@@ -44,10 +45,13 @@ export function useHint(body: HintBody | undefined | null) {
   const clear = () => { if (tm.current) clearTimeout(tm.current); tm.current = null; };
   const show = async (ms = 0) => { const b = latest.current; if (!b) return; const rect = await measure(ref.current); if (rect) hints.show(id, b, rect, ms); };
   const hide = () => { clear(); hints.hide(id); };
+  const soon = () => { clear(); tm.current = setTimeout(() => { void show(); }, HINT.hoverMs); };
   useEffect(() => () => { clear(); hints.hide(id); }, [id]);
   return {
     ref, show, hide,
-    hoverIn: (delay = HINT.hoverMs) => { if (!latest.current || nav.mode !== 'mouse') return; clear(); tm.current = setTimeout(() => { void show(); }, delay); },
+    hoverIn: () => { if (!latest.current || nav.mode !== 'mouse') return; soon(); },
+    /** After the same beat as a hover, whatever plays. */
+    soon,
     hoverOut: hide,
     /** A finger: the card stays a few seconds, then goes by itself. */
     touch: () => { void show(HINT.touchMs); },
@@ -59,10 +63,11 @@ export function useHint(body: HintBody | undefined | null) {
  *  stays on actions); `pad` gives it one where the card holds what a screen moved off it (the end screens), so a controller can read it. */
 export function Info({ hint, children, style, label, pad }: { hint: HintBody; children: React.ReactNode; style?: StyleProp<ViewStyle>; label?: string; pad?: boolean }) {
   const h = useHint(hint);
-  const f = useFocusable({ press: () => h.toggle(), disabled: !pad, tip: hint });
+  // Ⓐ shows the card at once, or puts it away; the ring resting here shows it after a beat.
+  const f = useFocusable({ press: () => nav.toggleTip(), disabled: !pad, tip: hint });
   const setRef = (n: unknown) => { h.ref.current = n; f.ref.current = n; };
   return (
-    <Pressable ref={setRef as never} accessibilityLabel={label} accessibilityHint={t('Shows what this means')} onHoverIn={() => h.hoverIn(HINT.infoHoverMs)} onHoverOut={h.hoverOut}
+    <Pressable ref={setRef as never} accessibilityLabel={label} accessibilityHint={t('Shows what this means')} onHoverIn={h.hoverIn} onHoverOut={h.hoverOut}
       onPress={h.toggle} style={[style, WEB ? ({ cursor: 'help' } as unknown as ViewStyle) : null, f.focused && RING]}>
       {children}
     </Pressable>

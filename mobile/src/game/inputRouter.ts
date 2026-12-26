@@ -11,6 +11,8 @@ export type PadBtn = 'run' | 'lt' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start
 export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null;
   /** The device behind this frame's input (readPad sets it); absent, a named controller is assumed, else the keyboard. */
   from?: 'pad' | 'keys' | null;
+  /** The right stick, up (-1) to down (1): scrolls the open menu. */
+  scroll?: number;
   /** A key went down this frame (any key, not only the mapped ones). */
   keyHit?: boolean };
 export type Dir = 'up' | 'down' | 'left' | 'right';
@@ -26,9 +28,9 @@ export interface InputCtx {
   readonly padName: string | null;
   readonly padLit: PadBtn | null;
   readonly padUsed: boolean;
-  /** A controller plays: on the hack sheet Ⓐ Ⓑ Ⓧ Ⓨ run the hack that carries their letter. A keyboard keeps its own keys. */
+  /** A controller plays: on the hack sheet Ⓐ Ⓧ Ⓨ run the hack that carries their letter. A keyboard keeps its own keys. */
   readonly letters: boolean;
-  /** Which four hacks the letters are on now. */
+  /** Which three hacks the letters are on now. */
   readonly letterPage: number;
   /** 'none' on the street; any other value is a cover screen. */
   readonly screen: string;
@@ -40,6 +42,8 @@ export interface InputCtx {
   readonly mapOpen: boolean;
   readonly logOpen: boolean;
   readonly overview: boolean;
+  /** The opening's street scene, before GO: only its Skip button answers. */
+  readonly opening: boolean;
   readonly tip: boolean;
   /** Started and not yet over. */
   readonly inRun: boolean;
@@ -53,9 +57,9 @@ export type Command =
   | { t: 'padName'; name: string | null }
   | { t: 'padLit'; btn: PadBtn | null }
   | { t: 'sprint'; on: boolean }
-  /** The letters move on to another four (the left trigger). */
+  /** The letters move on to another three (the left trigger). */
   | { t: 'letterPage'; page: number }
-  /** Run the hack that carries letter `i` (0..3 are Ⓐ Ⓑ Ⓧ Ⓨ, 4.. the same with the left trigger held). */
+  /** Run the hack that carries letter `i` (0..2 are Ⓐ Ⓧ Ⓨ, 3.. the same with the left trigger held). */
   | { t: 'letter'; i: number }
   | { t: 'mode'; note: InputNote }
   | { t: 'ringShow' }
@@ -66,6 +70,8 @@ export type Command =
   | { t: 'edge'; dir: Dir | null }
   | { t: 'closeAtEdge' }
   | { t: 'back' }
+  /** Scroll the open menu: how far the right stick is pushed, down positive. */
+  | { t: 'scroll'; y: number }
   | { t: 'openSettings' }
   | { t: 'closeSettings' }
   | { t: 'openJokers' }
@@ -90,12 +96,13 @@ export function edgeClosable(c: InputCtx) {
   return c.tip || c.jokersOpen || c.logOpen || c.mapOpen;
 }
 
-/** The buttons that carry letters, in order. */
-export const LETTER_BTNS = ['a', 'b', 'x', 'y'] as const;
+/** The buttons that carry letters, in order: one row of the hack sheet. Never Ⓑ: it closes menus, this one too (owner, Dec 2026). */
+export const LETTER_BTNS = ['a', 'x', 'y'] as const;
 
 export class InputRouter {
   private prev = new Set<PadBtn>();
   private stickWas = false;
+  private scrollWas = false;
   private padDir: PadBtn | null = null;
   private padRepeat = 0;
   private steering = false;
@@ -121,7 +128,9 @@ export class InputRouter {
     const stickOut = stick > 0.5, stickFresh = stickOut && !this.stickWas;
     this.stickWas = stickOut;
     const from = f.from !== undefined ? f.from : f.name ? 'pad' : 'keys';
-    if (from && (f.down.size || stickOut || f.keyHit)) yield { t: 'mode', note: { kind: from === 'pad' ? 'pad' : 'key', fresh: !!fresh || stickFresh || !!f.keyHit } };
+    const scroll = f.scroll ?? 0, scrollOut = Math.abs(scroll) > 0.5, scrollFresh = scrollOut && !this.scrollWas;
+    this.scrollWas = scrollOut;
+    if (from && (f.down.size || stickOut || scrollOut || f.keyHit)) yield { t: 'mode', note: { kind: from === 'pad' ? 'pad' : 'key', fresh: !!fresh || stickFresh || scrollFresh || !!f.keyHit } };
     // A direction for menus: the d-pad, or the stick pushed well over; repeats while held.
     const sdir: PadBtn | null = stick > 0.6 ? (Math.abs(f.x) > Math.abs(f.y) ? (f.x > 0 ? 'right' : 'left') : (f.y > 0 ? 'down' : 'up')) : null;
     const dir = ((['up', 'down', 'left', 'right'] as PadBtn[]).find((b) => f.down.has(b)) ?? sdir) as Dir | null;
@@ -131,17 +140,18 @@ export class InputRouter {
     // Cover screens and overlays: the stick or d-pad moves the gold focus ring between buttons; Ⓐ presses the ringed one
     // (holding it on the hold-to-deploy button); Ⓑ backs out (decision 118).
     if (c.padUsed) yield { t: 'ringShow' };
-    const uiUp = c.screen !== 'none' || c.settingsOpen || c.controlsOpen || c.levelUp || c.jokersOpen || c.mapOpen || c.logOpen || c.overview || c.tip;
+    const uiUp = c.screen !== 'none' || c.settingsOpen || c.controlsOpen || c.levelUp || c.jokersOpen || c.mapOpen || c.logOpen || c.overview || c.tip || c.opening;
     const aDown = f.down.has('a') || f.down.has('start'), aWas = prev.has('a') || prev.has('start');
     // Pushing past the edge: a hold, never a tap, closes the overlay (decision 136).
     if (!dir || (c.edgePush && c.edgePush.dir !== dir) || !edgeClosable(c)) yield { t: 'edge', dir: null };
     const ep = c.edgePush;
     if (ep && now - ep.since >= EDGE_CLOSE_MS) yield { t: 'closeAtEdge' };
     if (c.letters) {
-      // Held with the right trigger it reaches a third four, for a deck that long.
+      // Held with the right trigger it reaches a third three, for new hacks beside a long deck.
       const page = !f.down.has('lt') ? 0 : f.down.has('run') && c.jokersOpen ? 2 : 1;
       if (page !== c.letterPage) yield { t: 'letterPage', page };
     }
+    if (uiUp && scroll) yield { t: 'scroll', y: scroll };
     if (c.letters && c.inRun && c.jokersOpen && !c.settingsOpen && !c.levelUp) yield* this.hacks(c, hit, dirHit);
     else if (c.letters && c.inRun && !uiUp) yield* this.street(f, stick, hit);
     else if (uiUp && c.ringActive) {
@@ -155,7 +165,8 @@ export class InputRouter {
       else if (hit('x') && c.jokersOpen) yield { t: 'closeJokers' };
       else if ((hit('y') || ((hit('up') || hit('map')) && c.mapOpen) || ((hit('down') || hit('log')) && c.logOpen)) && (c.mapOpen || c.logOpen)) yield { t: 'closeMapLog' };
     } else if (c.inRun) {
-      if (uiUp) { /* an overlay with nothing focusable yet: wait */ }
+      // An overlay with nothing to focus yet waits, but Ⓑ leaves it all the same.
+      if (uiUp) { if (hit('b')) yield { t: 'back' }; }
       // E does what the mark says, F moves the mark to the next thing; M and L open the map and the log.
       else if (hit('b')) yield { t: 'stop' };
       else if (hit('a')) yield { t: 'act' };
@@ -172,18 +183,20 @@ export class InputRouter {
     this.prev = new Set(f.down);
   }
 
-  /** The letter pressed this frame, as its place in the list (the left trigger adds four). */
+  /** The letter pressed this frame, as its place in the list (the left trigger adds three). */
   private *press(c: InputCtx, hit: (b: PadBtn) => boolean): Generator<Command, boolean> {
     const i = LETTER_BTNS.findIndex(hit);
     if (i < 0) return false;
-    yield { t: 'letter', i: c.letterPage * 4 + i };
+    yield { t: 'letter', i: c.letterPage * LETTER_BTNS.length + i };
     return true;
   }
 
-  /** The hack sheet with letters: a letter runs its hack, either bumper closes it, left and right read the cards. */
+  /** The hack sheet with letters: a letter runs its hack, Ⓑ closes it like any menu (the bumpers do too), left and right
+   *  read the cards. */
   private *hacks(c: InputCtx, hit: (b: PadBtn) => boolean, dirHit: Dir | null): Generator<Command> {
     if (yield* this.press(c, hit)) return;
-    if (hit('lb') || hit('rb')) yield { t: 'closeJokers' };
+    if (hit('b') || hit('lb')) yield { t: 'back' };
+    else if (hit('rb')) yield { t: 'closeJokers' };
     else if (hit('select')) yield { t: 'openSettings' };
     else if (dirHit === 'left' || dirHit === 'right') yield { t: 'menuMove', dir: dirHit };
   }

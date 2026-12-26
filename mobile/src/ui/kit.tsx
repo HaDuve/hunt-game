@@ -100,7 +100,7 @@ function Chamfer({ w, h, lit, down }: { w: number; h: number; lit: boolean; down
 }
 
 /** A square icon button (dock tools, close, sound toggles). `on`: the active/selected state in cyan. */
-export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, glyph = 0.46, noFocus, style, sound, tip, pad }: { icon: string; label: string; onPress: () => void; size?: number; on?: boolean; dim?: boolean; badge?: number | string | null; glyph?: number; noFocus?: boolean; style?: StyleProp<ViewStyle>; sound?: PressFeel; tip?: HintBody | null; pad?: PadBtn }) {
+export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, glyph = 0.46, noFocus, style, sound, tip, pad }: { icon: string; label: string; onPress: () => void; size?: number; on?: boolean; dim?: boolean; badge?: number | string | null; glyph?: number; noFocus?: boolean; style?: StyleProp<ViewStyle>; sound?: PressFeel; tip?: HintBody | null; pad?: PadBtn | null }) {
   return (
     <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={on !== undefined ? { selected: on } : undefined} onPress={onPress} hitSlop={4} noFocus={noFocus} sound={sound} tip={tip === undefined ? label : tip} noScale
       style={(s) => {
@@ -120,7 +120,7 @@ export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, gl
     </Press>
   );
 }
-export const CloseBtn = ({ onPress, label = t('Close'), size = TOUCH_SM, pad = 'b' }: { onPress: () => void; label?: string; size?: number; pad?: PadBtn }) => (
+export const CloseBtn = ({ onPress, label = t('Close'), size = TOUCH_SM, pad = 'b' }: { onPress: () => void; label?: string; size?: number; pad?: PadBtn | null }) => (
   <IconBtn icon="close" label={label} onPress={onPress} size={size} glyph={0.44} sound="back" pad={pad} />
 );
 
