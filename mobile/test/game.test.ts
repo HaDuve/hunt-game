@@ -327,6 +327,18 @@ describe('loop', () => {
     expect(g.frame(t + 17)).toBe(true);
   });
 
+  it('draws the city only a few times a second while a cover screen hides it', () => {
+    deployed();
+    const drawn = (t0: number) => { let n = 0; for (let t = t0; t < t0 + 1000; t += 10) if (g.worldDue(t)) n++; return n; };
+    expect(drawn(0)).toBe(100);
+    g.screen = 'result';
+    expect(g.worldDue(1000)).toBe(true);
+    expect(drawn(1010)).toBeLessThanOrEqual(5);
+    g.screen = 'title';
+    expect(g.worldDue(2001)).toBe(true);
+    expect(drawn(2010)).toBe(100);
+  });
+
   it('overlays pause the clock and the speed buttons show pause', () => {
     deployed();
     clk.advance(CINE.ms + 300, g);

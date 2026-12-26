@@ -2084,6 +2084,16 @@ export class Game {
     const still = !this.tip && this.onHold();
     return still ? 60 : 120;
   }
+  /** Screens whose own full-size backdrop hides the city (Covers.tsx CoverScroll and Lineup, DollScene.tsx). */
+  private static readonly COVERED: readonly Screen[] = ['slots', 'brief', 'deploy', 'result', 'finale', 'spoils'];
+  private worldAt = -Infinity; private worldOf: Screen | null = null;
+  /** Should the host draw the city on this frame? Behind a cover nobody sees it: a few times a second is enough to have the next
+   *  district built and the picture fresh when the cover goes. The frame a screen changes always draws. */
+  worldDue(now: number): boolean {
+    if (this.screen === this.worldOf && Game.COVERED.includes(this.screen) && now - this.worldAt < 200) return false;
+    this.worldAt = now; this.worldOf = this.screen;
+    return true;
+  }
   /** Advances the game. Returns false when this display frame should be skipped (frame pacing). */
   frame(now: number): boolean {
     this.frameNow = now;

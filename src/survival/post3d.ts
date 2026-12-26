@@ -1,13 +1,13 @@
 // Post pipeline for the 3D world renderer: the scene is drawn into a linear HDR target that keeps MSAA, a small
 // quarter-resolution bloom chain and a 1x1 eye-adaptation target are built from it, and ONE full-resolution pass
 // puts it on the screen (exposure, tone map, grade, bloom, vignette, grain, dither, edge fringe, danger pulse).
-// With `enabled: false` the scene goes straight to the canvas exactly as before and every target is released.
+// With `enabled: false` (A/B only) the scene goes straight to the canvas, without anti-aliasing, and every target is released.
 //
 // Cost with post on, per frame (W x H = canvas device pixels):
 //   scene            1 pass, W x H, 4x MSAA, RGBA16F  (the same draw calls as before, plus one MSAA resolve)
 //   bloom prefilter  1 pass, W/4 x H/4, 4 reads
 //   bloom down       4 passes, W/8 .. W/64, 5 reads each
-//   eye adaptation   1 pass, 1 x 1 pixel, 17 reads
+//   eye adaptation   1 pass, 1 x 1 pixel, 17 reads (only while `tune.autoExposure` > 0; it is off)
 //   bloom up         4 passes, W/32 .. W/4, 9 reads each
 //   composite        1 pass, W x H, 2 reads per pixel (+2 in the outer part of the screen for the colour fringe,
 //                    +4 only if `tune.sharpen` > 0)
@@ -129,7 +129,8 @@ export class Post3D {
     const ext = renderer.extensions;
     this.hdr = !forceLDR && renderer.capabilities.isWebGL2 && (ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float'));
     // MSAA stays the anti-aliasing method: the scene target is multisampled like the canvas was.
-    this.samples = samples !== undefined ? samples : renderer.getContextAttributes().antialias ? Math.min(4, renderer.capabilities.maxSamples) : 0;
+    // The canvas itself has none: it only ever gets one full-screen triangle.
+    this.samples = samples ?? Math.min(4, renderer.capabilities.maxSamples);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
@@ -237,9 +238,11 @@ export class Post3D {
       // (their alpha is 1), so a pixel next to them gets none, and neither does the far too big step of a lamp that is fading out.
       float ink(vec2 o, vec2 v) {
         float m = texture2D(tScene, v).a, a = texture2D(tScene, v + vec2(o.x, 0.0)).a, b = texture2D(tScene, v - vec2(o.x, 0.0)).a, c = texture2D(tScene, v + vec2(0.0, o.y)).a, d = texture2D(tScene, v - vec2(0.0, o.y)).a;
-        vec2 q = o + uPx; float w = min(min(texture2D(tScene, v + q).a, texture2D(tScene, v - q).a), min(texture2D(tScene, v + vec2(q.x, -q.y)).a, texture2D(tScene, v + vec2(-q.x, q.y)).a));
+        // Most of the screen is flat, or a person: no line there, so the four corner reads are skipped.
         float e = max(abs(a - b), abs(c - d));
-        return step(7.0, min(min(m, w), min(min(a, b), min(c, d)))) * (1.0 - smoothstep(2.2, 2.6, e)) * (0.5 * smoothstep(0.05, 0.16, e) + 0.5 * smoothstep(0.2, 0.6, e));
+        if (e <= 0.05 || e >= 2.6 || min(m, min(min(a, b), min(c, d))) < 7.0) return 0.0;
+        vec2 q = o + uPx; float w = min(min(texture2D(tScene, v + q).a, texture2D(tScene, v - q).a), min(texture2D(tScene, v + vec2(q.x, -q.y)).a, texture2D(tScene, v + vec2(-q.x, q.y)).a));
+        return step(7.0, w) * (1.0 - smoothstep(2.2, 2.6, e)) * (0.5 * smoothstep(0.05, 0.16, e) + 0.5 * smoothstep(0.2, 0.6, e));
       }
       #endif
       float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -360,6 +363,8 @@ export class Post3D {
     r.setRenderTarget(sceneRT);
     r.render(scene, camera);
     this.stats.calls = r.info.render.calls; this.stats.tris = r.info.render.triangles;
+    // Nothing reads the scene's depth: without this a phone GPU writes it out to memory every frame (three.js does it for multisampled targets only).
+    if (!this.samples && r.capabilities.isWebGL2) { const gl = r.getContext() as WebGL2RenderingContext; gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); }
 
     // 2. Bloom: threshold at 1/4 resolution, four more halvings, then back up.
     let u = this.mPre.uniforms;
@@ -374,7 +379,7 @@ export class Post3D {
       this.pass(this.mDown, this.down[i]);
     }
     // 3. Eye adaptation, one pixel.
-    if (this.hdr) {
+    if (this.hdr && T.autoExposure > 0) {
       u = this.mExpo.uniforms;
       u.tSrc.value = this.down[LEVELS - 1].texture; u.tPrev.value = this.expo[0].texture;
       u.uRate.value.set(1 - Math.exp(-dt / Math.max(0.01, T.adaptUp)), 1 - Math.exp(-dt / Math.max(0.01, T.adaptDown)), this.first ? 1 : 0);
@@ -416,9 +421,9 @@ export class Post3D {
     this.first = false;
   }
 
-  /** Debug only (reads one pixel back, so never call it every frame): the adapted scene average as log2 luminance. Tune keyDay / keyNight with it. */
+  /** Debug only (reads one pixel back, so never call it every frame): the adapted scene average as log2 luminance. Tune keyDay / keyNight with it. Needs `tune.autoExposure` > 0. */
   readExposure(): number {
-    if (!this.hdr || !this.expo.length) return NaN;
+    if (!this.hdr || !this.expo.length || !(this.tune.autoExposure > 0)) return NaN;
     const b = new Uint16Array(4);
     this.r.readRenderTargetPixels(this.expo[0], 0, 0, 1, 1, b);
     return THREE.DataUtils.fromHalfFloat(b[0]);
