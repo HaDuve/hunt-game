@@ -1,4 +1,4 @@
-import { debrief } from './story';
+import { debriefData } from './story';
 import { describe, expect, it } from 'vitest';
 import { DRAIN, scheduleTarget, serving, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, boothDoor, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, SLEEP_FF } from './sim';
 import { glide } from './simCore';
@@ -685,13 +685,14 @@ describe('survival sim', () => {
     h.path = []; h.suspicion = 99; h.lead = 'a ping';
     run(s, 1);
     const e = s.log.find((x) => x.kind === 'spotted')!;
-    expect(e.why).toContain('still in your hacker look');
+    expect(e.why).toContain('You were still in your hacker look.');
     expect(e.lead).toBe('a ping');
     s.result = { kind: 'caught', text: 'A corp hunter grabbed you.' };
-    const html = debrief(s);
-    expect(html).toContain('Recognised on sight');
-    expect(html).toContain('The ping found you');
-    expect(html).toContain('Fair catch');
+    const d = debriefData(s);
+    expect(d.card.title).toBe('Recognised on sight');
+    expect(d.card.fix).toContain('Copy a local');
+    expect(d.more.find((m) => m.heading === 'Also against you')!.rows.map((r) => r.title)).toContain('The ping found you');
+    expect(d.more.find((m) => m.heading === 'The turning point')!.rows[0].sub).toMatch(/^A hunter sent by a ping saw you .+\. You were still in your hacker look\./);
   });
 
   it('actions have limits: fountains run all night, shop tap cooldown, naps get cut short', () => {

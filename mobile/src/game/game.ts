@@ -39,7 +39,7 @@ import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type Con
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { chooseLook } from '../../../src/survival/dollhouse/look';
 import * as shots from '../../../src/survival/dollhouse/shots';
-import { CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, INTRO_TURN, IntroFrame, IntroPlace, debriefData, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
+import { CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, INTRO_TURN, IntroFrame, IntroPlace, debriefData, endWord, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, streetTip, urgentTip } from './tips';
 import { rumble } from './pad';
@@ -2365,7 +2365,7 @@ export class Game {
       const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
       // No everyday chatter over the arrest (playtest feedback): only the hunter's radio call, in corp colours, gone when the headline lands.
       if (h) this.bubbles = [{ who: { kind: 'hunter', id: h.id }, say: catchLine(h, /dumpster/.test(res.text) ? 'dumpster' : 'grab'), until: now + CATCH.freeze + CATCH.grade + CATCH.lock, tone: 'catch', at: now }];
-      this.cues.beatCard('caughtby', h?.nemesis ? t('☠ Your nemesis') : t('Corp hunter'), 'CAUGHT', h ? t('by {0}', h.name) : '', h ? { app: h.app, nemesis: !!h.nemesis, name: h.name } : undefined);
+      this.cues.beatCard('caughtby', h?.nemesis ? t('☠ Your nemesis') : t('Corp hunter'), endWord('caught'), h ? t('by {0}', h.name) : '', h ? { app: h.app, nemesis: !!h.nemesis, name: h.name } : undefined);
       this.catchAt = now;
       sfx.sting(); this.later(() => sfx.buzz([80, 50, 200]), 450); this.later(() => sfx.slam(), CATCH.freeze + CATCH.grade + CATCH.lock);
     } else if (res.kind === 'win') {
@@ -2373,16 +2373,16 @@ export class Game {
       this.flags.cinebars = true;
       if (!this.reducedMotion) this.cues.pulseFx('white');
       const tally = runTally(s);
-      this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : t('{0} days · {1} shards', `${tally.days}/${SURVIVE_DAYS}`, `${tally.shards}/${CLUES}`), 'ESCAPED', '');
+      this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : t('{0} days · {1} shards', `${tally.days}/${SURVIVE_DAYS}`, `${tally.shards}/${CLUES}`), endWord('win'), '');
       sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]);
       // Then the score itself turns major and carries you through the debrief.
       this.later(() => { if (this.s.result?.kind === 'win') sfx.music('victory'); }, 4200);
     } else if (res.kind === 'late') {
       this.cine = { from: this.cineVal, to: 0.5, t0: now };
-      this.cues.beatCard('late', t('The day is over'), t('TOO LATE'), '');
+      this.cues.beatCard('late', t('The day is over'), endWord('late'), '');
       sfx.flatline(); sfx.buzz([100, 400, 100]);
     } else {
-      this.cues.beatCard('collapse', t('Your body gave out'), 'COLLAPSED', '');
+      this.cues.beatCard('collapse', t('Your body gave out'), endWord('collapsed'), '');
       sfx.flatline(); sfx.buzz([100, 800, 100, 1200, 100]);
     }
     // Reduced motion: a cut to the final framing instead of a push-in or a pull-back (`camCut` does the rest of the camera).

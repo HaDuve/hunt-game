@@ -2,10 +2,11 @@
 import { CITY } from './city';
 import * as sfx from './audio';
 import { CLUES, CatchScene, exitAt, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
-import { t, localize } from './i18n';
+import { doingText, foundYou, isOdd, sawYou } from './casefile';
+import { t, localize, num } from './i18n';
+import { runSummary } from './rpg';
 import { lineAt, type Beat, type Line, type Script } from './cinescript';
 
-export const esc = (tm: string) => tm.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const HACKER = '#d42bb8';
 
 // ---------- the crew (decision 154) ----------
@@ -419,28 +420,29 @@ const where = (e: LogEntry) => CITY[e.d]?.name ?? '';
 const steps = (n: number) => t('{0} step{1}', n, n === 1 ? '' : 's');
 
 export type Factor = { key: string; icon: string; title: string; text: string; tip: string; avoidable: boolean };
-/** Every way this catch can be read, most telling first (decision 76). */
+/** Every way this catch can be read: your mistakes first, then what you could not help, each most telling first (decisions 76, 238). */
 export function factors(s: SimState, end: LogEntry | undefined): Factor[] {
   const last = [...s.log].reverse().find((e) => e.kind === 'spotted');
   const sc: CatchScene = end?.scene ?? { hunters: 0, sides: 0, doing: last?.doing, chaseMin: 0, asleep: false, hiding: false, indoors: false, empty: [], wanted: s.wanted, look: s.runner.look, lead: last?.lead, why: last?.why ?? [] };
   const out: Factor[] = [];
   const doing = sc.doing ?? '';
-  const odd = doing && ![t('walking'), t('standing around'), t('walking to a couch'), t('asleep indoors')].includes(doing);
+  const odd = isOdd(doing);
   if (sc.drone) out.push({ key: 'zapped', icon: '🛸', title: t('Zapped on the roof'), text: t('You stayed up too long. A drone found you and a hunter climbed up.'), tip: t('Roofs are a route, not a home. Get down before the drones come.'), avoidable: true });
   else if (sc.roof) out.push({ key: 'roof', icon: '🪜', title: t('Cornered on a roof'), text: t('A hunter climbed up after you and you ran out of roof.'), tip: t('Up top, keep a ladder, a gap or a cable between you and them.'), avoidable: true });
   if (end?.text === t('Pulled out of the dumpster')) out.push({ key: 'dumpster', icon: '🗑️', title: t('Trapped in a dumpster'), text: t('A hunter watched you climb in, then simply opened the lid.'), tip: t('Break line of sight first. In view, a dumpster is a cage.'), avoidable: true });
-  if (sc.look === 'hacker' || [t('still in your hacker look'), t('walked right up to them in your hacker look')].includes(end?.why?.[0] ?? '')) out.push({ key: 'hacker', icon: '🕶️', title: t('Recognised on sight'), text: t('You were still in your hacker clothes: every hunter has your photo.'), tip: t('Copy a local\'s look in the first minutes. Disguised, hunters only notice you up close.'), avoidable: true });
+  if (sc.look === 'hacker' || [t('You were still in your hacker look.'), t('You walked right up to them in your hacker look.')].includes(end?.why?.[0] ?? '')) out.push({ key: 'hacker', icon: '🕶️', title: t('Recognised on sight'), text: t('You were still in your hacker clothes: every hunter has your photo.'), tip: t('Copy a local\'s look in the first minutes. Disguised, hunters only notice you up close.'), avoidable: true });
   if (sc.hunters >= 2 && sc.sides >= 2) out.push({ key: 'surrounded', icon: '🎯', title: t('Surrounded'), text: t('{0} hunters closed in from {1} sides. Every way out was covered.', sc.hunters, sc.sides), tip: t('When a second hunter shows up, break off: a corner, a door or smoke.'), avoidable: false });
-  if (doing === t('asleep out in the open') || (sc.asleep && !sc.indoors)) out.push({ key: 'asleep', icon: '💤', title: t('Caught napping'), text: t('They found you asleep out in the open.'), tip: t('Sleep where eyes can\'t reach: a shelter bed, a couch, or a bench behind a garden fence.'), avoidable: true });
-  else if (odd) out.push({ key: 'redhanded', icon: '🫢', title: t('Caught red-handed'), text: t('They surprised you {0}.', doing), tip: t('Check for hunters before anything odd. A shop browse makes you normal again.'), avoidable: true });
+  if (doing === 'rough' || (sc.asleep && !sc.indoors)) out.push({ key: 'asleep', icon: '💤', title: t('Caught napping'), text: t('They found you asleep out in the open.'), tip: t('Sleep where eyes can\'t reach: a shelter bed, a couch, or a bench behind a garden fence.'), avoidable: true });
+  else if (odd) out.push({ key: 'redhanded', icon: '🫢', title: t('Caught red-handed'), text: t('They saw you {0}.', doingText(doing)), tip: t('Check for hunters before anything odd. A shop browse makes you normal again.'), avoidable: true });
   if (sc.lead === 'a ping') out.push({ key: 'ping', icon: '📡', title: t('The ping found you'), text: t('A ping sent them straight to your area while you were out in the open.'), tip: t('Ping coming? Get under a roof: the trace blurs.'), avoidable: true });
-  if (sc.lead && /local|someone you|shopkeeper/.test(sc.lead)) out.push({ key: 'ratted', icon: '📞', title: t('Ratted out'), text: t('They came because of {0}.', t(sc.lead)), tip: t('Grumpy locals talk. Keep clear of them while wanted.'), avoidable: true });
-  if (sc.lead?.startsWith('a trace')) out.push({ key: 'traced', icon: '🛡️', title: t('Followed'), text: t('They tracked you here: {0}.', sc.lead.slice('a trace ('.length, -1)), tip: t('Leave districts when no hunter sees you, and avoid the metro at ★★ or more.'), avoidable: true });
+  if (sc.lead && /local|someone you|shopkeeper/.test(sc.lead)) out.push({ key: 'ratted', icon: '📞', title: t('Ratted out'), text: `${foundYou(sc.lead)}.`, tip: t('Grumpy locals talk. Keep clear of them while wanted.'), avoidable: true });
+  if (sc.lead?.startsWith('a trace')) out.push({ key: 'traced', icon: '🛡️', title: t('Followed'), text: `${foundYou(sc.lead)}.`, tip: t('Leave districts when no hunter sees you, and avoid the metro at ★★ or more.'), avoidable: true });
   if (sc.empty.length) out.push({ key: 'slow', icon: '🐢', title: t('Too weak to run'), text: t('Running on empty ({0}) slowed you down.', sc.empty.map((k) => ({ thirst: t('water'), hunger: t('food'), energy: t('sleep') } as Record<string, string>)[k]).join(', ')), tip: t('Top up before a shard hunt. A couch night refills everything.'), avoidable: true });
-  if (sc.wanted >= 2) out.push({ key: 'wanted', icon: '★', title: t('Wanted {0}', '★'.repeat(sc.wanted)), text: t('Each star makes hunters see further and run faster.'), tip: t('After a chase, lie low for 2 calm hours and the star drops.'), avoidable: true });
+  if (sc.wanted >= 2) out.push({ key: 'wanted', icon: '★', title: t('Wanted {0}', '★'.repeat(sc.wanted)), text: sc.wanted > 2 ? t('Three stars let hunters see you from further away and run faster.') : t('Two stars let hunters see you from further away and run faster.'), tip: t('After a chase, lie low for 2 calm hours and a star drops.'), avoidable: true });
   if (sc.chaseMin >= 15 && !out.some((f) => f.key === 'surrounded')) out.push({ key: 'outrun', icon: '🏃', title: t('Run down'), text: t('They stayed on your heels for {0} min.', sc.chaseMin), tip: t('Open streets lose chases. Break line of sight: corners, doors, fences.'), avoidable: false });
-  if (!out.length) out.push({ key: 'luck', icon: '🎲', title: t('Wrong corner'), text: t('A patrol turned the corner right onto you while you were {0}.', doing || t('walking')), tip: t('Move with the crowd. Patrols turn corners when you least expect.'), avoidable: false });
-  return out;
+  if (!out.length) out.push({ key: 'luck', icon: '🎲', title: t('Wrong corner'), text: t('A patrol turned the corner right onto you.'), tip: t('Move with the crowd. Patrols turn corners when you least expect.'), avoidable: false });
+  // What you could have done differently comes first (endings audit, 8): the reason never says you had no chance when you did.
+  return [...out.filter((f) => f.avoidable), ...out.filter((f) => !f.avoidable)];
 }
 
 /** The main reason for a catch (factor key), for the nemesis trait and the mod (perk) it teaches. */
@@ -451,16 +453,18 @@ export function mainCause(s: SimState): string {
 
 /** One line in a list: icon, title, optional small text. */
 export type Row = { icon: string; title: string; sub?: string; tip?: string };
-/** A debrief section (decision 76), as data so the browser and the React Native port render the same thing. */
-export type DebriefSection =
-  | { kind: 'scene'; icon: string; title: string; text: string; verdict?: { tone: 'fair' | 'luck'; text: string; mistakes: number; why?: string[] } }
-  | { kind: 'facts'; heading?: string; rows: Row[] }
-  | { kind: 'tips'; heading?: string; tips: string[] };
+/** A card of the case file: what happened, and for a catch what to do about it (or that nothing would have helped). */
+export type CaseCard = { icon: string; title: string; text: string; fix?: string; luck?: string };
 export type DebriefDay = { day: number; spotted: number; clues: number; entries: { time: string; icon: string; text: string; where: string }[] };
+/** The case file (decision 238): one card in front; `more` and `days` wait in "Full case file". */
 export type Debrief = {
-  kind: 'win' | 'caught' | 'collapsed' | 'late'; heading: string; hint: string; sections: DebriefSection[];
-  stats: { value: string; label: string; icon: string }[]; days: DebriefDay[];
+  kind: 'win' | 'caught' | 'collapsed' | 'late'; heading: string; card: CaseCard;
+  /** The score line's numbers. */
+  days: string; shards: string;
+  stats: { value: string; label: string; icon: string }[]; more: { heading: string; rows: Row[] }[]; log: DebriefDay[];
 };
+/** The word an ending is known by, in the film and on the case file. */
+export const endWord = (kind: Debrief['kind']): string => ({ win: t('ESCAPED'), caught: t('CAUGHT'), collapsed: t('COLLAPSED'), late: t('TOO LATE') })[kind];
 
 /** Days survived (never more than the run asks for) and shards found: the debrief's first two numbers and the personal bests. */
 export function runTally(s: SimState): { days: number; shards: number } {
@@ -470,92 +474,74 @@ export function runTally(s: SimState): { days: number; shards: number } {
 /** A hunter this near (steps) makes an escape a close shave. */
 export const CLOSE_SHAVE = 6;
 
-/** The end screen as data: one scene, whether it was fair, and what to try next run. */
+/** Why you were caught, in one card: the first thing you could have done differently and its fix; without one, tough luck. */
+function reason(s: SimState, end: LogEntry | undefined): { card: CaseCard; also: Factor[] } {
+  const [main, ...rest] = factors(s, end), sc = end?.scene;
+  // How they closed in belongs to the same moment, so it joins the mistake that let them.
+  const how = main.key !== 'surrounded' && rest.some((f) => f.key === 'surrounded') ? t('{0} hunters closed in from {1} sides.', sc!.hunters, sc!.sides) : rest.find((f) => f.key === 'outrun')?.text;
+  return {
+    card: { icon: main.icon, title: main.title, text: main.avoidable && how ? `${main.text} ${how}` : main.text, ...(main.avoidable ? { fix: main.tip } : { luck: t('Tough luck. You played it clean.') }) },
+    also: rest.filter((f) => f.avoidable),
+  };
+}
+
+/** The end screen as data: one card that says why (or how close it was), and everything else for "Full case file". */
 export function debriefData(s: SimState): Debrief {
   const res = s.result!, log = s.log, end = [...log].reverse().find((e) => e.kind === 'end');
   const spots = log.filter((e) => e.kind === 'spotted');
   const escapes = log.filter((e) => e.kind === 'escaped');
   const chaseMin = escapes.reduce((a, e) => a + (e.mins ?? 0), 0) + (end?.scene?.chaseMin ?? 0);
-  const heading = { win: 'ESCAPED', caught: 'CAUGHT', collapsed: 'COLLAPSED', late: t('TOO LATE') }[res.kind];
-  const sections: DebriefSection[] = [];
+  const more: Debrief['more'] = [];
+  let card: CaseCard;
 
   if (res.kind === 'caught') {
-    const fs = factors(s, end), main = fs[0], also = fs.slice(1, 3);
-    const mistakes = fs.filter((f) => f.avoidable);
-    const verdict = mistakes.length
-      ? { tone: 'fair' as const, text: t('⚖️ Fair catch · {0} avoidable mistake{1}', mistakes.length, mistakes.length > 1 ? 's' : ''), mistakes: mistakes.length, why: mistakes.map((f) => f.title) }
-      : { tone: 'luck' as const, text: t('🎲 Tough luck · you played it clean'), mistakes: 0 };
-    sections.push({ kind: 'scene', icon: main.icon, title: main.title, text: main.text, verdict });
-    if (also.length) sections.push({ kind: 'facts', heading: t('Also against you'), rows: also.map((f) => ({ icon: f.icon, title: f.title, sub: f.text, tip: f.tip })) });
-    const first = [...spots].reverse()[0];
-    if (first) sections.push({ kind: 'facts', heading: t('The turning point'), rows: [{ icon: '⏱️', title: `${clock(first.t)} · ${where(first)}`, sub: t('A hunter{0} spotted you {1}{2}.', first.lead ? t(' sent by {0}', leadText(first.lead)) : t(' on patrol'), first.doing ?? '', extra(first)) }] });
-    sections.push({ kind: 'tips', heading: t('Next run'), tips: [main, ...also].map((f) => f.tip) });
+    const r = reason(s, end), last = spots[spots.length - 1];
+    card = r.card;
+    if (r.also.length) more.push({ heading: t('Also against you'), rows: r.also.map((f) => ({ icon: f.icon, title: f.title, sub: f.text, tip: f.tip })) });
+    if (last) more.push({ heading: t('The turning point'), rows: [{ icon: '⏱️', title: `${clock(last.t)} · ${where(last)}`, sub: [last.doing ? sawYou(last.lead, last.doing) : last.text, ...(last.why ?? [])].join(' ') }] });
   } else if (res.kind === 'collapsed') {
     const need = end?.why?.[0] ?? t('a need ran empty');
-    sections.push({ kind: 'scene', icon: '🥀', title: t('Ran dry'), text: t('{0}{1}. No hunter needed.', need[0].toUpperCase(), need.slice(1)), verdict: { tone: 'fair', text: t('⚖️ Avoidable'), mistakes: 1 } });
-    sections.push({ kind: 'tips', heading: t('Next run'), tips: [t('Drink before you set off, and keep water in reach.'), t('Ask a friendly local for a couch at night: one night refills every need.')] });
+    card = { icon: '🥀', title: t('Ran dry'), text: t('{0}{1}. No hunter needed.', need[0].toUpperCase(), need.slice(1)), fix: t('Drink before you set off, and keep water in reach.') };
+    more.push({ heading: t('Also worth a try'), rows: [{ icon: '🛋️', title: t('Ask a friendly local for a couch at night: one night refills every need.') }] });
   } else {
     const close = [...spots, ...escapes].filter((e) => e.near !== undefined).sort((a, b) => a.near! - b.near!)[0];
-    sections.push(spots.length <= 1
-      ? { kind: 'scene', icon: '😎', title: t('Clean getaway'), text: !spots.length ? t('Not a single hunter ever got onto you.') : close ? t('Seen once: {0} in {1}, {2} away. Never again.', clock(close.t), where(close), steps(close.near!)) : t('Seen once. Never again.') }
+    card = spots.length <= 1
+      ? { icon: '😎', title: t('Clean getaway'), text: !spots.length ? t('Not a single hunter ever got onto you.') : close ? t('Seen once: {0} in {1}, {2} away. Never again.', clock(close.t), where(close), steps(close.near!)) : t('Seen once. Never again.') }
       : close && close.near! > CLOSE_SHAVE
-        ? { kind: 'scene', icon: '😎', title: t('Kept your distance'), text: t('The nearest hunter got within {0}. {1}, {2}.', steps(close.near!), clock(close.t), where(close)) }
-        : { kind: 'scene', icon: '😰', title: t('Close shave'), text: close ? t('{0} in {1}: a hunter got within {2} of you.', clock(close.t), where(close), steps(close.near!)) : t('Spotted {0} times and still out.', spots.length) });
+        ? { icon: '😎', title: t('Kept your distance'), text: t('The nearest hunter got within {0}. {1}, {2}.', steps(close.near!), clock(close.t), where(close)) }
+        : { icon: '😰', title: t('Close shave'), text: close ? t('{0} in {1}: a hunter got within {2} of you.', clock(close.t), where(close), steps(close.near!)) : t('Spotted {0} times and still out.', spots.length) };
     const best = [...spots].sort((a, b) => (a.near ?? 99) - (b.near ?? 99))[0];
-    if (best?.lead) sections.push({ kind: 'facts', heading: t('Their best move'), rows: [{ icon: '🎯', title: t('They found you through {0}', leadText(best.lead)), sub: leadAdvice(best.lead) }] });
+    if (best?.lead) more.push({ heading: t('Their best move'), rows: [{ icon: '🎯', title: foundYou(best.lead), sub: leadAdvice(best.lead) }] });
   }
   // A habit worth knowing about: the same thing behind most spottings.
-  const habits = tally(spots.map((e) => e.doing ?? '').filter((d) => d && ![t('walking'), t('standing around')].includes(d)));
-  if (habits[0] && habits[0][1] >= 3) sections.push({ kind: 'facts', heading: t('Your habit'), rows: [{ icon: '🔁', title: t('{0} of your {1} spottings came while {2}', habits[0][1], spots.length, habits[0][0]) }] });
+  const habits = tally(spots.map((e) => e.doing ?? '').filter((d) => d && !['walking', 'standing'].includes(d)));
+  if (habits[0] && habits[0][1] >= 3) {
+    const [d, n] = habits[0], after = d.startsWith('after.');
+    more.push({ heading: t('Your habit'), rows: [{ icon: '🔁', title: after ? t('{0} of your {1} spottings came {2}', n, spots.length, doingText(d)) : t('{0} of your {1} spottings came while {2}', n, spots.length, doingText(d)) }] });
+  }
 
   const days = [...new Set(log.map((e) => dayOf(e.t)))].map((d) => {
     const es = log.filter((e) => dayOf(e.t) === d && e.kind !== 'ping');
     return { day: d, spotted: es.filter((e) => e.kind === 'spotted').length, clues: es.filter((e) => e.kind === 'clue').length, entries: es.map((e) => ({ time: time(e.t), icon: ICON[e.kind], text: plain(e.text), where: where(e) })) };
   });
-  const rt = runTally(s);
+  const rt = runTally(s), sum = runSummary(s);
   const stats = [
-    { value: `${rt.days}/${SURVIVE_DAYS}`, label: t('days'), icon: 'calendar' },
-    { value: `${rt.shards}/${CLUES}`, label: t('shards'), icon: 'shard' },
-    { value: String(spots.length), label: t('spotted'), icon: 'eye' },
-    { value: `${(chaseMin / 60).toFixed(1)}h`, label: t('on the run'), icon: 'hourglass' },
+    { value: String(spots.length), label: t('Times spotted'), icon: 'eye' },
+    { value: `${num(chaseMin / 60, 1)} h`, label: t('Time on the run'), icon: 'hourglass' },
+    { value: String(sum.close), label: t('Close calls'), icon: 'alert' },
+    ...(sum.best ? [{ value: sum.best, label: t('Best chase'), icon: 'steps' }] : []),
+    { value: String(sum.level), label: t('Level'), icon: 'star' },
   ];
-  return { kind: res.kind, heading, hint: `${clock(s.t)} · ${end ? where(end) : ''}`, sections, stats, days };
+  return { kind: res.kind, heading: endWord(res.kind), card, days: `${rt.days}/${SURVIVE_DAYS}`, shards: `${rt.shards}/${CLUES}`, stats, more, log: days };
 }
 
-/** The end screen as HTML (browser build). */
-export function debrief(s: SimState): string {
-  const d = debriefData(s);
-  const scene = (icon: string, title: string, text: string, badge?: string) =>
-    `<div class="scene"><div class="sicon">${icon}</div><div><b>${esc(title)}</b><p>${esc(text)}</p>${badge ?? ''}</div></div>`;
-  const tip = (tm: string) => `<li><b>💡</b><span>${esc(tm)}</span></li>`;
-  const sections = d.sections.map((x) => x.kind === 'scene'
-    ? scene(x.icon, x.title, x.text, x.verdict ? `<span class="verdict ${x.verdict.tone}">${x.verdict.text}</span>` : undefined)
-    : x.kind === 'facts'
-      ? `${x.heading ? `<h3>${x.heading}</h3>` : ''}<ul class="facts">${x.rows.map((r) => row(r.icon, r.title, r.sub)).join('')}</ul>`
-      : `${x.heading ? `<h3>${x.heading}</h3>` : ''}<ul class="tips">${x.tips.map(tip).join('')}</ul>`);
-  const tl = d.days.map((day) => `<details><summary>Day ${day.day} <span>${day.spotted}🚨 · ${day.clues}💾</span></summary><ol class="story">${day.entries.map((e) => `<li><time>${e.time}</time><b>${e.icon}</b><span>${esc(e.text)} <small>${esc(e.where)}</small></span></li>`).join('')}</ol></details>`).join('');
-  return `<div class="dossier ${d.kind}">
-    <div class="stamp">${d.heading}</div>
-    <p class="hint">${d.hint}</p>
-    ${sections.join('')}
-    <div class="stats">
-      ${d.stats.map((x) => `<div><b>${x.value}</b><small>${x.label}</small></div>`).join('\n      ')}
-    </div>
-    ${s.log.length ? `<details class="casefile"><summary>📁 Full case file</summary><div class="timeline">${tl}</div></details>` : ''}
-  </div>`;
-}
 /** A log line without the emoji in it (a hack's icon): its row has a painted icon already. */
 const plain = (text: string) => text.replace(/\p{Extended_Pictographic}\uFE0F? /gu, '');
-/** The reasons behind a spotting that the "doing" text doesn't already say. */
-const extra = (e: LogEntry) => { const w = (e.why ?? []).filter((x) => x !== t('just unlucky: they got close') && !(e.doing ?? '').includes(x)); return w.length ? `, ${w.join(', ')}` : ''; };
-/** A hunter's lead (kept in English, sim.ts) as the player reads it; a trace keeps its reason, already in their language. */
-const leadText = (lead: string) => lead.startsWith('a trace (') ? t('a trace ({0})', lead.slice('a trace ('.length, -1)) : t(lead);
-const leadAdvice = (lead: string): string =>
-  lead === 'a ping' ? t('Get under a roof before a ping.') : /out at night/.test(lead) ? t('After dark, keep off empty streets or stay out of sight.') : /local|someone you|shopkeeper/.test(lead) ? t('Unfriendly people talk to hunters.') : t('Leave districts unseen.');
+/** What to do against that lead next time, when there is something. */
+const leadAdvice = (lead: string): string | undefined =>
+  lead === 'a ping' ? t('Get under a roof before a ping.') : /out at night/.test(lead) ? t('After dark, keep off empty streets or stay out of sight.') : /local|someone you|shopkeeper/.test(lead) ? t('Unfriendly people talk to hunters.') : lead.startsWith('a trace') ? t('Leave districts unseen.') : undefined;
 const tally = (xs: string[]) => {
   const m = new Map<string, number>();
   for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 };
-const row = (icon: string, title: string, sub?: string) =>
-  `<li><b>${icon}</b><div><span>${esc(title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div></li>`;
