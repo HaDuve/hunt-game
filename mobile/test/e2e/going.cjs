@@ -1,4 +1,4 @@
-// The mark from the tap until the step starts, and all through a chat (decision 216): stands the runner a walk away from a bin
+// The mark from the tap until the step starts, and all through a chat (decision 217): stands the runner a walk away from a bin
 // and from a person, takes the step, saves shots of the light running round the pill, then each stage of the chat.
 // node going.cjs <webDir> <outDir> [controls=thumbs|tap|mouse] [lang=en|de]
 const { chromium } = require('playwright');

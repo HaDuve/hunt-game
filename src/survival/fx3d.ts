@@ -7,6 +7,7 @@
 // (looking from +x,+y,+z at 30 degrees), which is why the billboards use constant axes.
 import * as THREE from 'three';
 import { SMOKE, type SmokeFx, smokePuffs } from './smoke';
+import { SIGHT_GLSL } from './sight';
 
 /** World height of one building storey (same constant as render3d.ts). */
 export const FX_STOREY = 0.2 / 0.61237;
@@ -639,7 +640,8 @@ export class Fx3D {
   private smokeBack: THREE.Mesh; private smokeFront: THREE.Mesh;
   private smk = Array.from({ length: SMOKE.max }, () => new THREE.Vector4()); private smkB = Array.from({ length: SMOKE.max }, () => new THREE.Vector4());
 
-  constructor(scene: THREE.Scene) {
+  /** `sight`: the renderer's uniforms for the close camera's dark (sight.ts), shared with the street. */
+  constructor(scene: THREE.Scene, private sight: Record<string, THREE.IUniform> = {}) {
     this.scene = scene;
     this.group.name = 'fx3d';
     scene.add(this.group);
@@ -670,7 +672,7 @@ export class Fx3D {
     cm.blendSrc = THREE.ZeroFactor; cm.blendDst = THREE.SrcColorFactor; cm.blendSrcAlpha = THREE.ZeroFactor; cm.blendDstAlpha = THREE.OneFactor;
     this.cloud = this.mesh(quad(1), cm, 1);
     // Backdrop (opaque, drawn last of the opaque things so the district hides most of it before it is shaded).
-    const bm = this.mat(BACK_V, BACK_F);
+    const bm = this.mat(BACK_V, BACK_F, 'vec3(-99.0)');
     bm.transparent = false; bm.depthWrite = true; bm.blending = THREE.NoBlending;
     this.back = this.mesh(quad(1), bm, 50);
     // Footsteps.
@@ -699,7 +701,7 @@ export class Fx3D {
       this.smokeBack = this.mesh(g, mk(0), 2.5); this.smokeFront = this.mesh(g, mk(1), 3.5);
       this.smokeBack.visible = this.smokeFront.visible = false;
     }
-    this.mCone = this.mat(CONE_V, CONE_F); this.mPts = this.mat(PTS_V, PTS_F); this.mPuff = this.mat(PUFF_V, PUFF_F); this.mFount = this.mat(FOUNT_V, FOUNT_F);
+    this.mCone = this.mat(CONE_V, CONE_F, 'vec3(aPos.x, 0.0, aPos.y)'); this.mPts = this.mat(PTS_V, PTS_F, 'aAnchor.w < 0.5 ? vec3(uEye.x, 0.0, uEye.y) : vec3(aAnchor.x, 0.0, aAnchor.z)'); this.mPuff = this.mat(PUFF_V, PUFF_F, 'vec3(aPos.x, 0.0, aPos.z)'); this.mFount = this.mat(FOUNT_V, FOUNT_F);
   }
 
   /** The renderer's "walls down" texture (one texel per cell, r = 1 when the building stands): smoke and roof steam hide with their building. Optional. */
@@ -708,9 +710,14 @@ export class Fx3D {
   setQuality(q: number) { this.quality = Math.max(0, Math.min(1, q)); }
   setEnabled(on: boolean) { this.group.visible = on; }
 
-  private mat(vertexShader: string, fragmentShader: string) {
+  /** `at`: the ground point (GLSL, vertex) this thing stands at, so it goes dark with the street round it (sight.ts). */
+  private mat(vertexShader: string, fragmentShader: string, at?: string) {
+    if (at) {
+      vertexShader = vertexShader.replace('void main() {', `${SIGHT_GLSL} varying float vDark;\n  void main() { vDark = sightLight(${at});`);
+      fragmentShader = `varying float vDark;${fragmentShader.replace('void main() {', 'void body() {')}\n  void main() { body(); gl_FragColor.rgb *= vDark; }`;
+    }
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...this.u, ...this.own }, vertexShader, fragmentShader,
+      uniforms: { ...this.u, ...this.own, ...(at ? this.sight : {}) }, vertexShader, fragmentShader,
       transparent: true, depthWrite: false, depthTest: true, premultipliedAlpha: true,
       // Colour over colour, and the scene's alpha left alone: it carries the comic ink's surface numbers (post3d.ts INK).
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.DoubleSide,
