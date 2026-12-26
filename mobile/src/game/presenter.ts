@@ -15,6 +15,7 @@ import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { DAY_CARD_MS, dayCardText, type DayCard } from './dayGoal';
+import { anims } from '../../../src/survival/figure';
 import { BUBBLE_FADE, Bubble, View, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
 import { N_, t, untranslate } from '../../../src/survival/i18n';
 
@@ -164,11 +165,13 @@ export class Presenter {
     const cell = grid(s).cellAt(r.pos) as string;
     if (cell === 'd' && this.lastCell !== 'd') this.snd.sfx('door', 0.15);
     this.lastCell = cell;
-    if (this.stepAcc >= 2.5 && now - this.lastStepAt > 240 && !r.sleep && !r.hiding) {
-      this.stepAcc = 0; this.lastStepAt = now;
+    // One sound a step, as long as the drawn stride (gait.ts).
+    const step = (anims.get('runner')?.stride ?? 5) / 2;
+    if (this.stepAcc >= step && now - this.lastStepAt > 240 && !r.sleep && !r.hiding) {
+      this.stepAcc -= step; this.lastStepAt = now;
       this.snd.step(['P', 'B', 'f'].includes(cell) ? 'grass' : ['i', 'c', 'l', 'y', 'z', 'd'].includes(cell) ? 'floor' : 'street');
     }
-    if (this.stepAcc > 5) this.stepAcc = 2.5;
+    if (this.stepAcc > step * 2) this.stepAcc = step;
     this.pigeonSound(now);
   }
   /** Pigeons you can hear (decision 152): soft coos near a flock on the ground or perched, wings when the nearest takes off or lands. */

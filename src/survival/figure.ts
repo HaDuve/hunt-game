@@ -6,6 +6,7 @@ import { Pos } from './world';
 import type { PieceId } from './places';
 import { clipFor, drive, ease, playing, poseState, type PoseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
 import { grid, pieceMid, roomIn, DURATION, Npc, SimState, inChase } from './sim';
+import { strideAt } from './gait';
 import { hash } from './props';
 import { type BoothView, resetBooth } from './booth';
 import { HAIR, ROLE_COLOR, SHARD, SKIN, roundRect, shade } from './paint';
@@ -318,10 +319,7 @@ function castHead(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who,
 }
 
 /** `run` blends the walk into the run cycle (0..1), eased so starting and stopping a sprint never pops. */
-export type Anim = { x: number; y: number; phase: number; face: 1 | -1; moving: number; run?: number };
-/** Walk cycle speed (radians per real ms) at `v` tiles a real second: about 1.9 steps a second at your walk (4.8), 1.5 at a
- *  local's (3.2). `run` 0..1 adds a runner's quicker feet. Capped, so fast forward never turns legs into a blur. */
-export const gaitRate = (v: number, run = 0) => Math.min(20, (2.4 + 0.75 * v) * (1 + 0.35 * run)) / 1000;
+export type Anim = { x: number; y: number; phase: number; face: 1 | -1; moving: number; run?: number; /** How fast they are drawn going (tiles a real second, smoothed), and the stride that goes with it (gait.ts, tiles). */ v?: number; stride?: number };
 export const anims = new Map<string, Anim>();
 export function animate(id: string, p: { x: number; y: number }, dtMs: number, running = false): Anim {
   let a = anims.get(id);
@@ -337,8 +335,10 @@ export function animate(id: string, p: { x: number; y: number }, dtMs: number, r
   if (Math.abs(sdx) > 0.02) a.face = sdx > 0 ? 1 : -1;
   a.moving = a.moving * 0.85 + (d > 0.05 ? 1 : 0) * 0.15;
   a.run = (a.run ?? 0) + ((running && a.moving > 0.3 ? 1 : 0) - (a.run ?? 0)) * Math.min(1, dtMs / 220);
-  // Legs keep time with the ground (decision 199): a stroll steps slowly, fast forward steps fast, and nobody's feet slide.
-  a.phase += dtMs * gaitRate(v, a.run) * (a.moving > 0.3 ? 1 : 0);
+  // Legs go by the ground covered, not by the clock (gait.ts): one turn of the cycle a stride, so nobody's feet slide.
+  a.v = a.v === undefined || a.moving <= 0.3 ? v : a.v + (v - a.v) * Math.min(1, dtMs / 150);
+  a.stride = strideAt(a.v, a.run);
+  if (a.moving > 0.3) a.phase += ((d * k) / a.stride) * Math.PI * 2;
   return a;
 }
 export const resetAnims = () => { anims.clear(); resetPoses(); };

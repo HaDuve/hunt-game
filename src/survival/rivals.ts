@@ -20,7 +20,7 @@ import { t, N_, localize } from './i18n';
 export const RIVALS = { count: 3, split: 15, every: 240, hunters: 1, search: 30, found: 20, catchBase: 0.04, catchPerDay: 0.03, crowd: [0.5, 2] as const, move: 90, wander: 24, travel: 0.15, shown: 240 };
 /** Other hackers in the flesh (decision 154). In your district a hacker is a body on the street: the crew leaves the hideout
  *  together and scatters to the roads out, a pinged hacker bolts for a road out, one passing through walks in from a road
- *  and melts into the crowd. Bodies `run` faster than a hunter's sprint (1.25), so a chase is something you watch, not
+ *  and melts into the crowd. Bodies `run` faster than a hunter in a chase (1.375), so a chase is something you watch, not
  *  a catch; a hacker the dice already doomed runs at `doomed`, is cornered at the road out, and is grabbed in front of you. A patrolling hunter who sees
  *  a body within `notice` tiles takes off after it. A caught hacker stays `held` min, then is led off. `spread`: how far
  *  apart (tiles) the crew stands outside the door; `say`: min between their parting lines. A hacker pinged in a district next to yours runs your way with chance `flee`;
@@ -44,7 +44,7 @@ export const CHATTER = localize({
 });
 /** A line from a pool by hash of the run, the clock and who: varied, and no dice spent. */
 const vary = (s: SimState, k: number, xs: string[]) => xs[Math.abs(Math.imul((s.rng0 ^ Math.floor(s.t)) + k * 7919, 0x9e3779b1) >>> 7) % xs.length];
-export const BODY = { run: 1.35, doomed: 0.9, walk: 0.9, notice: 22, held: 15, grace: 90, spread: 5, flee: 0.3, past: 0.8, lull: 600, say: 5 };
+export const BODY = { run: 1.485, doomed: 0.99, walk: 0.99, notice: 22, held: 15, grace: 90, spread: 5, flee: 0.3, past: 0.8, lull: 600, say: 5 };
 /** Never one of the player's ALIASES (meta.ts), so nobody shares your handle. */
 export const RIVAL_HANDLES = ['Glitch', 'Byte', 'Vex', 'Rook', 'Wisp', 'Lumen', 'Quill', 'Dyno'];
 export type Rival = {

@@ -38,7 +38,7 @@ export const SURVIVE_DAYS = 4;
  *  The Sims; a day is 6 real minutes). Rules count in game minutes, so turning it changes the pace, never the balance:
  *  don't derive a rule from it. Only looks that must last a set real time do (HACK_FLASH, hackFx.ts HACK_FADE). */
 export const MIN_PER_SEC = 4;
-export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 1.0 }; // tiles per game minute (chase 0.9 → 1.0: decision 149)
+export const SPEED = { runner: 1.32, npc: 0.88, patrol: 0.99, investigate: 1.21, chase: 1.1 }; // tiles per game minute (everyone +10%: decision 235)
 /** In a chase everyone in it runs: you and every chasing hunter move this much faster (playtest feedback). */
 export const CHASE_RUN = 1.25;
 /** Game minutes for each need to drain from full to empty while awake. */
@@ -204,7 +204,7 @@ export const LONE = { window: 30, gain: 2.5, floor: 50, check: 30, nightWindow: 
  *  normal in their sight for `clear` minutes, or out of it for `lost` minutes, and they let you go and sweep the widened area
  *  for `back` minutes; that hunter won't tail anyone again until the next ping. While tailing they never get sure enough to
  *  chase on looks alone (`cap`). */
-export const TAIL = { grow: 30, speed: 1.15, clear: 10, lost: 4, back: 20, cap: 90 };
+export const TAIL = { grow: 30, speed: 1.265, clear: 10, lost: 4, back: 20, cap: 90 };
 /** Empty streets at night (playtest feedback): hunters grow sure of anyone they see up to this much faster at full dark;
  *  near a fresh ping it takes two locals in sight, not one, to hide you, and the ping stays fresh for `LONE.nightWindow` min. */
 export const NIGHT_SUSPICION = 0.4;
@@ -707,14 +707,17 @@ export function checksOn(s: SimState): boolean {
 /** Light feet perk. */
 /** Running from hunters: in a chase, or for a moment after it turned into a search (decision 176). */
 export const runningOn = (s: SimState) => inChase(s) || s.t < (s.runOnUntil ?? 0);
+/** You running, a sprint outside a chase included: what the run animation shows. */
+export const runnerRuns = (s: SimState) => runningOn(s) || sprinting(s);
 /** A hunter at chase pace: chasing, after another hacker, or carrying on for a moment after losing you. */
 const atChasePace = (s: SimState, h: Hunter) => h.mode === 'chase' || h.prey !== undefined || s.t < (h.runUntil ?? 0);
 /** A hunter running, a suspicious one's sprint included. */
 export const hunterRuns = (s: SimState, h: Hunter) => atChasePace(s, h) || !!h.sprint;
 const feet = (s: SimState) => (buffOn(s, 'adrenaline') ? JOKER_FX.adrenaline.speed : 1) * (s.perks.includes('lightfeet') ? 1.06 : 1) * (runningOn(s) ? CHASE_RUN * (hasSet(s, 'runner', 2) ? 1.04 : 1) : 1) * (1 + skill(s, 'lungs')) * (implant(s, 'overclock') ? IMPLANT_FX.overclock.speed : 1) * (sprinting(s) ? SPRINT.speed : 1);
-/** Sprint (decision 170): 30% faster while your breath lasts. A runner draws eyes, and it costs energy. A full breath is
- *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 211); hunters sprint by the same numbers. */
-export const SPRINT = { speed: 1.3, lasts: 24, recover: 110, back: 30, notice: 1.25, energy: 2 };
+/** Sprint (decision 170): two thirds faster while your breath lasts (30% → 67%: decision 235). That is a runner's 180 steps a
+ *  minute at the stride such a speed asks for (gait.ts). A runner draws eyes, and it costs energy. A full breath is
+ *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 211); hunters have the same breath but sprint at their own pace, `hunter`. */
+export const SPRINT = { speed: 1.67, hunter: 1.3, lasts: 24, recover: 110, back: 30, notice: 1.25, energy: 2 };
 export const breathMax = (s: SimState) => 100 * (1 + skill(s, 'wind')) * (buffOn(s, 'springs') ? JOKER_FX.springs.breath : 1);
 export const sprinting = (s: SimState) => { const r = s.runner; return !!r.sprint && !r.winded && (r.breath ?? 100) > 0 && !r.sleep && !r.current && !r.idle && !r.hiding && !s.travel && !(s.escort && s.escort.npc !== null); };
 /** Hold or let go of sprint. */
@@ -1207,7 +1210,7 @@ function driveStep(s: SimState, u: Pos): Pos | null {
   const stands = (p: Pos) => { if (under) return false; const k = g.key(p); let q = solid.get(k); if (q === undefined) solid.set(k, q = solidAt(s, p, r)); return q; };
   const open: Open = (a, b) => g.canStep(a, b) && !stands(b) && !barred(s, a, b);
   if (r.driveRound && r.driveRound.u.x * u.x + r.driveRound.u.y * u.y < ASSIST.turn) r.driveRound = null;
-  const look = r.driveRound || runningOn(s) || sprinting(s) ? ASSIST.look.run : ASSIST.look.walk;
+  const look = r.driveRound || runnerRuns(s) ? ASSIST.look.run : ASSIST.look.walk;
   const line = lineAhead(r.pos, u, r.driveOff ?? 0, open, look);
   const along = () => { r.driveOff = line.off; return line.step; };
   if (line.free >= look) { r.driveRound = null; return along(); }
@@ -3647,7 +3650,7 @@ function runHunters(s: SimState, dt: number) {
     }
     const was = { ...h.pos };
     runHunterBreath(s, h, sees, dt);
-    const spd = (h.sprint ? SPRINT.speed : 1) * (bare(s) && h.mode === 'chase' ? STREET.run : 1) * (h.tail ? TAIL.speed : atChasePace(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (h.mode === 'chase' && buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (h.mode === 'chase' && implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
+    const spd = (h.sprint ? SPRINT.hunter : 1) * (bare(s) && h.mode === 'chase' ? STREET.run : 1) * (h.tail ? TAIL.speed : atChasePace(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (h.mode === 'chase' && buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (h.mode === 'chase' && implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     if (!h.climb) {
       // Traffic: a hunter waits for a car crossing their way, then walks round it (CARS.hunterWait).
       const inWay = !hz(h) && h.path.length > 0 && !!s.traffic && !!vehicleAt(s.traffic, h.path[0], BODIES.car);

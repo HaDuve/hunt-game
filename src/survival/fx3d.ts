@@ -8,6 +8,8 @@
 import * as THREE from 'three';
 import { SMOKE, type SmokeFx, smokePuffs } from './smoke';
 import { SIGHT_GLSL } from './sight';
+import { strideAt } from './gait';
+import { SCALE } from './world';
 
 /** World height of one building storey (same constant as render3d.ts). */
 export const FX_STOREY = 0.2 / 0.61237;
@@ -926,7 +928,7 @@ export class Fx3D {
     if (show(this.puffs, true) && this.puffs) parts += (this.puffs.geometry as THREE.InstancedBufferGeometry).instanceCount;
     if (show(this.fount, true) && this.fount) parts += (this.fount.geometry as THREE.InstancedBufferGeometry).instanceCount;
 
-    // Footsteps: every 0.45 cells walked leaves a puff (dry) or a splash ring (wet, outdoors).
+    // Footsteps: every step (half a stride, gait.ts) leaves a puff (dry) or a splash ring (wet, outdoors).
     const mv = f.movers;
     let live = time - this.stepAt < 0.7 && time >= this.stepAt;
     if (mv) {
@@ -936,7 +938,7 @@ export class Fx3D {
         const m = mv[i];
         if (m.speed < 0.15) { this.acc[i] = 0.3; continue; }
         this.acc[i] += m.speed * dt;
-        if (this.acc[i] < 0.45) continue;
+        if (this.acc[i] < strideAt(m.speed * SCALE, 1) / 2 / SCALE) continue;
         this.acc[i] = 0;
         const dx = m.x - f.camX, dz = m.y - f.camY, a = (dx - dz) * 0.70711, b = (dx + dz) * 0.70711 - b0;
         if (a < -A || a > A || b < -B || b > B) continue;

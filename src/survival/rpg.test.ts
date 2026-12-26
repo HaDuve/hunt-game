@@ -1,7 +1,7 @@
 // The reward layer (decision 170): XP and levels, skills and sets, the cover streak, close calls, chase grades, loot,
 // terminals, the fixer, the elite's keycard, lockdown and sprint.
 import { describe, expect, it } from 'vitest';
-import { DAY, MIN_PER_SEC, ELITE, JACK, SPRINT, START, SURVIVE_DAYS, behind, breathMax, dealt, eliteBusy, fenceHop, huntersHere, leaveTrade, liftHolds, loot, newSim, outfitKnown, noticeRange, pingEvery, queue, setSprint, spotsNear, sprinting, takeTrade, tick, tradeHack, tradeShard, tradeable, type SimState } from './sim';
+import { DAY, MIN_PER_SEC, ELITE, JACK, SPRINT, START, SURVIVE_DAYS, behind, breathMax, runnerRuns, runningOn, dealt, eliteBusy, fenceHop, huntersHere, leaveTrade, liftHolds, loot, newSim, outfitKnown, noticeRange, pingEvery, queue, setSprint, spotsNear, sprinting, takeTrade, tick, tradeHack, tradeShard, tradeable, type SimState } from './sim';
 import { CLOSE, COVER, COVER_XP, CONTRACTS_PER_DAY, GRADE_XP, LEVEL, MUNDANE, RARITY, SKILLS, WEAR, XP, bump, earn, xpWorth, chaseGrade, coverMult, gainXp, hasSet, levelNeed, luck, newRpg, pickSkill, rollRarity, runScore, skill, skillOffer, tagCount, SKILL_KEYS, STAT_KEYS, skillMax, skillRank, offerRank, setTier, SET_AT } from './rpg';
 import { markOf } from './flow';
 import { DUD, PRIZES, TRACE, prizeOdds, type Prize } from './fixer';
@@ -434,6 +434,21 @@ describe('sprint', () => {
     s.runner.queue = []; s.runner.path = [];
     run(s, SPRINT.recover);
     expect(s.runner.winded).toBe(false);
+  });
+  it('covers ground by SPRINT.speed and shows the run animation, chase or not', () => {
+    const gone = (sprint: boolean) => {
+      const s = newSim(16); calm(s); disguised(s);
+      const from = { ...s.runner.pos }, far = CITY[s.d].streets.slice().sort((a, b) => dist(b, from) - dist(a, from))[0];
+      s.npcs.forEach((n) => { n.path = []; n.pos = { x: 1e4, y: 1e4 }; }); s.rivals = []; // nobody to step round
+      queue(s, { kind: 'walk', to: far }); setSprint(s, sprint); run(s, 0.5);
+      const togo = () => s.runner.path.reduce((n, p, i, all) => n + (i ? dist(p, all[i - 1]) : dist(p, s.runner.pos)), 0), start = togo();
+      for (let i = 0; i < 48; i++) { s.traffic = undefined; tick(s, 0.25); }
+      expect(runningOn(s)).toBe(false);
+      expect(runnerRuns(s)).toBe(sprint);
+      return start - togo();
+    };
+    const k = gone(true) / gone(false);
+    expect(k).toBeGreaterThan(SPRINT.speed - 0.1); expect(k).toBeLessThan(SPRINT.speed + 0.1);
   });
   it('a sprinting fence hop is a clean vault: it never snags', () => {
     let vaults = 0;

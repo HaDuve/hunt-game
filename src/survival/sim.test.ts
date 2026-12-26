@@ -398,11 +398,11 @@ describe('survival sim', () => {
     expect(PING.every - (SURVIVE_DAYS - 1) * PING.perDay).toBeGreaterThanOrEqual(240);
   });
 
-  // Decision 199: the owner wants the city calm, like The Sims.
+  // Decision 199: the owner wants the city calm, like The Sims. Decision 235: everyone 10% faster.
   it('pace: a day lasts at least 5 real minutes and nobody strolls faster than a jog at 1×', () => {
     expect(DAY / MIN_PER_SEC / 60).toBeGreaterThanOrEqual(5);
-    expect(SPEED.npc * MIN_PER_SEC).toBeLessThanOrEqual(3.5); // tiles (metres) a real second
-    expect(SPEED.runner * MIN_PER_SEC).toBeLessThanOrEqual(5);
+    expect(SPEED.npc * MIN_PER_SEC).toBeLessThanOrEqual(3.6); // tiles (metres) a real second
+    expect(SPEED.runner * MIN_PER_SEC).toBeLessThanOrEqual(5.3);
     // A whole night still passes in seconds.
     expect((9 * 60) / (MIN_PER_SEC * SLEEP_FF)).toBeLessThanOrEqual(10);
   });
