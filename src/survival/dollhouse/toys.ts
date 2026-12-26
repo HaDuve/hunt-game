@@ -6,7 +6,7 @@ import { PAL } from './look';
 
 export const TOYS = ['marker', 'coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 'cage', 'case', 'shard', 'drone', 'pin', 'bolt', 'cup', 'hoop',
   // What each running hack floats beside you (hacks.ts, `ITEM`).
-  'house', 'bin', 'mask', 'pill', 'bulb', 'can', 'clip', 'gift', 'radio', 'tape', 'bubble', 'nodrone', 'shirt', 'heart', 'sack', 'lens', 'glove', 'coil',
+  'house', 'bin', 'mask', 'pill', 'bulb', 'can', 'gift', 'radio', 'tape', 'bubble', 'nodrone', 'shirt', 'heart', 'sack', 'lens', 'glove', 'coil',
   // What people hold while they act their part (street test, signals.ts `actProp`).
   'broom', 'camera', 'handset', 'laundry'] as const;
 export type Toy = (typeof TOYS)[number];
@@ -151,14 +151,6 @@ const MAKE: Record<Toy, (k: Clay) => void> = {
   can(k) {
     k.lathe(0, 0, [[0.04, -0.1], [0.05, -0.09], [0.05, 0.05], [0.036, 0.066], [0.024, 0.07], [0.024, 0.09], [0, 0.092]], { c: PAL.steelLight, gloss: 0.6, foot: 0.7 }, 14); for (const y of [-0.055, 0.012]) k.lathe(0, 0, [[0.052, y], [0.053, y + 0.026]], { ...lit(0.7) }, 14);
     front(k, () => { k.box(0.0, 0.072, -0.01, 0.07, 0.088, 0.01, { c: PAL.clay, r: 0.005, under: true }); k.tube(Array.from({ length: 13 }, (_, i) => [0.075 + Math.cos(i / 12 * 6.283) * 0.026, 0.045 + Math.sin(i / 12 * 6.283) * 0.026, 0] as V3), 0.006, { c: PAL.amber }, 5); });
-  },
-  /** A climbing hook with a cream gate, riding an amber cable. */
-  clip(k) {
-    front(k, () => k.at([0, 0, 0], () => {
-      k.tube([[0.045, 0.058, 0], [0.022, 0.1, 0], [-0.038, 0.1, 0], [-0.064, 0.074, 0], [-0.064, -0.074, 0], [-0.038, -0.1, 0], [0.036, -0.1, 0], [0.062, -0.074, 0], [0.062, -0.044, 0]], 0.024, { ...lit(0.6), foot: 0.9, gloss: 0.6 }, 8, 0.024, true);
-      k.tube([[0.062, -0.04, 0], [0.026, 0.044, 0]], 0.018, { c: PAL.cream }, 7, 0.018, true); k.ball(0.062, -0.044, 0, 0.024, 0.024, 0.024, { c: PAL.steel }, 8, 6);
-      k.tube([[-0.19, 0.062, 0.02], [0.17, 0.142, 0.02]], 0.0135, { c: PAL.amber }, 7, 0.0135, true);
-    }, [0, 0, -0.16]));
   },
   gift(k) {
     k.block(0, -0.085, 0, 0.14, 0.11, 0.14, { ...lit(0.25), r: 0.012, foot: 0.75 }); k.block(0, 0.02, 0, 0.156, 0.035, 0.156, { ...lit(0.35), r: 0.01, hi: 0.35 });
