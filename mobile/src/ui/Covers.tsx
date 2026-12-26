@@ -270,7 +270,7 @@ export function CoverScroll({ children, footer, insets, kind, backdrop, head, co
           {sticky ? null : foot}
         </View>
       </ScrollView>
-      {head ? <View style={{ position: 'absolute', left: 0, right: 0, top: u(14 + insets.top), paddingHorizontal: u(18), alignItems: 'center' }}><View style={{ width: '100%', maxWidth: u(col) }}>{head}</View></View> : null}
+      {head}
       {sticky ? (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: u(18), paddingBottom: u(12 + insets.bottom), paddingTop: u(DOLL ? 34 : 10), alignItems: 'center', ...(DOLL ? grad(`linear-gradient(180deg, transparent, ${T.bg} 55%)`) : null) }}>{foot}</View>
       ) : null}
@@ -280,14 +280,15 @@ export function CoverScroll({ children, footer, insets, kind, backdrop, head, co
 
 // ---------- briefing (decisions 84, 87, 108) ----------
 export const HEAD_H = 44;
-/** The briefing's top bar, the same on every screen: back at the left, the step pips dead centre, the clock at the right. */
-export function StepBar({ step, of = 2, left, right }: { step: number; of?: number; left?: React.ReactNode; right?: React.ReactNode }) {
+/** The top bar of every screen before a run (slots, loadout, hunters, map), in the same place on all of them however wide their column is:
+ *  back at the left edge, the step pips dead centre, the clock at the right edge. `beside`: a title next to back, on low screens. */
+export function TopBar({ insets, step, of = 0, back, pad = true, beside, right }: { insets: { top: number }; step?: number; of?: number; back: { label: string; onPress: () => void }; /** Ⓑ goes back too. */ pad?: boolean; beside?: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: u(HEAD_H) }}>
-      <View style={{ flex: 1, flexDirection: 'row' }}>{left}</View>
-      {of ? <View style={DOLL ? { paddingVertical: u(6), paddingHorizontal: u(12), borderRadius: u(r.pill), backgroundColor: DP.plum, borderWidth: 2, borderColor: DP.ink } : null}><Pips n={step} of={of} size={DOLL ? 9 : 8} gap={7} color={DOLL ? T.amber : T.cyan} /></View> : null}
-      <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end' }}>{right}</View>
-    </View>
+    <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', left: u(18), right: u(18), top: u(14 + insets.top), flexDirection: 'row', alignItems: 'center', minHeight: u(HEAD_H) }, bin(0)]}>
+      <View pointerEvents="box-none" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(12) }}><IconBtn icon="chevL" label={back.label} onPress={back.onPress} size={TOUCH} pad={pad ? 'b' : null} />{beside}</View>
+      {of ? <View style={DOLL ? { paddingVertical: u(6), paddingHorizontal: u(12), borderRadius: u(r.pill), backgroundColor: DP.plum, borderWidth: 2, borderColor: DP.ink } : null}><Pips n={step ?? 0} of={of} size={DOLL ? 9 : 8} gap={7} color={DOLL ? T.amber : T.cyan} /></View> : null}
+      <View pointerEvents="box-none" style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end' }}>{right}</View>
+    </Animated.View>
   );
 }
 /** The city plan with where you start, the nemesis, contacts and a new district, over its whole canvas (`dropFrame`). */
@@ -452,15 +453,15 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   );
   return (
     <>
-    <CoverScroll kind="brief" col={col} insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} of={3} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} pad={b.draft === null ? 'b' : null} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} strong col={col} />}>
+    <CoverScroll kind="brief" col={col} insets={insets} footer={next} head={<TopBar insets={insets} step={1} of={3} back={{ label: t('Title'), onPress: () => g.toTitle() }} pad={b.draft === null} />} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} strong col={col} />}>
       <Animated.Text style={[type.tele('sm', T.muted), { letterSpacing: u(2.2), marginBottom: u(-6) }, bin(0)]}>{t('YOU RUN AS')}</Animated.Text>
       {b.draft === null ? (
         <Animated.View style={[{ flexDirection: 'row', alignItems: 'center' }, bin(0)]}>
           {/* Press your handle to type your own (it goes on the shared leaderboard). */}
           <Press accessibilityRole="button" accessibilityLabel={t('Alias {0}. Edit alias', b.alias)} onPress={() => g.editAlias()} hitSlop={6}
             tip={{ title: t('Edit alias'), sub: t('Your name on the leaderboard'), icon: 'pen', tone: b.hood, text: t('Type your own handle, or generate one.') }}
-            style={(ps) => [{ flexDirection: 'row', alignItems: 'center', gap: u(10), flexShrink: 1, paddingVertical: u(2), paddingRight: u(8), borderRadius: u(r.sm), cursor: 'text' } as never, (ps as { hovered?: boolean }).hovered ? { backgroundColor: T.well } : null]}>
-            <Animated.Text style={[type.display('d2'), { flexShrink: 1, textShadowColor: `${b.hood}aa`, textShadowRadius: u(18), textShadowOffset: { width: 0, height: 0 } }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit><Scramble text={b.alias} /></Animated.Text>
+            style={(ps) => [{ flexDirection: 'row', alignItems: 'center', gap: u(10), flexShrink: 1, minHeight: u(TOUCH), paddingRight: u(8), borderRadius: u(r.sm), cursor: 'text' } as never, (ps as { hovered?: boolean }).hovered ? { backgroundColor: T.well } : null]}>
+            <Animated.Text style={[type.display('d2'), { flexShrink: 1 }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit><Scramble text={b.alias} /></Animated.Text>
             <Icon e="pen" size="lg" color={T.muted} />
           </Press>
         </Animated.View>
@@ -500,12 +501,12 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
               <Animated.View key={k} style={[cell, DOLL && !roomy ? { maxWidth: '32%' } : null, dealIn(180 + i * 50)]}>
                 <Press accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={PERKS[k].name} onPress={() => { setFocus(k); const ok = g.togglePerk(k); setFull(!ok); if (!ok) feel.locked(); }} onFocusPad={() => { setFocus(k); setFull(false); }} sound={on ? 'back' : b.equipped >= b.slots ? 'none' : 'confirm'}
                   onHoverIn={() => setPeek(k)} onHoverOut={() => setPeek((x) => (x === k ? null : x))}
-                  style={(ps) => [{ cursor: 'pointer' } as never, { alignItems: 'center', justifyContent: 'center', minHeight: u(TILE_H), paddingVertical: u(5), paddingHorizontal: u(4), borderRadius: u(r.sm), borderWidth: 1 },
+                  style={(ps) => [{ cursor: 'pointer' } as never, { flexGrow: 1, alignItems: 'center', justifyContent: 'center', minHeight: u(TILE_H), paddingVertical: u(5), paddingHorizontal: u(4), borderRadius: u(r.sm), borderWidth: 1 },
                     on ? { backgroundColor: `${T.cyan}12`, borderColor: `${T.cyan}aa`, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 18px ${A.black(0.35)}` } : { backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line },
                     DOLL ? { ...keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed, on }, T.amber) } : null,
                     { transform: [{ translateY: u(ps.pressed ? 1.5 : (ps as { hovered?: boolean }).hovered ? -1 : 0) }] }]}>
                   <Icon e={PERKS[k].icon} size="xl" color={DOLL ? (on ? T.amber : T.ink2) : on ? T.cyan : T.muted} />
-                  <Text style={word('sm', '700', { textAlign: 'center', color: on ? T.ink : T.ink2, marginTop: u(3) })} numberOfLines={1}>{PERKS[k].name}</Text>
+                  <Text style={word('sm', '700', { textAlign: 'center', color: on ? T.ink : T.ink2, marginTop: u(3) })} numberOfLines={2}>{PERKS[k].name}</Text>
                   {on ? <View style={{ position: 'absolute', top: u(6), right: u(6), width: u(18), height: u(18), borderRadius: u(9), backgroundColor: DOLL ? T.amber : T.cyan, alignItems: 'center', justifyContent: 'center' }}><Icon e="check" size="xs" color={T.void} weight={3} /></View> : null}
                 </Press>
               </Animated.View>
@@ -514,7 +515,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
             {b.locked.length ? (
               <Animated.View style={[cell, DOLL && !roomy ? { maxWidth: '32%' } : null, dealIn(180 + b.perks.length * 50)]}>
                 <Press accessibilityRole="button" accessibilityLabel={t('{0} locked. How to earn them', b.locked.length)} onPress={() => g.showLocks(true)} sound="none"
-                  style={(ps) => [{ alignItems: 'center', justifyContent: 'center', minHeight: u(TILE_H), paddingHorizontal: u(4), borderRadius: u(r.sm), borderWidth: 1, borderColor: T.line, cursor: 'pointer' } as never, DOLL ? keycap({ locked: true, hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed }) : null, { transform: [{ translateY: u(ps.pressed ? 1.5 : 0) }] }]}>
+                  style={(ps) => [{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', minHeight: u(TILE_H), paddingHorizontal: u(4), borderRadius: u(r.sm), borderWidth: 1, borderColor: T.line, cursor: 'pointer' } as never, DOLL ? keycap({ locked: true, hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed }) : null, { transform: [{ translateY: u(ps.pressed ? 1.5 : 0) }] }]}>
                   <Icon e="lock" size="xl" color={T.ink2} />
                   <Text style={word('sm', '700', { color: T.ink2, marginTop: u(3) })} numberOfLines={1}>{t('{0} locked', b.locked.length)}</Text>
                 </Press>
@@ -598,7 +599,7 @@ function HunterCard({ h, pw, words, beside }: { h: Hunted; pw: number; /** Room 
     <Info label={`${RANKS[h.rank]} ${h.name}`} hint={h.nemesis && nem ? STAT_HINT.nemesis(nem) : RANK_HINT(h)} style={{ flexDirection: beside ? 'row' : 'column', alignItems: 'center', gap: u(beside ? 8 : 2) }}>
       <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} unmasked={h.rank > 0} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? `0 0 0 2px ${T.coral}, 0 0 24px ${T.coral}66` : `0 0 0 1px ${A.rime(0.22)}, 0 8px 20px ${RAW.black}`} />
       <View style={{ width: u(words), alignItems: beside ? 'flex-start' : 'center', gap: u(beside ? 0 : 2) }}>
-        <Text style={word('md', '900', { letterSpacing: u(0.5), textTransform: 'uppercase', color: h.nemesis ? T.coral : T.ink, maxWidth: '100%' })} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{h.name}</Text>
+        <Text style={word('md', '900', { letterSpacing: u(0.5), textTransform: 'uppercase', color: h.nemesis ? RED : T.ink, maxWidth: '100%' })} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{h.name}</Text>
         {/* rank under the name (owner QA, Dec 2026): crown for the boss, chevrons for an elite */}
         <View style={row}>
           {h.rank > 0 ? <Icon e={h.rank === 2 ? 'crown' : 'rank'} size="xs" color={h.rank === 2 ? T.ink : T.amber} /> : null}
@@ -653,10 +654,7 @@ function Hunters({ insets }: { insets: { top: number; bottom: number } }) {
   return (
     <View style={[fill, grad(`radial-gradient(110% 60% at 50% 30%, ${RAW.x18202c} 0%, ${T.bg} 58%), linear-gradient(180deg, transparent 55%, ${A.dangerDeep(0.22)})`)]}>
       {DOLL ? <DollScene kind="office" dim={0.36} /> : <MicroGrid opacity={0.35} />}
-      <View style={{ flex: 1, width: '100%', maxWidth: u(col), alignSelf: 'center', paddingTop: u(14 + insets.top), paddingBottom: u(14 + insets.bottom), paddingHorizontal: u(18), gap: u(10) }}>
-        <Animated.View style={bin(0)}>
-          <StepBar step={d.back ? 2 : 1} of={d.back ? 3 : 2} left={<View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12) }}>{d.back ? <IconBtn icon="chevL" label={t('Back to loadout')} onPress={() => g.backToLoadout()} size={40} pad="b" /> : <IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} pad="b" />}{low ? title : null}</View>} right={<DropClock d={d} />} />
-        </Animated.View>
+      <View style={{ flex: 1, width: '100%', maxWidth: u(col), alignSelf: 'center', paddingTop: u(14 + HEAD_H + 10 + insets.top), paddingBottom: u(14 + insets.bottom), paddingHorizontal: u(18), gap: u(10) }}>
         {low ? null : title}
         <Animated.Text style={[type.tele('sm', RED), { letterSpacing: u(DOLL ? 0.6 : 2.2), textAlign: 'center' }, tin(l.seen ? 0 : 500)]}>{t('{0} hunters · {1} districts · target: {2}', l.total, CITY.length, b.alias)}</Animated.Text>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
@@ -684,6 +682,7 @@ function Hunters({ insets }: { insets: { top: number; bottom: number } }) {
           <Btn tier="primary" size="lg" autoFocus icon="map" label={t('See the map')} onPress={() => g.showDropMap()} style={{ minHeight: u(60) }} />
         </View>
       </View>
+      <TopBar insets={insets} step={d.back ? 2 : 1} of={d.back ? 3 : 2} back={d.back ? { label: t('Back to loadout'), onPress: () => g.backToLoadout() } : { label: t('Title'), onPress: () => g.toTitle() }} beside={low ? title : null} right={<DropClock d={d} />} />
     </View>
   );
 }
@@ -703,7 +702,6 @@ function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
   const slide = useRef<ScrollViewInstance>(null);
   const mid = f.pad.l + spotAt(at.d, at, f.W, f.H).x * f.k - w / 2;
   useEffect(() => { slide.current?.scrollTo({ x: Math.max(0, Math.min(f.canvas - w, mid)), animated: false }); }, [f.canvas, w]);
-  const backBtn = <IconBtn icon="chevL" label={t('Back to the hunters')} onPress={() => g.backToHunters()} size={40} pad="b" />;
   const hold = <Animated.View style={[{ opacity: 0 }, dealIn(300)]}><HoldButton onDone={() => g.skipLineup()} label={t('Hold to deploy')} /></Animated.View>;
   const step = d.back ? 3 : 2, title = <ScreenTitle right={f.side}>{t('City map')}</ScreenTitle>;
   return (
@@ -713,19 +711,19 @@ function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
       </Animated.View>
       {f.side ? (
         <>
-          <View style={{ position: 'absolute', left: u(18), top: u(top) }}>{backBtn}</View>
-          <View style={{ position: 'absolute', right: u(18), top: u(top), width: u(260), gap: u(6) }}><StepBar step={step} of={step} right={<DropClock d={d} />} />{title}</View>
+          <View style={{ position: 'absolute', right: u(18), top: u(top + HEAD_H + 6), width: u(260) }}>{title}</View>
           <View style={{ position: 'absolute', right: u(18), bottom: u(low), width: u(260) }}>{hold}</View>
         </>
       ) : (
         <>
-          <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), top: u(top) }}><StepBar step={step} of={step} left={backBtn} right={<DropClock d={d} />} />{title}</View>
+          <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), top: u(top + HEAD_H) }}>{title}</View>
           <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), bottom: u(low), gap: u(10), alignItems: 'center' }}>
             {close ? <View style={{ alignSelf: 'flex-end' }}><IconBtn icon={near ? 'minus' : 'plus'} label={near ? t('Show the whole city') : t('Zoom in')} onPress={() => setNear(!near)} size={48} /></View> : null}
             <View style={{ width: '100%', maxWidth: u(400) }}>{hold}</View>
           </View>
         </>
       )}
+      <TopBar insets={insets} step={step} of={step} back={{ label: t('Back to the hunters'), onPress: () => g.backToHunters() }} right={<DropClock d={d} />} />
     </View>
   );
 }

@@ -119,7 +119,7 @@ export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, gl
     </Press>
   );
 }
-export const CloseBtn = ({ onPress, label = t('Close'), size = TOUCH_SM, pad = 'b' }: { onPress: () => void; label?: string; size?: number; pad?: PadBtn | null }) => (
+export const CloseBtn = ({ onPress, label = t('Close'), size = TOUCH, pad = 'b' }: { onPress: () => void; label?: string; size?: number; pad?: PadBtn | null }) => (
   <IconBtn icon="close" label={label} onPress={onPress} size={size} glyph={0.44} sound="back" pad={pad} />
 );
 

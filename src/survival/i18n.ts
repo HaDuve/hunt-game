@@ -17,6 +17,8 @@ let lang: Lang = 'en';
 const subs = new Set<(l: Lang) => void>();
 
 export const getLang = (): Lang => lang;
+/** A whole number with the picked language's thousands mark: 4,200 or 4.200. */
+export const num = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'de' ? '.' : ',');
 
 /** The device's language, when we can read it: German devices start in German, every other one in English. */
 export function deviceLang(): Lang {

@@ -147,7 +147,7 @@ export function GameScreen() {
       <ControlsCard insets={ins2} />
       <SettingsSheet insets={ins2} />
       <RingPrompt />
-      <HintLayer />
+      <HintLayer insets={ins2} />
       </Fragment>
     </View>
     </ScaleContext.Provider>

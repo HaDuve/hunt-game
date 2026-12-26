@@ -114,7 +114,7 @@ const ModeRow = ({ shown, used, onPick }: { shown: ControlMode; used: ControlMod
             { borderRadius: u(r.sm), borderWidth: 1.5, borderColor: live ? T.cyan : DOLL ? 'transparent' : T.line, backgroundColor: on ? (DOLL ? mix(DP.plum, T.amber, 0.2) : `${T.amber}22`) : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : DOLL ? T.well : 'transparent' },
             live ? { boxShadow: `0 0 ${u(10)}px ${A.cyan(0.65)}, inset 0 0 ${u(8)}px ${A.cyan(0.25)}` } : null]}>
           <Icon e={m.icon} size="lg" color={col} />
-          <Text style={font('xs', '700', { color: col, textAlign: 'center' })} numberOfLines={1}>{m.name}</Text>
+          <Text style={font('xs', '700', { color: col, textAlign: 'center' })} numberOfLines={2}>{m.name}</Text>
         </Press>
       );
     })}
@@ -277,7 +277,7 @@ function UiSizeSample() {
           <View style={{ width: u(30), height: u(30), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.cyan}1a`, borderWidth: 1, borderColor: `${T.cyan}44` }}>
             <Icon e="bin" size="md" color={T.cyan} />
           </View>
-          <Text numberOfLines={1} style={font('sm', '600', { textAlign: 'center' })}>{t('Search bin')}</Text>
+          <Text numberOfLines={2} style={font('sm', '600', { textAlign: 'center' })}>{t('Search bin')}</Text>
         </View>
         <View style={{ flex: 1, gap: u(6), minWidth: 0 }}>
           <Text numberOfLines={2} style={type.body('md')}>{t('Stay ordinary and you\'re just another face.')}</Text>

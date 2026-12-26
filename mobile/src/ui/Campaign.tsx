@@ -9,7 +9,7 @@ import { KINDS } from '../../../src/survival/city';
 import type { Ending, SlotInfo } from '../game/game';
 import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
-import { mix, A, DOLL, DP, font, grad, keycap, leftEdge, r, RAW, shadow, T, type, u, useViewport, word } from './theme';
+import { mix, A, DOLL, DP, font, grad, keycap, leftEdge, r, RAW, shadow, T, TOUCH, type, u, useViewport, word } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Pips } from './kit';
 import { Slam } from './Slam';
@@ -18,7 +18,7 @@ import { bin, blink, dealIn, fadeIn, glitchCut, popChip, slam } from './anim';
 import { TWIST_MS, credits, epilogue, hijack } from './ending';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
-import { CountStat, CoverScroll, FigureArt, NemesisCard, STAT_HINT, StepBar, fill, runClock } from './Covers';
+import { CountStat, CoverScroll, FigureArt, NemesisCard, STAT_HINT, TopBar, fill, runClock } from './Covers';
 import { Info, type HintBody } from './hint';
 import { GoalTrack } from './GoalTrack';
 import { t, localize } from '../../../src/survival/i18n';
@@ -37,7 +37,7 @@ export function SlotPicker({ insets }: Insets) {
   const active = slots.find((s) => s.active);
   return (
     <CoverScroll kind="slots" insets={insets}
-      head={<Animated.View style={bin(0)}><StepBar step={0} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.closeSlots()} size={40} pad={erasing === null ? 'b' : null} />} right={DOLL ? undefined : <Icon e="slots" size="lg" color={T.ink2} />} /></Animated.View>}
+      head={<TopBar insets={insets} back={{ label: t('Title'), onPress: () => g.closeSlots() }} pad={erasing === null} right={DOLL ? undefined : <Icon e="slots" size="lg" color={T.ink2} />} />}
       footer={<Btn tier="primary" size="lg" autoFocus={erasing === null} icon="play" label={active && !active.empty ? active.run === null ? t('Play as {0}', active.alias) : t('Continue: {0}', runClock(active.run)) : t('Start a new game')} onPress={() => g.enter()} />}>
       {slots.map((s, i) => (
         <Animated.View key={s.i} style={[{ gap: u(8) }, dealIn(i * 80)]}>
@@ -75,7 +75,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
   return (
     <View>
       <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: s.active }} onPress={onPick} disabled={erasing}
-        style={(ps) => [{ minHeight: u(104), paddingRight: u(56), borderRadius: u(r.sm), borderWidth: 1, borderLeftWidth: DOLL ? 1 : 3, overflow: 'hidden',
+        style={(ps) => [{ minHeight: u(104), paddingRight: u(62), borderRadius: u(r.sm), borderWidth: 1, borderLeftWidth: DOLL ? 1 : 3, overflow: 'hidden',
           borderColor: erasing ? T.danger : s.active ? T.amber : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, borderLeftColor: erasing ? T.danger : hood,
           boxShadow: s.active && !erasing ? `0 0 0 3px ${T.amber}22, 0 10px 30px ${A.black(0.45)}` : `0 8px 22px ${A.black(0.4)}` },
           grad(`linear-gradient(120deg, ${hood}1f, ${A.sheet(0.96)} 45%)`), DOLL ? { backgroundColor: DP.plum, borderWidth: 2, borderColor: erasing ? T.danger : s.active ? T.amber : DP.ink, borderLeftColor: undefined, borderRadius: u(r.md), boxShadow: shadow.lift, ...grad(`linear-gradient(120deg, ${hood}55, ${DP.plumMid} 38%, ${DP.plum})`) } : null, erasing ? { opacity: 0.5, filter: 'grayscale(1)' } : null,
@@ -101,7 +101,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
       </Press>
       <View style={{ position: 'absolute', right: u(10), top: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', gap: u(6) }}>
         {s.active && !erasing ? <Badge tone="amber" solid icon="check" /> : null}
-        {erasing ? null : <IconBtn icon="trash" label={t('Erase slot {0}', s.i + 1)} onPress={onErase} size={36} dim />}
+        {erasing ? null : <IconBtn icon="trash" label={t('Erase slot {0}', s.i + 1)} onPress={onErase} size={TOUCH} dim />}
       </View>
     </View>
   );
