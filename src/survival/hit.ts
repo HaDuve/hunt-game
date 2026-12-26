@@ -35,7 +35,7 @@ export const PROP_SPOT: Record<string, string> = { F: 'fountain', b: 'bin', T: '
 /** Spots that are an object with a shape: pointing at the ground they stand on does nothing. The rest (park grass, rooms,
  *  the sidewalk) are the floor itself, so the tile is the thing. */
 const PROP_SPOTS = new Set(Object.values(PROP_SPOT));
-export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'clue']);
+export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'clue', 'bags']);
 
 const corners = (b: HitBox): P3[] => {
   const out: P3[] = [];
@@ -111,8 +111,14 @@ export function staticObjects(d: District, R: Roofs): HitObj[] {
 
 /** A clue's dead drop (render.ts deadDrop): a small case on the ground. */
 export function clueObject(at: Pos): HitObj {
-  const c = { x: (at.x + 0.5) / SCALE, y: (at.y + 0.5) / SCALE }, r = 0.14;
+  const c = { x: (at.x + 0.5) / SCALE, y: (at.y + 0.5) / SCALE }, r = 0.12;
   return { spot: 'clue', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.5 })], depth: c.x + c.y };
+}
+
+/** The one laundry bag on a laundromat's floor (dollhouse/toys.ts `laundry`). */
+export function bagObject(at: Pos): HitObj {
+  const c = { x: (at.x + 0.5) / SCALE, y: (at.y + 0.5) / SCALE }, r = 0.12;
+  return { spot: 'bags', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.24 })], depth: c.x + c.y };
 }
 
 /** The objects you can use from where you stand: street ones from the street, your own roof's gear up there. */

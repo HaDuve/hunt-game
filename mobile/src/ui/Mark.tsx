@@ -1,6 +1,6 @@
 // The one mark (decision 209): a pill on the thing you face that says what the next tap does. Icon, word, what you gain
 // (mint), what it may cost (red), and a dot for each step still to come. With a mouse it sits on what you point at, near or far. The edge says how the step looks to somebody who
-// sees you: green cover, white neutral, red odd. The ring round the icon fills while a step is under way and breathes on one
+// sees you: green cover, white neutral, amber odd, red a crime. The ring round the icon fills while a step is under way and breathes on one
 // that runs on. Nothing to do here: no mark.
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
@@ -16,7 +16,7 @@ import { Icon } from './Icon';
 import { A, FS, IC, RAW, T, font, r, u, ut } from './theme';
 import { useGame, useGameObj } from './useGame';
 
-export const SEEN_TONE: Record<Seen, string> = { cover: T.mint, neutral: PAL.cream, odd: T.danger };
+export const SEEN_TONE: Record<Seen, string> = { cover: T.mint, neutral: PAL.cream, odd: T.warn, crime: T.danger };
 const SIZE = 44, R = 20, L = 2 * Math.PI * R;
 
 export type MarkView = Pick<GameMark, 'left' | 'progress'> & { id: string; icon: string; word: string; gain: string; loss: string; seen: Seen; runs: boolean };
@@ -41,8 +41,8 @@ export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
       </View>
       <View style={{ flexShrink: 1 }}>
         <Text numberOfLines={1} style={font('lg', '800', { color: RAW.white })}>{m.word}</Text>
-        {m.gain ? <Text numberOfLines={1} style={font('sm', '700', { color: T.mint })}>{`+ ${m.gain}`}</Text> : null}
-        {m.loss ? <Text numberOfLines={1} style={font('sm', '700', { color: T.dangerSoft })}>{`− ${m.loss}`}</Text> : null}
+        {m.gain ? <Text numberOfLines={2} style={font('sm', '700', { color: T.mint })}>{`+ ${m.gain}`}</Text> : null}
+        {m.loss ? <Text numberOfLines={2} style={font('sm', '700', { color: T.dangerSoft })}>{`− ${m.loss}`}</Text> : null}
         {m.left ? <View accessibilityLabel={t('{0} more after this', m.left)} style={{ flexDirection: 'row', gap: u(4), marginTop: u(3) }}>{Array.from({ length: Math.min(5, m.left) }, (_, i) => <View key={i} style={{ width: u(5), height: u(5), borderRadius: u(3), backgroundColor: A.white(0.6) }} />)}</View> : null}
       </View>
     </Pressable>

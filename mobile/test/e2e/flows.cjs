@@ -24,7 +24,7 @@ const phone = controls !== 'mouse', W = phone ? 390 : 1100, H = phone ? 844 : 70
       Object.assign(s, { flow: null, talk: null, travel: null, t: Math.floor(s.t / 1440) * 1440 + 13 * 60 });
       Object.assign(r, { current: null, idle: null, sleep: null, hiding: false, queue: [], path: [], z: 0, needs: { hunger: 35, thirst: 40, energy: 45 } });
       let at;
-      if (c === 'npc' || c === 'bag') at = s.npcs.find((n) => (c === 'bag' ? n.bag : !n.staff && !n.bag))?.pos;
+      if (c === 'npc' || c === 'bag') at = s.npcs.find((n) => (c === 'bag' ? n.laundry : !n.staff && !n.laundry))?.pos;
       else if (c === 'ladder') at = window.__roofs(s).ladders[0]?.foot;
       else {
         const d = C[s.d].grid.cells(c).length ? s.d : C.findIndex((x) => x.grid.cells(c).length);

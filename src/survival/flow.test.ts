@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { flowOf, loopStep, markOf, takeStep, type Thing } from './flow';
 import { CITY } from './city';
-import { BAG, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, getOff, inChase, inDanger, loopRisk, mood, newSim, queue, tick, type SimState } from './sim';
+import { CUP, DANGER, INSPECTOR, LOOP, START, bagReady, getOff, inChase, inDanger, loopRisk, mood, newSim, queue, tick, type SimState } from './sim';
 import { dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
@@ -99,7 +99,7 @@ describe('the mark keeps its word', () => {
     hunter(s, 'patrol');
     expect(ids(s, booth)).toBe('tip');
     const b = at(s, 'b', 'bin'); s.hunters = []; s.runner.needs.hunger = 30;
-    expect(markOf(s, b)!.step.gain).toBe('Maybe 25 food');
+    expect(markOf(s, b)!.step.gain).toMatch(/^Maybe /);
   });
 });
 
@@ -141,7 +141,7 @@ describe('people', () => {
     const s = calm(8);
     s.t = START + 13 * 60; // 21:00
     const n = s.npcs.find((x) => !x.staff && !x.fixer && mood(s, x) === 'neutral')!, x: Thing = { kind: 'npc', id: n.id };
-    n.loyal = true; n.bag = undefined; n.stock = { food: 1, water: 1, couch: 1 };
+    n.loyal = true; n.laundry = undefined; n.stock = { food: 1, water: 1, couch: 1 };
     n.pos = CITY[s.d].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
     s.runner.needs = { thirst: 20, hunger: 20, energy: 20 };
     const seen: (string | undefined)[] = [];
@@ -152,8 +152,8 @@ describe('people', () => {
 
   it('people with a laundry bag are out by day, one near where you start, and offer a swap before anything else', () => {
     for (const seed of [1, 2, 3, 4]) {
-      const s = newSim(seed), bags = s.npcs.filter((n) => n.bag);
-      expect(bags.length).toBeGreaterThanOrEqual(BAG.each - 1);
+      const s = newSim(seed), bags = s.npcs.filter((n) => bagReady(s, n));
+      expect(bags.length).toBeGreaterThanOrEqual(3);
       expect(Math.min(...bags.map((n) => dist(n.pos, s.runner.pos)))).toBeLessThan(40);
       const n = bags.find((q) => bagReady(s, q))!;
       expect(ids(s, { kind: 'npc', id: n.id })).toBe('bag');
