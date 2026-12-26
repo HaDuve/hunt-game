@@ -36,7 +36,7 @@ export class Board {
       .then(async (r) => {
         const j = (await r.json()) as { rank?: { day: number; all: number }; best?: number };
         st.online = r.ok && j.rank ? j.rank : 'failed';
-        st.best = r.ok && !!j.rank && typeof j.best === 'number' && entry.score >= j.best;
+        st.best = r.ok && !!j.rank && typeof j.best === 'number' && entry.score > 0 && entry.score >= j.best;
       })
       .catch(() => { st.online = 'failed'; })
       .then(onChange);

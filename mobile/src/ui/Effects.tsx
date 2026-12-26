@@ -17,7 +17,7 @@ import { RADIO_LOOKS, type RadioLook } from '../../../src/survival/radioLook';
 import { dollhouse, PAL } from '../../../src/survival/dollhouse/look';
 import { RADIO_BODY } from '../../../src/survival/dollhouse/bubbles';
 import { t } from '../../../src/survival/i18n';
-import { AlarmSign, barStyle, director, DOLL_FX, board, DollFlash, Medal, stud } from './dollhouseFx';
+import { AlarmSign, barStyle, director, DOLL_FX, board, DollFlash, Medal, stickerText, stud } from './dollhouseFx';
 
 /** True for `ms` after `id` changes to something: the spotted sign has the screen to itself while it shows. */
 function useWhile(id: number, ms: number): boolean {
@@ -99,21 +99,15 @@ function CatchLock() {
   }, [on, reduced, g]);
   return b ? <LockBoxView b={b} /> : null;
 }
-/** The lock's picture: four brackets and a faint crosshair, all in the danger red. The box is on the world, so it is in
- *  screen points already (only the label scales with the Interface size). */
+/** The lock's picture: four brackets in the danger red, nothing written on the scene (the label is for screen readers). The
+ *  box is on the world, so it is in screen points already. */
 export function LockBoxView({ b }: { b: LockBox }) {
-  const line = { position: 'absolute', backgroundColor: T.danger } as const;
   const corner = (sx: number, sy: number) => ({ position: 'absolute', width: b.arm, height: b.arm, [sx < 0 ? 'left' : 'right']: 0, [sy < 0 ? 'top' : 'bottom']: 0, borderColor: T.danger, [sx < 0 ? 'borderLeftWidth' : 'borderRightWidth']: 2, [sy < 0 ? 'borderTopWidth' : 'borderBottomWidth']: 2, ...(DOLL_FX ? { borderWidth: 0, [sx < 0 ? 'borderLeftWidth' : 'borderRightWidth']: 5, [sy < 0 ? 'borderTopWidth' : 'borderBottomWidth']: 5, borderRadius: 9 } : null) }) as const;
   return (
     <View pointerEvents="none" accessible accessibilityLabel={b.label} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       <View style={{ position: 'absolute', left: b.x - b.R, top: b.y - b.R, width: b.R * 2, height: b.R * 2 }}>
         {[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => <View key={`${sx}${sy}`} style={corner(sx, sy)} />)}
-        <Text style={{ position: 'absolute', left: b.R * 2 + u(8), top: 0, width: u(130), color: T.danger, ...monoFace('700'), fontSize: fsz('xs') }}>{b.label}</Text>
       </View>
-      <View style={[line, { opacity: 0.35, left: 0, width: Math.max(0, b.x - b.R - 6), top: b.y - 0.5, height: 1 }]} />
-      <View style={[line, { opacity: 0.35, left: b.x + b.R + 6, right: 0, top: b.y - 0.5, height: 1 }]} />
-      <View style={[line, { opacity: 0.35, top: 0, height: Math.max(0, b.y - b.R - 6), left: b.x - 0.5, width: 1 }]} />
-      <View style={[line, { opacity: 0.35, top: b.y + b.R + 6, bottom: 0, left: b.x - 0.5, width: 1 }]} />
     </View>
   );
 }
@@ -192,12 +186,12 @@ function BeatCard({ b, h }: { b: Beat; h: number }) {
   const color = T[MEANING_TOKEN[b.meaning]];
   const stay = b.kind === 'win' || b.kind === 'collapse' || b.kind === 'caughtby';
   const title = <Slam text={b.title} meaning={b.meaning} size={st.size} spacing={st.spacing} />;
-  const kicker = <Text style={font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) })}>{b.kicker}</Text>;
+  const kicker = <Text style={[font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) }), DOLL_FX && b.kind === 'caughtby' ? stickerText(12, T.ink2) : null]}>{b.kicker}</Text>;
   if (b.kind === 'caughtby') {
     return (
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: u(h * 0.2), flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: u(14), opacity: 0 }, beatStay]}>
         {b.hunter ? <Portrait look="hunter" app={b.hunter.app as Appearance} nemesis={b.hunter.nemesis} w={96} h={118} radius={14} ring={`0 0 0 2px ${T.coral}, 0 0 40px ${T.coral}88`} /> : null}
-        <View>{kicker}{title}<Text style={font('xl', '800')}>{b.sub}</Text></View>
+        <View>{kicker}{title}<Text style={[font('xl', '800'), DOLL_FX ? stickerText(20, T.ink) : null]}>{b.sub}</Text></View>
       </Animated.View>
     );
   }

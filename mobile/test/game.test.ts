@@ -1,10 +1,10 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { roadToward } from '../../src/survival/gpsRoute';
-import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
-import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
+import { DAY, MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
 import { islandAt, storeysAt } from '../../src/survival/roofs';
 import { CITY, GATES, ROADS, gateArrival, gateAt as roadAt, onStreetLine } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
@@ -842,6 +842,60 @@ describe('the catch sequence (decision 163)', () => {
   });
 });
 
+describe('the ending has the screen to itself, and the run is safe (endings audit, Dec 2026)', () => {
+  const end = (result: object, ms = 150) => { g.skipTips(); g.tip = null; g.s.result = result as never; clk.advance(ms, g); };
+  const ready = () => { deployed(); clk.advance(CINE.ms + 300, g); };
+  const atCaseFile = () => { for (let i = 0; i < 600 && g.screen !== 'result'; i++) clk.advance(1000 / 60, g); expect(g.screen).toBe('result'); };
+
+  it('the run is saved as the film starts, once', () => {
+    ready();
+    const saved = () => JSON.parse(store.get('survive.meta') ?? '{}');
+    const runs = g.meta.runs;
+    end({ kind: 'win' });
+    expect(g.screen).toBe('none');
+    expect(saved()).toMatchObject({ runs: runs + 1, wins: 1 });
+    expect(saved().crew).toHaveLength(1);
+    atCaseFile();
+    expect(saved().runs).toBe(runs + 1);
+  });
+  it('the alarm, the chatter and the cards go at the catch; the radio line ends as the headline lands', () => {
+    ready();
+    const h = g.s.hunters[0];
+    g.cues.spotted(); g.cues.loccard = { id: 1 } as never;
+    end({ kind: 'caught', by: h.id });
+    expect([g.alertbar, g.loccard, g.fx, g.radio]).toEqual([0, null, null, null]);
+    expect(g.bubbles.map((b) => b.tone)).toEqual(['catch']);
+    expect(g.bubbles[0].until - g.catchAt).toBeCloseTo(CATCH.freeze + CATCH.grade + CATCH.lock);
+    clk.advance(1700, g);
+    expect(g.catchNow(clk.now())).toBe('headline');
+    expect(g.bubbles).toEqual([]);
+  });
+  it('nothing leaves the case file for a second, whoever asks', () => {
+    ready(); end({ kind: 'caught', by: g.s.hunters[0].id });
+    atCaseFile();
+    for (const ms of [100, 300, 300]) { clk.advance(ms, g); g.afterResult(); g.back(); expect([g.screen, g.resultReady()]).toEqual(['result', false]); }
+    clk.advance(400, g);
+    expect(g.resultReady()).toBe(true);
+    g.afterResult(); expect(g.screen).toBe('spoils');
+  });
+  it('reduced motion: no white flash, and the camera cuts once and holds', () => {
+    for (const kind of ['win', 'caught'] as const) {
+      g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700); ready();
+      g.reducedMotion = true;
+      end({ kind, by: g.s.hunters[0].id }, 40);
+      expect(g.fx).toBeNull();
+      const cam = () => ({ tw: g.view.tw, cy: g.view.cy, ...g.view.cam }), at = cam();
+      for (let i = 0; i < 30; i++) { clk.advance(100, g); expect(cam()).toEqual(at); }
+    }
+  });
+  it('the film counts what the case file counts', () => {
+    ready(); g.s.t = START + 5 * DAY; g.s.runner.clues = 3;
+    end({ kind: 'win' });
+    expect(g.beat?.kicker).toBe('4/4 days · 3/3 shards');
+    expect(g.debrief()!.stats.slice(0, 2).map((x) => x.value)).toEqual(['4/4', '3/3']);
+  });
+});
+
 describe('Ⓑ, Esc and Android\'s back: closes what is on top, else one step back (owner, Dec 2026)', () => {
   const buzzed = () => { const n = buzzes.length; expect(g.back()).toBe(true); return buzzes.length > n; };
 
@@ -1528,6 +1582,7 @@ const winRun = () => {
   g.s.result = { kind: 'win' } as never;
   clk.advance(150 + 500 + CINE.ms + 500, g);
   expect(g.screen).toBe('result');
+  clk.advance(RESULT_GUARD_MS + 100, g);
 };
 
 describe('the end of the campaign (decision 151)', () => {

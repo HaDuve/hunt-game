@@ -430,7 +430,7 @@ export function factors(s: SimState, end: LogEntry | undefined): Factor[] {
   else if (sc.roof) out.push({ key: 'roof', icon: '🪜', title: t('Cornered on a roof'), text: t('A hunter climbed up after you and you ran out of roof.'), tip: t('Up top, keep a ladder, a gap or a cable between you and them.'), avoidable: true });
   if (end?.text === t('Pulled out of the dumpster')) out.push({ key: 'dumpster', icon: '🗑️', title: t('Trapped in a dumpster'), text: t('A hunter watched you climb in, then simply opened the lid.'), tip: t('Break line of sight first. In view, a dumpster is a cage.'), avoidable: true });
   if (sc.look === 'hacker' || [t('still in your hacker look'), t('walked right up to them in your hacker look')].includes(end?.why?.[0] ?? '')) out.push({ key: 'hacker', icon: '🕶️', title: t('Recognised on sight'), text: t('You were still in your hacker clothes: every hunter has your photo.'), tip: t('Copy a local\'s look in the first minutes. Disguised, hunters only notice you up close.'), avoidable: true });
-  if (sc.hunters >= 2 && sc.sides >= 2) out.push({ key: 'surrounded', icon: '🎯', title: t('Surrounded'), text: t('{0} hunters closed in from {1} sides. Every way out was covered.', sc.hunters, sc.sides), tip: t('When a second hunter shows up, break off: a corner, a door, or 💨 smoke.'), avoidable: false });
+  if (sc.hunters >= 2 && sc.sides >= 2) out.push({ key: 'surrounded', icon: '🎯', title: t('Surrounded'), text: t('{0} hunters closed in from {1} sides. Every way out was covered.', sc.hunters, sc.sides), tip: t('When a second hunter shows up, break off: a corner, a door or smoke.'), avoidable: false });
   if (doing === t('asleep out in the open') || (sc.asleep && !sc.indoors)) out.push({ key: 'asleep', icon: '💤', title: t('Caught napping'), text: t('They found you asleep out in the open.'), tip: t('Sleep where eyes can\'t reach: a shelter bed, a couch, or a bench behind a garden fence.'), avoidable: true });
   else if (odd) out.push({ key: 'redhanded', icon: '🫢', title: t('Caught red-handed'), text: t('They surprised you {0}.', doing), tip: t('Check for hunters before anything odd. A shop browse makes you normal again.'), avoidable: true });
   if (sc.lead === 'a ping') out.push({ key: 'ping', icon: '📡', title: t('The ping found you'), text: t('A ping sent them straight to your area while you were out in the open.'), tip: t('Ping coming? Get under a roof: the trace blurs.'), avoidable: true });
@@ -462,11 +462,13 @@ export type Debrief = {
   stats: { value: string; label: string; icon: string }[]; days: DebriefDay[];
 };
 
-/** Days survived and shards found: the debrief's first two numbers and the personal bests. */
+/** Days survived (never more than the run asks for) and shards found: the debrief's first two numbers and the personal bests. */
 export function runTally(s: SimState): { days: number; shards: number } {
-  const d = dayOf(s.t) - 1;
-  return { days: s.result?.kind === 'win' || d >= SURVIVE_DAYS ? Math.max(SURVIVE_DAYS, d) : d, shards: s.runner.clues };
+  return { days: s.result?.kind === 'win' ? SURVIVE_DAYS : Math.min(SURVIVE_DAYS, dayOf(s.t) - 1), shards: s.runner.clues };
 }
+
+/** A hunter this near (steps) makes an escape a close shave. */
+export const CLOSE_SHAVE = 6;
 
 /** The end screen as data: one scene, whether it was fair, and what to try next run. */
 export function debriefData(s: SimState): Debrief {
@@ -496,7 +498,9 @@ export function debriefData(s: SimState): Debrief {
     const close = [...spots, ...escapes].filter((e) => e.near !== undefined).sort((a, b) => a.near! - b.near!)[0];
     sections.push(spots.length <= 1
       ? { kind: 'scene', icon: '😎', title: t('Clean getaway'), text: !spots.length ? t('Not a single hunter ever got onto you.') : close ? t('Seen once: {0} in {1}, {2} away. Never again.', clock(close.t), where(close), steps(close.near!)) : t('Seen once. Never again.') }
-      : { kind: 'scene', icon: '😰', title: t('Close shave'), text: close ? t('{0} in {1}: a hunter got within {2} of you.', clock(close.t), where(close), steps(close.near!)) : t('Spotted {0} times and still out.', spots.length) });
+      : close && close.near! > CLOSE_SHAVE
+        ? { kind: 'scene', icon: '😎', title: t('Kept your distance'), text: t('The nearest hunter got within {0}. {1}, {2}.', steps(close.near!), clock(close.t), where(close)) }
+        : { kind: 'scene', icon: '😰', title: t('Close shave'), text: close ? t('{0} in {1}: a hunter got within {2} of you.', clock(close.t), where(close), steps(close.near!)) : t('Spotted {0} times and still out.', spots.length) });
     const best = [...spots].sort((a, b) => (a.near ?? 99) - (b.near ?? 99))[0];
     if (best?.lead) sections.push({ kind: 'facts', heading: t('Their best move'), rows: [{ icon: '🎯', title: t('They found you through {0}', leadText(best.lead)), sub: leadAdvice(best.lead) }] });
   }
@@ -506,11 +510,11 @@ export function debriefData(s: SimState): Debrief {
 
   const days = [...new Set(log.map((e) => dayOf(e.t)))].map((d) => {
     const es = log.filter((e) => dayOf(e.t) === d && e.kind !== 'ping');
-    return { day: d, spotted: es.filter((e) => e.kind === 'spotted').length, clues: es.filter((e) => e.kind === 'clue').length, entries: es.map((e) => ({ time: time(e.t), icon: ICON[e.kind], text: e.text, where: where(e) })) };
+    return { day: d, spotted: es.filter((e) => e.kind === 'spotted').length, clues: es.filter((e) => e.kind === 'clue').length, entries: es.map((e) => ({ time: time(e.t), icon: ICON[e.kind], text: plain(e.text), where: where(e) })) };
   });
   const rt = runTally(s);
   const stats = [
-    { value: rt.days >= SURVIVE_DAYS ? String(rt.days) : `${rt.days}/${SURVIVE_DAYS}`, label: t('days'), icon: 'calendar' },
+    { value: `${rt.days}/${SURVIVE_DAYS}`, label: t('days'), icon: 'calendar' },
     { value: `${rt.shards}/${CLUES}`, label: t('shards'), icon: 'shard' },
     { value: String(spots.length), label: t('spotted'), icon: 'eye' },
     { value: `${(chaseMin / 60).toFixed(1)}h`, label: t('on the run'), icon: 'hourglass' },
@@ -540,6 +544,8 @@ export function debrief(s: SimState): string {
     ${s.log.length ? `<details class="casefile"><summary>📁 Full case file</summary><div class="timeline">${tl}</div></details>` : ''}
   </div>`;
 }
+/** A log line without the emoji in it (a hack's icon): its row has a painted icon already. */
+const plain = (text: string) => text.replace(/\p{Extended_Pictographic}\uFE0F? /gu, '');
 /** The reasons behind a spotting that the "doing" text doesn't already say. */
 const extra = (e: LogEntry) => { const w = (e.why ?? []).filter((x) => x !== t('just unlucky: they got close') && !(e.doing ?? '').includes(x)); return w.length ? `, ${w.join(', ')}` : ''; };
 /** A hunter's lead (kept in English, sim.ts) as the player reads it; a trace keeps its reason, already in their language. */
