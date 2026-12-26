@@ -1,9 +1,10 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { STARTER, buildCity } from './city';
+import { CITY, type DistrictKey, STARTER, buildCity } from './city';
 import { castOf } from './dollhouse/casting';
 import { GUESTS } from './dollhouse/crowd';
 import type { PlaceKind } from './places';
-import { newSim, whoIs } from './sim';
+import { defaultSetup, newSim, staffOnPost, tick, whoIs } from './sim';
+import { onShift } from './simCore';
 import { stranger } from './meta';
 
 afterAll(() => buildCity(STARTER));
@@ -18,4 +19,26 @@ describe('rooms (indoor audit)', () => {
     for (let i = 0; i < 200; i++) { let k = i; const app = { ...stranger(() => ((k = (k * 1103515245 + 12345) % 2147483648) / 2147483648)), work: 'guest' as const }; seen.add(castOf('office' as never, { app }).slice(0, -1)); }
     expect([...seen].sort()).toEqual(Object.keys(GUESTS).sort());
   });
+  it('staff are in their own room from opening to closing, all day, in every district (24 h)', () => {
+    const all = ['oldtown', 'downtown', 'harbor', 'riverside', 'market', 'campus', 'station', 'yards', 'suburbs', 'strip', 'civic', 'underpass'] as DistrictKey[];
+    let on = 0;
+    for (let i = 0; i < 12; i += 4) {
+      const s = newSim(11, { ...defaultSetup(), keys: all.slice(i, i + 4) });
+      for (let d = 0; d < CITY.length; d++) {
+        s.d = d; s.npcs = s.people[d]; s.hunters = []; s.ping.next = 1e9; s.t = 1440 * 2 + 5 * 60;
+        for (let m = 0; m < 1440; m += 5) {
+          s.runner.needs = { hunger: 100, thirst: 100, energy: 100 }; s.runner.pos = { x: 1, y: 1 };
+          for (let k = 0; k < 10; k++) tick(s, 0.5);
+          for (const n of s.npcs) {
+            if (!n.staff?.spots || !onShift(n, s.t)) continue;
+            // First they come in (a room that never closes has nobody waiting at its door), and last they walk to the door to lock up.
+            const h = (((s.t / 60) % 24) + 24) % 24, [a, b] = n.staff.shift, since = (h - a + 24) % 24, left = (b - h + 24) % 24;
+            if (since < (n.staff.step ? 0.25 : 1) || left < 0.25) continue;
+            on++; expect(staffOnPost(s, n), `${CITY[d].name} ${n.app.work} ${n.pos.x},${n.pos.y} at ${h}`).toBe(true);
+          }
+        }
+      }
+    }
+    expect(on).toBeGreaterThan(1000);
+  }, 120000);
 });

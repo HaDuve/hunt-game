@@ -121,7 +121,7 @@ export function clueObject(at: Pos): HitObj {
 export function roomObjects(spot: string, kind: PlaceKind, x: number, y: number, f: Facing): HitObj[] {
   return PLACES[kind].pieces.map((piece) => {
     const [x0, y0, x1, y1] = boxOf(piece, f), h = PIECES[piece].box[4];
-    return { spot, piece, p: cellTile(x, y), level: 'street', island: -1, parts: [corners({ x0: x + x0, x1: x + x1, y0: y + y0, y1: y + y1, b: 0, h })], depth: x + y + 1 + (x1 + y1) / 4 };
+    return { spot, piece, p: cellTile(x, y), level: 'street', island: -1, parts: [corners({ x0: x + x0, x1: x + x1, y0: y + y0, y1: y + y1, b: 0, h })], depth: x + y + (x0 + x1 + y0 + y1) / 2 };
   });
 }
 /** The one laundry bag on a laundromat's floor (dollhouse/toys.ts `laundry`). */

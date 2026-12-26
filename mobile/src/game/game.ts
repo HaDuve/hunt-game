@@ -167,6 +167,8 @@ export const ACT_REACH = 16;
 /** How far (px at the base zoom, scaled with it) a pointer may miss an object's outline and still hit it: a fingertip is
  *  wider than a ladder rail; a mouse is precise. */
 export const HIT_PAD = { tap: 12, hover: 3 };
+/** How far (screen px, whatever the zoom) a finger may miss a body, or a piece of the room you are in. */
+const FINGER = 22;
 /** The mouse chooses by distance (owner, Dec 2026): of what you can use, the thing nearest to where the cursor lands on the
  *  ground. `around`: things out of your own reach count too when they are this close to it (tiles). `floor`: how far off a
  *  spot that is the ground itself counts while the cursor is on it, so a thing standing right there comes first. */
@@ -582,6 +584,18 @@ export class Game {
     for (const q of this.people()) { const d = offBody(q, pt, scale), c = tileToCell(q.n.pos); if (d <= pad) all.push({ npc: q.n, d, depth: c.x + c.y }); }
     return all.sort((a, b) => a.d - b.d || b.depth - a.depth);
   }
+  /** What a tap or click lands on: your own body, the crew, people and objects by what is drawn at that point, front-most
+   *  first. A `finger` that lands on nothing takes the closest outline within its reach, but never you. */
+  private touched(pt: { x: number; y: number }, finger: boolean): { me?: boolean; rival?: number; npc?: Npc; obj?: HitObj; d: number; depth: number }[] {
+    const scale = this.view.tw / 64, pad = finger ? FINGER : HIT_PAD.hover * scale, thing = finger && !this.roomHere() ? HIT_PAD.tap * scale : pad, out: ReturnType<Game['touched']> = [];
+    // An object with nothing to do now lets the finger through to what is behind it.
+    for (const { o, d } of objectsAt(this.view, this.objectsHere(), pt, thing)) if (!finger || !o.piece || markOf(this.s, this.spotThing({ p: o.p, spot: o.spot, obj: o }))) out.push({ obj: o, d, depth: o.depth });
+    const body = (q: { x: number; y: number }, pos: Pos, x: { me?: boolean; rival?: number; npc?: Npc }) => { const d = offBody(q, pt, scale), c = tileToCell(pos); if (d <= (x.me ? 0 : pad)) out.push({ ...x, d, depth: c.x + c.y }); };
+    for (const q of this.people()) body(q, q.n.pos, { npc: q.n });
+    for (const q of drawnRivals) { const b = this.s.rivals?.[q.id]?.body; if (b) body(q, b.pos, { rival: q.id }); }
+    if (this.heroUnder(pt)) body(this.meOnScreen(), this.s.runner.pos, { me: true });
+    return out.sort((a, b) => a.d - b.d || b.depth - a.depth);
+  }
   /** The mark on the usable thing nearest to where the mouse lands on the ground: what is in your reach
    *  or right by the cursor. The sidewalk (your part) only counts under the cursor, and the crew never. */
   private nearestTo(pt: { x: number; y: number }): GameMark | null {
@@ -679,7 +693,7 @@ export class Game {
     // On the pill itself: it stays on its thing, so you can press it.
     const b = this.view.pill;
     if (was?.near && was.on && was.on.kind !== 'goal' && b && pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) { const m = this.markOn(was.on); if (m) return (c.m = { ...m, near: true }); }
-    if (this.heroUnder(pt, true)) return null;
+    if (this.heroUnder(pt)) return null;
     const h = this.hoverHit();
     if (h?.kind === 'rival') return null;
     const goal = this.goalUnder(pt, h?.kind === 'npc' ? h.id : null);
@@ -695,9 +709,9 @@ export class Game {
   /** The one mark on screen: the one the mouse chooses, else on what Act would do. */
   shown(now = this.frameNow): GameMark | null { return this.hoverMark(now) ?? this.mark(now); }
   /** A click on your own hero does what the mark says. */
-  private heroUnder(pt: { x: number; y: number }, mouse = false) {
+  private heroUnder(pt: { x: number; y: number }) {
     const ms = this.meOnScreen(), scale = this.view.tw / 64;
-    return (mouse ? offBody(ms, pt, scale) === 0 : Math.hypot(ms.x - pt.x, ms.y - 14 * scale - pt.y) < 18 * scale) && !!this.mark() && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
+    return offBody(ms, pt, scale) === 0 && !!this.mark() && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
   }
   /** The goal waiting on your GPS (decision 138), if its pin or the friend waiting there is under this point. */
   private goalUnder(pt: { x: number; y: number }, npc: number | null) {
@@ -1099,15 +1113,14 @@ export class Game {
     if (how === 'interact' && this.takeShown()) return;
     const g = rgrid(s), view = this.view;
     const scale = view.tw / 64;
-    // Your own hero: whatever the mark is on (the same as Act).
-    if (use && this.heroUnder({ x: sx, y: sy }, how !== 'tap')) { this.act(); return; }
+    // Whatever is drawn under the finger or the mouse, front-most first: a body (yours stands for the mark, the same as Act),
+    // or an object. Only when nothing is, the outline closest to a finger (indoor audit).
+    const under = this.touched({ x: sx, y: sy }, how === 'tap'), top = under[0];
+    if (use && top?.me) { this.act(); return; }
     // One of the crew: a shout, if they're in earshot (no walk).
-    const crew = !use ? null : drawnRivals.map((x) => ({ id: x.id, d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) })).filter((x) => x.d < 22 * scale).sort((a, b) => a.d - b.d)[0];
-    if (crew && this.shout(crew.id)) return;
-    // People first: tap near their body where they are drawn this frame (decision 73). In a knot of people a finger finds the
-    // most loyal; a mouse is precise and has whatever is front-most under it.
-    const top = how === 'tap' ? null : this.drawnAt({ x: sx, y: sy })[0];
-    const hit = how !== 'tap' ? (top?.npc ? { n: top.npc } : undefined) : pickPerson(s, this.people().map((q) => ({ n: q.n, d: Math.hypot(q.x - sx, q.y - 14 * scale - sy) })).filter((x) => x.d < 22 * scale));
+    if (use && top?.rival !== undefined && this.shout(top.rival)) return;
+    // In a knot of people on the street a finger finds your friend; in a room, whoever is in front.
+    const hit = !top?.npc ? undefined : how === 'tap' && !this.roomHere() ? pickPerson(s, under.flatMap((q) => (q.npc ? [{ n: q.npc, d: q.d }] : []))) : { n: top.npc };
     // A goal waiting on your GPS (decision 138): tap its pin, or the friend waiting there, and you walk on together.
     const goal = this.goalUnder({ x: sx, y: sy }, hit?.n.id ?? null);
     if (goal) { this.walkToGoal(goal.at); return; }
@@ -1116,7 +1129,7 @@ export class Game {
     if (hit) { this.approach(hit.n.pos); this.emit(); return; }
     // The object drawn where you tapped (QA, Dec 2026): a ladder's rails, a bin's body, a booth's glass, not the cell below.
     // A mouse is precise: it uses what its hover mark is on (the hover's tighter pad), not a fingertip's reach.
-    const obj = this.objectUnder({ x: sx, y: sy }, (how === 'tap' ? HIT_PAD.tap : HIT_PAD.hover) * scale);
+    const obj = under.find((q) => q.obj)?.obj ?? null;
     const p = this.tileAt(sx, sy);
     if (!g.inBounds(p) && !obj) return;
     // In a dumpster (decision 173): tap the dumpster for its next step (search from inside); tap anywhere else to peek over the
