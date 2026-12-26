@@ -37,7 +37,6 @@ import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, helloMark, loopStep, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
-import { chooseLook } from '../../../src/survival/dollhouse/look';
 import * as shots from '../../../src/survival/dollhouse/shots';
 import { CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, INTRO_TURN, IntroFrame, IntroPlace, debriefData, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -53,7 +52,7 @@ export { DAY_CARD_MS, DAY_GOALS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, dayGoal
 import { clearOfCard, type CardBox } from './dayGoal';
 export { STREET_TIPS, TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
-import { sceneFor } from '../../../src/survival/titleScene';
+import { sceneFor, titleFrame } from '../../../src/survival/titleScene';
 import { GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 import { LANGS, type Lang, N_, localize, setLang, t } from '../../../src/survival/i18n';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
@@ -421,7 +420,6 @@ export class Game {
     this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
     setLang(this.settings.lang);
-    chooseLook(this.settings.look);
     this.input = new ControlModeResolver(this.settings.mode, this.settings.controls);
     this.view.cam = tileToCell(this.s.runner.pos);
     this.last = this.clk.now();
@@ -1234,12 +1232,6 @@ export class Game {
     setLang(l);
     sfx.tick(0.8); this.emit();
   }
-  /** The new city look (dollhouse/look.ts): the world and the portraits change on the next frame, and the choice is remembered. */
-  setLook(on: boolean) {
-    this.profile.patchSettings({ look: on });
-    chooseLook(on);
-    sfx.tick(0.8); this.emit();
-  }
   /** Interface size: applies at once (the settings sheet is its own live preview) and persists. */
   setUiSize(v: number) {
     if (!Number.isFinite(v)) return;
@@ -1886,12 +1878,15 @@ export class Game {
     this.profile.setHood(i); setRunnerHood(HOODS[i].c); sfx.tick(0.8); this.emit();
   }
   replayTips() { this.profile.clearTips(); this.tipsOff = false; this.emit(); }
-  togglePerk(k: Meta['perks'][number]) {
+  /** Takes a mod along or leaves it. False, and nothing changed, when every slot is taken: you choose what comes off. */
+  togglePerk(k: Meta['perks'][number]): boolean {
     const m = this.meta;
     m.loadout = m.loadout.filter((p) => m.perks.includes(p));
     if (m.loadout.includes(k)) m.loadout = m.loadout.filter((p) => p !== k);
-    else { m.loadout.push(k); if (m.loadout.length > m.slots) m.loadout.shift(); }
+    else if (m.loadout.length >= m.slots) return false;
+    else m.loadout.push(k);
     this.saveMeta(); sfx.tick(0.8); this.emit();
+    return true;
   }
   /** The threat (decisions 87, 108, 229): who is hunting you, then the map with your start on it; hold to deploy drops you in. */
   deploy() {
@@ -2502,6 +2497,8 @@ export class Game {
   private lastEmit = -1e9;
   /** The follow camera before the 📡 overview blends in. */
   private base = { cam: { x: 0, y: 0 }, cy: 0, tw: 64 };
+  /** Where the title's logo stands (screen points), while the title is up. */
+  titleLogo: { x: number; y: number; w: number; h: number } | null = null;
   private camera(now: number, dtMs: number) {
     const view = this.view, s = this.s, b = this.base;
     b.tw = this.tw(now);
@@ -2516,8 +2513,14 @@ export class Game {
     if (lv?.h && !s.scout) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
     // Indoors the camera settles on the room and its front area, instead of on you: both are furnished (decision 223).
     if (this.room && this.roomNow()) { const q = this.room; target.x = (q.x0 + q.x1) / 2; target.y = (q.y0 + q.y1) / 2; }
-    if (!this.started) {
+    const title = this.screen === 'title' && !this.started ? titleFrame(view.w, view.h, b.tw, this.titleLogo) : null;
+    if (title) {
+      // The title holds your crew still in the open part of the screen; the street only breathes.
+      b.cy = title.y; target.x += Math.sin(now / 9000) * 0.5 - title.dx / b.tw; target.y += Math.cos(now / 11000) * 0.4 + title.dx / b.tw;
+    } else if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
+    }
+    if (!this.started) {
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);
     }
     const k = Math.min(1, dtMs / 250);
@@ -2525,7 +2528,7 @@ export class Game {
     // Too far to pan: a cut. The scout drone's way back is flown, however far it went.
     const off = Math.hypot(target.x - b.cam.x, target.y - b.cam.y);
     if (off < 1) this.droneHome = false;
-    if (off > 6 && !s.scout && !this.droneHome) b.cam = { ...target };
+    if ((off > 6 || title) && !s.scout && !this.droneHome) b.cam = { ...target };
     b.cam = { x: b.cam.x + (target.x - b.cam.x) * k, y: b.cam.y + (target.y - b.cam.y) * k };
     // A run's opening (decision 159): the camera is scripted, and ends on the street's opening frame.
     if (this.screen === 'breakout') {

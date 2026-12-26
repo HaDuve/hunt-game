@@ -257,6 +257,8 @@ type PressProps = PressableProps & {
   noScale?: boolean;
 };
 const WEBP = Platform.OS === 'web';
+/** Browsers only read `aria-*`: react-native-web drops `accessibilityState`, so what is on or chosen is said both ways. */
+const ariaOf = (s?: PressableProps['accessibilityState']) => (WEBP && s ? { 'aria-checked': s.checked, 'aria-selected': s.selected, 'aria-expanded': s.expanded } : null);
 /** A Pressable a controller can reach: shows the ring when focused, Ⓐ presses it (or runs `padPress`). Every press
  *  sounds and buzzes, a hover ticks, a touch shrinks it a little, and a tip shows on hover, long press or focus. */
 export function Press({ autoFocus, onFocusPad, padPress, padLocked, noFocus, noRing, level, style, onPress, disabled, sound = 'tap', tip, locked, noScale, onHoverIn, onHoverOut, onLongPress, ...rest }: PressProps) {
@@ -270,7 +272,7 @@ export function Press({ autoFocus, onFocusPad, padPress, padLocked, noFocus, noR
   const st = (s: PressableStateCallbackType): StyleProp<ViewStyle> => [!noScale && s.pressed && !disabled && !WEBP ? { transform: [{ scale: 0.96 }] } : null, typeof style === 'function' ? style(s) : style, focused && !noRing && RING, locked && WEBP ? ({ cursor: 'not-allowed' } as unknown as ViewStyle) : null];
   const setRef = (n: unknown) => { ref.current = n; h.ref.current = n; };
   return (
-    <Pressable ref={setRef as never} {...rest} disabled={disabled} onPress={(e) => run(e)} style={st}
+    <Pressable ref={setRef as never} {...ariaOf(rest.accessibilityState)} {...rest} disabled={disabled} onPress={(e) => run(e)} style={st}
       onHoverIn={(e) => { if (nav.mode !== 'mouse') return; if (!disabled) feel.hover(); if (tip || locked) h.hoverIn(); onHoverIn?.(e); }}
       onHoverOut={(e) => { h.hoverOut(); onHoverOut?.(e); }}
       onLongPress={onLongPress ?? (tip || locked ? () => h.touch() : undefined)} />

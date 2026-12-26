@@ -97,6 +97,10 @@ export function GameScreen() {
   const thumbsBottom = side ? ins.bottom + 8 : ins.bottom + 8 + toolsH + 6;
   const hudOut = !ui.started || ui.hide;
   const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: EASE_SNAP }) as never;
+  // Under a menu the HUD is out of reach for screen readers and the Tab key too, so a menu's own keys come first.
+  const covered = hudOut || ui.screen !== 'none';
+  const gone = { 'aria-hidden': covered, importantForAccessibility: covered ? 'no-hide-descendants' : 'auto' } as const;
+  const away = !ui.started && Platform.OS === 'web' ? ({ visibility: 'hidden' } as never) : null;
   const ins2 = { top: ins.top, bottom: ins.bottom };
   return (
     <ScaleContext.Provider value={k}>
@@ -106,13 +110,13 @@ export function GameScreen() {
       <CityMark width={W} />
       <Effects h={height} hud={hudB} />
       <Pops />
-      <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true)]}
+      <Animated.View {...gone} pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true), away]}
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
         {DOLL
           ? <View style={[plate(), { paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) }]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}</View>
           : ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}
       </Animated.View>
-      <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: u(ins.bottom + 8), alignSelf: 'center', width: u(col) }, slide(false)]}
+      <Animated.View {...gone} pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: u(ins.bottom + 8), alignSelf: 'center', width: u(col) }, slide(false), away]}
         onLayout={(e) => { setDockT(e.nativeEvent.layout.y); if (frame) setToolsH(e.nativeEvent.layout.height / k - frame.stage - (frame.row || 7)); }}>
         <Dock frame={frame} />
       </Animated.View>

@@ -14,7 +14,6 @@ import * as sfx from '../../../src/survival/audio';
 import { snapUi, type Controls } from '../game/game';
 import { ControlsLegend } from './Controls';
 import { touchMode, type ControlMode } from '../game/controlMode';
-import { dollhouse, lookOffered } from '../../../src/survival/dollhouse/look';
 import { LANGS, LANG_NAME, t, localize, type Lang } from '../../../src/survival/i18n';
 
 // Each control scheme is its picture plus one line on how it plays, and each button or key sits beside the icon and the name
@@ -33,7 +32,7 @@ const ON = DOLL ? T.amber : T.cyan;
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, look: lookOffered() ? dollhouse() : null, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, pointer: x.lastPointer, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, pointer: x.lastPointer, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
   // The tab whose controls show: the control in use when the sheet opened, then only a press on a tab changes it (decision 212).
   const [picked, setPicked] = useState<ControlMode | null>(null);
   const open = !!st;
@@ -77,7 +76,6 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           })}
           </View> : null}
           <ControlsLegend scheme={g.schemeFor(tab)} />
-          {web ? <Text style={type.body('sm')}>{t('The control you are using glows.')}</Text> : null}
 
           <Rule />
           <UiSizePicker size={st.ui} onPick={(k) => g.setUiSize(k)} />
@@ -93,23 +91,13 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
             </View>
           </>) : null}
 
-          {st.look !== null ? (<>
-            <Rule />
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-              <Icon e="house" size="md" color={T.ink2} />
-              <Text style={[type.label('base'), { flex: 1 }]} numberOfLines={1}>{t('New look')}</Text>
-              <View style={{ width: u(104) }}><Toggle icon="star" label={t('New look')} on={st.look} onPress={() => g.setLook(!st.look)} /></View>
-            </View>
-            {st.look !== DOLL ? <Text style={type.body('sm')}>{t('The city changes now, the menus at the next start.')}</Text> : null}
-          </>) : null}
-
           <Rule />
           <LangPicker lang={st.lang} onPick={(l) => g.setLanguage(l)} />
           <Rule />
-          <View style={{ flexDirection: 'row', gap: u(8) }}>
+          <View style={{ gap: u(8) }}>
             <Toggle icon="music" label={t('Music')} on={st.mus} onPress={() => g.toggleMusic()} />
             <Toggle icon={st.snd ? 'sound' : 'mute'} label={t('Sound')} on={st.snd} onPress={() => g.toggleSound()} />
-            <Toggle icon="vibrate" label={t('Vibration')} on={st.vib} onPress={() => g.toggleVibrate()} />
+            {canVibrate(st.touch) ? <Toggle icon="vibrate" label={t('Vibration')} on={st.vib} onPress={() => g.toggleVibrate()} /> : null}
           </View>
           {st.tips ? (<>
             <Rule />
@@ -162,12 +150,14 @@ const LangPicker = ({ lang, onPick }: { lang: Lang; onPick: (l: Lang) => void })
 );
 /** A hairline between groups: the groups are their contents, no headings. */
 const Rule = () => <View style={{ height: u(1), backgroundColor: T.line, marginVertical: u(4) }} />;
+/** Whether this device has a motor to buzz: phones do; tablets from Apple, computers and iOS browsers don't. */
+const canVibrate = (touch: boolean) => Platform.OS === 'web' ? touch && typeof navigator !== 'undefined' && 'vibrate' in navigator : !(Platform.OS === 'ios' && Platform.isPad);
 /** An on/off switch row: cyan when on, quiet when off. */
 const Toggle = ({ label, on, onPress, icon }: { label: string; on: boolean; onPress: () => void; icon: string }) => (
-  <Press accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress} style={(ps) => [{ flex: 1, minHeight: u(TOUCH), borderRadius: u(r.sm), flexDirection: 'row', alignItems: 'center', gap: u(9), paddingHorizontal: u(12), borderWidth: 1,
+  <Press accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress} style={(ps) => [{ minHeight: ut(TOUCH), borderRadius: u(r.sm), flexDirection: 'row', alignItems: 'center', gap: u(9), paddingHorizontal: u(12), borderWidth: 1,
     backgroundColor: on ? `${T.cyan}12` : T.well, borderColor: on ? `${T.cyan}77` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line }, DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed }) : null, { transform: [{ translateY: u(ps.pressed ? 1 : 0) }] }]}>
     <Icon e={icon} size="md" color={on ? ON : T.muted} />
-    <View style={{ flex: 1 }} />
+    <Text style={[type.label('base'), { flex: 1 }]}>{label}</Text>
     <View style={{ width: u(30), height: u(18), borderRadius: u(9), padding: u(2), backgroundColor: on ? (DOLL ? T.mint : T.cyan) : DOLL ? A.black(0.4) : A.white(0.14), alignItems: on ? 'flex-end' : 'flex-start' }}>
       <View style={{ width: u(14), height: u(14), borderRadius: u(7), backgroundColor: on ? T.bg : T.ink2 }} />
     </View>

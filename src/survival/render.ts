@@ -1632,7 +1632,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       if (lid && LID_HIDES.has(tm) && !lid.has({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE })) continue;
       // The geometry is already on the GPU; only the walls-down factors and the gate signs are worked out here.
       if (tm === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, tm !== '#', storiesAt(d, x, y));
-      else if (tm === 'G') sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
+      else if (tm === 'G' && !v.scene) sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
     }
   // Roof gear without 3D (decision 174): ladders as two rails up the wall, cables as a sagging line between masts.
   // Ladders (decision 177): safety yellow over a near-black outline, so they stand out on every wall; at night their
@@ -2068,7 +2068,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const susp0 = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         if (!hidden) {
           // In a booth its floor is under you, not the pavement.
-          if (L) { if (bk < 0.5) sig.youDisc(L, cc, me.h + sink, susp0, now); }
+          if (v.scene) { /* no ring under you on the title */ } else if (L) { if (bk < 0.5) sig.youDisc(L, cc, me.h + sink, susp0, now); }
           else {
           // Selection disc under you, coloured like the plumbob.
           const col = susp0 >= 100 ? dangerRGB : susp0 >= 50 ? '255,176,46' : '61,220,132';
@@ -2080,7 +2080,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         // Feet to marker, as the canvas has it: 33 units over you, 20 lying down, over the rim in a dumpster.
-        if (L && !s.stay) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep ? 0.36 : inBin ? 0.56 + 0.1 * peekK : 0.72), susp0, now, !!v.calm);
+        if (L && !s.stay && !v.scene) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep ? 0.36 : inBin ? 0.56 + 0.1 * peekK : 0.72), susp0, now, !!v.calm);
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
           if (!s.stay && !L) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
@@ -2185,7 +2185,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     grd.addColorStop(0, `rgba(${col},0)`); grd.addColorStop(1, `rgba(${col},${a})`);
     ctx.fillStyle = grd; ctx.fillRect(0, 0, v.w, v.h);
   }
-  for (const o of overlays) o();
+  // No signs, name plates or markers over the title: only the street and its people.
+  if (!v.scene) for (const o of overlays) o();
   // Speech bubbles.
   for (const b of bubbles) {
     if (now > b.until) continue;

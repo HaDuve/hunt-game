@@ -420,7 +420,7 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
       <Press noFocus accessibilityLabel={t('Close leaderboard')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeBoard()} />
       <FocusLevel.Provider value={3}>
         <View style={[panel, { width: '100%', maxWidth: u(maxWidth), maxHeight: u(maxHeight * 0.8), padding: u(14), gap: u(10), overflow: 'hidden' }]}>
-          <SheetHead title={t('Leaderboard')} icon="crown" kicker={t('Best runs')} right={<CloseBtn onPress={() => g.closeBoard()} />} />
+          <SheetHead title={t('Leaderboard')} icon="crown" right={<CloseBtn onPress={() => g.closeBoard()} />} />
           <View style={{ flexDirection: 'row', gap: u(6) }}>
             {tabs.map((tm) => (
               <Press key={tm.k} accessibilityRole="tab" accessibilityState={{ selected: b.kind === tm.k }} accessibilityLabel={tm.label} onPress={() => g.openBoard(tm.k)} autoFocus={b.kind === tm.k}

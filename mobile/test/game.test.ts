@@ -295,14 +295,15 @@ describe('entrance', () => {
     expect(g.screen).toBe('none');
   });
 
-  it('perks: loadout keeps at most the slot count, oldest out first, and is saved', () => {
+  it('perks: loadout keeps at most the slot count: one too many changes nothing and says so; it is saved', () => {
     g.meta.perks = ['bottle', 'burner', 'gobag'] as never;
     g.meta.slots = 2; g.meta.loadout = [];
-    for (const k of g.meta.perks) g.togglePerk(k);
-    expect(g.meta.loadout).toEqual(g.meta.perks.slice(1));
+    expect(g.meta.perks.map((k) => g.togglePerk(k))).toEqual([true, true, false]);
+    expect(g.meta.loadout).toEqual(g.meta.perks.slice(0, 2));
     expect(JSON.parse(store.m.get('survive.meta')!).loadout).toEqual(g.meta.loadout);
     g.togglePerk(g.meta.perks[1]);
-    expect(g.meta.loadout).toEqual([g.meta.perks[2]]);
+    expect(g.meta.loadout).toEqual([g.meta.perks[0]]);
+    expect(g.togglePerk(g.meta.perks[2])).toBe(true);
   });
 });
 

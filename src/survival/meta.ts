@@ -21,7 +21,7 @@ export const randomLook = (r: () => number): Appearance => ({
 /** Passers-by without a name: a woman or a man, from the look they rolled. */
 export const stranger = (r: () => number): Appearance => { const a = randomLook(r); return { ...a, fem: (a.skin + a.hair + a.len) % 2 === 0, beard: a.beard && (a.skin + a.hair + a.len) % 2 === 1 }; };
 const FIRST = ['Mara', 'Jonas', 'Ines', 'Kofi', 'Lena', 'Tariq', 'Yuki', 'Bram', 'Noor', 'Emil', 'Zara', 'Otto', 'Priya', 'Lucas', 'Aiko', 'Mateo', 'Sana', 'Felix', 'Rosa', 'Idris', 'Hana', 'Theo', 'Amaru', 'Greta'];
-const HUNTER = ['Vex', 'Kane', 'Moss', 'Rook', 'Slate', 'Dray', 'Holt', 'Crane', 'Voss', 'Pike', 'Mercer', 'Lark', 'Shaw', 'Brandt', 'Quill', 'Ash'];
+export const HUNTER = ['Vex', 'Kane', 'Moss', 'Rook', 'Slate', 'Dray', 'Holt', 'Crane', 'Voss', 'Pike', 'Mercer', 'Lark', 'Shaw', 'Brandt', 'Quill', 'Ash'];
 /** Women's and men's names take turns in `FIRST`, but for the last pair. */
 const womansName = (i: number) => (i < 22 ? i % 2 === 0 : i === 23);
 /** A person: a name, and a look that goes with it. */
@@ -30,9 +30,9 @@ export const hunterName = (r: () => number) => HUNTER[Math.floor(r() * HUNTER.le
 
 // ---------- you (decision 131) ----------
 /** Your street handle for the next run, and the colour of your hoodie: chosen on the first briefing screen. */
-export const ALIASES = ['Vanta', 'Static', 'Moth', 'Cipher', 'Nyx', 'Wren', 'Halo', 'Kestrel', 'Zero', 'Echo', 'Juno', 'Fennec', 'Onyx', 'Sable', 'Pixel', 'Drift', 'Jinx', 'Neon', 'Ghost', 'Corvid', 'Hex', 'Sparrow', 'Null', 'Velvet'] as const;
+export const ALIASES = ['Vanta', 'Nyx', 'Wren', 'Halo', 'Kestrel', 'Zero', 'Echo', 'Juno', 'Onyx', 'Sable', 'Pixel', 'Drift', 'Jinx', 'Neon', 'Ghost', 'Hex'] as const;
 /** The nine hackers to pick from (cast.ts), by their signature colour. `hood` indices point in here. None is coral (the hunters' colour). */
-export const HOODS: readonly { name: string; role: string; c: string }[] = HACKERS.map((h) => ({ name: h.name, role: h.role, c: h.c }));
+export const HOODS: readonly { name: string; c: string }[] = HACKERS.map((h) => ({ name: h.name, c: h.c }));
 /** Indices past the roster (old or broken saves) fold onto the first hacker. */
 const foldHood = (i: number) => (typeof i === 'number' && i >= 0 && i < HACKERS.length ? i : 0);
 export type You = { alias: string; hood: number };

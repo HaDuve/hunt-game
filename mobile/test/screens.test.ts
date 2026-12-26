@@ -205,7 +205,7 @@ describe('the threat screen and the city map render (#54)', () => {
     const l = g.lineup!;
     expect(lineup).toContain('The hunters');
     for (let i = 1; i < l.cast.length; i++) if (l.cast[i].rank === 1) expect(lineup.indexOf(l.cast[0].name)).toBeLessThan(lineup.indexOf(l.cast[i].name));
-    expect(l.cast.length + [...lineup.matchAll(/>\+(\d+)</g)].reduce((a, m) => a + +m[1], 0)).toBe(l.total);
+    expect(l.cast.length + [...lineup.matchAll(/>\+(\d+) rookies?</g)].reduce((a, m) => a + +m[1], 0)).toBe(l.total);
     g.showDropMap();
     const drop = render(h(Lineup, { insets }));
     expect(drop).toContain('Hold to deploy');
@@ -272,15 +272,16 @@ describe('the title, save slots and finale render in neon noir (#62)', () => {
     expect(text(html)).toContain('2 of 3 copies out');
     expect(html).toContain('2 city screens show the leak');
   });
-  it('the save slots show the leak pips with their label and the Classified stamp; a full leak says Leaked', async () => {
+  it('the save slots show the leak pips with their label and no stamp; a full leak says Leaked', async () => {
     const { SlotPicker } = await import('../src/ui/Campaign');
     g.meta.you = { alias: 'Moth', hood: 2 }; g.meta.runs = 5; g.meta.crew = crew(2);
     g.openSlots();
     expect(g.screen).toBe('slots');
     let html = render(h(SlotPicker, { insets }));
     expect(html).toContain('2 of 3 copies out');
-    expect(text(html)).toContain('Classified');
+    expect(text(html)).not.toContain('Classified');
     expect(text(html)).not.toContain('Leaked');
+    expect(text(html)).toContain('New save');
     g.meta.crew = crew(3);
     html = render(h(SlotPicker, { insets }));
     expect(html).toContain('3 of 3 copies out');

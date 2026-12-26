@@ -33,14 +33,13 @@ export const snapUi = (v: number): number => +(Math.round(Math.min(UI_MAX, Math.
 const parseUi = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) ? snapUi(v) : typeof v === 'string' && Object.hasOwn(UI_LEGACY, v) ? UI_LEGACY[v] : 1;
 /** `ui`: the interface scale (1 = Default). `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it.
  *  `lang`: German or English (i18n.ts), the device's language until the player picks one. */
-export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang;
-  /** The new city look (dollhouse/look.ts): the player's choice, or nothing while they haven't made one (then it is on). */ look?: boolean };
+export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang };
 /** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. */
 export const parseSettings = (raw: string | null, finePointer = false): Settings => {
   let o: Partial<Settings> = {};
   try { o = (JSON.parse(raw ?? '{}') ?? {}) as Partial<Settings>; } catch { /* a broken save: defaults */ }
   const controls: Controls = o.controls === 'thumbs' ? 'thumbs' : 'tap';
-  return { controls, ui: parseUi(o.ui), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang(), ...(typeof o.look === 'boolean' ? { look: o.look } : {}) };
+  return { controls, ui: parseUi(o.ui), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang() };
 };
 const parseTips = (raw: string | null): Set<string> => {
   try { return new Set<string>(JSON.parse(raw ?? '[]') as string[]); } catch { return new Set<string>(); }

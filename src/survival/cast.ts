@@ -5,29 +5,29 @@ import { localize } from './i18n';
 
 /** One of the nine hackers. `c` is their signature colour: name plates, map pings, the pick screen. Never the danger red. */
 export type Hacker = {
-  key: 'cipher' | 'tinker' | 'oracle' | 'riot' | 'relic' | 'glitch' | 'static' | 'moth' | 'relay'; name: string; role: string; c: string;
+  key: 'cipher' | 'tinker' | 'oracle' | 'riot' | 'relic' | 'glitch' | 'static' | 'moth' | 'relay'; name: string; c: string;
   skin: string; hair: string; top: string; trim: string; legs: string; boots: string; glow: string; glow2: string;
 };
 /** Saves keep the index, so the order only grows at the end (Cipher took over slot 0 from Prism, Dec 2026). */
 export const HACKERS: readonly Hacker[] = localize([
   // Swept brown hair, a wide visor, a purple tech jacket with cyan circuits, a glowing holo-cube spinning over one hand.
-  { key: 'cipher', name: 'Cipher', role: 'Holo-coder', c: '#b77bff', skin: '#e8b894', hair: '#3a2a22', top: '#4a2c7e', trim: '#2ee6ff', legs: '#1b1c26', boots: '#1b1c26', glow: '#4dffc8', glow2: '#ff4fd8' },
+  { key: 'cipher', name: 'Cipher', c: '#b77bff', skin: '#e8b894', hair: '#3a2a22', top: '#4a2c7e', trim: '#2ee6ff', legs: '#1b1c26', boots: '#1b1c26', glow: '#4dffc8', glow2: '#ff4fd8' },
   // Yellow jumpsuit with teal panels, orange beanie, goggles, a rig of antennas and a dish on the back, a keyboard on a strap.
-  { key: 'tinker', name: 'Tinker', role: 'Rig tinkerer', c: '#f2b632', skin: '#f0c49e', hair: '#e0682a', top: '#e6b422', trim: '#2f8f8a', legs: '#e0a91f', boots: '#7a4a2e', glow: '#8dffb0', glow2: '#ffcf5a' },
+  { key: 'tinker', name: 'Tinker', c: '#f2b632', skin: '#f0c49e', hair: '#e0682a', top: '#e6b422', trim: '#2f8f8a', legs: '#e0a91f', boots: '#7a4a2e', glow: '#8dffb0', glow2: '#ffcf5a' },
   // Dreadlocks with cyan beads, a cyber eyepiece, a long dark coat with cyan seams, a chrome arm and an open laptop.
-  { key: 'oracle', name: 'Oracle', role: 'Netrunner', c: '#2ee6ff', skin: '#6e4630', hair: '#17110d', top: '#1c2b3d', trim: '#2ee6ff', legs: '#141c27', boots: '#232a33', glow: '#2ee6ff', glow2: '#9ff6ff' },
+  { key: 'oracle', name: 'Oracle', c: '#2ee6ff', skin: '#6e4630', hair: '#17110d', top: '#1c2b3d', trim: '#2ee6ff', legs: '#141c27', boots: '#232a33', glow: '#2ee6ff', glow2: '#9ff6ff' },
   // Red jacket with acid chevrons, a gas mask over the face and headphones, cargo pants with knee armour, a handheld rig and a spider drone.
-  { key: 'riot', name: 'Riot', role: 'Drone runner', c: '#8dff3a', skin: '#d9a07a', hair: '#1d1a18', top: '#b8282e', trim: '#b6ff3a', legs: '#4a4436', boots: '#3a2e24', glow: '#8dff3a', glow2: '#d4ff9a' },
+  { key: 'riot', name: 'Riot', c: '#8dff3a', skin: '#d9a07a', hair: '#1d1a18', top: '#b8282e', trim: '#b6ff3a', legs: '#4a4436', boots: '#3a2e24', glow: '#8dff3a', glow2: '#d4ff9a' },
   // Grey hair and stubble, green code goggles, cables in the hair, a worn black coat with magenta trim, a chunky old keyboard.
-  { key: 'relic', name: 'Relic', role: 'Old-school coder', c: '#5a8cff', skin: '#d6a486', hair: '#c4c2bc', top: '#2c2a26', trim: '#ff3fb4', legs: '#3c3c2c', boots: '#2a2a2e', glow: '#3dff8a', glow2: '#2ee6ff' },
+  { key: 'relic', name: 'Relic', c: '#5a8cff', skin: '#d6a486', hair: '#c4c2bc', top: '#2c2a26', trim: '#ff3fb4', legs: '#3c3c2c', boots: '#2a2a2e', glow: '#3dff8a', glow2: '#2ee6ff' },
   // Purple side-cut mohawk, a cyan visor, a cropped yellow jacket over a black top, cyber arm, a tablet throwing a screen.
-  { key: 'glitch', name: 'Glitch', role: 'Data thief', c: '#ff4fd8', skin: '#e9b08e', hair: '#b03cff', top: '#f5c21b', trim: '#ff4fd8', legs: '#1e1d2a', boots: '#1e1d2a', glow: '#2ee6ff', glow2: '#ff4fd8' },
+  { key: 'glitch', name: 'Glitch', c: '#ff4fd8', skin: '#e9b08e', hair: '#b03cff', top: '#f5c21b', trim: '#ff4fd8', legs: '#1e1d2a', boots: '#1e1d2a', glow: '#2ee6ff', glow2: '#ff4fd8' },
   // A helmet with a screen for a face, antennas, a lime jacket with pink glyphs, a dish and a scanner on the hip, a radio in hand.
-  { key: 'static', name: 'Static', role: 'Signal jammer', c: '#e8eef8', skin: '#c89a78', hair: '#1a1b20', top: '#c2e02a', trim: '#ff3fa0', legs: '#1e2024', boots: '#2a2a2e', glow: '#3dff7a', glow2: '#ff3fa0' },
+  { key: 'static', name: 'Static', c: '#e8eef8', skin: '#c89a78', hair: '#1a1b20', top: '#c2e02a', trim: '#ff3fa0', legs: '#1e2024', boots: '#2a2a2e', glow: '#3dff7a', glow2: '#ff3fa0' },
   // Teal bob, steel jaw and one lit eye, a plum bomber lined in teal over ribbed knit, orange toe caps, a moth drone.
-  { key: 'moth', name: 'Moth', role: 'Signal thief', c: '#ff8a4a', skin: '#c98f6e', hair: '#1f7f88', top: '#54336e', trim: '#1f8f94', legs: '#5a5648', boots: '#4a3024', glow: '#2ee6ff', glow2: '#ffae3a' },
+  { key: 'moth', name: 'Moth', c: '#ff8a4a', skin: '#c98f6e', hair: '#1f7f88', top: '#54336e', trim: '#1f8f94', legs: '#5a5648', boots: '#4a3024', glow: '#2ee6ff', glow2: '#ffae3a' },
   // Locs tied high under brass goggles, a petrol coat lined in orange, a field radio, aerials and a dish on the pack.
-  { key: 'relay', name: 'Relay', role: 'Field radio', c: '#4fe3a0', skin: '#7d4e34', hair: '#2e211d', top: '#1c6470', trim: '#d9762c', legs: '#4a2f30', boots: '#54301f', glow: '#4dffc0', glow2: '#ffc847' },
+  { key: 'relay', name: 'Relay', c: '#4fe3a0', skin: '#7d4e34', hair: '#2e211d', top: '#1c6470', trim: '#d9762c', legs: '#4a2f30', boots: '#54301f', glow: '#4dffc0', glow2: '#ffc847' },
 ]);
 /** The hoodie colours the six-colour picker used before (saves and old crews still carry them): each maps to the nearest hacker. */
 const LEGACY: Record<string, number> = { '#d42bb8': 0, '#7a4be0': 0, '#d4a12b': 1, '#2bb3d4': 2, '#7fcf2b': 3, '#8a93a6': 3 };
