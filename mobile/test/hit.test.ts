@@ -390,4 +390,29 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     g.hover(at); g.noteInput({ kind: 'pad', fresh: true });
     expect(g.shown()?.hover).toBeUndefined();
   });
+
+  it('on the ground the pill stands over the middle of the glowing cell, wherever you or the mouse are in it', () => {
+    const nm = grid(g.s); g.s.hunters = []; g.s.npcs = []; g.s.clues = []; g.s.runner.needs.energy = 20;
+    const lawn = nm.FLOOR.find((p) => nm.rows[Math.floor(p.y / SCALE)][Math.floor(p.x / SCALE)] === 'P')!, c = cellOf(lawn);
+    const tiles = nm.FLOOR.filter((p) => cellOf(p).x === c.x && cellOf(p).y === c.y), x = { kind: 'spot' as const, p: lawn, spot: 'park' };
+    const mid = () => toScreen(g.view, c.x + 0.5, c.y + 0.5);
+    for (const at of [tiles[0], tiles[tiles.length - 1]]) for (const near of [true, false]) for (const hover of [true, false]) {
+      g.s.runner.pos = { ...at }; clk.advance(300, g); g.hover(hover ? toScreen(g.view, c.x + 0.2, c.y + 0.7) : null);
+      const p = g.markAt({ step: {} as never, left: 0, progress: null, on: { ...x, p: at }, near, hover })!;
+      expect(p.x).toBeCloseTo(mid().x, 3); expect(mid().y - p.y).toBeCloseTo((40 * g.view.tw) / 64, 3);
+    }
+  });
+
+  it('walking over a lawn, its next cell takes the pill over only once it is clearly nearer', () => {
+    const nm = grid(g.s); g.s.hunters = []; g.s.npcs = []; g.s.clues = [];
+    const lawn = (x: number, y: number) => nm.rows[y]?.[x] === 'P';
+    const y = nm.rows.findIndex((r) => /PP/.test([...r].join(''))), x = [...nm.rows[y]].findIndex((_, i) => lawn(i, y) && lawn(i + 1, y));
+    const edge = (x + 1) * SCALE, py = y * SCALE + SCALE / 2;
+    const at = (px: number) => { g.s.runner.pos = { x: px, y: py }; const t = g.actTargets().find((q) => q.kind === 'spot' && q.spot === 'park'); return t?.kind === 'spot' ? cellOf(t.p).x : null; };
+    expect(at(edge - 2)).toBe(x);
+    expect(at(edge + 0.5)).toBe(x);
+    expect(at(edge + 2)).toBe(x + 1);
+    expect(at(edge - 0.5)).toBe(x + 1);
+    expect(at(edge - 2)).toBe(x);
+  });
 });

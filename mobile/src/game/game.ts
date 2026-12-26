@@ -713,6 +713,8 @@ export class Game {
     const hm = this.hoverMark(now), tm = hm?.hover ? null : (hm ?? this.mark(now))?.on;
     if (tm?.kind === 'npc') out.push({ kind: 'npc', id: tm.id, col: W, k: 0.9 });
     else if (tm?.kind === 'spot') out.push({ kind: 'spot', p: tm.p, shape: this.shapeOf(tm.ref), col: W, k: 0.9 });
+    else if (tm?.kind === 'hunter') out.push({ kind: 'hunter', id: tm.id, col: W, k: 0.9 });
+    else if (tm?.kind === 'rival') { const x = s.rivals?.[tm.id]; if (x) out.push({ kind: 'rival', id: tm.id, col: rivalColour(x), k: 0.9 }); }
     const h = this.hoverHit();
     if (h) {
       if (h.kind === 'hunter') out.push({ kind: 'hunter', id: h.id, col: NEON.danger, k: 1 });
@@ -1288,6 +1290,8 @@ export class Game {
     drive(this.s, null);
     this.emit();
   }
+  /** Which cell of a lawn or sidewalk was last offered, by kind of spot: kept until another is clearly nearer. */
+  private floorHeld = new Map<string, Pos>();
   /** Everything within reach that has a next step, nearest first (held steady by orderNearby): people in sight, the crew,
    *  and each kind of spot once (a café's many cells are one thing). Fences and roads out aren't here: you run into them. */
   actTargets(): ActTarget[] {
@@ -1303,7 +1307,7 @@ export class Game {
     }
     // Your closest friend in reach comes before the strangers beside them; not in a chase, where the bin is what saves you.
     const pal = inChase(s) ? null : out.reduce<ActTarget | null>((b, x) => (this.tie(x) > (b ? this.tie(b) : 0) ? x : b), null);
-    const spots = new Map<string, ActTarget>();
+    const spots = new Map<string, ActTarget & { by: number }>();
     const here = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) }, inRoom = !!room;
     for (let cy = here.y - 2; cy <= here.y + 2; cy++) for (let cx = here.x - 2; cx <= here.x + 2; cx++) {
       const p = { x: cx * SCALE + SCALE / 2, y: cy * SCALE + SCALE / 2 };
@@ -1311,17 +1315,20 @@ export class Game {
       // A room's things only from inside it or at its door, and inside a room only its own: never through a wall (decision 137).
       if (INDOOR.has(g.rows[cy][cx] as Cell) ? !roomInReach(g, { x: cx, y: cy }, r.pos) : inRoom) continue;
       if (INDOOR.has(g.rows[cy][cx] as Cell)) {
-        for (const x of room ? this.pieces(p) : [this.bestPiece(p)]) if (x) spots.set(thingKey(x), { ...x, d: room ? 0 : dist(x.p, r.pos) });
+        for (const x of room ? this.pieces(p) : [this.bestPiece(p)]) if (x) { const d = room ? 0 : dist(x.p, r.pos); spots.set(thingKey(x), { ...x, d, by: d }); }
         continue;
       }
       // Each object on its own (QA, Dec 2026): a ladder next to a bin is two things. The floor's own spots stay the cell's.
       for (const x of spotsNear(s, p)) {
         const d = dist(x.at, r.pos), ref = OBJECT_SPOTS.has(x.spot) ? refOf(x, p) : undefined, k = `${x.spot}:${ref?.dest ?? ''}`, was = spots.get(k);
-        if (d > ACT_REACH || (x.spot === 'part' && d > PART_REACH) || (was && was.d <= d)) continue;
-        spots.set(k, { kind: 'spot', p: ref?.p ?? p, spot: x.spot, ref, d });
+        // The next cell of the same lawn takes the pill over only once it is clearly nearer (decision 228).
+        const held = this.floorHeld.get(k), by = !ref && held && eqPos(held, p) ? d - ACT_HOLD : d;
+        if (d > ACT_REACH || (x.spot === 'part' && d > PART_REACH) || (was && was.by <= by)) continue;
+        spots.set(k, { kind: 'spot', p: ref?.p ?? p, spot: x.spot, ref, d, by });
       }
     }
-    out.push(...spots.values());
+    this.floorHeld = new Map([...spots].flatMap(([k, x]) => (x.kind === 'spot' && !x.ref ? [[k, x.p] as const] : [])));
+    out.push(...[...spots.values()].map(({ by: _, ...x }) => x));
     const el = liftable(s);
     if (el && g.lineOfSight(r.pos, el.pos)) out.push({ kind: 'hunter', id: el.id, d: dist(el.pos, r.pos) });
     if (!up) for (const x of drawnRivals) {
@@ -1429,11 +1436,10 @@ export class Game {
     else if (x.kind === 'rival') at = body(drawnRivals, x.id);
     else {
       const pts = this.shapeOf(x.ref)?.flat();
-      // The floor's own spots (a lawn, a room, your part) are where you stand: the mark sits over your head, or by the
-      // mouse that points at them.
-      if (m.near && !pts?.length) { const p = this.cellOnScreen(x.p); return { x: p.x, y: p.y - 12 * scale }; }
-      const me = m.hover && this.hoverPt ? { x: this.hoverPt.x, y: this.hoverPt.y + 28 * scale } : this.meOnScreen();
-      at = pts?.length ? { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) } : { x: me.x, y: me.y - 40 * scale };
+      if (pts?.length) at = { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) };
+      // The floor's own spots (a lawn, a room, your part): over the middle of the cell that glows, a body's height up, so
+      // neither your steps nor the mouse move it (decision 228).
+      else { const c = cellOf(x.p), p = this.cellOnScreen({ x: (c.x + 0.5) * SCALE - 0.5, y: (c.y + 0.5) * SCALE - 0.5 }); at = { x: p.x, y: p.y - 40 * scale }; }
     }
     return at;
   }

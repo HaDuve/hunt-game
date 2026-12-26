@@ -2095,7 +2095,6 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // The house you spend the night in comes off entirely: its room stands in its place (dollhouse/rooms.ts `home`).
   if (more.home) RS.wallN.set(d.kind * 4096 + more.home.y * 64 + more.home.x, 0);
   if (L) {
-    if (target) sig.target(L, target, me.h, now);
     for (const b of beams) { L.beam(b.fan.map(tileToCell), 1); if (inBeam(s, b.h, r.pos) && !runnerHidden(s)) { const c = tileToCell(b.h.pos); L.bit('glow', c.x, c.y, 0.3, 0.55 + 0.08 * Math.sin(now / 90), '#ffe9bf', 1); L.bit('spark', c.x, c.y, 0.3, 0.24, '#fff4da', 1, now / 1400, 1, 1); } }
     if (s.drone && !s.travel) sig.drone3(L, s.drone, me.h, now);
     if (r.stun && !s.travel) sig.stun3(L, tileToCell(me.pos), me.h, now);
@@ -2163,15 +2162,6 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       hunters: drawnHunters, npcs: drawnNpcs.filter((n) => { const q = s.npcs[n.id]; return !!q && Math.hypot(q.pos.x - r.pos.x, q.pos.y - r.pos.y) <= JOKER_FX.gift.range; }), seen,
       ghost: (p, alpha) => figure(ctx, v, p, r.look, DECOY_POSE, 0.31, { alpha, big: true, hood: RS.runnerHood }),
     }, s);
-  }
-  // What you tapped: pulsing ring so you can see it while choosing.
-  if (target && !L) {
-    const c = tileToCell(target), p = toScreen(v, c.x, c.y);
-    const k = (now / 900) % 1;
-    ctx.strokeStyle = `rgba(80,150,255,${1 - k})`; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, (10 + k * 14) * scale, (5 + k * 7) * scale, 0, 0, 7); ctx.stroke();
-    ctx.strokeStyle = '#4a8bff'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, 10 * scale, 5 * scale, 0, 0, 7); ctx.stroke();
   }
   // Danger: the screen edges glow while you're being chased or watched.
   const chase = huntK > 0, watch = watchK;
