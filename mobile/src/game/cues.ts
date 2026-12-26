@@ -38,7 +38,6 @@ const RULES: Rule[] = localize([
   [/No safehouse in this district/u, no('NO SAFEHOUSE HERE')],
   [/No hunter here is free/u, no('NO TAKERS')],
   [/No shard signals left/u, no('NO SIGNALS LEFT')],
-  [/is full\.$/u, no('DECK FULL')],
   [/Nothing left to sell/u, no('SOLD OUT')],
   [/still a hacker hoodie|still hacker gear|No wash makes a hacker hoodie/u, no('STILL A HACKER')],
   [/Safe till morning\. You get up on your own/u, no('ASLEEP TILL MORNING')],

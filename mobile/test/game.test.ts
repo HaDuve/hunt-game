@@ -576,6 +576,57 @@ describe('hud', () => {
     expect(Date.now() - g.jokerTook).toBeLessThan(1000);
   });
 
+  describe('a draft with a full deck (decision 215)', () => {
+    const offer = () => {
+      deployed();
+      clk.advance(CINE.ms + 300, g);
+      g.skipTips(); g.tip = null;
+      g.s.jokers = ['smoke', 'reveal', 'decoy'];
+      g.s.draft = ['coffee', 'scan', 'mask'];
+      clk.advance(100, g);
+      expect(g.jOpen).toBe(true);
+    };
+    it('asks which hack to replace after you pick; a double tap never answers it', () => {
+      offer();
+      g.selectJoker('draft', 1); g.confirmJoker();
+      expect(g.jOpen).toBe(true);
+      expect(g.jSel).toEqual({ kind: 'hand', i: 0, swap: 1 });
+      g.confirmJoker();
+      expect(g.s.jokers).toEqual(['smoke', 'reveal', 'decoy']);
+      clk.advance(500, g);
+      g.selectJoker('hand', 2); g.confirmJoker();
+      expect(g.s.jokers).toEqual(['smoke', 'reveal', 'scan']);
+      expect(g.s.draft).toBeNull();
+      expect(g.jOpen).toBe(false);
+    });
+    it('skip keeps the deck, before or after you pick one', () => {
+      offer();
+      g.selectJoker('draft', 1); g.confirmJoker(); g.skipDraft();
+      expect(g.s.jokers).toEqual(['smoke', 'reveal', 'decoy']);
+      expect(g.s.draft).toBeNull();
+      expect(g.jOpen).toBe(false);
+    });
+    it('back goes to the new hacks first, then closes and keeps the offer', () => {
+      offer();
+      g.selectJoker('draft', 1); g.confirmJoker();
+      expect(g.back()).toBe(true);
+      expect(g.jSel).toEqual({ kind: 'draft', i: 1 });
+      expect(g.back()).toBe(true);
+      expect(g.jOpen).toBe(false);
+      expect(g.s.draft).toHaveLength(3);
+    });
+    it('a controller\'s letters pick, replace and skip', () => {
+      offer();
+      expect(g.hackLetters().map((x) => x.kind)).toEqual(['draft', 'draft', 'draft', 'hand', 'hand', 'hand', 'skip']);
+      g.pressLetter(2); clk.advance(500, g); g.pressLetter(4);
+      expect(g.s.jokers).toEqual(['smoke', 'mask', 'decoy']);
+      g.s.draft = ['coffee', 'scan', 'pills']; g.openJokers();
+      g.pressLetter(6);
+      expect(g.s.jokers).toEqual(['smoke', 'mask', 'decoy']);
+      expect(g.s.draft).toBeNull();
+    });
+  });
+
   it('the dock line shows the hint when idle and the action while busy', () => {
     deployed();
     expect(g.doing()).toMatchObject({ idle: true, icon: '👆' });

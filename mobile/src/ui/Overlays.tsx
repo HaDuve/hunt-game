@@ -49,13 +49,19 @@ const Head = ({ title, icon, kicker, paused, right }: { title: string; icon?: st
 );
 const RoundX = ({ onPress, label = t('Close'), pad }: { onPress: () => void; label?: string; pad?: 'b' | 'lb' }) => <CloseBtn onPress={onPress} label={label} pad={pad} />;
 
-/** Joker overlay (decision 71): pauses the game and lays out your hand; tap a card to read it, confirm to play. */
-export function Jokers({ maxWidth }: { maxWidth: number }) {
+/** A phone on its side: the new hacks and your deck sit side by side, and the buttons share a row. */
+const SHORT = 560;
+/** Joker overlay (decision 71): pauses the game and lays out your hand; tap a card to read it, confirm to play. The cards
+ *  scroll if they must; the buttons under them always show. */
+export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: number; height: number }) {
   const g = useGameObj();
-  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)), live: x.s.jokers.map((k) => jokerRunning(x.s, k)) } : null);
+  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, skip: x.canSkip(), burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)), live: x.s.jokers.map((k) => jokerRunning(x.s, k)) } : null);
   // A controller presses a card's own letter (decision 205): no ring here, and new hacks come before your deck.
   const letters = useGame((x) => x.jOpen && x.lettersOn);
   useEffect(() => { nav.setMuted(letters); return () => nav.setMuted(false); }, [letters]);
+  // A full deck asks which hack the new one replaces (decision 215): the ring goes down to your deck.
+  const swap = j?.sel?.swap;
+  useEffect(() => { if (swap !== undefined) nav.refocus(); }, [swap]);
   // A mouse over a card previews its text without picking it (W1 "jokers hover preview").
   const [peek, setPeek] = useState<{ kind: 'hand' | 'draft'; i: number } | null>(null);
   if (!j) return null;
@@ -63,16 +69,18 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
   const pk = peek && (peek.kind === 'draft' ? j.draft?.[peek.i] : j.hand[peek.i]);
   const info = pk ? JOKER_INFO[pk] : sel ? JOKER_INFO[sel] : null;
   const card = (k: (typeof j.hand)[number], kind: 'hand' | 'draft', i: number) => {
-    const on = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k], wait = kind === 'hand' ? j.wait[i] : 0;
+    const picked = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k], wait = kind === 'hand' && swap === undefined ? j.wait[i] : 0;
+    // While you replace one: the new hack stays lit, the old one that goes is red.
+    const goes = picked && swap !== undefined, on = picked || (kind === 'draft' && swap === i), tone = goes ? T.danger : T.amber;
     return (
-      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={on} onFocusPad={() => g.selectJoker(kind, i)} padPress={() => { if (!wait) { g.selectJoker(kind, i); g.confirmJoker(); } }} sound="none"
+      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={picked} onFocusPad={() => g.selectJoker(kind, i)} padPress={() => { if (!wait) { g.selectJoker(kind, i); g.confirmJoker(); } }} sound="none"
         onHoverIn={() => setPeek({ kind, i })} onHoverOut={() => setPeek((p) => (p && p.kind === kind && p.i === i ? null : p))}
         style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
-          on ? { backgroundColor: `${T.amber}14`, borderColor: T.amber, transform: [{ translateY: u(-4) }], boxShadow: `0 10px 24px ${A.black(0.45)}, 0 0 0 1px ${T.amber}33` }
+          on ? { backgroundColor: `${tone}14`, borderColor: tone, transform: [{ translateY: u(-4) }], boxShadow: `0 10px 24px ${A.black(0.45)}, 0 0 0 1px ${tone}33` }
             : { backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.09) : T.wellHi, borderColor: (st as { hovered?: boolean }).hovered ? T.lineHi : T.line, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 14px ${A.black(0.35)}`, transform: [{ translateY: u(st.pressed ? 1 : 0) }] },
-          DOLL ? { ...hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? T.amber : undefined }), ...(on ? { transform: [{ translateY: u(-4) }] } : null) } : null]}>
+          DOLL ? { ...hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? tone : undefined }), ...(on ? { transform: [{ translateY: u(-4) }] } : null) } : null]}>
         {DOLL ? <View pointerEvents="none" style={{ position: 'absolute', left: u(14), right: u(14), top: 0, height: u(4), borderBottomLeftRadius: u(4), borderBottomRightRadius: u(4), backgroundColor: HACK_TONE[JOKER_DEFS[k].rarity] }} /> : null}
-        <View style={DOLL ? token(46, on ? T.amber : undefined) : { width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${T.amber}26` : `${T.amber}12`, borderWidth: 1, borderColor: `${T.amber}${on ? '99' : '44'}` }}><Icon e={inf.icon} size="xl" color={T.amber} /></View>
+        <View style={DOLL ? token(46, on ? tone : undefined) : { width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${tone}26` : `${tone}12`, borderWidth: 1, borderColor: `${tone}${on ? '99' : '44'}` }}><Icon e={inf.icon} size="xl" color={tone} /></View>
         <Text style={word('sm', '800', { textAlign: 'center', lineHeight: u(13.5) })}>{inf.name}</Text>
         <Text style={[type.tele('micro', HACK_TONE[JOKER_DEFS[k].rarity]), { letterSpacing: u(1) }]}>{RARITY[JOKER_DEFS[k].rarity].name.toUpperCase()}</Text>
         <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{JOKER_SHORT[k]}</Text>
@@ -92,30 +100,45 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
     for (let i = 0; i < items.length; i += 3) out.push(items.slice(i, i + 3));
     return out.map((r, i) => <View key={i} style={{ flexDirection: 'row', gap: u(8) }}>{r}{r.length < 3 ? Array.from({ length: 3 - r.length }, (_, k) => <View key={`f${k}`} style={{ flex: 1 }} />) : null}</View>);
   };
+  const side = !!j.draft && height < SHORT && width > 640, grow = side ? { flex: 1 } : undefined;
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: u(10) }, grad(`radial-gradient(120% 70% at 50% 100%, ${A.amber(0.10)}, ${A.void(0.82)} 70%)`), fadeIn(200)]}>
       <Press noFocus accessibilityLabel={t('Close {0}', CAT.joker.many)} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
       <FocusLevel.Provider value={2}>
-      <View style={[panel, { width: '100%', maxWidth: u(maxWidth), padding: u(14), gap: u(10), overflow: 'hidden' }]}>
+      <View style={[panel, { width: '100%', maxWidth: u(side ? Math.min(width, 860) : maxWidth), maxHeight: u(height), padding: u(side ? 10 : 14), gap: u(side ? 4 : 10), overflow: 'hidden' }]}>
         <MicroGrid opacity={0.35} />
-        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker={t('One-shot exploits')} paused right={<RoundX pad={letters ? 'lb' : 'b'} onPress={() => g.closeJokers()} />} />
-        {j.draft ? <><H4>{t('New {0}: pick one', CAT.joker.one)}</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</> : null}
-        <H4>{t('Your {0} · {1}/{2}', DECK.one, j.hand.length, j.size)}</H4>
+        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker={side ? undefined : t('One-shot exploits')} paused={!side} right={<RoundX pad={letters ? 'lb' : 'b'} onPress={() => g.closeJokers()} />} />
+        <ScrollView style={{ flexGrow: 0, flexShrink: 1, marginHorizontal: u(-6) }} contentContainerStyle={{ gap: u(10), paddingHorizontal: u(6), paddingVertical: u(4) }} showsVerticalScrollIndicator={false}>
+        <View style={{ flexDirection: side ? 'row' : 'column', gap: u(side ? 16 : 10) }}>
+        {j.draft ? <View style={[{ gap: u(10) }, side ? { flex: 1 } : null]}><H4>{t('New {0}: pick one', CAT.joker.one)}</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</View> : null}
+        <View style={[{ gap: u(10) }, side ? { flex: 1 } : null]}>
+        <H4>{swap !== undefined ? t('Your {0} is full: pick the {1} to replace', DECK.one, CAT.joker.one) : t('Your {0} · {1}/{2}', DECK.one, j.hand.length, j.size)}</H4>
         {rows([...j.hand.map((k, i) => card(k, 'hand', i)), ...empty])}
+        </View>
+        </View>
         {info && sel ? (
-          <>
             <View style={{ flexDirection: 'row', gap: u(12), alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12), ...(DOLL ? { ...well(HR.key), borderWidth: 0 } : null) }}>
               <Icon e={info.icon} size="xxl" color={T.amber} />
-              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.tele('micro', T.muted), { marginTop: u(2) }]}>{`${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name} · ${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? t('Recompiles 6 h after its effect ends.') : t('Burned when you run it.')}</Text></Text></View>
+              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.tele('micro', T.muted), { marginTop: u(2) }]}>{`${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name} · ${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{swap !== undefined && !pk ? t('{0} takes its place.', JOKER_INFO[j.draft![swap]].name) : j.burner ? t('Recompiles 6 h after its effect ends.') : t('Burned when you run it.')}</Text></Text></View>
             </View>
-            {j.sel!.kind === 'hand' && j.wait[j.sel!.i] ? (
+        ) : null}
+        </ScrollView>
+        {(info && sel) || j.skip ? (
+          <View style={{ flexDirection: side ? 'row' : 'column', gap: u(10), alignItems: side ? 'center' : 'stretch' }}>
+            {!sel ? null : j.sel!.kind === 'hand' && swap === undefined && j.wait[j.sel!.i] ? (
               j.live[j.sel!.i]
-                ? <Btn tier="primary" size="lg" locked={t('Still running: the burner recharges once it ends')} onPress={() => {}}>{t('Running · recharges after it ends')}</Btn>
-                : <Btn tier="primary" size="lg" locked={t('The burner recharges: ready in {0}', fmtWait(j.wait[j.sel!.i]))} onPress={() => {}}>{t('Recharging · ready in {0}', fmtWait(j.wait[j.sel!.i]))}</Btn>
+                ? <Btn style={grow} tier="primary" size="lg" locked={t('Still running: the burner recharges once it ends')} onPress={() => {}}>{t('Running · recharges after it ends')}</Btn>
+                : <Btn style={grow} tier="primary" size="lg" locked={t('The burner recharges: ready in {0}', fmtWait(j.wait[j.sel!.i]))} onPress={() => {}}>{t('Recharging · ready in {0}', fmtWait(j.wait[j.sel!.i]))}</Btn>
             ) : (
-              <Btn tier="primary" size="lg" sound="none" glyph={letters ? undefined : 'a'} onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? t('Load {0}', JOKER_INFO[sel].name) : t('Run {0}', JOKER_INFO[sel].name)}</Btn>
+              <Btn style={grow} tier="primary" size="lg" sound="none" glyph={letters ? undefined : 'a'} onPress={() => g.confirmJoker()}>{swap !== undefined ? t('Replace {0}', JOKER_INFO[sel].name) : j.sel!.kind === 'draft' ? t('Load {0}', JOKER_INFO[sel].name) : t('Run {0}', JOKER_INFO[sel].name)}</Btn>
             )}
-          </>
+            {j.skip ? (
+              <View>
+                <Btn sound="none" onPress={() => g.skipDraft()}>{t('Skip: keep your {0}', DECK.one)}</Btn>
+                {letters ? <View style={{ position: 'absolute', top: u(-6), right: u(-4) }}><Letter i={(j.draft?.length ?? 0) + j.hand.length} /></View> : null}
+              </View>
+            ) : null}
+          </View>
         ) : null}
       </View>
       </FocusLevel.Provider>
