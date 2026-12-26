@@ -4,6 +4,7 @@ import type { Drone } from '../sim';
 import type { Threat } from '../simCore';
 import { SCALE, type Pos } from '../world';
 import { rnd } from '../hackFx';
+import { BOOTH } from '../props';
 import { NEON } from '../neon';
 import { type FxList, STATE, STOREY } from './marks';
 import { PAL } from './look';
@@ -29,12 +30,54 @@ export function youMarker(L: FxList, at: XY, up: number, state: Threat, now: num
   const bob = calm ? 0 : hot ? 0.05 * Math.abs(Math.sin(now / 150)) : 0.018 * Math.sin(now / 420);
   L.toy('marker', at.x, at.y, up + bob, STATE[state], 1, calm ? 0 : 0.5 * Math.sin(now / 900), 1.12);
 }
-/** The line you are hacking in a phone booth (booth.ts), at the phone of the booth in cell `b`. */
-export function boothHack(L: FxList, b: XY, floor: number, now: number, calm: boolean) {
+/** Code climbing: ones and zeroes in columns `at` (cells), from height `lo` to `hi`. */
+function code(L: FxList, at: readonly XY[], lo: number, hi: number, rows: number, now: number, calm: boolean, col: string, r = 0.034) {
+  at.forEach((p, i) => {
+    for (let j = 0; j < rows; j++) {
+      const u = ((calm ? 0 : now / (1500 + 420 * rnd(i, 3))) + j / rows + rnd(i, 4)) % 1;
+      L.bit(rnd(i * 7 + j, Math.floor(calm ? 0 : now / 400)) > 0.5 ? 'one' : 'zero', p.x, p.y, lo + (hi - lo) * u, r, col, Math.min(1, 6 * u, 5 * (1 - u)), 0, 1, 0.9);
+    }
+  });
+}
+/** An alarm lamp's beat: on for a little more than half of each blink. With reduced motion it just stays lit. */
+const blinkOn = (now: number, calm: boolean) => (calm || (now / 420) % 1 < 0.58 ? 1 : 0.12);
+/** The line you are hacking in a phone booth (booth.ts), at the phone of the booth in cell `b`. The booth itself says how deep you are:
+ *  1 the phone's screen flickers, 2 code climbs all the glass and the crown lamp turns cyan, 3 the lamp blinks alarm red. */
+export function boothHack(L: FxList, b: XY, floor: number, now: number, calm: boolean, step = 1) {
+  if (step > 1) {
+    const { a, b: e } = BOOTH, red = step > 2, lamp = red ? NEON.danger : NEON.cyan, on = red ? blinkOn(now, calm) : 1, f = e + 0.04;
+    const cols = [0.2, 0.5, 0.8].map((u) => a + (e - a) * u);
+    code(L, [...cols.map((u) => ({ x: b.x + u, y: b.y + e + 0.02 })), ...cols.map((u) => ({ x: b.x + e + 0.02, y: b.y + u }))], 0.2, 0.78, 5, now, calm, red ? NEON.danger : NEON.cyan);
+    // The crown: both lit faces in the lamp's colour, its glow round the roof and on the pavement.
+    for (const u of [0.15, 0.38, 0.62, 0.85].map((q) => a + (e - a) * q)) { L.bit('block', b.x + u, b.y + f, 0.855, 0.03, lamp, on, 0.46, 1.5, 1); L.bit('block', b.x + f, b.y + u, 0.855, 0.03, lamp, on, -0.46, 1.5, 1); }
+    L.bit('glow', b.x + 0.62, b.y + 0.62, 0.92, 0.5, lamp, 0.85 * on, 0, 1, 1);
+    L.floor('pool', b.x + 0.5, b.y + 0.5, 0, 0.95, lamp, 0.8 * on);
+  }
+
   const sx = b.x + 0.5, sy = b.y + 0.43, q = calm ? 0.5 : 0.5 + 0.5 * Math.sin(now / 90);
   // The phone's little screen flickers and throws bits of code up the glass.
   L.bit('glow', sx, sy, floor + 0.52, 0.17 + 0.03 * q, NEON.cyan, 0.6 + 0.25 * q, 0, 1, 1);
   if (!calm) for (let i = 0; i < 5; i++) { const t = (now / 900 + i / 5) % 1, u = Math.sin(i * 2.4 + Math.floor(now / 900 + i / 5) * 1.7); L.bit('spark', sx + u * 0.11, sy + 0.02, floor + 0.46 + t * 0.26, 0.022, i % 2 ? NEON.magenta : NEON.cyan, Math.sin(t * Math.PI), t * 2, 1, 1); }
+}
+/** The same three stages at a computer or a lectern indoors: `at` its screen (cells), `h` the screen's height. */
+export function deskHack(L: FxList, at: XY, h: number, now: number, calm: boolean, step: number) {
+  const q = calm ? 0.5 : 0.5 + 0.5 * Math.sin(now / 90), red = step > 2, col = red ? NEON.danger : NEON.cyan, on = red ? blinkOn(now, calm) : 1;
+  const side = (r: number): XY => ({ x: at.x + RX * r, y: at.y + RY * r });
+  if (step === 1) {
+    L.bit('glow', at.x, at.y, h, 0.24 + 0.04 * q, col, 0.7 + 0.3 * q, 0, 1, 1);
+    if (!calm) for (let i = 0; i < 5; i++) { const t = (now / 900 + i / 5) % 1, p = side(Math.sin(i * 2.4) * 0.15); L.bit('spark', p.x, p.y, h + t * 0.3, 0.03, i % 2 ? NEON.magenta : NEON.cyan, Math.sin(t * Math.PI), t * 2, 1, 1); }
+    return;
+  }
+  code(L, [-0.27, -0.16, -0.05, 0.06, 0.17, 0.28].map(side), h - 0.04, h + 0.5, 5, now, calm, col, 0.038);
+  L.bit('glow', at.x, at.y, h + 0.12, 0.55, col, 0.8 * on, 0, 1, 1);
+  L.floor('pool', at.x, at.y + 0.25, 0, 0.7, col, 0.8 * on);
+  if (red) { const p = side(0.36); L.bit('bang', p.x, p.y, h + 0.36, 0.11, col, on, 0, 1, 0.6); }
+}
+/** The ping took your decoy: its hologram flares once in its own magenta. `u` 0..1 through the flash. */
+export function decoyHit(L: FxList, c: XY, u: number) {
+  const k = 1 - u;
+  L.bit('glow', c.x, c.y, 0.34, 0.45 + 0.6 * u, NEON.magenta, k, 0, 1, 1);
+  L.floor('pool', c.x, c.y, 0, 0.9, NEON.magenta, k); L.floor('shock', c.x, c.y, 0, 0.35 + 1.1 * Math.sqrt(u), NEON.magenta, k, 4, 0.2);
 }
 /** The walk you tapped: cream stepping stones and a ring where it ends. */
 export function walkPath(L: FxList, path: readonly Pos[], h: number) {

@@ -518,7 +518,7 @@ export type SimState = {
   /** The district your map pin is in: where a friend drives you. */
   pin?: number | null;
   /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
-  ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean } | null; decoy: { d: number; at: Pos } | null; skipped?: number };
+  ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean; /** It hit a decoy: where that stood. */ decoy?: Pos } | null; decoy: { d: number; at: Pos } | null; skipped?: number };
   /** The other hackers the corp is hunting, and their own dice (so they never reshuffle your run). Absent in old saves. */
   rivals?: Rival[]; rivalRng?: number;
   /** People crossing your district between roads out (owner, Dec 2026, transit.ts): passers-by and hunters heading off
@@ -1814,7 +1814,7 @@ function crime(s: SimState, minutes: number, what: string) {
   w.memory = { at: { ...r.pos }, t: s.t };
   note(s, 'called', t('{0} saw a crime: {1}', whoIs(w), t(what)));
   if (!s.callWarn && s.t - (s.lastCall[s.d] ?? -1e9) >= CALL.cooldown) { s.callWarn = { npc: w.id, d: s.d, until: s.t + CALL.warn }; w.path = []; w.idleUntil = s.t + CALL.warn; }
-  toast(s, h ? t('🚨 {0} saw that and shouts for the hunters. Get out of sight!', whoIs(w)) : t('🚨 {0} saw that and reaches for the phone. Get out of sight!', whoIs(w)), w.pos, { kind: 'npc', id: w.id }, pick(s, [t('Thief! Somebody stop them!'), t('Hey! That is a crime!'), t('Hunters! Over here!')]));
+  toast(s, h ? t('🚨 {0} saw that and shouts for the hunters. Get out of sight!', whoIs(w)) : t('🚨 {0} saw that and reaches for the phone. Get out of sight!', whoIs(w)), w.pos, { kind: 'npc', id: w.id }, pick(s, [what === N_('jacked into a corp box') ? t('Hey! Get off that machine!') : t('Thief! Somebody stop them!'), t('Hey! That is a crime!'), t('Hunters! Over here!')]));
 }
 /** What a local blurts out when they catch you at something odd (playtest feedback: a bubble, no toast). */
 const REACT: Record<string, string[]> = localize({
@@ -4014,7 +4014,7 @@ function runPing(s: SimState) {
   p.decoy = null;
   const a = rand(s) * Math.PI * 2, k = rand(s) * R * 0.6;
   const at = CITY[d].grid.nearestWalkable({ x: truth.x + Math.cos(a) * k, y: truth.y + Math.sin(a) * k });
-  p.last = { d, at, r: R, t: s.t };
+  p.last = { d, at, r: R, t: s.t, ...(decoyed ? { decoy: { ...truth } } : null) };
   p.next = s.t + pingEvery(s);
   p.warned = false;
   const hs = s.hunters.filter((h) => h.district === d && h.mode !== 'chase').sort((x, y) => dist(x.pos, at) - dist(y.pos, at)).slice(0, PING.hunters);
@@ -4091,12 +4091,26 @@ export const jokerRunning = (s: SimState, j: Joker) => s.jokerLive?.[j] !== unde
 export const jokerWait = (s: SimState, j: Joker) => Math.max(0, Math.ceil((s.jokerReady?.[j] ?? 0) - s.t));
 /** Leave the draft: no new hack, the deck stays as it is. */
 export function skipDraft(s: SimState) { s.draft = null; }
+/** Hunters flash.exe would blind here and now, and locals gift.exe would reach. */
+const flashable = (s: SimState) => huntersHere(s).filter((h) => dist(h.pos, s.runner.pos) <= JOKER_FX.flashbang.range && hz(h) === (s.runner.z ?? 0));
+const giftable = (s: SimState) => s.npcs.filter((n) => n && dist(n.pos, s.runner.pos) <= JOKER_FX.gift.range);
+/** Why running this hack now would do nothing at all, or null: it is refused with the reason and stays on your deck. */
+function uselessNow(s: SimState, j: Joker): string | null {
+  const gear = s.runner.look === 'hacker';
+  if (j === 'flashbang' && !flashable(s).length) return t('💥 No hunter is close enough to blind. You keep it.');
+  if (j === 'gift' && !giftable(s).length) return t('🎁 Nobody nearby to send a song to. You keep it.');
+  if (j === 'jacket' && gear) return t('🧥 In any colour it\'s still hacker gear. Swap clothes first.');
+  if (j === 'mask' && gear) return t('👁 No use in hacker gear: put on a disguise first.');
+  return null;
+}
 export function useJoker(s: SimState, i: number) {
   const j = s.jokers[i];
   if (!j || inputLocked(s) || s.result || jokerWait(s, j) > 0) return;
   const r = s.runner;
   // Sitting down with a hunter after you is no plan: the hack stays on your deck.
   if (j === 'scout' && (s.scout || inChase(s))) { toast(s, s.scout ? t('🚁 Your drone is up already.') : t('🚁 Not with a hunter after you. Lose them first.')); return; }
+  const no = uselessNow(s, j);
+  if (no) { toast(s, no); return; }
   note(s, 'joker', t('Ran {0} {1}', JOKER_INFO[j].icon, JOKER_INFO[j].name));
   if (j === 'reveal') {
     // You tap their radios: every hunter here shows on screen for a while. Nobody's orders change.
@@ -4177,12 +4191,12 @@ function playNewJoker(s: SimState, j: Joker) {
   switch (j) {
     case 'adrenaline': r.winded = false; r.breath = breathMax(s); toast(s, t('💉 adrenal.exe fires your implant. Run, and don\'t stop.')); break;
     case 'flashbang': {
-      const near = huntersHere(s).filter((h) => dist(h.pos, r.pos) <= JOKER_FX.flashbang.range && hz(h) === (r.z ?? 0));
+      const near = flashable(s);
       for (const h of near) {
         if (h.mode === 'chase') { h.mode = 'investigate'; h.target = { ...h.pos }; h.repathAt = 0; h.giveUpAt = s.t + 20; }
         h.suspicion = 0; h.tail = undefined; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_FX.flashbang.blind);
       }
-      toast(s, near.length ? t('💥 Every lamp near you strobes. {0} hunter{1} blinded.', near.length, near.length === 1 ? '' : 's') : t('💥 The lamps strobe, but nobody is close enough to blind.'));
+      toast(s, t('💥 Every lamp near you strobes. {0} hunter{1} blinded.', near.length, near.length === 1 ? '' : 's'));
       break;
     }
     case 'caltrops': toast(s, t('📍 snare.exe: doors, bollards and crossings jam in front of anyone chasing you.')); break;
@@ -4193,17 +4207,17 @@ function playNewJoker(s: SimState, j: Joker) {
     case 'stash': loot(s, 1); break;
     case 'silver': toast(s, t('💬 charm.exe whispers the right words in your ear.')); break;
     case 'gift': {
-      const near = s.npcs.filter((n) => n && dist(n.pos, r.pos) <= JOKER_FX.gift.range);
+      const near = giftable(s);
       for (const n of near) {
         n.snubUntil = 0; n.suspiciousUntil = 0; n.hostileUntil = 0;
         if (!n.loyal && !n.informant) n.affinity = Math.min(2, n.affinity + 1);
       }
-      toast(s, near.length ? t('🎁 A free song lands on every phone near you: {0} locals warm to you.', near.length) : t('🎁 Nobody nearby to send a song to.'));
+      toast(s, near.length === 1 ? t('🎁 A free song lands on the one phone near you: a local warms to you.') : t('🎁 A free song lands on every phone near you: {0} locals warm to you.', near.length));
       break;
     }
     case 'badge': s.callWarn = null; toast(s, t('🎫 Your ID now reads "press". Locals leave you be.')); break;
     case 'coffee': if (s.talk) { s.talk.patience += JOKER_FX.coffee.patience; if (s.talk.max !== undefined) s.talk.max += JOKER_FX.coffee.patience; } toast(s, t('☕ A round of coffee on the café\'s tab. Everyone has time for you.')); break;
-    case 'jacket': if (r.look !== 'hacker') s.knownLook = null; toast(s, r.look === 'hacker' ? t('🧥 The fabric shifts colour, but it\'s still hacker gear. Swap clothes first.') : t('🧥 Your clothes shift colour: the description they have is useless.')); break;
+    case 'jacket': s.knownLook = null; toast(s, t('🧥 Your clothes shift colour: the description they have is useless.')); break;
     case 'mask': toast(s, t('👁 facejam.exe on. Cameras and eyes slide off you.')); break;
     case 'scout': launchScout(s); break;
     case 'coldtrail':
@@ -4254,6 +4268,8 @@ export function landScout(s: SimState, why = t('🚁 Drone back. You get up.')) 
 function runScout(s: SimState, dt: number) {
   const d = s.scout, r = s.runner;
   if (!d) return;
+  // The run is over: the ending is about you, not about where the drone was.
+  if (s.result) { landScout(s, ''); return; }
   if (inChase(s)) { landScout(s, t('🚁 They found you! You drop the drone and jump up.')); return; }
   // Time up, stunned, or anything that gets you moving.
   if (!buffOn(s, 'scout') || r.stun || r.sleep || r.queue.length || r.current || r.path.length || r.drive) { landScout(s); return; }
@@ -4356,7 +4372,7 @@ function jackIn(s: SimState, at: Pos, step: number) {
   rp.stats.jacks++;
   earn(s, 'jack', at); bump(s, 'jack');
   if (hasSet(s, 'tech', 4)) toast(s, t('📟 In and out. No trace on the line.'));
-  else { s.ping.next = Math.min(s.ping.next, s.t + JACK.ping); s.ping.warned = true; toast(s, t('📟 The box trips an alarm. Ping in {0} min: move.', JACK.ping)); }
+  else { s.ping.next = Math.min(s.ping.next, s.t + JACK.ping); s.ping.warned = true; toast(s, t('📟 The box trips an alarm. The ping comes right away: move.')); }
 }
 
 // ---------- the fixer ----------

@@ -10,7 +10,7 @@ import { spotToCell } from './gpsPin';
 import { BOOTH, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance, stranger, rngOf } from './meta';
 import { drive, ease, playing, poseState, type PoseState, N as PN, WU as PWU, WL as PWL, LIFT as PLIFT, DROP as PDROP, SQ as PSQ, LEAN as PLEAN, LIE as PLIE, FX as PFX, FY as PFY, BX as PBX, BY as PBY, HX as PHX, HY as PHY } from './pose';
-import { BOOTH_ANIM, boothStep, type BoothView } from './booth';
+import { BOOTH_ANIM, boothStep, deskJack, type BoothView } from './booth';
 import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
 import { portraitRim } from './portrait3d';
@@ -21,7 +21,7 @@ import { type Backdoor, DOOR, type Film, FILM, backdoorOf, doorOpen, filmFolk, f
 import { CABLE_HANG, cableAt, roofsOf, storeysAt as roofStoreys, seesAcross } from './roofs';
 import { artOn, drawGlyph, drawLabel, labelWidth, sayParts } from './icons';
 import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './radioLook';
-import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pointing, runnerPose } from './figure';
+import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pieceSpot, pointing, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
@@ -37,7 +37,7 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, breathMax, sprinting, type Onboard } from './sim';
+import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, type Onboard } from './sim';
 import { glide, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -153,6 +153,7 @@ const PING_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
+  /** The radar view: the screen between these is free, and names and plates stay off (hacking audit, 6). */ wide?: { top: number; bottom: number } | null;
   /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 175). */ calm?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
   stage?: { ox: number; oz: number; frame: StageShot; door: number; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
@@ -166,6 +167,8 @@ export type View = { /** The console's corner plates on a wide screen: how far e
     lock?: { who: number; k: number; op: number };
     /** What a crew seat is saying, in a bubble over their head. */
     say?: { seat: number; text: string; op: number } } };
+/** How long a decoy flares after the ping took it (game minutes: 1.5 s at 1×). */
+const DECOY_FLARE = 1.5 * MIN_PER_SEC;
 export const th = (v: View) => v.tw / 2;
 
 /** Cell coordinates (floats) → screen pixels at ground level. */
@@ -1712,7 +1715,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Other hackers' last pings (QA feedback): thin violet rings with their handle, quieter than yours.
   if (!v.over) for (const x of s.rivals ?? []) {
     const lp = x.last;
-    if (!lp || indoors || lp.d !== s.d || x.caught !== null || s.t - lp.t >= RIVALS.shown || lid) continue;
+    if (!lp || v.wide || indoors || lp.d !== s.d || x.caught !== null || s.t - lp.t >= RIVALS.shown || lid) continue;
     const cc = tileToCell(lp.at), p = toScreen(v, cc.x, cc.y);
     const R = lp.r / SCALE, fade = 1 - (s.t - lp.t) / RIVALS.shown;
     ctx.save();
@@ -1925,7 +1928,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, pose: np }, { ...gl, k: gl.k * fa }, now));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; float.over(`npc${n.id}`, p); f(); float.done(); ctx.restore(); });
         if (outlined.has(n.id) && !L) faded(() => crowdOutline(ctx, p.x, p.y, scale));
-        if (n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, CONTACT, WORLD_SIGN.contact));
+        if (n.contact && !v.wide) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, CONTACT, WORLD_SIGN.contact));
         if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, t('Fixer'), scale, NEON.magentaDeep, WORLD_SIGN.fixer));
         if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
@@ -2008,10 +2011,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         // Rank on the street (owner QA, Dec 2026): the boss under a crown, elites under two chevrons, your nemesis in red
         // with their rank's mark. Rookies carry none, so an officer reads at a glance.
         const rk = h.rank ?? 0, plates: [string, string, string][] = [];
-        if (h.nemesis) plates.push([h.name, '#a3141c', rk === 2 ? WORLD_SIGN.boss : rk === 1 ? WORLD_SIGN.elite : WORLD_SIGN.nemesis]);
+        // In the radar view the ring round them carries the name (game.ts).
+        if (v.wide) { /* no plates */ } else if (h.nemesis) plates.push([h.name, '#a3141c', rk === 2 ? WORLD_SIGN.boss : rk === 1 ? WORLD_SIGN.elite : WORLD_SIGN.nemesis]);
         else if (rk === 2) plates.push([t('Boss {0}', h.name), RANK_PLATE.boss, WORLD_SIGN.boss]);
         else if (rk === 1) plates.push([t('Elite {0}', h.name), RANK_PLATE.elite, WORLD_SIGN.elite]);
-        if (h.card) plates.push([t('Keycard'), NEON.amberDeep, WORLD_SIGN.card]);
+        if (h.card && !v.wide) plates.push([t('Keycard'), NEON.amberDeep, WORLD_SIGN.card]);
         plates.forEach(([tm, bg, ic], i) => faded(() => plate(ctx, p.x, p.y - (40 + 18 * i) * scale, tm, scale, bg, ic)));
         // Vision cone hint when alert.
         // After another hacker (decision 154): their alarm in that hacker's colour, so you can tell it isn't you they want.
@@ -2052,7 +2056,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         people.push({ x: cc.x, y: cc.y, z: bl.h, look: 'hacker', a, seed: hash(x.id, 5, 3), o: { hood, alpha: fa, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
         if (fa > 0.5 && b.caughtAt === undefined) drawnRivals.push({ id: x.id, x: p.x, y: p.y });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, 'hacker', a, hash(x.id, 5, 3), { hood }, { ...gl, k: gl.k * fa }, now));
-        if (!indoors || sameRoom(b.pos)) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; float.over(`rival${x.id}`, p); plate(ctx, p.x, p.y - 36 * scale, x.name, scale, hood); float.done(); ctx.restore(); });
+        if (!v.wide && (!indoors || sameRoom(b.pos))) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; float.over(`rival${x.id}`, p); plate(ctx, p.x, p.y - 36 * scale, x.name, scale, hood); float.done(); ctx.restore(); });
       },
     });
   }
@@ -2103,7 +2107,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const rp = runnerPose(s, a, now, booth, filmed && film!.ms >= FILM.act ? filmed.act : undefined), bk = booth?.inside ?? 0, bz = (bk * BOOTH.floor) / STOREY;
     // At the phone you face it; once the call is on you turn round to look out.
     const byaw = booth && booth.busy >= 0 ? (booth.verb === 'jack' || booth.busy < BOOTH_ANIM.lift ? -Math.PI / 2 : 0.75) : undefined;
-    if (L && booth && booth.busy >= 0 && booth.verb === 'jack') sig.boothHack(L, booth, BOOTH.floor, now, !!v.calm);
+    if (L && booth && booth.busy >= 0 && booth.verb === 'jack') sig.boothHack(L, booth, BOOTH.floor, now, !!v.calm, booth.step);
+    // At a computer indoors: the same stages on its screen, and you turn to it.
+    const desk = !booth && !filmed ? deskJack(s) : null, screen = desk && pieceSpot(s, desk.piece);
+    if (L && desk && screen) sig.deskHack(L, tileToCell(screen), desk.piece === 'computer' ? 0.22 : 0.28, now, !!v.calm, desk.step);
+    const dyaw = screen ? Math.atan2(screen.y - r.pos.y, screen.x - r.pos.x) : undefined;
     // The receiver goes from its hook to your ear with your hand.
     if (booth?.verb === 'tip' && booth.busy >= BOOTH_ANIM.grab) { const [x, h, y] = BOOTH.hook, c = tileToCell(a), k = ease(0, (booth.busy - BOOTH_ANIM.grab) / BOOTH_ANIM.raise); held = { x: x + booth.x + (c.x + EAR.x - x - booth.x) * k, y: y + booth.y + (c.y + EAR.y - y - booth.y) * k, h: h + (BOOTH.floor + EAR.h - h) * k }; }
     const clip = playing(RPS);
@@ -2144,7 +2152,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill();
           if (left > 0) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
           }
-          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && film?.kind !== 'win', yaw: byaw ?? filmed?.yaw, lying: !!r.sleep && !filmed, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && film?.kind !== 'win', yaw: byaw ?? dyaw ?? filmed?.yaw, lying: !!r.sleep && !filmed, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         // Feet to marker, as the canvas has it: 33 units over you, 20 lying down, over the rim in a dumpster.
         // Indoors the ring under you is enough (indoor audit): the arrow would be the first thing you see in every room.
@@ -2186,7 +2194,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       const o = hackToys(L, { now, calm: !!v.calm, me: st, near, hunters: drawnHunters.map((h) => ({ id: h.id, ...at({ kind: 'hunter', id: h.id }, s.hunters[h.id]?.pos ?? me.pos) })),
         npcs: drawnNpcs.filter((n) => { const q = s.npcs[n.id]; return !!q && Math.hypot(q.pos.x - r.pos.x, q.pos.y - r.pos.y) <= JOKER_FX.gift.range; }).map((n) => ({ id: n.id, ...at({ kind: 'npc', id: n.id }, s.npcs[n.id].pos) })) }, s);
       white = o.white; dim = o.dim;
-      const dc = s.ping.decoy; if (dc && dc.d === s.d) { const q = tileToCell(dc.at); people.push({ x: q.x, y: q.y, look: r.look, a: DECOY_POSE, seed: 0.31, o: { big: true, hood: RS.runnerHood, holo: { c: NEON.magenta } } }); }
+      // The decoy a ping just hit flares once, then it is gone.
+      const hit = s.ping.last, hu = hit?.decoy && hit.d === s.d ? (s.t - hit.t) / DECOY_FLARE : 1; if (hu < 1) sig.decoyHit(L, tileToCell(hit!.decoy!), hu);
+      const dc = s.ping.decoy ?? (hu < 0.7 ? { d: s.d, at: hit!.decoy! } : null); if (dc && dc.d === s.d) { const q = tileToCell(dc.at); people.push({ x: q.x, y: q.y, look: r.look, a: DECOY_POSE, seed: 0.31, o: { big: true, hood: RS.runnerHood, holo: { c: NEON.magenta } } }); }
     }
   }
   // The chase and the stares redden and warm the edges in the last pass, instead of a full-screen gradient on the canvas.
@@ -2286,20 +2296,22 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
   if (!s.travel && !lid && v.marks !== false && !v.over) {
+    // Pulled back to the radar view, the arrows run round what the card leaves free.
+    const vt = v.wide?.top ?? v.top, vb = v.wide?.bottom ?? v.bottom;
     // A hunter you can see needs no pin: it would land on their feet.
     const bodyInView = (h: Hunter) => { const c = tileToCell(anims.get(`h${h.id}`) ?? h.pos), q = toScreen(v, c.x, c.y), y = q.y - 14 * scale; return q.x > 0 && q.x < v.w && y > v.top && y < v.bottom; };
     const marks: { p: Pos; cell?: { x: number; y: number }; icon: string; col: string }[] = [];
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: WORLD_SIGN.reveal, col: PAL.cream });
-    if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });
-    for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos) && !bodyInView(h)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
+    if (rev) for (const h of huntersHere(s)) if (v.wide || !seen(h.pos)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });
+    if (!v.wide) for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos) && !bodyInView(h)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: WORLD_SIGN.clue, col: SHARD });
     if (r.clues >= shardsNeeded(s) && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: WORLD_SIGN.exitOpen, col: '#3ddc84' });
     if (goal) marks.push({ p: goal.at, icon: goalIcon(goal), col: GPS });
     // Your map waypoint off screen: the arrow points at the exact spot. In another district the street arrows do it.
     else if (RS.pin?.at) marks.push({ p: RS.pin.at, cell: spotToCell(RS.pin.at), icon: 'pin', col: GPS });
     // Another hacker with a hunter on their heels, off screen: look that way (decision 154).
-    for (const x of s.rivals ?? []) if (x.body && x.d === s.d && x.body.chaser !== null && x.body.caughtAt === undefined) marks.push({ p: x.body.pos, icon: WORLD_SIGN.rival, col: rivalColour(x) });
-    const cx = v.w / 2, cy = (v.top + v.bottom) / 2, hw = v.w / 2 - 22, hh = (v.bottom - v.top) / 2 - 22;
+    if (!v.wide) for (const x of s.rivals ?? []) if (x.body && x.d === s.d && x.body.chaser !== null && x.body.caughtAt === undefined) marks.push({ p: x.body.pos, icon: WORLD_SIGN.rival, col: rivalColour(x) });
+    const cx = v.w / 2, cy = (vt + vb) / 2, hw = v.w / 2 - 22, hh = (vb - vt) / 2 - 22;
     const drops: (float.Mark & { side: boolean })[] = [];
     for (const m of marks) {
       const c = m.cell ?? tileToCell(m.p), q = toScreen(v, c.x, c.y);

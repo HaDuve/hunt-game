@@ -1,9 +1,9 @@
 // Every readout on the console, named: what the HUD draws and the one card that explains it (HUD audit, problems 2, 4 and 14)
 // both read it from here, so they always say the same. Plain data, so a component re-renders only when a value changes.
 import { CITY } from '../../../src/survival/city';
-import { CLUES, Need, SURVIVE_DAYS, checksOn, clock, dayOf, exitOpen, hour, inChase, lethalFor, outfitKnown } from '../../../src/survival/sim';
+import { CLUES, MIN_PER_SEC, Need, SURVIVE_DAYS, checksOn, clock, dayOf, exitOpen, hour, inChase, lethalFor, outfitKnown } from '../../../src/survival/sim';
 import { N_, localize, t } from '../../../src/survival/i18n';
-import { JOKER_DEFS, activeBuffs } from '../../../src/survival/jokers';
+import { JOKER_DEFS, JOKER_FX, type Joker, activeBuffs } from '../../../src/survival/jokers';
 import { partState } from '../../../src/survival/street';
 import { LOOK, type Game } from '../game/game';
 import { NEED_LOW } from '../game/pill';
@@ -76,12 +76,13 @@ export const shards = (s: Game['s']): Readout => ({
   icon: 'shard', tone: T.cyan, title: t('Shards'), sub: t('{0} of {1} recovered', s.runner.clues, CLUES), label: t('{0} of {1} shards', s.runner.clues, CLUES),
   text: t('Find all {0} to open the backdoor out. Leads come from boards, chats and café gossip; a signal circle on the map narrows one down.', CLUES),
 });
-/** `fired`: one just went out, or a follower is on the way; `soon`: the warning is on; `calm`: a hack keeps you off the grid. */
-export function ping(s: Game['s']): Readout & { state: 'fired' | 'soon' | 'calm' | ''; value: string } {
-  // In a chase the clock stays the ping's: who is coming shows on the street.
+/** `decoy`: the last one hit your decoy; `fired`: one just went out, or a follower is on the way; `soon`: the warning is on; `calm`: a hack keeps you off the grid. */
+export function ping(s: Game['s']): Readout & { state: 'fired' | 'soon' | 'calm' | 'decoy' | ''; value: string } {
+  // In a chase the clock stays the ping's: who is coming shows on the street. A ping on your decoy is good news and still shows.
   const chase = inChase(s), tail = !s.travel && !chase && s.leads.filter((l) => l.d === s.d).sort((x, y) => x.knownAt - y.knownAt)[0];
-  const fresh = !chase && !!s.ping.last && s.t - s.ping.last.t < 20, off = (s.offGridUntil ?? 0) - s.t;
+  const fresh = !!s.ping.last && s.t - s.ping.last.t < 20 && (!chase || !!s.ping.last.decoy), off = (s.offGridUntil ?? 0) - s.t;
   if (!tail && off > 0 && !fresh) return { state: 'calm', value: fmtLeft(off), icon: '🔋', tone: T.mint, title: t('Off the grid'), sub: t('{0} left', fmtLeft(off)), label: t('Off the grid'), text: t('No pings can find you until this runs out.') };
+  if (!tail && fresh && s.ping.last!.decoy) return { state: 'decoy', value: t('DECOY'), icon: '🎭', tone: T.mint, title: t('Next ping'), sub: t('It hit your decoy'), label: t('The ping hit your decoy'), text: t('Every so often the corp pings your phone. Hunters rush to where you were. Move before it lands.') };
   const value = tail ? fmtLeft(tail.knownAt - s.t) : fresh ? 'PING' : fmtLeft(s.ping.next - s.t);
   return {
     state: tail || fresh ? 'fired' : s.ping.warned ? 'soon' : '', value, icon: tail ? '👣' : '📡', tone: T.amber, title: t('Next ping'), sub: value, label: t('Next ping'),
@@ -90,6 +91,14 @@ export function ping(s: Game['s']): Readout & { state: 'fired' | 'soon' | 'calm'
 }
 
 // ---------- the foot line ----------
+/** Hacks that end within 10 seconds. */
+const SHORT_HACKS: ReadonlySet<Joker> = new Set<Joker>(['adrenaline', 'flashbang', 'caltrops']);
+/** Timed hacks still running and their game minutes left, soonest to end first. flash.exe has no buff of its own: it runs as long as it blinds. */
+function runningHacks(s: Game['s']): { j: Joker; left: number }[] {
+  const out = activeBuffs(s).filter((b) => b.j !== 'scout').map((b) => ({ j: b.j, left: s.buffs![b.j]! - s.t })), f = s.hackFx?.flashbang, blind = f ? f.at + JOKER_FX.flashbang.blind - s.t : 0;
+  if (blind > 0) out.push({ j: 'flashbang', left: blind });
+  return out.sort((a, b) => a.left - b.left);
+}
 export function foot(g: Game) {
   const i = g.rewardInfo();
   if (!i) return null;
@@ -100,9 +109,10 @@ export function foot(g: Game) {
     coverCard: { icon: 'hide', tone: T.mint, title: t('Cover ×{0}', i.cover), label: t('Cover streak times {0}', i.cover), text: t('Stay in character and risky moves pay more XP: close calls, jack-ins, thefts and shards, up to double at ×5. Anything odd, or a chase, drops it to ×1.') } as Readout,
     breathCard: { icon: 'hop', tone: i.winded ? T.danger : T.cyan, title: t('Breath'), sub: `${pct}%`, label: t('Breath {0} percent', pct), text: t('Sprinting uses it up, walking brings it back.') } as Readout,
     // The scout drone has a strip of its own (Scout.tsx).
-    hacks: activeBuffs(g.s).filter((b) => b.j !== 'scout').map((b) => {
-      const d = JOKER_DEFS[b.j], left = fmtLeft(b.left);
-      return { left, icon: d.icon, tone: T.amber, title: d.name, sub: t('{0} left', left), label: t('{0}, {1} left', d.name, left), text: d.text } as Readout & { left: string };
+    hacks: runningHacks(g.s).map((b) => {
+      // A chase hack is over in seconds: it counts real ones, at the speed you play at, and turns red at the end.
+      const d = JOKER_DEFS[b.j], secs = SHORT_HACKS.has(b.j) ? Math.ceil(b.left / MIN_PER_SEC / g.timeMult()) : null, left = secs === null ? fmtLeft(Math.ceil(b.left)) : t('{0} s', secs);
+      return { left, icon: d.icon, tone: secs !== null && secs < 3 ? T.danger : T.amber, title: d.name, sub: t('{0} left', left), label: t('{0}, {1} left', d.name, left), text: d.text } as Readout & { left: string };
     }),
   };
 }

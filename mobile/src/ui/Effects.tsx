@@ -154,7 +154,7 @@ export function Effects({ h, hud }: { h: number; hud: number }) {
   );
 }
 
-const FX_MS: Record<string, number> = { spot: 900, gold: 1100, data: 1100, joker: 800, white: 1000 };
+const FX_MS: Record<string, number> = { spot: 900, gold: 1100, data: 1100, joker: 800, hack: 800, white: 1000 };
 function Fx({ kind }: { kind: string }) {
   if (useReducedMotion()) return null;
   if (DOLL_FX) return <DollFlash kind={kind} ms={FX_MS[kind] ?? 900} />;
@@ -165,6 +165,7 @@ function Fx({ kind }: { kind: string }) {
     good: `radial-gradient(120% 90% at 50% 50%, transparent 55%, ${A.mint(0.4)})`,
     data: `radial-gradient(80% 60% at 50% 45%, ${A.cyan(0.42)}, transparent 70%)`,
     joker: `radial-gradient(100% 80% at 50% 50%, transparent 40%, ${A.joker(0.5)})`,
+    hack: `radial-gradient(100% 80% at 50% 50%, transparent 40%, ${A.joker(0.5)})`,
   }[kind];
   const ms = FX_MS[kind] ?? 900;
   return <Animated.View style={[fill, { opacity: 0 }, kind === 'white' ? { backgroundColor: RAW.white } : grad(bg ?? 'none'), fxPulse(ms)]} />;

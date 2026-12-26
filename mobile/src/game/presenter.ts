@@ -19,8 +19,8 @@ import { anims } from '../../../src/survival/figure';
 import { BUBBLE_FADE, Bubble, View, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
 import { N_, t, untranslate } from '../../../src/survival/i18n';
 
-/** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. */
-export const radioToast = (text: string) => /^📻/u.test(text);
+/** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. Your own scanner switching on is no hunter's word. */
+export const radioToast = (text: string) => /^📻/u.test(text) && !/^📻 Scanner on/u.test(untranslate(text));
 /** A reward pop (decision 170): a number or a word that floats up from where it was earned. */
 export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good' | 'gold' | 'rare' | 'epic' | 'need' | 'bad'; x: number; y: number; big?: boolean; /** A world cue (cues.ts): always boxed so a word reads over the street, and held for `ms`. */ ms?: number };
 /** Gains inside this many ms of each other climb the chime's ladder. */
@@ -321,7 +321,9 @@ export class Presenter {
     }
     // No card over the street you are running down: the new star pops in on the console (Hud.tsx), and you hear it land.
     if (p.wanted > o.wanted) { this.snd.slam(); this.snd.buzz([60, 40, 60]); }
-    if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
+    // A ping that hit your decoy is good news: no red (hacking audit, 5).
+    if (p.ping !== o.ping && p.ping && s.ping.last?.decoy) { this.pulseFx('good'); this.snd.radar(); this.snd.chime([784, 1175]); this.snd.buzz([15, 30, 15]); }
+    else if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
     for (const e of s.log.slice(o.log)) {
       if (e.kind === 'escaped') { const gr = e.grade === undefined ? '' : ['C', 'B', 'A', 'S'][e.grade]; const xp = s.rpg?.fx.filter((x) => x.n > this.fxSeen && x.kind === 'grade').pop()?.v; this.beatCard('lost', gr ? (xp ? t('Grade {0} +{1}', gr, xp) : t('Grade {0}', gr)) : t('Out of sight'), t('LOST THEM'), e.mins ? t('{0} min on the run', e.mins) : ''); this.lostUntil = now + BEAT_MS; this.snd.chase(false); this.snd.relief(); if ((e.grade ?? 0) >= 2) this.snd.chime([659, 784, 988, 1319]); }
       if (e.kind === 'rival') {
@@ -329,7 +331,7 @@ export class Presenter {
         this.beatCard('rival', t('Another hacker down'), e.text.split(' ')[0].toUpperCase() + ' CAUGHT', left ? t('{0} still out there · fewer to split the hunt', left) : t('You are the last one they hunt'));
         this.snd.boom(0.4); this.snd.buzz([40, 30, 40]);
       }
-      if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('joker'); }
+      if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('hack'); }
     }
     this.rewards(now);
     if (s.ping.warned && !s.travel && this.host.speed > 0 && !this.host.paused() && now - p.tick > 2000) { this.snd.clock(); p.tick = now; }
@@ -352,8 +354,9 @@ export class Presenter {
   private popAt(e: { at?: Pos }, text: string, tone: Pop['tone'], icon?: string, big = false, ms?: number) {
     const c = tileToCell(e.at ?? this.host.s.runner.pos), sc = toScreen(this.host.view, c.x, c.y);
     // Pops fan out a little so two at once stay readable (a boxed cue is ~26 pt tall, so they step 30).
-    const k = this.pops.length;
-    const pop: Pop = { id: this.host.nextId(), text, icon, tone, big, ms, x: sc.x + ((k % 3) - 1) * 26, y: sc.y - 64 - (k % 4) * 30 };
+    // A cue starts over the head of who it is about, however close the camera is, so it never covers them.
+    const k = this.pops.length, up = ms ? Math.max(64, 25 * (this.host.view.tw / 64) + 34) : 64;
+    const pop: Pop = { id: this.host.nextId(), text, icon, tone, big, ms, x: sc.x + ((k % 3) - 1) * 26, y: sc.y - up - (k % 4) * 30 };
     this.pops = [...this.pops, pop].slice(-8);
     this.host.later(() => { this.pops = this.pops.filter((x) => x !== pop); this.host.emit(); }, ms ?? (big ? 1500 : 1100));
   }

@@ -12,7 +12,13 @@ describe('world cues (log overlays removed, QA round Dec 2026)', () => {
     expect(toastCue('📞 😠 They called the corp on you!')).toEqual({ word: 'CALLED IN', tone: 'bad', big: true, there: true });
     expect(toastCue('📡 Ping in 10 min.')?.word).toBe('PING SOON');
     expect(toastCue('💬 A rumour: a 📶 shard signal near the park.')?.tone).toBe('rare');
-    expect(toastCue('🧤 grip.exe: your hands find every hold.')?.word).toBe('GRIP.EXE');
+    expect(toastCue('🧤 grip.exe: your hands find every hold.')?.word).toBe('FAST CLIMBER');
+    expect(toastCue('👁 facejam.exe on. Cameras and eyes slide off you.')?.word).toBe('FACE JAMMED');
+    expect(toastCue('👁 No use in hacker gear: put on a disguise first.')).toMatchObject({ word: 'DISGUISE FIRST', tone: 'bad' });
+    expect(toastCue('🧥 In any colour it\'s still hacker gear. Swap clothes first.')?.word).toBe('STILL A HACKER');
+    expect(toastCue('💥 No hunter is close enough to blind. You keep it.')?.word).toBe('NOBODY IN RANGE');
+    expect(toastCue('🎁 A free song lands on the one phone near you: a local warms to you.')?.word).toBe('1 LOCAL WON');
+    expect(toastCue('📟 You are in. The good stuff sits deeper.')?.word).toBe('YOU ARE IN');
     expect(toastCue('💥 Every lamp near you strobes. 2 hunters blinded.')?.word).toBe('2 BLINDED');
   });
   it('what the world already shows, and flavour, stays in the log only', () => {

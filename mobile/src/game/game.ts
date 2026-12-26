@@ -26,14 +26,16 @@ import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
-  CLUES, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
+  CLUES, JACK, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
+import { jackedIn } from '../../../src/survival/booth';
 import { pillFull } from './pill';
+import { radarFrame, radarLabels } from './radar';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
@@ -451,6 +453,8 @@ export class Game {
     const b = this.busy;
     b.register({ kind: 'chase', active: () => levelBusy(this.s) === 'chase' || (!!this.alert && this.frameNow < this.alert.until), calmMs: CHASE_CALM_MS });
     b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
+    // A hack in a booth or at a computer, and the ping that comes right after it: new hacks wait until you had time to run.
+    b.register({ kind: 'jack', active: () => !!jackedIn(this.s) || (this.s.ping.warned && this.s.ping.next - this.s.t <= JACK.ping), calmMs: LEVEL_CALM_MS });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
     b.register({ kind: 'menu', active: () => this.paused() && !this.lvl && !this.trade, calmMs: MENU_CALM_MS });
     b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null && !this.s.scout, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
@@ -690,6 +694,18 @@ export class Game {
   private stillSince = -1e9;
   /** Whether this mark shows its words, or only its circle (pill.ts). */
   pillFull(m: GameMark) { return pillFull(this.s, m, this.frameNow - this.stillSince); }
+  /** How fast the clock runs when it runs: 1 is normal speed. */
+  timeMult() {
+    const s = this.s, r = s.runner, key = SPEED_MULT[this.speed] || 1;
+    return s.onboard || s.scout ? 1 : r.sleep ? SLEEP_FF : r.idle && !r.queue.length && !r.idle.act ? Math.max(IDLE_FF, key) : key;
+  }
+  /** The part of the screen you fill: the whole phone booth while you use one. */
+  meBox() {
+    const at = this.meOnScreen(), k = this.view.tw / 64, a = this.s.runner.current?.action, booth = a?.kind === 'spot' && a.spot === 'phone' ? cellOf(a.at) : null;
+    if (!booth) return { x: at.x - 8 * k, y: at.y - 25 * k, w: 16 * k, h: 28 * k };
+    const b = toScreen(this.view, booth.x + 0.5, booth.y + 0.5);
+    return { x: b.x - 12 * k, y: b.y - 39 * k, w: 24 * k, h: 42 * k };
+  }
   meOnScreen() {
     const s = this.s, me = tileToCell(s.runner.pos), ms = toScreen(this.view, me.x, me.y);
     return onRoof(s) ? { x: ms.x, y: ms.y - storeysAt(roofs(s), s.runner.pos) * this.view.tw * 0.2 } : ms;
@@ -1380,10 +1396,12 @@ export class Game {
   droneLeft(): number | null { const s = this.s; return s.scout ? Math.max(0, ((s.buffs?.scout ?? s.t) - s.t) / MIN_PER_SEC) : null; }
   /** The drone came back this frame (time up, called in, a hunter): the camera flies home and a held push is spent. */
   private droneFrame() {
+    if (this.s.result) landScout(this.s, '');
     const up = !!this.s.scout;
     if (this.droneWas && !up) {
       if (this.held) { this.pushSpent = true; this.held = null; }
-      this.droneHome = true; sfx.whoosh(0.8); this.emit();
+      // An arrest is filmed on you: the camera cuts home instead of flying (hacking audit, 8).
+      this.droneHome = !this.s.result; sfx.whoosh(0.8); this.emit();
     }
     this.droneWas = up;
   }
@@ -2635,7 +2653,7 @@ export class Game {
     if (this.started && !s.result && !this.cine && !this.breakout && !this.overview && !this.departFx && !this.arriveFx) {
       const held = this.onHold();
       // The scout drone's 30 seconds are real ones: normal speed whatever the speed key says.
-      const mult = held ? 0 : s.onboard || s.scout ? 1 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length && !s.runner.idle.act ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
+      const mult = held ? 0 : this.timeMult();
       s.pin = this.gpsPin?.d ?? null;
       let minutes = (held ? 0 : s.travel && !s.travel.loop ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * (s.travel ? 1 : mult)) * this.timeScale;
       while (minutes > 0 && !s.result) {
@@ -2781,15 +2799,17 @@ export class Game {
           x0 = Math.min(x0, h.x - R); x1 = Math.max(x1, h.x + R); y0 = Math.min(y0, h.y - R); y1 = Math.max(y1, h.y + R);
         }
       }
+      const radar = o!.kind === 'radio' && radarFrame(tileToCell(s.runner.pos), huntersHere(s).map((h) => tileToCell(h.pos)), { w: view.w * 0.86, h: (bottom - top) * 0.86 }, b.tw);
       const cw = x1 - x0, ch = y1 - y0;
       const fitTw = Math.min(b.tw, (view.w * 0.86) / ((cw + ch) / 2), ((bottom - top) * 0.94) / ((cw + ch) / 4 + 0.6));
-      const fit = { cam: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cy: (top + bottom) / 2, tw: fitTw };
+      const fit = { cam: radar ? radar.cam : { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cy: (top + bottom) / 2, tw: radar ? radar.tw : fitTw };
       const lerp = (a: number, c: number) => a + (c - a) * f;
       // Zoom on a log scale so the pull-back feels even all the way.
       view.tw = Math.exp(lerp(Math.log(b.tw), Math.log(fit.tw)));
       view.cam = { x: lerp(b.cam.x, fit.cam.x), y: lerp(b.cam.y, fit.cam.y) };
       view.cy = lerp(b.cy, fit.cy);
-    } else { view.tw = b.tw; view.cam = { ...b.cam }; view.cy = b.cy; }
+      view.wide = o!.kind === 'radio' ? { top, bottom } : null;
+    } else { view.wide = null; view.tw = b.tw; view.cam = { ...b.cam }; view.cy = b.cy; }
   }
   /** Where the camera looks with the scout drone up: halfway between it and the ground under it. */
   private droneView(): Pos {
@@ -2817,13 +2837,28 @@ export class Game {
       ring(toScreen(view, ec.x, ec.y), GPS, `${goalIcon(e)} ${e.lift !== undefined ? `→ ${CITY[e.lift].name}` : e.npc === null ? t('SAFEHOUSE') : (host ? t('{0}\'s place', host.name) : t('Their place'))}`.toUpperCase(), 7);
       if (host && dist(host.pos, s.runner.pos) > 12) { const hc = tileToCell(host.pos); this.ring(ctx, toScreen(view, hc.x, hc.y), GPS, (host.name ?? '').toUpperCase(), 8, now, a * 0.8, 0.7); }
     }
-    if (o.kind !== 'bed' || revealing(s)) huntersHere(s).forEach((h, i) => {
+    if (o.kind === 'radio') { this.radarRings(ctx, now, a); ctx.restore(); return; }
+    if (revealing(s)) huntersHere(s).forEach((h, i) => {
       const c = tileToCell(h.pos);
       ring(toScreen(view, c.x, c.y), h.nemesis ? '#ff3bd4' : '#ff3b4f', h.mode === 'chase' ? t('{0} · CHASING', h.name) : h.mode === 'investigate' ? t('{0} · searching', h.name) : h.name, i);
     });
     const rc = tileToCell(s.runner.pos);
-    ring(toScreen(view, rc.x, rc.y), '#3ddc84', 'YOU', 99);
+    ring(toScreen(view, rc.x, rc.y), '#3ddc84', t('YOU'), 99);
     ctx.restore();
+  }
+  /** The radar view: a ring on you and on every hunter in the frame. Only you, elites, the boss and your nemesis are named, and a
+   *  name goes where it lies on nothing else. */
+  private radarRings(ctx: CanvasRenderingContext2D, now: number, a: number) {
+    const s = this.s, view = this.view, wide = view.wide ?? view, area = { x: 6, y: wide.top, w: view.w - 12, h: wide.bottom - wide.top }, R = 20;
+    const spot = (at: Pos) => { const c = tileToCell(at), p = toScreen(view, c.x, c.y); return { x: p.x, y: p.y - 6 }; };
+    const all = [{ ...spot(s.runner.pos), color: '#3ddc84', label: t('YOU'), i: 99 }, ...huntersHere(s).map((h, i) => ({ ...spot(h.pos), color: h.nemesis ? '#ff3bd4' : '#ff3b4f', label: h.nemesis || h.rank ? h.name.toUpperCase() : '', i }))]
+      .filter((r) => r.x > area.x && r.x < area.x + area.w && r.y > area.y && r.y < area.y + area.h);
+    const at = radarLabels(all.map((r) => ({ x: r.x, y: r.y, r: R, w: r.label ? shots.nameWidth(ctx, r.label) : 0 })), shots.NAME_H, area);
+    all.forEach((r, n) => {
+      const pulse = this.reducedMotion ? 0 : (Math.sin(now / 260 + r.i) + 1) / 2, c = at[n];
+      shots.markRing(ctx, r.x, r.y, 15 + pulse * 5, pulse, a, r.color, '');
+      if (c) shots.nameAt(ctx, c.x, c.y, a, r.color, r.label);
+    });
   }
   /** A pulsing highlight ring with a label (zoom-outs). */
   private ring(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, color: string, label: string, i: number, now: number, a: number, size = 1) {
@@ -2929,7 +2964,7 @@ export class Game {
     if (marks > 0) {
       this.signalRings(ctx, now, marks);
       const at = this.s.travel ? tileToCell(this.s.travel.at) : tileToCell(this.s.runner.pos);
-      this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', 'YOU', 99, now, marks);
+      this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', t('YOU'), 99, now, marks);
       ctx.globalAlpha = 1;
     }
     if (show > 0 && dollhouse()) {
