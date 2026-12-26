@@ -9,6 +9,7 @@ import { CORPS } from './corps';
 import { CREW } from './crew';
 import { CROWD, dressOf } from './crowd';
 import { home } from './rooms';
+import { SIGHT_GLSL } from '../sight';
 import { vanMesh } from './van';
 import { BIRD, CAR, bikeMesh, birdMesh, carMesh } from './vehicles';
 import { PAL } from './look';
@@ -82,7 +83,7 @@ export function gesture(seed: number, now: number) {
 const V = `
   attribute vec3 color; attribute vec3 aGlow; attribute vec2 aMat; attribute float aBone; attribute float aSlot; attribute float aRow;
   uniform sampler2D uBones; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uSun; uniform vec3 uBounce; uniform vec3 uSunDir; uniform sampler2D uMask;
-  varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying vec3 vTone; varying float vMark; varying float vHatch;`;
+  varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying vec3 vTone; varying float vMark; varying float vHatch; varying float vLight;`;
 
 /** How tall and broad each trade stands: a wall of a Heavy, a lanky Sniper, a stocky Flamer. */
 const BUILDS: Record<(typeof HUNTER_KITS)[number]['key'], [number, number]> = { rifle: [1.12, 1.18], heavy: [1.17, 1.46], runner: [1.08, 1.02], trench: [1.2, 1.16], handler: [1.05, 1.14], flamer: [1.04, 1.36], sniper: [1.24, 1.04], blade: [1.16, 1.08] };
@@ -129,7 +130,7 @@ export class Actors {
   constructor(uniforms: Record<string, THREE.IUniform>, city: string, private detail = 1) {
     this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true;
     // `uGrow` pushes the body out along its normals: 0 for the body itself, a little for the contour.
-    const vert = `${V} ${city} uniform float uGrow; ${city.includes('uTime') ? '' : 'uniform float uTime;'}
+    const vert = `${V} ${city} ${city.includes('uGrid') ? '' : 'uniform vec2 uGrid;'} ${SIGHT_GLSL} uniform float uGrow; ${city.includes('uTime') ? '' : 'uniform float uTime;'}
         vec4 row(float i) { return texelFetch(uBones, ivec2(int(i + 0.5), int(aRow + 0.5)), 0); }
         void main() {
           float b = aBone * 3.0; vec4 r0 = row(b), r1 = row(b + 1.0), r2 = row(b + 2.0), p = vec4(position, 1.0);
@@ -139,7 +140,7 @@ export class Actors {
           float P0 = ${(BONES * 3).toFixed(1)};
           vec4 misc = row(P0 + ${SLOTS.toFixed(1)}), foot = row(P0 + ${(SLOTS + 1).toFixed(1)});
           vec3 tint = aSlot > 0.5 ? row(P0 + aSlot).rgb : vec3(1.0);
-          vCol = color * tint;
+          vCol = color * tint; vLight = sightLight(vec3(foot.x, 0.0, foot.z));
           vec3 rimC = row(P0 + ${SLOT.rim.toFixed(1)}).rgb;
           float sh = texture2D(uMask, foot.xz / uGrid).r;
           vec3 city = min(cityLight(wp, vN), vec3(0.9)) * (1.0 - 0.6 * min(misc.w, 1.0));
@@ -157,7 +158,7 @@ export class Actors {
       uniforms: { ...uniforms, uBones: { value: this.tex }, uGrow: { value: 0 } },
       vertexShader: vert,
       // Comic chrome (comic.ts): stepped light over the city's own, a coloured rim on the upper edges, a thin ink line.
-      fragmentShader: `uniform vec3 uSunDir; uniform float uTime; varying float vHolo; varying vec3 vTone; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vMark; varying float vHatch;
+      fragmentShader: `varying float vLight; uniform vec3 uSunDir; uniform float uTime; varying float vHolo; varying vec3 vTone; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vMark; varying float vHatch;
         ${COMIC}
         float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
         float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
@@ -168,7 +169,7 @@ export class Actors {
           float f = 1.0 - max(dot(n, E), 0.0), rim = smoothstep(0.5, 0.6, f) * smoothstep(-0.1, 0.35, n.y + n.x * 0.35 - n.z * 0.35);
           vec3 c = comic(vCol + vRim * rim * 0.35, n, E, uSunDir, vAmb, vSun, vMark, vGloss, vHatch, 0.85) + vRim * rim * 0.45 + vEmis;
           if (vHolo > 0.5) { float l = fract(vClip * 9.0 - uTime * 0.7), lum = dot(vCol, vec3(0.3, 0.55, 0.15)); c = vTone * (0.1 + 0.75 * lum * (0.6 + key) + 1.25 * smoothstep(0.45, 0.95, f)) * (0.82 + 0.4 * smoothstep(0.75, 1.0, l)) + vTone * vEmis.g; }
-          gl_FragColor = vec4(c, 1.0);
+          gl_FragColor = vec4(c * vLight, 1.0);
           #include <colorspace_fragment>
         }`,
     });
@@ -176,11 +177,11 @@ export class Actors {
     // The same bodies again, only where something stands in front of them: solid, a little dimmed, with a lit contour.
     const ghost = new THREE.ShaderMaterial({
       uniforms: mat.uniforms, vertexShader: mat.vertexShader, depthWrite: false, depthFunc: THREE.GreaterDepth, side: THREE.FrontSide,
-      fragmentShader: `varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; uniform float uNight;
+      fragmentShader: `varying float vLight; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; uniform float uNight;
         void main() {
           if (vClip < 0.0 || vFade < 0.5) discard;
           float f = 1.0 - max(dot(normalize(vN), vec3(0.61237, 0.5, 0.61237)), 0.0);
-          gl_FragColor = vec4(vCol * (0.35 + 0.5 * vAmb) + vRim * (0.1 + 2.2 * smoothstep(0.72, 0.9, f)) + vEmis * 0.8, 1.0);
+          gl_FragColor = vec4(vCol * (0.35 + 0.5 * vAmb) + vRim * (0.1 + 2.2 * smoothstep(0.72, 0.9, f)) + vEmis * 0.8, 1.0); gl_FragColor.rgb *= vLight;
           #include <colorspace_fragment>
         }`,
     });
@@ -190,8 +191,8 @@ export class Actors {
     const rimMat = new THREE.ShaderMaterial({
       uniforms: { ...mat.uniforms, uGrow: { value: 0.0045 } }, side: THREE.BackSide, depthWrite: false,
       vertexShader: vert,
-      fragmentShader: `varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; uniform vec3 uTone; uniform float uNight;
-        void main() { if (vClip < 0.0 || vFade < 0.5) discard; gl_FragColor = vec4(uTone * (0.55 + 0.45 * uNight), 1.0);
+      fragmentShader: `varying float vLight; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; uniform vec3 uTone; uniform float uNight;
+        void main() { if (vClip < 0.0 || vFade < 0.5) discard; gl_FragColor = vec4(uTone * (0.55 + 0.45 * uNight) * vLight, 1.0);
           #include <colorspace_fragment>
         }`,
     });
