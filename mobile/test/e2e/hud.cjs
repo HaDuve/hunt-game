@@ -1,7 +1,7 @@
 // The HUD in a real run, posed: calm, crisis, paused, a pill, an acting tip, three hacks with a sprint. Saves a shot of each,
 // lists HUD text that is cut with "…" and parts that overlap.
-// Scene `names` puts every district's name up with three stars lit; `signs` taps the console, `walk` walks past a dumpster.
-// node hud.cjs <webDir> <outDir> [scenes=calm,crisis,paused,pill,tip,hacks,crime,names,signs,walk] [w=390] [h=844] [controls=tap|thumbs|mouse] [lang=en|de] [ui=] [dpr=2]
+// Scene `names` puts every district's name up with three stars lit; `signs` taps the console, `walk` walks past a dumpster, `learned` knows every swipe.
+// node hud.cjs <webDir> <outDir> [scenes=calm,crisis,paused,pill,tip,hacks,crime,names,signs,walk,learned] [w=390] [h=844] [controls=tap|thumbs|mouse] [lang=en|de] [ui=] [dpr=2]
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const serve = require('./serve.cjs');
@@ -46,6 +46,7 @@ const check = () => {
       if (scene === 'crime') { const c = gr.cells('i')[0] ?? gr.cells('l')[0]; s.t = Math.floor(s.t / 1440) * 1440 + 3 * 60; s.ping.next = s.t + 503; s.npcs.forEach((n) => { n.pos = { x: 2, y: 2 }; n.path = []; }); r.pos = gr.nearestWalkable({ x: c.x * 8 + 4, y: c.y * 8 + 14 }); }
       if (scene === 'tip') { g.tipsOff = false; g.tip = { key: 'part', at: () => r.pos }; }
       if (scene === 'hacks') { for (const k of ['jacket', 'regen', 'reveal']) s.buffs[k] = s.t + 170; r.breath = 0.4; r.winded = false; }
+      if (scene === 'learned') g.profile.swipes = { sprint: 2, hacks: 2, map: 2, back: 2 };
       if (scene === 'names') s.wanted = 3;
       if (g.logOpen) g.closeLog();
       g.emit();

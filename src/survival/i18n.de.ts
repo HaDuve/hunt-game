@@ -960,7 +960,6 @@ export const DE: Record<string, string> = {
   "Nobody sees through a closed door.": "Durch eine geschlossene Tür sieht niemand.",
   "Noodle cook": "Nudelkoch",
   "Nope!": "Nö!",
-  "Normal speed": "Normale Geschwindigkeit",
   "Not a single hunter ever got onto you.": "Kein einziger Jäger ist dir je auf die Spur gekommen.",
   "Not again!": "Nicht schon wieder!",
   "Not now, sorry.": "Jetzt nicht, sorry.",

@@ -162,7 +162,6 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
           <View style={{ flexDirection: 'row', gap: u(6), alignItems: 'center' }}>
             <IconBtn icon="music" label={l.mus ? t('Music on') : t('Music off')} on={l.mus} onPress={() => g.toggleMusic()} size={34} />
             <IconBtn icon={l.snd ? 'sound' : 'mute'} label={l.snd ? t('Sound on') : t('Sound off')} on={l.snd} onPress={() => g.toggleSound()} size={34} />
-            <IconBtn icon="gear" label={t('Settings')} onPress={() => { g.closeLog(); g.openSettings(); }} size={34} />
             <RoundX onPress={() => g.closeLog()} />
           </View>} />
         {l.bare ? null : <View style={{ paddingHorizontal: u(14), paddingBottom: u(8), alignItems: 'flex-start' }}><Btn tier="ghost" size="sm" onPress={() => g.openSigns()}>{t('What the signs mean')}</Btn></View>}

@@ -12,12 +12,13 @@ import { useGame, useGameObj } from './useGame';
 import { tipFor, type PadBtn } from '../game/game';
 import { finePointerNow } from './pointerMode';
 import { jokerWait } from '../../../src/survival/sim';
-import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, ut, word } from './theme';
+import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, useViewport, ut, word } from './theme';
+import { PILL_BESIDE } from '../game/pill';
 import { jglow, jtook, rise } from './anim';
 import { Icon } from './Icon';
 import { Btn, IconBtn, Kicker, Paused } from './kit';
 import { HR, hudKey, plate, stickCap, well } from './hudLook';
-import { t, localize } from '../../../src/survival/i18n';
+import { t } from '../../../src/survival/i18n';
 import { bare } from '../../../src/survival/street';
 
 /** The fixed dock layout for thumb sticks: the stage's height, and the clear row for the sticks (0 when they sit beside
@@ -36,35 +37,37 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
         <IconBtn noFocus icon="map" label={t('City map')} tip={withKey(t('City map'), 'map')} onPress={() => g.toggleMap()} size={TOUCH} pad="map" sound="none" />
       </View>
       <Speeds />
+      <IconBtn noFocus icon="gear" label={t('Settings')} tip={withKey(t('Settings'), 'select')} onPress={() => g.openSettings()} size={TOUCH} pad="select" />
       {test ? null : <JokerButton />}
     </View>
   );
+  const low = useViewport().height < PILL_BESIDE;
   const shell = DOLL ? [plate(), { padding: u(8), paddingBottom: u(10) }] : [glass, { padding: u(8), borderRadius: u(r.lg) }];
-  if (!frame) return <View pointerEvents="box-none"><PauseKeys /><View style={[shell, { gap: u(8) }]}>{body}{tools}</View></View>;
-  // Thumb sticks: a first-time tip floats above the dock
-  // without changing its height.
+  if (!frame) return <View pointerEvents="box-none"><PauseKeys low={low} /><View style={[shell, { gap: u(8) }]}>{body}{tools}</View></View>;
+  // Thumb sticks: a first-time tip and the pause keys float above the dock without changing its height. On a low screen they
+  // stand right on the tools, between the thumbs: over their row they would run off the top.
+  const over = <><PauseKeys low={low} />{mode === 'tip' ? <View style={[shell, { position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: u(8) }]}><TipCard /></View> : null}</>;
   return (
     <View pointerEvents="box-none">
-      <PauseKeys />
-      {mode === 'tip' ? <View style={[shell, { position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: u(8) }]}><TipCard /></View> : null}
+      {low ? null : over}
       {frame.row ? <View pointerEvents="none" style={{ height: u(frame.row) }} /> : <View pointerEvents="none" style={{ height: u(7) }} />}
-      <View style={shell}>{tools}</View>
+      <View pointerEvents="box-none">{low ? over : null}<View style={shell}>{tools}</View></View>
     </View>
   );
 }
 
-/** While you stand paused: the word for it, and (menu audit, 1) the way to Settings and out of the run, on a small plate over the dock, so the
- *  street stays readable and the dock keeps its height. */
-function PauseKeys() {
+/** While you stand paused: the word for it, and (menu audit, 1) the way out of the run, on a small plate over the dock, so
+ *  the street stays readable and the dock keeps its height. Settings are a key in the dock.
+ *  `low`: side by side, so they stay clear of you. */
+function PauseKeys({ low }: { low: boolean }) {
   const g = useGameObj();
   const ui = useGame((x) => ({ held: x.pausedOnStreet(), leave: x.canLeave() }));
   if (!ui.held) return null;
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', bottom: '100%', left: 0, right: 0, alignItems: 'center', gap: u(8), marginBottom: u(8) }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', bottom: '100%', left: 0, right: 0, flexDirection: low ? 'row' : 'column', justifyContent: 'center', alignItems: 'center', gap: u(8), marginBottom: u(8) }}>
       <View pointerEvents="none"><Paused /></View>
-      {ui.leave ? <Animated.View style={[{ flexDirection: 'row', gap: u(8), padding: u(8), paddingBottom: u(10) }, DOLL ? plate() : [glass, { borderRadius: u(r.lg) }], rise(180)]}>
-        <View><Btn noFocus size="md" icon="gear" onPress={() => g.openSettings()}>{t('Settings')}</Btn><PadGlyph btn="select" size={16} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /></View>
-        <View><Btn noFocus size="md" icon="🚪" onPress={() => g.askLeave()}>{t('Leave run')}</Btn><PadGlyph btn="b" size={16} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /></View>
+      {ui.leave ? <Animated.View style={[{ padding: u(8), paddingBottom: u(10) }, DOLL ? plate() : [glass, { borderRadius: u(r.lg) }], rise(180)]}>
+        <Btn noFocus size="md" icon="🚪" onPress={() => g.askLeave()}>{t('Leave run')}</Btn><PadGlyph btn="b" size={16} style={{ position: 'absolute', bottom: u(2), right: u(2) }} />
       </Animated.View> : null}
     </View>
   );
@@ -77,33 +80,20 @@ function LogTool() {
   return <IconBtn noFocus icon="log" label={t('What happened')} tip={withKey(t('What happened'), 'log')} onPress={() => g.toggleLog()} size={TOUCH} pad="log" sound="none" />;
 }
 
-const SPEEDS = ['pause', 'play', 'fast'], SPEED_NAMES = localize(['Pause', 'Normal speed', 'Fast forward']);
-/** A segmented control: the lit segment is the speed you're at. */
+/** Pause and fast forward, two toggles: cream and pressed in only while on, so in normal play nothing here is lit. */
 function Speeds() {
   const g = useGameObj();
   const on = useGame((x) => x.shownSpeed());
-  // Dollhouse: a slide switch. The thumb of the speed you're at stands proud of its slot, the others are printed in the slot.
-  if (DOLL) return (
-    <View style={[well(HR.key + 2), { flexDirection: 'row', padding: u(3), paddingBottom: u(5), alignItems: 'center' }]}>
-      {SPEEDS.map((l, i) => (
-        <Press noFocus key={l} accessibilityRole="button" accessibilityLabel={SPEED_NAMES[i]} accessibilityState={{ selected: on === i }} onPress={() => g.setSpeed(i)} sound="none" tip={SPEED_NAMES[i]} noScale
-          style={(st) => { const hov = !!(st as { hovered?: boolean }).hovered; return [{ minWidth: u(40), height: ut(TOUCH - 8), alignItems: 'center', justifyContent: 'center', cursor: 'pointer' } as never,
-            on === i ? [stickCap(), { borderRadius: u(HR.key) }] : { borderRadius: u(HR.key), backgroundColor: hov || st.pressed ? T.wellHi : 'transparent' }]; }}>
-          <Icon e={l} size="md" color={on === i ? T.bg : T.ink2} />
-        </Press>
-      ))}
-      <ToolGlyph keys="rb" pad="right" style={{ position: 'absolute', bottom: u(-8), right: u(-6) }} />
-    </View>
+  const key = (icon: string, name: string, lit: boolean, press: () => void) => (
+    <Press noFocus accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: lit }} onPress={press} sound="none" tip={icon === 'pause' ? withKey(name, 'start') : withKey(name, 'rb')} noScale
+      style={(st) => { const hov = !!(st as { hovered?: boolean }).hovered; return [{ width: u(44), height: ut(TOUCH - 4), alignItems: 'center', justifyContent: 'center', borderRadius: u(HR.key), cursor: 'pointer' } as never, lit ? stickCap() : { backgroundColor: hov || st.pressed ? T.wellHi : 'transparent' }]; }}>
+      <Icon e={icon} size="md" color={lit ? T.bg : T.ink2} />
+    </Press>
   );
   return (
-    <View style={{ flexDirection: 'row', gap: u(2), padding: u(3), alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.line, borderRadius: u(r.sm) }}>
-      {SPEEDS.map((l, i) => (
-        <Press noFocus key={l} accessibilityRole="button" accessibilityLabel={SPEED_NAMES[i]} accessibilityState={{ selected: on === i }} onPress={() => g.setSpeed(i)} sound="none" tip={SPEED_NAMES[i]} noScale
-          style={(st) => { const hov = !!(st as { hovered?: boolean }).hovered && on !== i; return { minWidth: u(36), height: ut(TOUCH - 8), paddingHorizontal: u(6), borderRadius: u(r.xs), alignItems: 'center', justifyContent: 'center', borderWidth: 1, cursor: 'pointer',
-            backgroundColor: on === i ? `${T.cyan}22` : hov ? A.white(0.08) : 'transparent', borderColor: on === i ? `${T.cyan}88` : hov ? T.lineHi : 'transparent', transform: [{ translateY: u(st.pressed ? 1 : 0) }, { scale: st.pressed ? 0.94 : 1 }] } as never; }}>
-          <Icon e={l} size="sm" color={on === i ? T.cyan : T.muted} />
-        </Press>
-      ))}
+    <View style={[well(HR.key + 2), { flexDirection: 'row', padding: u(3), gap: u(2), alignItems: 'center' }]}>
+      {key('pause', on === 0 ? t('Continue') : t('Pause'), on === 0, () => g.togglePause())}
+      {key('fast', t('Fast forward'), on === 2, () => g.toggleFast())}
       <ToolGlyph keys="rb" pad="right" style={{ position: 'absolute', bottom: u(-8), right: u(-6) }} />
     </View>
   );
