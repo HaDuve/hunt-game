@@ -51,6 +51,20 @@ const attrs = (html: string, tag: string, attr: string) => [...html.matchAll(new
 const html2 = (html: string) => html.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
+describe('the pill in a chat (owner, Dec 2026)', () => {
+  const chat = { hearts: 1, stage: 'Warm', next: 'May give you a ride', spent: false, risk: 'Checks the time', last: false, on: true, beat: 0.5 };
+  const base = { icon: 'chat', gain: '', loss: '', seen: 'cover' as const, runs: true, left: 0, progress: 0.5, going: false, chat };
+  it('is one pill while you only talk; something to ask for opens beside it and the chat closes to a circle', async () => {
+    const { MarkRow } = await import('../src/ui/Mark');
+    const talk = text(render(h(MarkRow, { m: { ...base, id: 'talking', word: 'Chatting' }, onPress: () => {} })));
+    expect(talk).toContain('Chatting'); expect(talk).toContain('Warm'); expect(talk).toContain('Checks the time');
+    const html = render(h(MarkRow, { m: { ...base, id: 'share', word: 'Share', gain: 'A drink', progress: null, runs: false }, onPress: () => {} })), ask = text(html);
+    expect(ask).toContain('Share'); expect(ask).toContain('A drink');
+    // The circle has no words, only what a screen reader says.
+    expect(ask).not.toContain('Warm'); expect(html).toContain('Chatting. Warm. May give you a ride. Checks the time');
+  });
+});
+
 describe('the debrief renders for every ending (#61)', () => {
   for (const kind of ['caught', 'win', 'collapsed'] as const) {
     it(`${kind}: the case file renders with its headline and the CCTV figure in the tone's colour`, async () => {

@@ -1,13 +1,14 @@
 // Objects themselves are interactable, not the tile they stand on (QA, Dec 2026): hover, taps, Act and the glow rim use
 // each object's own drawn shape (ladder rails, a bin's body, a booth's glass), at the level you're on.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Game, HIT_PAD, STEP_GUARD_MS, Store } from '../src/game/game';
+import { Game, HIT_PAD, MOUSE_PICK, STEP_GUARD_MS, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { CITY } from '../../src/survival/city';
 import { SCALE, cellOf } from '../../src/survival/world';
-import { district, grid, roofs, spotsNear } from '../../src/survival/sim';
-import { drawnNpcs, propBoxes, setLayerFactory, staticScene, toScreen } from '../../src/survival/render';
-import { PROP_SPOT, type HitObj, objectAt, objectsFor, project, silhouette, staticObjects } from '../../src/survival/hit';
+import { type Npc, district, grid, roofs, spotsNear } from '../../src/survival/sim';
+import { drawnNpcs, drawnRivals, propBoxes, setLayerFactory, staticScene, toScreen } from '../../src/survival/render';
+import { PROP_SPOT, type HitObj, cellTile, findObject, groundGap, objectAt, objectsFor, project, silhouette, staticObjects } from '../../src/survival/hit';
+import { markOf, thingKey } from '../../src/survival/flow';
 import { roofsOf } from '../../src/survival/roofs';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
@@ -30,11 +31,12 @@ class FakeClock {
 }
 const memStore = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
 
-let clk: FakeClock, g: Game;
+let clk: FakeClock, g: Game, people0: Npc;
 beforeEach(() => {
   clk = new FakeClock(); g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700);
   g.enter(); g.introDone(); g.deploy(); clk.advance(3000, g); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(3000, g);
   g.skipTips(); g.tip = null;
+  people0 = g.s.npcs.find((n) => n.district === g.s.d && !n.fixer && !n.staff)!;
 });
 
 /** Into the first district that has a ladder, standing a few cells from its foot (no hunters in the way of the test). */
@@ -55,6 +57,12 @@ const midLadder = (o: HitObj) => {
 
 /** Where the one person on the street is drawn (nothing paints in these tests). */
 const drawNpcAt = (q: { x: number; y: number }) => { drawnNpcs.length = 0; drawnNpcs.push({ id: 0, x: q.x, y: q.y + 14 * g.view.tw / 64 } as (typeof drawnNpcs)[number]); };
+
+/** Plain strangers, ids from 0. */
+const newPeople = (k: number) => {
+  const s0 = people0;
+  return Array.from({ length: k }, (_, id) => ({ ...s0, id, district: g.s.d, path: [], idleUntil: 1e9, laundry: undefined, staff: undefined, loyal: false, affinity: 0, stock: { food: 0, water: 0, couch: 0 } }));
+};
 
 describe('objects, not their tiles', () => {
   it('every usable street prop is hit on its own drawn shape, the same boxes the 3D scene builds it from', () => {
@@ -243,34 +251,107 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     expect(g.s.runner.queue[0] ?? g.s.runner.current?.action).toMatchObject({ kind: 'npc', npc: 0, verb: 'share' });
   });
 
-  it('a right click on bare ground takes the step of the mark that shows; with no mark it does nothing; a left click walks', () => {
-    const l = atLadder();
-    const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
-    const objs = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1);
-    const me = g.s.runner.pos;
-    // A walkable street tile a few cells off with nothing drawn on it.
-    let pt: { x: number; y: number } | null = null;
-    for (let dx = -4; dx <= 4 && !pt; dx++) for (let dy = -4; dy <= 4 && !pt; dy++) {
+  /** How far (tiles) a thing's ground is from a point on the ground, given in tiles. */
+  const tilesOff = (o: HitObj, p: { x: number; y: number }) => groundGap(o, { x: p.x / SCALE, y: p.y / SCALE }) * SCALE;
+  const streetObjs = () => objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1);
+  /** Walkable street tiles within `r` cells of you with nothing drawn on them, and where they are on screen. */
+  const bareGround = (r: number) => {
+    const me = g.s.runner.pos, out: { p: { x: number; y: number }; pt: { x: number; y: number } }[] = [];
+    for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
       const p = { x: Math.floor(me.x / SCALE + dx) * SCALE + SCALE / 2, y: Math.floor(me.y / SCALE + dy) * SCALE + SCALE / 2 };
       if (Math.abs(dx) + Math.abs(dy) < 2 || !grid(g.s).walkable(p) || spotsNear(g.s, p).length) continue;
-      const c = cellOf(p), q = toScreen(g.view, c.x + 0.5, c.y + 0.5);
-      if (!objectAt(g.view, objs, q, HIT_PAD.tap * g.view.tw / 64)) pt = q;
+      const pt = toScreen(g.view, p.x / SCALE, p.y / SCALE);
+      if (!objectAt(g.view, streetObjs(), pt, HIT_PAD.tap * g.view.tw / 64)) out.push({ p, pt });
     }
-    expect(pt).toBeTruthy();
-    const marks = g.mark.bind(g);
-    g.mark = () => null;
-    right(pt!);
-    expect(g.s.runner.queue.length).toBe(0);
-    g.mark = marks;
-    g.hover(pt!);
-    expect(g.shown()).toMatchObject({ on: { spot: 'ladder' }, step: { id: 'climb' } });
-    expect(g.shown()?.hover).toBeUndefined();
-    right(pt!);
-    expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
+    return out;
+  };
+
+  it('over bare ground the mouse chooses the usable thing nearest to where it lands, not the one nearest to you (owner, Dec 2026)', () => {
+    atLadder();
+    g.s.runner.needs = { hunger: 30, thirst: 30, energy: 30 };
+    const spots = bareGround(4);
+    expect(spots.length).toBeGreaterThan(5);
+    const chosen = new Set<string>();
+    for (const { p, pt } of spots) {
+      expect(g.hover(pt).pointer).toBe(false);
+      const m = g.shown();
+      if (!m?.near || m.on?.kind !== 'spot') continue;
+      const on = m.on, o = findObject(streetObjs(), on.ref ?? on);
+      if (!o) continue;
+      chosen.add(thingKey(on));
+      // Nothing else you could use is nearer to the cursor.
+      for (const q of streetObjs()) if (tilesOff(q, p) < tilesOff(o, p) - 0.01 && tilesOff(q, p) <= MOUSE_PICK.around) expect(markOf(g.s, { kind: 'spot', spot: q.spot, p: q.p, ref: { spot: q.spot, p: q.p, dest: q.dest } })).toBeNull();
+    }
+    expect(chosen.size).toBeGreaterThan(1);
+    // A right click there does what the mark says; a left click walks.
+    const at = spots.find(({ pt }) => { g.hover(pt); return g.shown()?.near && g.shown()!.on?.kind === 'spot'; })!, want = g.shown()!;
+    clk.advance(STEP_GUARD_MS + 100, g);
+    right(at.pt);
+    expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: (want.on as { spot: string }).spot });
     g.stop();
-    g.tap(midLadder(o).x, midLadder(o).y);
-    g.tap(pt!.x, pt!.y, 'move');
+    g.tap(at.pt.x, at.pt.y, 'move');
     expect(g.s.runner.queue[0]?.kind).toBe('walk');
+  });
+
+  it('of two people the mouse has the one nearest to it, friend or not; a finger finds the friend', () => {
+    atLadder();
+    const me = g.s.runner.pos, n0 = newPeople(2);
+    n0[0].pos = { x: me.x + 6, y: me.y }; n0[1].pos = { x: me.x + 6, y: me.y + 3 }; n0[1].loyal = true;
+    g.s.npcs = n0; clk.advance(200, g);
+    const feet = (i: number) => toScreen(g.view, (n0[i].pos.x + 0.5) / SCALE, (n0[i].pos.y + 0.5) / SCALE);
+    drawnNpcs.length = 0; for (const i of [0, 1]) drawnNpcs.push({ id: i, ...feet(i) });
+    const k = g.view.tw / 64;
+    for (const i of [0, 1]) { const f = feet(i); g.hover({ x: f.x, y: f.y - 14 * k }); expect(g.shown()).toMatchObject({ hover: true, on: { kind: 'npc', id: i } }); }
+    // On the ground beside the stranger, on nobody: 2 tiles from them, over 4 from the friend.
+    g.hover(toScreen(g.view, (n0[0].pos.x + 2.3) / SCALE, (n0[0].pos.y - 0.7) / SCALE));
+    expect(g.shown()?.near).toBe(true);
+    expect(g.shown()?.on).toMatchObject({ kind: 'npc', id: 0 });
+    g.hover(null);
+    expect(g.actTargets()[0]).toMatchObject({ kind: 'npc', id: 1 });
+  });
+
+  it('one of the crew only takes the mouse on their own body, not a wide circle round them', () => {
+    atLadder(); drawnNpcs.length = 0;
+    const at = bareGround(4).find(({ pt }) => { g.hover(pt); return g.shown()?.near; })!, k = g.view.tw / 64;
+    drawnRivals.length = 0; drawnRivals.push({ id: 0, x: at.pt.x + 16 * k, y: at.pt.y + 14 * k });
+    g.hover(at.pt); expect(g.shown()?.near).toBe(true);
+    g.hover({ x: at.pt.x + 16 * k, y: at.pt.y }); expect(g.shown()?.near).toBeUndefined();
+    drawnRivals.length = 0;
+  });
+
+  it('a running chat keeps its mark while the mouse is on bare ground', () => {
+    atLadder();
+    const me = g.s.runner.pos, [n] = newPeople(1);
+    n.pos = { x: me.x + 2, y: me.y }; g.s.npcs = [n];
+    g.s.talk = { npc: 0, on: true, last: g.s.t, max: 3, patience: 3 }; g.s.flow = { key: 'npc:0', done: ['chat'], danger: false, at: { ...n.pos } };
+    (g as unknown as { flowThing: unknown }).flowThing = { kind: 'npc', id: 0 };
+    clk.advance(150, g); drawnNpcs.length = 0;
+    for (const { pt } of bareGround(3)) { g.hover(pt); expect(g.shown()?.on).toMatchObject({ kind: 'npc', id: 0 }); }
+  });
+
+  it('indoors the mouse has the piece it is on, else the nearest one in the room', () => {
+    let rooms = 0;
+    for (let d = 0; d < CITY.length && rooms < 6; d++) {
+      g.s.d = d; g.s.hunters = []; g.s.npcs = []; g.s.clues = []; g.s.runner.needs = { hunger: 30, thirst: 30, energy: 30 }; g.s.t = Math.floor(g.s.t / 1440) * 1440 + 13 * 60;
+      const rows = grid(g.s).rows, y = rows.findIndex((r) => /[ilyzc]/.test(r));
+      if (y < 0) continue;
+      const x = rows[y].search(/[ilyzc]/), c = cellTile(x, y);
+      Object.assign(g.s.runner, { pos: grid(g.s).nearestWalkable(c), path: [], queue: [], current: null, z: 0 }); g.s.flow = null;
+      clk.advance(1500, g); drawnNpcs.length = 0;
+      const objs = g.objectsHere().filter((o) => o.piece), can = objs.filter((o) => markOf(g.s, { kind: 'spot', spot: o.spot, p: o.p, ref: { spot: o.spot, p: o.p, piece: o.piece } }));
+      if (can.length < 2) continue;
+      rooms++;
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
+        const q = { x: x + (i + 0.5) / 9, y: y + (j + 0.5) / 9 }, pt = toScreen(g.view, q.x, q.y);
+        g.hover(pt);
+        const m = g.shown();
+        if (!m?.near) continue;
+        const on = can.find((o) => o.piece === (m.on as { ref?: { piece?: string } }).ref?.piece)!;
+        expect(on).toBeTruthy();
+        expect(groundGap(on, q)).toBeCloseTo(Math.min(...can.map((o) => groundGap(o, q))), 5);
+      }
+    }
+    expect(rooms).toBeGreaterThan(1);
   });
 
   it('holding the left button walks toward the cursor and stops when it is let go', () => {
