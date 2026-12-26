@@ -31,7 +31,7 @@ export const LADDER_MIN = {
   dE: 15,
 } as const;
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 export const rgbOf = (hex: string): RGB => {
   const m = hex.match(/^rgb\((\d+),(\d+),(\d+)\)$/);
   if (m) return [+m[1] / 255, +m[2] / 255, +m[3] / 255];

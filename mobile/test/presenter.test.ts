@@ -1,8 +1,9 @@
 // The presenter (presenter.ts) on a hand-built sim with a fake sound port, plus the new-day card's turn-taking in Game.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Presenter, type PresenterHost, type SoundPort } from '../src/game/presenter';
-import { DAY_GAP, RUNNER_TALL, besideCard, clearOfCard } from '../src/game/dayGoal';
-import { BREAKOUT, CINE, DAY_CARD_MS, DAY_GOALS, DEPLOY, Game, LEVEL_CALM_MS as LEVEL_CALM, Store, dayCardText } from '../src/game/game';
+import { CITY } from '../../src/survival/city';
+import { contactsOf, dayGoals, DAY_GAP, RUNNER_TALL, besideCard, clearOfCard } from '../src/game/dayGoal';
+import { BREAKOUT, CINE, DAY_CARD_MS, DEPLOY, Game, LEVEL_CALM_MS as LEVEL_CALM, Store, dayCardText } from '../src/game/game';
 import { DAY, SURVIVE_DAYS, newSim, type SimState } from '../../src/survival/sim';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { setWeather } from '../../src/survival/render';
@@ -185,12 +186,25 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
   const running = () => { deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; };
   const nextDay = () => { g.s.t = (Math.floor(g.s.t / DAY) + 1) * DAY + 1; };
   it('says day x/x and the owner\'s goal for each day, then the backdoor past the last', () => {
-    expect(dayCardText(1)).toMatchObject({ title: `DAY 1/${SURVIVE_DAYS}`, goals: ['Get new clothes', 'Keep away from hunters', 'Survive'] });
-    expect(dayCardText(2)).toMatchObject({ title: `DAY 2/${SURVIVE_DAYS}`, kicker: 'Survived day 1', goals: ['Get water, food and sleep', 'Survive'], pips: { n: 1, of: SURVIVE_DAYS } });
-    expect(dayCardText(3).goals).toEqual(['Get contacts', 'Find shards', 'Survive']);
-    expect(dayCardText(4).goals).toEqual(['One last day to survive']);
-    for (const d of [SURVIVE_DAYS + 1, SURVIVE_DAYS + 3]) { expect(dayCardText(d)).toMatchObject({ title: `DAY ${d}`, goals: ['Find the backdoor and get out'] }); expect(dayCardText(d).pips).toBeUndefined(); }
-    expect(DAY_GOALS).toHaveLength(SURVIVE_DAYS);
+    const s = newSim(7), r = s.runner;
+    r.needs = { thirst: 20, hunger: 20, energy: 20 };
+    expect(dayCardText(1, s)).toMatchObject({ title: `DAY 1/${SURVIVE_DAYS}`, goals: ['Get new clothes', 'Keep away from hunters'] });
+    expect(dayCardText(2, s)).toMatchObject({ title: `DAY 2/${SURVIVE_DAYS}`, kicker: 'Survived day 1', goals: ['Get water, food and sleep', 'Keep away from hunters'], pips: { n: 1, of: SURVIVE_DAYS } });
+    expect(dayCardText(3, s).goals).toEqual(['Get contacts', 'Find shards']);
+    expect(dayCardText(4, s).goals).toEqual(['One last day to survive']);
+    for (const d of [SURVIVE_DAYS + 1, SURVIVE_DAYS + 3]) { expect(dayCardText(d, s).title).toBe(`DAY ${d}`); expect(dayCardText(d, s).pips).toBeUndefined(); }
+  });
+  it('leaves out what this run has done, and from day 5 asks for what is still missing (overlay audit, 1)', () => {
+    const s = newSim(7), r = s.runner, late = SURVIVE_DAYS + 1;
+    r.look = 'worker';
+    expect(dayCardText(1, s).goals).toEqual(['Keep away from hunters']);
+    expect(dayGoals(1, s)[0]).toEqual({ text: 'Get new clothes', done: true });
+    s.people[1][0].loyal = true;
+    expect(dayCardText(3, s).goals).toEqual(['Find shards']);
+    expect(contactsOf(s)).toEqual([{ name: s.people[1][0].name, d: 1 }]);
+    r.clues = 0; expect(dayCardText(late, s).goals).toEqual(['Find 3 more shards', 'Get out through the backdoor']);
+    r.clues = 2; expect(dayCardText(late, s).goals[0]).toBe('Find 1 more shard');
+    r.clues = 3; expect(dayCardText(late, s).goals).toEqual([`Get out through the backdoor in ${CITY[s.exit.d].name}`]);
   });
   it('day 1 shows once the run starts, then goes after DAY_CARD_MS', () => {
     deployed(true); clk.advance(BREAKOUT.bars + 100, g);
@@ -220,6 +234,7 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
     expect(g.dayCard).toBeNull(); expect(g.dayPending).not.toBeNull();
     g.s.talk = null as never; clk.advance(200, g);
     expect(g.dayCard).toBeNull();
+    g.lane.clear(); // the ping's warning would go first
     clk.advance(LEVEL_CALM, g);
     expect(g.dayCard?.day).toBe(Math.floor(g.s.t / DAY) + 1);
   });
@@ -227,7 +242,7 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
     running(); clk.advance(DAY_CARD_MS + 100, g);
     g.mapOpen = true; nextDay(); clk.advance(200, g);
     expect(g.dayCard).toBeNull();
-    g.mapOpen = false; clk.advance(LEVEL_CALM + 200, g);
+    g.mapOpen = false; g.s.ping.warned = true; g.s.ping.next = g.s.t + 900; g.lane.clear(); clk.advance(LEVEL_CALM + 200, g);
     expect(g.dayCard).not.toBeNull();
     g.beat = null; g.s.wanted += 1; clk.advance(100, g);
     expect(g.beat).toBeNull();

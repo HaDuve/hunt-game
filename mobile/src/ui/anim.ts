@@ -45,6 +45,8 @@ export const beat = run({ '0%': { opacity: 0, transform: [{ scale: 1.35 }] }, '1
 export const beatStay = run({ '0%': { opacity: 0, transform: [{ scale: 1.5 }] }, '12%': { opacity: 1, transform: [{ scale: 1 }] }, '100%': { opacity: 1, transform: [{ scale: 1 }] } }, 3400, { ease: EASE_SNAP });
 /** The new-day headline (DAY_HEAD_MS long): slams in, holds, then lifts away. */
 export const dayIn = (ms: number) => run({ '0%': { opacity: 0, transform: [{ scale: 1.35 }, { translateY: 0 }] }, '16%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] }, '82%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] }, '100%': { opacity: 0, transform: [{ scale: 1 }, { translateY: -12 }] } }, ms, { ease: EASE_SNAP });
+/** A one-line headline (HEAD_MS long): drops into its slot, holds, fades. */
+export const headIn = (ms: number) => run({ '0%': { opacity: 0, transform: [{ translateY: -10 }, { scale: 1.08 }] }, '10%': { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] }, '88%': { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] }, '100%': { opacity: 0, transform: [{ translateY: 0 }, { scale: 1 }] } }, ms);
 /** The day's goals, after the headline has gone: rise in, hold while you read them, fade. */
 export const goalsIn = (ms: number, delay: number) => run({ '0%': { opacity: 0, transform: [{ translateY: 12 }] }, '8%': { opacity: 1, transform: [{ translateY: 0 }] }, '90%': { opacity: 1, transform: [{ translateY: 0 }] }, '100%': { opacity: 0, transform: [{ translateY: -12 }] } }, ms, { delay, ease: EASE_SNAP });
 export const fxPulse = (ms: number) => run({ '0%': { opacity: 1 }, '100%': { opacity: 0 } }, ms, { ease: 'ease-out' });

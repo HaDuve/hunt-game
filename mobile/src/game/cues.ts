@@ -1,12 +1,12 @@
 // World cues (QA round, Dec 2026): the log toasts are gone from the screen, so what only a toast used to say is now said
-// on the street, as a short word that floats up off the runner (the same pop the rewards use). Everything still goes in
+// as a short word in the lane under the status bar (lane.ts), with the rewards. Everything still goes in
 // the event log. A line not listed here is either visible in the world already (bubbles, the drone, the HONK! plate, the
 // spotted banner, beat cards, need and XP pops, the HUD ping pill) or is flavour: it stays in the log only.
 import type { Pop } from './game';
 import { t, localize } from '../../../src/survival/i18n';
 
 /** `big`: boxed and held longer, for warnings and wins you must not miss. */
-export type Cue = { word: string; tone: Pop['tone']; big?: boolean; /** Over whoever the line is about, not over you. */ there?: boolean };
+export type Cue = { word: string; tone: Pop['tone']; big?: boolean };
 type Rule = [RegExp, Cue | ((m: RegExpMatchArray) => Cue)];
 
 const no = (word: string): Cue => ({ word, tone: 'bad' });
@@ -44,7 +44,7 @@ const RULES: Rule[] = localize([
   [/Nobody nearby to send a song|nobody is close enough to blind/u, no('NOBODY IN RANGE')],
 
   // ---- Danger you have to act on. ----
-  [/called it in!|called the corp on you/u, { ...warn('CALLED IN'), there: true }],
+  [/called it in!|called the corp on you/u, warn('CALLED IN')],
   [/You are locked in/u, warn('LOCKED IN')],
   [/alarm panel calls it in/u, warn('ALARM')],
   [/^👣 Followed!/u, warn('FOLLOWED')],
@@ -80,7 +80,7 @@ const RULES: Rule[] = localize([
   [/trail goes cold/u, good('TRAIL COLD', true)],
   [/They shrug and put the phone away|Just another customer now/u, good('IN THE CLEAR')],
   [/Lost you\. The drone circles|drone loses its signal/u, good('DRONE LOST YOU')],
-  [/They really like you now/u, hack('LOYAL', true)],
+  [/They really like you now/u, good('NEW CONTACT', true)],
   [/keycard is yours/u, good('KEYCARD')],
   [/grab the back of the van/u, good('HITCHED')],
   [/twist out of the grip/u, hack('BROKE FREE', true)],

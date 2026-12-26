@@ -8,9 +8,8 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-
 import { CITY } from '../../../src/survival/city';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
-import { JOKER_INFO, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, inkOn, rivalColour, rumoured } from '../../../src/survival/sim';
-import * as sfx from '../../../src/survival/audio';
-import { JOKER_SHORT, type Game } from '../game/game';
+import { JOKER_INFO, dayOf, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, inkOn, rivalColour } from '../../../src/survival/sim';
+import { type Game } from '../game/game';
 import { JOKER_DEFS, JOKER_GROUPS, type Joker } from '../../../src/survival/jokers';
 import { RARITY } from '../../../src/survival/rpg';
 /** A hack card's rarity line: common, rare, epic, legendary (same tones as the level-up cards). */
@@ -22,18 +21,22 @@ import { useGame, useGameObj } from './useGame';
 import { FocusLevel, nav, Press } from './focus';
 import { MarkPill, viewOf } from './Mark';
 import { FRAME } from './DollScene';
-import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, TOUCH, TOUCH_SM, type, u, word } from './theme';
-import { Icon, IconG, IconText, splitLead } from './Icon';
+import { A, DOLL, DP, font, grad, panel, r, sans, T, tabular, TOUCH, TOUCH_SM, type, u, ut, word } from './theme';
+import { Icon, IconG, IconText } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
-import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
+import { Btn, CloseBtn, IconBtn, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { fadeIn, slideIn, youRing } from './anim';
 import { allReadouts } from './readouts';
 import { youTagAt, youTagText, youTagWidth } from './youTag';
-import { CityArt, DistrictLabel, YOU_GLOW, YouGlow, YouHere, mapCentre, metroPath, planBox } from './CityPlan';
+import { CityArt, DistrictLabel, YOU_GLOW, YouGlow, YouHere, mapCentre, metroPath, planBox, plateAt } from './CityPlan';
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
-import { exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
-import { MapHotspots, districtCard } from './MapHotspots';
-import { t } from '../../../src/survival/i18n';
+import { cityFrame, exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
+import { MapHotspots } from './MapHotspots';
+import { t, untranslate } from '../../../src/survival/i18n';
+import { toastCue } from '../game/cues';
+import { contactsOf, dayGoals } from '../game/dayGoal';
+import { hueGap, readable } from './readable';
+import { feel } from './feel';
 
 /** A dimmed backdrop with a bottom sheet; tapping outside closes it. */
 export function SheetBackdrop({ onClose, children, maxWidth }: { onClose: () => void; children: React.ReactNode; maxWidth: number }) {
@@ -44,9 +47,9 @@ export function SheetBackdrop({ onClose, children, maxWidth }: { onClose: () => 
     </Animated.View>
   );
 }
-const Head = ({ title, icon, kicker, paused, right }: { title: string; icon?: string; kicker?: string; paused?: boolean; right?: React.ReactNode }) => (
-  <View style={{ paddingTop: u(14), paddingHorizontal: u(14), paddingBottom: u(8) }}>
-    <SheetHead title={title} icon={icon} kicker={kicker} paused={paused} right={right} />
+const Head = ({ title, icon, note, paused, right }: { title: string; icon?: string; note?: string; paused?: boolean; right?: React.ReactNode }) => (
+  <View style={{ paddingTop: u(10), paddingHorizontal: u(14), paddingBottom: u(4) }}>
+    <SheetHead title={title} icon={icon} note={note} paused={paused} right={right} />
   </View>
 );
 const RoundX = ({ onPress, label = t('Close') }: { onPress: () => void; label?: string }) => <CloseBtn onPress={onPress} label={label} />;
@@ -73,27 +76,39 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
     // While you replace one: the new hack stays lit, the old one that goes is red.
     const goes = picked && swap !== undefined, on = picked || (kind === 'draft' && swap === i), tone = goes ? T.danger : T.amber;
     return (
-      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={picked} noFocus={kind === 'draft' && swap !== undefined} onFocusPad={() => { if (!picked) g.selectJoker(kind, i); }} padLocked={!!wait} padPress={() => { g.selectJoker(kind, i); g.confirmJoker(); }} sound="none"
+      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={`${inf.name}, ${RARITY[JOKER_DEFS[k].rarity].name}`} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={picked} noFocus={kind === 'draft' && swap !== undefined} onFocusPad={() => { if (!picked) g.selectJoker(kind, i); }} padLocked={!!wait} padPress={() => { g.selectJoker(kind, i); g.confirmJoker(); }} sound="none"
         onHoverIn={() => setPeek({ kind, i })} onHoverOut={() => setPeek((p) => (p && p.kind === kind && p.i === i ? null : p))}
-        style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
+        style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(100), borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
           on ? { backgroundColor: `${tone}14`, borderColor: tone, transform: [{ translateY: u(-4) }], boxShadow: `0 10px 24px ${A.black(0.45)}, 0 0 0 1px ${tone}33` }
             : { backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.09) : T.wellHi, borderColor: (st as { hovered?: boolean }).hovered ? T.lineHi : T.line, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 14px ${A.black(0.35)}`, transform: [{ translateY: u(st.pressed ? 1 : 0) }] },
           DOLL ? { ...hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? tone : undefined }), ...(on ? { transform: [{ translateY: u(-4) }] } : null) } : null]}>
-        {DOLL ? <View pointerEvents="none" style={{ position: 'absolute', left: u(14), right: u(14), top: 0, height: u(4), borderBottomLeftRadius: u(4), borderBottomRightRadius: u(4), backgroundColor: HACK_TONE[JOKER_DEFS[k].rarity] }} /> : null}
+        <View pointerEvents="none" style={{ position: 'absolute', left: u(14), right: u(14), top: 0, height: u(4), borderBottomLeftRadius: u(4), borderBottomRightRadius: u(4), backgroundColor: HACK_TONE[JOKER_DEFS[k].rarity] }} />
         <View style={DOLL ? token(46, on ? tone : undefined) : { width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${tone}26` : `${tone}12`, borderWidth: 1, borderColor: `${tone}${on ? '99' : '44'}` }}><Icon e={inf.icon} size="xl" color={tone} /></View>
         <Text style={word('sm', '800', { textAlign: 'center', lineHeight: u(13.5) })}>{inf.name}</Text>
-        <Text style={[type.tele('micro', HACK_TONE[JOKER_DEFS[k].rarity]), { letterSpacing: u(1) }]}>{RARITY[JOKER_DEFS[k].rarity].name.toUpperCase()}</Text>
-        <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{JOKER_SHORT[k]}</Text>
-        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? 'RUNNING' : fmtLeft(wait)}</Text></View> : null}
+        <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{JOKER_DEFS[k].short}</Text>
+        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? t('RUNNING') : fmtLeft(wait)}</Text></View> : null}
       </Press>
     );
   };
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
-    <View key={`e${i}`} style={{ flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, borderColor: T.line, borderStyle: 'dashed', ...(DOLL ? { ...well(HR.key), borderWidth: 0 } : null) }}>
-      <View style={{ width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: T.well }}><Icon e="plus" size="lg" color={T.faint} /></View>
-      {i === 0 ? <Text style={font('xs', '500', { color: T.muted, textAlign: 'center', lineHeight: u(12.5) })}>{t('Next shard loads one')}</Text> : null}
-    </View>
+    <View key={`e${i}`} style={{ flex: 1, borderRadius: u(r.sm), minHeight: u(100), borderWidth: 1.5, borderColor: T.line, borderStyle: 'dashed' }} />
   ));
+  // While you pick a new hack your own deck is one row of icons: the choice stays in view. It opens up once you replace one.
+  const mini = (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(8) }}>
+      {j.hand.map((k, i) => {
+        const on = j.sel?.kind === 'hand' && j.sel.i === i;
+        return (
+          <Press key={i} accessibilityRole="button" accessibilityLabel={JOKER_INFO[k].name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker('hand', i)} onFocusPad={() => { if (!on) g.selectJoker('hand', i); }} sound="none"
+            onHoverIn={() => setPeek({ kind: 'hand', i })} onHoverOut={() => setPeek((p) => (p && p.kind === 'hand' && p.i === i ? null : p))}
+            style={[{ cursor: 'pointer' } as never, { width: ut(TOUCH), height: ut(TOUCH), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: on ? T.amber : HACK_TONE[JOKER_DEFS[k].rarity], backgroundColor: on ? `${T.amber}22` : T.well, opacity: j.wait[i] ? 0.5 : 1 }]}>
+            <Icon e={JOKER_INFO[k].icon} size="lg" color={on ? T.amber : T.ink} />
+          </Press>
+        );
+      })}
+      {empty.map((_, i) => <View key={`m${i}`} style={{ width: ut(TOUCH), height: ut(TOUCH), borderRadius: u(r.sm), borderWidth: 1.5, borderColor: T.line, borderStyle: 'dashed' }} />)}
+    </View>
+  );
   const rows = (items: React.ReactNode[]) => {
     const out: React.ReactNode[][] = [];
     for (let i = 0; i < items.length; i += 3) out.push(items.slice(i, i + 3));
@@ -106,7 +121,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
       <FocusLevel.Provider value={2}>
       <View style={[panel, { width: '100%', maxWidth: u(side ? Math.min(width, 860) : maxWidth), maxHeight: u(height), padding: u(side ? 10 : 14), gap: u(side ? 4 : 10), overflow: 'hidden' }]}>
         <MicroGrid opacity={0.35} />
-        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker={side ? undefined : t('One-shot exploits')} paused={!side} right={swap === undefined ? <RoundX onPress={() => g.closeJokers()} /> : (
+        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} paused right={swap === undefined ? <RoundX onPress={() => g.closeJokers()} /> : (
           <View style={{ flexDirection: 'row', gap: u(8) }}>
             <IconBtn icon="chevL" label={t('Back to the new {0}', CAT.joker.many)} onPress={() => g.unswap()} size={TOUCH_SM} sound="back" pad="b" />
             <CloseBtn onPress={() => g.closeJokers()} pad={null} />
@@ -114,16 +129,17 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
         )} />
         <ScrollView style={{ flexGrow: 0, flexShrink: 1, marginHorizontal: u(-6) }} contentContainerStyle={{ gap: u(10), paddingHorizontal: u(6), paddingVertical: u(4) }} showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: side ? 'row' : 'column', gap: u(side ? 16 : 10) }}>
-        {j.draft ? <View style={[{ gap: u(10) }, side ? { flex: 1 } : null]}><H4>{t('New {0}: pick one', CAT.joker.one)}</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</View> : null}
+        {j.draft ? <View style={[{ gap: u(10) }, side ? { flex: 1 } : null]}><H4 flush>{t('New {0}: pick one', CAT.joker.one)}</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</View> : null}
         <View style={[{ gap: u(10) }, side ? { flex: 1 } : null]}>
-        <H4>{swap !== undefined ? t('Your {0} is full: pick the {1} to replace', DECK.one, CAT.joker.one) : t('Your {0} · {1}/{2}', DECK.one, j.hand.length, j.size)}</H4>
-        {rows([...j.hand.map((k, i) => card(k, 'hand', i)), ...empty])}
+        <H4 flush={swap !== undefined || !j.draft}>{swap !== undefined ? t('Your {0} is full: pick the {1} to replace', DECK.one, CAT.joker.one) : t('Your {0} · {1}/{2}', DECK.one, j.hand.length, j.size)}</H4>
+        {j.draft && swap === undefined ? mini : rows([...j.hand.map((k, i) => card(k, 'hand', i)), ...empty])}
+        {empty.length && !j.draft ? <Text style={font('sm', '600', { color: T.muted })}>{t('Shards load a {0}', CAT.joker.one)}</Text> : null}
         </View>
         </View>
         {info && sel ? (
             <View style={{ flexDirection: 'row', gap: u(12), alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12), ...(DOLL ? { ...well(HR.key), borderWidth: 0 } : null) }}>
               <Icon e={info.icon} size="xxl" color={T.amber} />
-              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.tele('micro', T.muted), { marginTop: u(2) }]}>{`${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name} · ${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{swap !== undefined && !pk ? t('{0} takes its place.', JOKER_INFO[j.draft![swap]].name) : j.burner ? t('Recompiles 6 h after its effect ends.') : t('Burned when you run it.')}</Text></Text></View>
+              <View style={{ flex: 1 }}><Text style={font('sm', '700', { color: HACK_TONE[JOKER_DEFS[(pk || sel) as Joker].rarity] })}>{`${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name} · ${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{swap !== undefined && !pk ? t('{0} takes its place.', JOKER_INFO[j.draft![swap]].name) : j.burner ? t('Recompiles 6 h after its effect ends.') : t('Burned when you run it.')}</Text></Text></View>
             </View>
         ) : null}
         </ScrollView>
@@ -146,33 +162,55 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
     </Animated.View>
   );
 }
-const H4 = ({ children }: { children: string }) => <Section>{children}</Section>;
+const H4 = ({ children, flush }: { children: string; flush?: boolean }) => <Section flush={flush}>{children}</Section>;
 
-/** The event log; music and sound toggles live here during a run (decision 89). */
+/** What the run is about right now (overlay audit, 8): today's goals, the crew's jobs, the people you can count on and the
+ *  last things that happened. Behind the clipboard in the dock. */
+const LAST_LINES = 5;
 export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
   const g = useGameObj();
-  const l = useGame((x) => x.logOpen && x.logView === 'log' ? { rows: x.s.toasts.slice().reverse().map((tm) => ({ time: clock(tm.t).split(' · ')[1], text: tm.text || `💬 “${tm.say}”` })), mus: sfx.musicOn, snd: sfx.soundOn, bare: !!x.s.setup.street } : null);
+  const l = useGame((x) => {
+    if (!x.logOpen || x.logView !== 'log') return null;
+    const s = x.s, street = !!s.setup.street;
+    return {
+      goals: street ? [] : dayGoals(dayOf(s.t), s), contacts: street ? [] : contactsOf(s), bare: street,
+      // Only what happened: what people said was in their bubbles. A warning is red, as it was when it came.
+      rows: s.toasts.filter((tm) => tm.text).slice(-LAST_LINES).reverse().map((tm) => { const c = toastCue(untranslate(tm.text)); return { time: clock(tm.t).split(' · ')[1], text: tm.text, bad: c?.tone === 'bad' && !!c.big }; }),
+    };
+  });
   const signs = useGame((x) => x.logOpen && x.logView === 'signs');
   if (signs) return <Signs maxWidth={maxWidth} maxHeight={maxHeight} />;
   if (!l) return null;
   return (
     <SheetBackdrop onClose={() => g.closeLog()} maxWidth={maxWidth}>
-      <View style={[panel, { maxHeight: u(maxHeight * 0.72), overflow: 'hidden' }]}>
-        <Head title={t('What happened')} icon="log" kicker={t('Event log')} paused right={
-          <View style={{ flexDirection: 'row', gap: u(6), alignItems: 'center' }}>
-            <IconBtn icon="music" label={l.mus ? t('Music on') : t('Music off')} on={l.mus} onPress={() => g.toggleMusic()} size={34} />
-            <IconBtn icon={l.snd ? 'sound' : 'mute'} label={l.snd ? t('Sound on') : t('Sound off')} on={l.snd} onPress={() => g.toggleSound()} size={34} />
-            <RoundX onPress={() => g.closeLog()} />
-          </View>} />
-        {l.bare ? null : <View style={{ paddingHorizontal: u(14), paddingBottom: u(8), alignItems: 'flex-start' }}><Btn tier="ghost" size="sm" onPress={() => g.openSigns()}>{t('What the signs mean')}</Btn></View>}
-        <Jobs />
-        <ScrollView style={{ paddingHorizontal: u(14) }} contentContainerStyle={{ paddingTop: u(4), paddingBottom: u(14) }}>
-          {l.rows.length ? l.rows.map((r, i) => (
-            <View key={i} style={[{ flexDirection: 'row', gap: u(10), paddingVertical: u(9), borderBottomWidth: 1, borderBottomColor: T.edge, alignItems: 'flex-start' }, DOLL ? { ...well(), borderBottomWidth: 0, marginBottom: u(6), paddingHorizontal: u(10), ...(i ? null : { borderLeftWidth: 3, borderLeftColor: T.cyan }) } : null]}>
-              <Text style={[type.tele('xs', T.cyan), { paddingTop: u(2), letterSpacing: u(0.5) }]}>{r.time}</Text>
-              <View style={{ flex: 1 }}><IconText style={type.body('md')} color={T.ink2} size={15}>{r.text}</IconText></View>
+      <View style={[panel, { maxHeight: u(maxHeight * 0.92), overflow: 'hidden' }]}>
+        <Head title={t('Today')} icon="log" paused right={<RoundX onPress={() => g.closeLog()} />} />
+        <ScrollView style={{ paddingHorizontal: u(14), flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingBottom: u(12), gap: u(8) }}>
+          {l.goals.map((x) => (
+            <View key={x.text} accessible accessibilityLabel={x.done ? t('{0}, done', x.text) : x.text} style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
+              <View style={{ width: u(20), height: u(20), borderRadius: u(6), borderWidth: 2, borderColor: x.done ? T.mint : T.ink2, alignItems: 'center', justifyContent: 'center' }}>{x.done ? <Icon e="check" size="sm" color={T.mint} weight={2.6} /> : null}</View>
+              <Text style={font('lg', '700', { flex: 1, color: x.done ? T.muted : T.ink, textDecorationLine: x.done ? 'line-through' : 'none' })}>{x.text}</Text>
             </View>
-          )) : <Text style={[type.meta('md'), { paddingVertical: u(8) }]}>{t('Nothing yet.')}</Text>}
+          ))}
+          <Jobs />
+          {l.contacts.length ? <>
+            <Section>{t('Contacts')}</Section>
+            {l.contacts.map((c, i) => (
+              <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
+                <Icon e="smile" size="sm" color={T.mint} />
+                <Text numberOfLines={1} style={[type.body('md'), { flex: 1, color: T.ink }]}>{c.name}</Text>
+                <Text numberOfLines={1} style={font('md', '700', { color: T.ink2 })}>{CITY[c.d].name}</Text>
+              </View>
+            ))}
+          </> : null}
+          <Section>{t('What happened')}</Section>
+          {l.rows.length ? l.rows.map((r, i) => (
+            <View key={i} style={{ flexDirection: 'row', gap: u(10), alignItems: 'flex-start' }}>
+              <Text style={[type.num('sm', '700'), tabular, { width: u(40), color: T.muted, paddingTop: u(1) }]}>{r.time}</Text>
+              <View style={{ flex: 1 }}><IconText style={[type.body('md'), r.bad ? { color: T.dangerSoft } : null] as never} color={r.bad ? T.dangerSoft : T.ink2} size={15}>{r.text}</IconText></View>
+            </View>
+          )) : <Text style={type.meta('md')}>{t('Nothing yet.')}</Text>}
+          {l.bare ? null : <Btn size="md" style={{ marginTop: u(10) }} onPress={() => g.openSigns()}>{t('What the signs mean')}</Btn>}
         </ScrollView>
       </View>
     </SheetBackdrop>
@@ -251,7 +289,7 @@ export const cityMapData = (x: Game) => {
       signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, x: Math.round(c.hint.x / CITY[c.d].grid.W * 400) / 400, y: Math.round(c.hint.y / CITY[c.d].grid.H * 400) / 400, r: Math.round(c.r / CITY[c.d].grid.W * 400) / 400 })),
       // Where you're headed (decision 138): the same gold pin as on the street.
       goal: (() => { const e = tr ? null : gpsGoal(s); return e ? { d: s.d, icon: goalIcon(e), x: Math.round(e.at.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(e.at.y / CITY[s.d].grid.H * 200) / 200 } : null; })(),
-      nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!rumoured(s, c.id), exit: s.runner.clues >= shardsNeeded(s) && s.exit.d === c.id ? { x: s.exit.at.x, y: s.exit.at.y } : null, sub: c.hasSubway, van: c.hasVans, sig: s.clues.some((k) => k.known && k.d === c.id), seen: c.id === s.d ? huntersHere(s).length : undefined })),
+      nodes: CITY.map((c) => ({ friends: contactsOf(s).filter((k) => k.d === c.id).map((k) => k.name), id: c.id, icon: c.icon, name: c.name, exit: s.runner.clues >= shardsNeeded(s) && s.exit.d === c.id ? { x: s.exit.at.x, y: s.exit.at.y } : null, sub: c.hasSubway, van: c.hasVans, sig: s.clues.some((k) => k.known && k.d === c.id), seen: c.id === s.d ? huntersHere(s).length : undefined })),
       // Your waypoint (pressing the map sets it).
       // Exactly where it was pressed (owner feedback: no rounding, no snapping to a street).
       pin: x.gpsPin ? { d: x.gpsPin.d, ...pinOnPlan(x.gpsPin) } : null,
@@ -259,27 +297,40 @@ export const cityMapData = (x: Game) => {
       loop: tr?.loop && x.mark() ? viewOf(x.mark()!) : null,
     };
 };
-/** The city map: roads, metro, the shard signals you've heard of (their search area to scale), the exit; during a trip your pin glides along the road. Every icon explains itself on hover (MapMarks). */
-export function CityMap({ maxWidth }: { maxWidth: number }) {
+/** What the map's sheet needs besides the drawing: its header, the strip and the crew's row. */
+const MAP_HEAD = 58, STRIP = { row: 44, facts: 18, edge: 32 } as const, MAP_REST = MAP_HEAD + STRIP.row + STRIP.facts + STRIP.edge + 28 + 42;
+/** The widest the drawing gets on a big screen. */
+const MAP_W = 720;
+/** The drawing's size in a sheet of at most maxWidth×maxHeight design points. */
+export const mapFrame = (maxWidth: number, maxHeight: number) => cityFrame(Math.min(MAP_W, maxWidth - 16), maxHeight - MAP_REST);
+/** The city map: roads, metro, the shard signals you've heard of (their search area to scale), the exit; during a trip a
+ *  vehicle runs along its route. The drawing is cropped to the districts of this run, and the strip under it, always the same
+ *  height, says what's in the district you point at: nothing floats over the map and nothing moves when you mark a spot. */
+export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
   const g = useGameObj();
   const m = useGame(cityMapData);
+  // The district under the mouse or the ring, and the spot a finger has picked but not set yet.
+  const [look, setLook] = useState<number | null>(null), [spot, setSpot] = useState<{ d: number; x: number; y: number } | null>(null);
+  const open = !!m;
+  useEffect(() => { if (!open) { setLook(null); setSpot(null); } }, [open]);
   if (!m) return null;
-  const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
+  const F = mapFrame(maxWidth, maxHeight), { W, H } = F, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
   const tr = m.tr;
-  const title = tr ? t('{0} to {1}', { walk: t('Walking'), lift: t('Riding'), subway: t('Riding the metro'), van: t('Hiding in a van') }[tr.mode], CITY[tr.to].name) : t('City map');
-  const titleIcon = tr ? { walk: 'walk', lift: 'car', subway: 'metro', van: 'van' }[tr.mode] : 'map';
-  const pick = (id: number, fx: number, fy: number) => g.setPin(id, fx, fy);
-  const card = (id: number) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: !!n.exit, pin: m.pin?.d === id }, id === m.d ? t('Press to set a waypoint here') : t('Press to route there')); };
-  const marks = cityMarks(m, W, H, card);
+  const title = tr ? t('To {0}', CITY[tr.to].name) : t('City map');
+  const titleIcon = tr ? RIDE_ICON[tr.mode] : 'map';
+  // A click and Ⓐ set the waypoint on the spot; a finger, which covers what it points at, picks it and the strip's button sets it.
+  const set = (d: number, x: number, y: number) => { setSpot(null); g.setPin(d, x, y); };
+  const pick = (d: number, x: number, y: number) => { if (g.lastPointer === 'touch' && nav.mode !== 'controller' && nav.mode !== 'keyboard') { feel.press('tap'); setSpot({ d, x, y }); } else set(d, x, y); };
+  const marks = cityMarks(m, W, H);
   // Your pin and tag go over everything else on the map, so no district, icon or name can hide you.
   const home = P(m.d), plan = planBox(m.d, W, H), you = { x: home.x + (m.you.x - 0.5) * plan.w, y: home.y + (m.you.y - 0.5) * plan.h };
   return (
-    <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
+    <SheetBackdrop onClose={() => g.closeMap()} maxWidth={Math.max(Math.min(360, maxWidth), F.w + 16)}>
       <View style={[panel, { overflow: 'hidden' }]}>
-        <Head title={title} icon={titleIcon} kicker={tr ? `${t('In transit')} · ${t('{0} min', tr.eta)}` : t('Surveillance grid')} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} />} />
-        <View style={[{ marginHorizontal: u(8), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
-          <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
+        <Head title={title} icon={titleIcon} note={tr ? t('{0} min', tr.eta) : undefined} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} />} />
+        <View style={[{ alignSelf: 'center', width: u(F.w), height: u(F.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
+          <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%">
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
             {tr ? null : <YouGlow {...you} />}
             {m.nodes.map((c) => {
@@ -289,19 +340,24 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                   <DistrictLabel id={c.id} W={W} H={H} tone={here ? T.mint : undefined} />
                   {m.signals.filter((x) => x.d === c.id).map((x, i) => {
                     const w = planBox(c.id, W, H).w, h = planBox(c.id, W, H).h, R = Math.max(3, x.r * w);
-                    return <Circle key={i} cx={(x.x - 0.5) * w} cy={(x.y - 0.5) * h} r={R} fill={T.cyan} fillOpacity={0.16} stroke={T.cyan} strokeWidth={1.4} strokeDasharray="3 2.5" />;
-                  })}
-                  {c.rum ? <G transform={`translate(${planBox(c.id, W, H).w / 2 - 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke={T.void} strokeWidth={2} /><IconG e="signal" x={0} y={0} size={13} color={T.void} weight={2.2} /></G> : null}
-                  {c.exit ? <G transform={`translate(${exitOnPlan(c.id, c.exit, W, H).x},${exitOnPlan(c.id, c.exit, W, H).y})`}><Circle r={12} fill={T.mint} stroke={T.void} strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color={T.void} weight={2.2} /></G> : null}
-                  {m.rivals.filter((x) => x.d === c.id).map((x) => {
-                    const cx = (x.x - 0.5) * planBox(c.id, W, H).w, cy = (x.y - 0.5) * planBox(c.id, W, H).h;
+                    const cx = (x.x - 0.5) * w, cy = (x.y - 0.5) * h;
                     return (
-                      <G key={x.name} opacity={x.fade}>
-                        <Circle cx={cx} cy={cy} r={9} fill={`${x.c}33`} stroke={x.c} strokeWidth={1.6} strokeDasharray="2 3" />
-                        <Circle cx={cx} cy={cy} r={2.4} fill={x.c} stroke={T.void} strokeWidth={0.8} />
-                        {/* A solid tag in their hoodie colour, so the name reads over any district plan. */}
-                        <Rect x={cx - (x.name.length * 7.2 + 10) / 2} y={cy - 26} width={x.name.length * 7.2 + 10} height={14} rx={3} fill={x.c} stroke={T.void} strokeWidth={1.2} />
-                        <SvgText fontFamily={sans} x={cx} y={cy - 15.8} fontSize={10} fontWeight="800" fill={inkOn(x.c)} textAnchor="middle">{x.name.toUpperCase()}</SvgText>
+                      <G key={i}>
+                        <Circle cx={cx} cy={cy} r={R} fill={T.cyan} fillOpacity={0.2} stroke={T.cyan} strokeWidth={1.8} strokeDasharray="3 2.5" />
+                        <Circle cx={cx} cy={cy} r={8} fill={T.cyan} stroke={T.void} strokeWidth={1.6} />
+                        <IconG e="shard" x={cx} y={cy} size={10} color={T.void} weight={2.2} />
+                      </G>
+                    );
+                  })}
+                  {c.exit ? <G transform={`translate(${exitOnPlan(c.id, c.exit, W, H).x},${exitOnPlan(c.id, c.exit, W, H).y})`}><Circle r={12} fill={T.mint} stroke={T.void} strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color={T.void} weight={2.2} /></G> : null}
+                  {stackPings(m.rivals.filter((x) => x.d === c.id).map((x) => ({ ...x, cx: (x.x - 0.5) * planBox(c.id, W, H).w, cy: (x.y - 0.5) * planBox(c.id, W, H).h }))).map((x) => {
+                    const text = x.names.length > 1 ? t('{0} crew', x.names.length) : x.names[0].toUpperCase(), w = text.length * 7.2 + 10, tone = crewTone(x.c);
+                    return (
+                      <G key={x.names.join()} opacity={x.fade}>
+                        {x.at.map((q, i) => <G key={i}><Circle cx={q.cx} cy={q.cy} r={9} fill={`${tone}33`} stroke={tone} strokeWidth={1.6} strokeDasharray="2 3" /><Circle cx={q.cx} cy={q.cy} r={2.4} fill={tone} stroke={T.void} strokeWidth={0.8} /></G>)}
+                        {/* A dark tag edged in their hoodie colour, so the name reads over any district plan. */}
+                        <Rect x={x.cx - w / 2} y={x.cy - 26} width={w} height={14} rx={3} fill={T.void} stroke={tone} strokeWidth={1.2} />
+                        <SvgText fontFamily={sans} x={x.cx} y={x.cy - 15.8} fontSize={10} fontWeight="800" fill={T.ink} textAnchor="middle">{text}</SvgText>
                       </G>
                     );
                   })}
@@ -319,38 +375,81 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                       <IconG e="pin" x={0} y={0} size={10} color={T.void} weight={2.2} />
                     </G>
                   ) : null}
+                  {spot && !tr && spot.d === c.id ? (
+                    <G transform={`translate(${(spot.x - 0.5) * planBox(c.id, W, H).w},${(spot.y - 0.5) * planBox(c.id, W, H).h})`}>
+                      <Circle r={9} fill={T.void} fillOpacity={0.6} stroke={GPS} strokeWidth={2} strokeDasharray="3 2.4" />
+                      <Path d="M-4,0H4M0,-4V4" stroke={GPS} strokeWidth={1.8} strokeLinecap="round" />
+                    </G>
+                  ) : null}
                 </G>
               );
             })}
-            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : <YouHere {...you} tag={youTagAt(you, youTagWidth(youTagText()), W, H, marks.filter((k) => k.key !== 'you'))} />}
+            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : <YouHere {...you} tag={youTagAt(you, youTagWidth(youTagText()), W, H, [...marks.filter((k) => k.key !== 'you'), ...CITY.map((c) => { const o = P(c.id), b = plateAt(c.id, W, H); return { x: o.x + b.x, y: o.y + b.y, w: b.w, h: b.h }; })])} />}
           </Svg>
           {tr ? null : <YouPulse {...you} W={W} H={H} />}
-          {/* Hover a district for its card; press anywhere in one to put a waypoint there (O1 + D3). */}
-          {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={pick} card={card} />}
+          {/* Point at a district and the strip below says what is there; press anywhere in one to mark the spot (O1 + D3). */}
+          {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={pick} onLook={(d) => setLook(d)} />}
           {/* Every icon explains itself: hover, long-press or the ring. A press on one still sets a waypoint there. */}
           <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} />
         </View>
-        {m.loop ? <View style={{ alignItems: 'center', paddingTop: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View> : null}
-        {m.pin && !tr ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), paddingTop: u(10), paddingHorizontal: u(14) }}>
-            <Icon e="pin" size="sm" color={GPS} />
-            <Text style={font('md', '700', { flex: 1, color: T.ink })}>{t('Waypoint: {0}', CITY[m.pin.d].name)}</Text>
-            <Btn tier="ghost" size="sm" icon="close" onPress={() => g.clearPin()} sound="back">{t('Clear')}</Btn>
-          </View>
-        ) : null}
+        {m.loop ? <View style={{ alignItems: 'center', paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
+          : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? m.pin?.d ?? m.d} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
         {m.crew.length ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(6), paddingTop: u(10), paddingHorizontal: u(14), paddingBottom: u(14) }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ alignItems: 'center', gap: u(6), paddingHorizontal: u(14), paddingBottom: u(14) }}>
+            <Text style={font('sm', '700', { color: T.muted, marginRight: u(2) })}>{t('Crew')}</Text>
             {m.crew.map((x) => (
-              <View key={x.name} accessibilityLabel={`${x.name}${x.out ? ', caught' : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5), paddingVertical: u(3), paddingHorizontal: u(8), borderRadius: r.pill, borderWidth: 1, borderColor: x.out ? T.line : `${x.c}88`, backgroundColor: x.out ? 'transparent' : `${x.c}1f`, opacity: x.out ? 0.5 : 1 }}>
-                <View style={{ width: u(7), height: u(7), borderRadius: u(4), backgroundColor: x.out ? T.muted : x.c }} />
-                <Text style={font('xs', '800', { color: x.out ? T.muted : T.ink, letterSpacing: u(0.6), textDecorationLine: x.out ? 'line-through' : 'none' })}>{x.name.toUpperCase()}</Text>
+              <View key={x.name} accessible accessibilityLabel={x.out ? t('{0}, caught', x.name) : x.name} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5), paddingVertical: u(3), paddingHorizontal: u(8), borderRadius: r.pill, borderWidth: 1, borderColor: x.out ? T.line : `${crewTone(x.c)}88`, backgroundColor: x.out ? 'transparent' : `${crewTone(x.c)}1f`, opacity: x.out ? 0.5 : 1 }}>
+                <View style={{ width: u(7), height: u(7), borderRadius: u(4), backgroundColor: x.out ? T.muted : crewTone(x.c) }} />
+                <Text style={font('sm', '800', { color: x.out ? T.muted : T.ink, textDecorationLine: x.out ? 'line-through' : 'none' })}>{x.name}</Text>
               </View>
             ))}
-          </View>
+          </ScrollView>
         ) : <View style={{ height: u(8) }} />}
       </View>
     </SheetBackdrop>
+  );
+}
+/** Pings of the crew that would print their names over each other become one: "2 crew". */
+type Ping = { name: string; c: string; fade: number; cx: number; cy: number };
+export function stackPings(pings: Ping[]): { names: string[]; c: string; fade: number; cx: number; cy: number; at: { cx: number; cy: number }[] }[] {
+  const out: ReturnType<typeof stackPings> = [];
+  for (const p of pings) {
+    const near = out.find((q) => q.at.some((a) => Math.abs(a.cx - p.cx) < 56 && Math.abs(a.cy - p.cy) < 18));
+    if (near) { near.names.push(p.name); near.at.push({ cx: p.cx, cy: p.cy }); near.fade = Math.max(near.fade, p.fade); near.c = T.ink2; near.cx = near.at.reduce((n, a) => n + a.cx, 0) / near.at.length; near.cy = Math.min(...near.at.map((a) => a.cy)); }
+    else out.push({ names: [p.name], c: p.c, fade: p.fade, cx: p.cx, cy: p.cy, at: [{ cx: p.cx, cy: p.cy }] });
+  }
+  return out;
+}
+/** A hacker's hoodie colour on the map. Amber is your waypoint and what you can do, so an amber hoodie turns to wood. */
+const crewTone = (c: string) => (hueGap(c, T.amber) < 60 ? DP.wood : c);
+/** One district in two rows of fixed height: its name and what you know is there now, with the waypoint's button beside them,
+ *  then what makes it worth going. With no lead at all it says how to get one. */
+function PlaceStrip({ m, d, spot, pointed, onSet }: { m: CityMapData; d: number; spot: { d: number } | null; pointed: boolean; onSet: () => void }) {
+  const g = useGameObj(), n = m.nodes[d], c = CITY[d], tone = readable(c.color);
+  const lost = !pointed && !m.tr && !m.nodes.some((x) => x.sig || x.exit);
+  const facts: [string, string, string][] = [];
+  if (n.exit) facts.push(['door', t('The backdoor'), T.mint]);
+  if (n.sig) facts.push(['shard', t('Shard signal'), T.cyan]);
+  if (n.seen !== undefined) facts.push(['eye', n.seen ? t('{0} hunter{1}', n.seen, n.seen === 1 ? '' : 's') : t('No hunters seen'), n.seen ? T.dangerSoft : T.ink2]);
+  if (n.friends.length) facts.push(['smile', n.friends.join(', '), T.mint]);
+  return (
+    <View style={{ paddingTop: u(10), paddingBottom: u(10), paddingHorizontal: u(14), gap: u(4) }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), height: ut(STRIP.row) }}>
+        <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
+          <Icon e={c.icon} size="md" color={tone} />
+          <Text numberOfLines={1} style={word('lg', '800', { color: tone, flexShrink: 1 })}>{c.name}</Text>
+        </View>
+        {spot ? <Btn tier="primary" sound="none" onPress={onSet}>{t('Set waypoint')}</Btn>
+          : m.pin && !m.tr ? <Btn icon="close" onPress={() => g.clearPin()} sound="back" accessibilityLabel={t('Clear the waypoint')}>{t('Clear')}</Btn> : null}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), height: u(STRIP.facts), overflow: 'hidden' }}>
+        {facts.map(([icon, text, col], i) => (
+          <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), flexShrink: i === facts.length - 1 ? 1 : 0 }}><Icon e={icon} size="sm" color={col} /><Text numberOfLines={1} style={font('sm', '700', { color: col, flexShrink: 1 })}>{text}</Text></View>
+        ))}
+      </View>
+      <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No shard lead yet. Chat with locals or read a notice board.') : c.edge}</Text>
+    </View>
   );
 }
 /** Rings of light spreading from where you are, so the eye lands there first. Placed in % of the map's box, which has the
@@ -366,7 +465,7 @@ function YouPulse({ x, y, W, H }: { x: number; y: number; W: number; H: number }
 }
 type CityMapData = NonNullable<ReturnType<typeof cityMapData>>;
 /** The in-run map's icons as marks (QA, Dec 2026): what each one is, on hover, long press or the controller ring. */
-export function cityMarks(m: CityMapData, W: number, H: number, card: (id: number) => ReturnType<typeof districtCard>): MapMark[] {
+export function cityMarks(m: CityMapData, W: number, H: number): MapMark[] {
   const at = (d: number, fx: number, fy: number) => { const p = mapCentre(d, W, H), b = planBox(d, W, H); return { x: p.x + (fx - 0.5) * b.w, y: p.y + (fy - 0.5) * b.h }; };
   const out: MapMark[] = [];
   const tr = m.tr;
@@ -381,40 +480,38 @@ export function cityMarks(m: CityMapData, W: number, H: number, card: (id: numbe
   for (const c of m.nodes) {
     const p = mapCentre(c.id, W, H), sz = planBox(c.id, W, H);
     m.signals.filter((x) => x.d === c.id).forEach((x, i) => { const q = at(c.id, x.x, x.y); out.push({ key: `sg${c.id}-${i}`, ...q, r: Math.max(3, x.r * sz.w), label: t('Shard signal in {0}', c.name), card: MARK_CARD.signal(c.name), d: c.id, pad: true }); });
-    if (c.rum) out.push({ key: `rm${c.id}`, x: p.x + sz.w / 2 - 2, y: p.y - sz.h / 2 + 2, r: 12, label: t('Shard rumour in {0}', c.name), card: MARK_CARD.rumour(c.name), pad: true });
     if (c.exit) { const q = exitOnPlan(c.id, c.exit, W, H); out.push({ key: `ex${c.id}`, x: p.x + q.x, y: p.y + q.y, r: 12, label: t('Backdoor in {0}', c.name), card: MARK_CARD.exit(c.name), d: c.id, pad: true }); }
   }
   for (const x of m.rivals) { const q = at(x.d, x.x, x.y); out.push({ key: `rv${x.name}`, ...q, r: 9, label: t('{0}, last ping', x.name), card: MARK_CARD.rival(x.name, x.c), d: x.d, pad: true }); }
   if (m.goal) { const q = at(m.goal.d, m.goal.x, m.goal.y); out.push({ key: 'goal', ...q, r: 13, label: t('GPS goal'), card: MARK_CARD.goal(m.goal.icon), d: m.goal.d, pad: true }); }
   else if (m.pin) { const q = at(m.pin.d, m.pin.x, m.pin.y); out.push({ key: 'pin', ...q, r: 12, label: t('Waypoint in {0}', CITY[m.pin.d].name), card: MARK_CARD.pin(CITY[m.pin.d].name), d: m.pin.d, pad: true }); }
-  out.push(...baseMarks(W, H, card, true));
+  out.push(...baseMarks(W, H, null, true));
   return out;
 }
+/** What moves along a trip's route. */
+const RIDE_ICON: Record<TravelMode, string> = { walk: 'walk', lift: 'car', subway: 'metro', van: 'van' };
 /** A trip on the map (owner feedback): the exact route from the spot you set off from to the spot you'll step out
- *  on. You sit on the start, glide the road, line or straight run, then sit on the end. The route is fixed per trip;
- *  only the marker and the lit trail behind it redraw, every display frame, so the rest of the map stays still. */
+ *  on, one solid amber line, and what you travel in running along it. The route is fixed per trip; only the marker redraws,
+ *  every display frame, so the rest of the map stays still. */
 function TransitRoute({ tr, W, H }: { tr: { mode: TravelMode; from: number; to: number; at: Pos; start: Pos }; W: number; H: number }) {
   const pts = useMemo(() => transferRoute(tr, tr.start, W, H), [tr.mode, tr.from, tr.to, tr.at.x, tr.at.y, tr.start.x, tr.start.y, W, H]); // eslint-disable-line react-hooks/exhaustive-deps
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
   const a = pts[0], b = pts[pts.length - 1];
   return (
     <G>
-      {/* the whole route, dim and dashed: where you're going */}
-      <Path d={d} fill="none" stroke={T.void} strokeOpacity={0.7} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d={d} fill="none" stroke={T.cyan} strokeOpacity={0.55} strokeWidth={1.6} strokeDasharray="3 3" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={d} fill="none" stroke={T.void} strokeOpacity={0.8} strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={d} fill="none" stroke={T.amber} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
       {/* where you set off: a hollow ring on the exact spot */}
-      <Circle cx={a.x} cy={a.y} r={5} fill={T.void} fillOpacity={0.6} stroke={T.mint} strokeWidth={1.6} />
-      {/* where you'll step out: a lock-on reticle */}
-      <G transform={`translate(${b.x},${b.y})`}>
-        <Circle r={7} fill={T.void} fillOpacity={0.55} stroke={T.cyan} strokeWidth={1.4} />
-        <Path d="M-11,-6V-11H-6M6,-11H11V-6M11,6V11H6M-6,11H-11V6" fill="none" stroke={T.cyan} strokeWidth={1.6} />
-      </G>
-      <TransitMarker pts={pts} W={W} H={H} />
+      <Circle cx={a.x} cy={a.y} r={5} fill={T.void} stroke={T.amber} strokeWidth={2} />
+      {/* where you'll step out: the waypoint's own mark */}
+      <Circle cx={b.x} cy={b.y} r={9} fill={T.amber} stroke={T.void} strokeWidth={2} />
+      <IconG e="pin" x={b.x} y={b.y} size={11} color={T.void} weight={2.2} />
+      <TransitMarker pts={pts} icon={RIDE_ICON[tr.mode]} />
     </G>
   );
 }
-/** The moving part of a trip: the lit trail behind you and you. */
-function TransitMarker({ pts, W, H }: { pts: { x: number; y: number }[]; W: number; H: number }) {
+/** The moving part of a trip: you, as what you travel in. */
+function TransitMarker({ pts, icon }: { pts: { x: number; y: number }[]; icon: string }) {
   const g = useGameObj();
   const fNow = () => { const tr = g.s.travel; return tr ? routeProgress(Math.min(1, Math.max(0, (g.s.t - tr.depart) / (tr.arrive - tr.depart)))) : 1; };
   const [f, setF] = useState(fNow);
@@ -425,18 +522,11 @@ function TransitMarker({ pts, W, H }: { pts: { x: number; y: number }[]; W: numb
     return () => cancelAnimationFrame(id);
   }, [g]); // eslint-disable-line react-hooks/exhaustive-deps
   const p = pointAlong(pts, f);
-  // The lit part: every corner already passed, then where you are.
-  const lit: { x: number; y: number }[] = [pts[0]];
-  if (f > 0) {
-    let left = f * pts.reduce((s, q, i) => (i ? s + Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y) : 0), 0);
-    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); if (left < l) break; left -= l; lit.push(pts[i]); }
-    lit.push(p);
-  }
   return (
-    <G>
-      <YouGlow x={p.x} y={p.y} dim={false} />
-      {f > 0 ? <Path d={lit.map((q, i) => `${i ? 'L' : 'M'}${q.x},${q.y}`).join(' ')} fill="none" stroke={T.cyan} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
-      <YouHere x={p.x} y={p.y} tag={youTagAt(p, youTagWidth(youTagText()), W, H)} />
+    <G transform={`translate(${p.x},${p.y})`}>
+      <Circle r={20} fill={T.amber} opacity={0.25} />
+      <Circle r={13} fill={T.ink} stroke={T.void} strokeWidth={2.4} />
+      <IconG e={icon} x={0} y={0} size={16} color={T.void} weight={2.2} />
     </G>
   );
 }
@@ -449,15 +539,15 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
     if (x.overview.kind === 'bed' && e) {
       const blocks = Math.max(1, Math.round((Math.abs(e.at.x - s.runner.pos.x) + Math.abs(e.at.y - s.runner.pos.y)) / 24));
       const host = e.npc === null ? null : s.npcs[e.npc];
-      if (e.lift !== undefined) return { kicker: t('🚗 A LIFT · GAME PAUSED'), title: t('{0}\'s car, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Ride to {0} {1}. Get spotted on the way and it\'s off.', CITY[e.lift].icon, CITY[e.lift].name) };
+      if (e.lift !== undefined) return { icon: '🚗', title: t('{0}\'s car, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Ride to {0} {1}. Get spotted on the way and it\'s off.', CITY[e.lift].icon, CITY[e.lift].name) };
       return e.npc === null
-        ? { kicker: t('🏠 SAFEHOUSE · GAME PAUSED'), title: t('{0} block{1} from here', blocks, blocks === 1 ? '' : 's'), sub: t('Get there unseen. Spotted, it\'s burned.') }
-        : { kicker: t('🛋️ A COUCH FOR THE NIGHT · GAME PAUSED'), title: t('{0}\'s place, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Stay with them. Get spotted and the offer\'s off.') };
+        ? { icon: '🏠', title: t('Safehouse, {0} block{1} away', blocks, blocks === 1 ? '' : 's'), sub: t('Get there unseen. Spotted, it\'s burned.') }
+        : { icon: '🛋️', title: t('{0}\'s place, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Stay with them. Get spotted and the offer\'s off.') };
     }
     const hs = huntersHere(s);
     const chasing = hs.filter((h) => h.mode === 'chase').length, searching = hs.filter((h) => h.mode === 'investigate').length;
     return {
-      kicker: t('📡 RADIOS TAPPED · GAME PAUSED'), title: t('{0} hunter{1} in {2} {3}', hs.length, hs.length === 1 ? '' : 's', CITY[s.d].icon, CITY[s.d].name),
+      icon: '📡', title: t('{0} hunter{1} in {2}', hs.length, hs.length === 1 ? '' : 's', CITY[s.d].name),
       sub: [chasing ? t('{0} chasing you', chasing) : '', searching ? t('{0} searching', searching) : '', t('tracked for {0} min', Math.max(0, Math.round(s.revealUntil - s.t)))].filter(Boolean).join(' · '),
     };
   });
@@ -467,25 +557,15 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
       onLayout={(e) => { g.overviewCard = e.nativeEvent.layout.height + u(bottom + 20); }}>
       <View style={[panel, { width: '100%', maxWidth: u(maxWidth), padding: u(14), gap: u(10) }]}>
         <View style={{ gap: u(6) }}>
-          <OverviewKicker text={o.kicker} />
-          <IconText style={type.title('xl')} color={T.cyan} size={20}>{o.title}</IconText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
+            <Icon e={o.icon} size="lg" color={DOLL ? T.amber : T.cyan} />
+            <Text accessibilityRole="header" style={[type.title('xl'), { flex: 1 }]}>{o.title}</Text>
+            <View accessible accessibilityLabel={t('Game paused')}><Icon e="pause" size="md" color={T.ink2} /></View>
+          </View>
           <Text style={type.meta('md')}>{o.sub}</Text>
         </View>
         <Btn tier="primary" size="lg" icon="play" onPress={() => g.endOverview()} autoFocus level={2} accessibilityLabel={t('Continue')}>{t('Continue')}</Btn>
       </View>
     </Animated.View>
-  );
-}
-
-/** "📡 RADIOS TAPPED · GAME PAUSED" → icon, the words, and the paused badge on its own. */
-function OverviewKicker({ text }: { text: string }) {
-  const { icon, text: rest } = splitLead(text);
-  const paused = / · GAME PAUSED$/.test(rest);
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), flexWrap: 'wrap' }}>
-      {icon ? <Icon e={icon} size="sm" color={T.cyan} /> : null}
-      <Kicker>{rest.replace(/ · GAME PAUSED$/, '')}</Kicker>
-      {paused ? <Paused /> : null}
-    </View>
   );
 }

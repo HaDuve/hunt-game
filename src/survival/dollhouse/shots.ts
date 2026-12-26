@@ -55,6 +55,8 @@ export function markRing(ctx: Ctx, x: number, y: number, R: number, pulse: numbe
   if (label) { ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; sticker(ctx, label, x, y - R - 9, 12, col); }
   ctx.restore();
 }
+/** A ring's name, where the caller found room for it. */
+export const ringName = (ctx: Ctx, x: number, y: number, label: string, col: string) => sticker(ctx, label, x, y, 12, col);
 /** Leaving the district: a cream clay compass whose fat needle swings round to your heading. */
 export function compass(ctx: Ctx, x: number, y: number, R: number, ang: number, a: number, dirs: readonly string[], label: string) {
   const disc = (r: number, c: string, dy = 0) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y + dy, r, 0, 7); ctx.fill(); };

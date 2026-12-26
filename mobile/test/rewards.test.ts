@@ -151,7 +151,7 @@ describe('rewards on screen', () => {
     gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
     clk.advance(50, g);
     expect(g.lvl).toBeNull();
-    expect(g.pops.some((p) => p.text === 'LEVEL 2')).toBe(true);
+    expect(g.lane.lines.some((l) => l.text === 'LEVEL 2')).toBe(true);
     g.s.travel = null;
     g.departFx = null; g.arriveFx = null;
     clk.advance(50, g);
@@ -165,7 +165,7 @@ describe('rewards on screen', () => {
     expect(levelBusy(g.s)).toBe('chat');
     gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
     holding(g, clk, 100, chat);
-    expect(g.pops.some((p) => p.text === 'LEVEL 2')).toBe(true);
+    expect(g.lane.lines.some((l) => l.text === 'LEVEL 2')).toBe(true);
     holding(g, clk, 3000, chat);
     expect(g.lvl).toBeNull();
     expect(g.paused()).toBe(false);

@@ -77,7 +77,7 @@ function PauseKeys({ low }: { low: boolean }) {
 const withKey = (name: string, btn: PadBtn) => (finePointerNow() ? `${name} (${KEYCAP[btn]})` : name);
 function LogTool() {
   const g = useGameObj();
-  return <IconBtn noFocus icon="log" label={t('What happened')} tip={withKey(t('What happened'), 'log')} onPress={() => g.toggleLog()} size={TOUCH} pad="log" sound="none" />;
+  return <IconBtn noFocus icon="log" label={t('Today')} tip={withKey(t('Today'), 'log')} onPress={() => g.toggleLog()} size={TOUCH} pad="log" sound="none" />;
 }
 
 /** Pause and fast forward, two toggles: cream and pressed in only while on, so in normal play nothing here is lit. */

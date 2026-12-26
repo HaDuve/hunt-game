@@ -95,16 +95,16 @@ describe('the in-run map', () => {
     const { CityMap } = await import('../src/ui/Overlays');
     toLineup(); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
     g.toggleMap();
-    const html = render(h(CityMap, { maxWidth: 390 }));
+    const html = render(h(CityMap, { maxWidth: 370, maxHeight: 820 }));
     expect(html).toMatch(/translate\([-\d.]+,[-\d.]+\) scale\(1\)/);
     // The dot was an amber disc with a faint amber ring round it.
     expect(html).not.toMatch(/strokeOpacity="0.4"[^>]*stroke="#[0-9a-f]+"[^>]*r="10"/i);
   });
   it('lights you up and says "You are here", over everything else on the map', async () => {
-    const { CityMap } = await import('../src/ui/Overlays');
+    const { CityMap, mapFrame } = await import('../src/ui/Overlays');
     toLineup(); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
     g.toggleMap();
-    const html = render(h(CityMap, { maxWidth: 390 })), p = spotAt(g.s.d, g.s.runner.pos, W, H);
+    const html = render(h(CityMap, { maxWidth: 370, maxHeight: 820 })), F = mapFrame(370, 820), p = spotAt(g.s.d, g.s.runner.pos, F.W, F.H);
     const glow = html.match(/<svg-circle cx="([-\d.]+)" cy="([-\d.]+)" r="46" fill="url\(#youGlow\)"/)!;
     expect(Math.abs(+glow[1] - p.x)).toBeLessThan(1); expect(Math.abs(+glow[2] - p.y)).toBeLessThan(1);
     // The tag is over every name plate, the glow under them.
@@ -125,13 +125,12 @@ describe('the in-run map', () => {
   });
   it('has a card for you, your waypoint and every shared icon', async () => {
     const { cityMapData, cityMarks } = await import('../src/ui/Overlays');
-    const { districtCard } = await import('../src/ui/MapHotspots');
     toLineup(); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
     g.toggleMap();
     const other = CITY.find((c) => c.id !== g.s.d)!.id;
     g.setPin(other, 0.3, 0.6);
     const m = cityMapData(g)!;
-    const marks = cityMarks(m, W, H, (id) => districtCard(id, {}));
+    const marks = cityMarks(m, W, H);
     const keys = marks.map((x) => x.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toContain('you');

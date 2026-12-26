@@ -1,5 +1,5 @@
 // The city map's colours (#54, neon noir): a dark map where each district is a neon outline in its own colour
-// (`CITY[id].color`, from src/survival/neon.ts) and the metro is cyan. Every colour the map draws is one of these:
+// (`CITY[id].color`, from src/survival/neon.ts) and the metro is cream (cyan belongs to the shards). Every colour the map draws is one of these:
 // a theme token or a district colour, never a literal. Opacity is applied separately by the drawing.
 import { KINDS } from '../../../src/survival/city';
 import { DOLL, DP, mix, T } from './theme';
@@ -14,8 +14,8 @@ const INK = {
   detail: T.muted,
   /** Parks, fountains and the river. */
   park: T.mint, water: T.cyanDeep, fountain: T.cyan,
-  /** Metro line and stations: cyan. */
-  metro: T.cyan, metroCasing: T.void, metroSign: T.ink,
+  /** Metro line and stations: cream. */
+  metro: T.ink, metroCasing: T.void, metroSign: T.ink,
   /** Roads between districts, with the lane dashes in amber. */
   road: T.sheet, roadLane: T.amber, kerb: T.void,
   /** You are here; barriers' no-crossing mark (a muted token: danger red stays for danger); barrier bodies. */
@@ -23,10 +23,10 @@ const INK = {
   /** Dollhouse only: tree tops, market stalls, lit windows, a fountain's rim, a street sign and its lettering. */
   leafDark: T.mint, leafLight: T.mint, stall: T.sheet, window: T.amber, rim: T.cyan, sign: T.ink, signInk: T.void,
 } as const;
-/** Dollhouse: a board-game map in the city's own daylight materials; the metro and "you are here" keep their neon. */
+/** Dollhouse: a board-game map in the city's own daylight materials; "you are here" keeps its neon. */
 const BOARD: { [K in keyof typeof INK]: string } = {
   ground: mix(DP.plum, DP.ink, 0.25), block: DP.plum, street: DP.paver, roof: DP.plumMid, shadow: DP.ink, detail: DP.paint,
-  park: DP.leaf, water: DP.tealLight, fountain: mix(DP.tealLight, DP.cream, 0.5), metro: T.cyan, metroCasing: DP.ink, metroSign: T.ink,
+  park: DP.leaf, water: DP.tealLight, fountain: mix(DP.tealLight, DP.cream, 0.5), metro: DP.cream, metroCasing: DP.ink, metroSign: T.ink,
   road: DP.asphalt, roadLane: DP.paint, kerb: DP.kerb, here: T.mint, barrier: DP.cream, barrierBody: DP.ink, barrierLine: DP.steelLight,
   leafDark: DP.leafDark, leafLight: DP.leafLight, stall: DP.creamShade, window: DP.room, rim: DP.cream, sign: DP.cream, signInk: DP.ink,
 };

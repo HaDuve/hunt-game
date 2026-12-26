@@ -54,7 +54,7 @@ describe('every colour the map draws comes from the tokens or the district colou
     const cols = mapColours();
     expect(cols.length).toBeGreaterThan(12);
     for (const c of cols) expect(allowed.has(c), c).toBe(true);
-    expect(MAP_INK.metro).toBe(T.cyan);
+    expect(MAP_INK.metro).not.toBe(T.cyan); // cyan is the shards' (overlay audit, 6)
   });
   it('the map’s drawing code names no colour of its own: no literals, no scene-art RAW colours, no brick or green tiles', () => {
     const src = strip(readFileSync(join(UI, 'CityPlan.tsx'), 'utf8'));

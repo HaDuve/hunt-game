@@ -1,7 +1,7 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { roadToward } from '../../src/survival/gpsRoute';
-import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { DAY, MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
@@ -578,14 +578,15 @@ describe('waypoints', () => {
 });
 
 describe('hud', () => {
-  it('log lines never show over the street: what matters floats up as a world cue (QA round, Dec 2026)', () => {
+  it('log lines never show over the street: what matters is a word in the lane (QA round, Dec 2026)', () => {
     deployed();
     g.skipTips(); g.tip = null;
-    const pops = g.pops.length;
     const push = (text: string) => g.s.toasts.push({ text, t: g.s.t } as never);
     push('🪑 You sit down for a while.'); push('🛏️ Beds open at 20:00.'); push('👣 Followed! A camera saw you. A hunter gets here in 4 min: move away now.');
     clk.advance(50, g);
-    expect(g.pops.slice(pops).map((p) => [p.text, p.tone, p.ms])).toEqual([['OPENS 20:00', 'bad', CUE_MS.small], ['FOLLOWED', 'bad', CUE_MS.big]]);
+    expect(g.pops).toEqual([]);
+    // Danger on top, then the reason something didn't work.
+    expect(g.lane.lines.map((l) => [l.text, l.tone, l.danger])).toEqual([['FOLLOWED', 'bad', true], ['OPENS 20:00', 'bad', false]]);
     expect('toasts' in g).toBe(false);
   });
   it('a radio relay you can hear comes in over the radio flash', () => {

@@ -146,25 +146,9 @@ export function Kicker({ children, color = DOLL ? DP.creamShade : T.cyan, style 
     </View>
   );
 }
-/** A section label inside a sheet: mono caps with a hairline running out to the right. */
-export function Section({ children, right }: { children: string; right?: React.ReactNode }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), marginTop: u(6) }}>
-      <Text style={DOLL ? word('md', '700', { color: DP.creamShade }) : type.tele('xs', T.muted)}>{children}</Text>
-      {DOLL ? <Bulbs /> : <View style={{ flex: 1, height: u(1), backgroundColor: T.line }} />}
-      {right}
-    </View>
-  );
-}
-
-/** Dollhouse: a string of little lamps, the divider beside a section's name. */
-export function Bulbs({ n = 5 }: { n?: number }) {
-  return (
-    <View pointerEvents="none" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', height: u(8) }}>
-      <View style={{ position: 'absolute', left: 0, right: 0, top: u(2), height: u(1.5), borderRadius: u(1), backgroundColor: DP.plumLight, opacity: 0.55 }} />
-      {Array.from({ length: n }, (_, i) => <View key={i} style={{ width: u(5), height: u(6), marginTop: u(3), borderRadius: u(3), backgroundColor: DP.bulb, boxShadow: `0 0 6px ${DP.room}` }} />)}
-    </View>
-  );
+/** A section label inside a sheet: it stands alone, with air above it. */
+export function Section({ children, flush }: { children: string; flush?: boolean }) {
+  return <Text style={[DOLL ? word('md', '700', { color: DP.creamShade }) : type.tele('xs', T.muted), { marginTop: flush ? 0 : u(16) }]}>{children}</Text>;
 }
 
 /** Precision corner brackets around a box (absolutely placed; put inside the box). */
@@ -215,17 +199,16 @@ export function MicroGrid({ opacity = 0.5, step = 22, color = T.lineHi }: { opac
   );
 }
 
-/** Sheet header: kicker line, title, an optional right-hand cluster. */
-export function SheetHead({ title, icon, kicker, right, paused }: { title: string; icon?: string; kicker?: string; right?: React.ReactNode; paused?: boolean }) {
+/** The name of an open sheet, on one line: icon, title, ❚❚ while the run waits behind it, then what stands on the right
+ *  (close). `note`: a few quiet words after the title. */
+export function SheetHead({ title, icon, note, right, paused }: { title: string; icon?: string; note?: string | null; right?: React.ReactNode; paused?: boolean }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
-      <View style={{ flex: 1, gap: u(5), minWidth: 0 }}>
-        {kicker ? <Kicker>{kicker}</Kicker> : null}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-          {icon ? <Icon e={icon} size="lg" color={DOLL ? T.amber : T.cyan} /> : null}
-          <Text numberOfLines={1} style={[type.title('xl'), { flexShrink: 1 }]}>{title}</Text>
-        </View>
-        {paused ? <Paused /> : null}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), minHeight: ut(TOUCH) }}>
+      <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
+        {icon ? <Icon e={icon} size="lg" color={DOLL ? T.amber : T.cyan} /> : null}
+        <Text accessibilityRole="header" numberOfLines={1} style={[type.title('xl'), { flexShrink: 1 }]}>{title}</Text>
+        {note ? <Text numberOfLines={1} style={font('md', '700', { color: T.ink2, flexShrink: 0 })}>{note}</Text> : null}
+        {paused ? <View accessible accessibilityLabel={t('Game paused')} style={{ marginLeft: u(2) }}><Icon e="pause" size="md" color={T.ink2} /></View> : null}
       </View>
       {right}
     </View>

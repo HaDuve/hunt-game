@@ -11,25 +11,29 @@ import { sayParts, splitLead } from '../../../src/survival/icons';
 import { CITY } from '../../../src/survival/city';
 import { Pos, dist } from '../../../src/survival/world';
 import { Need, SimState, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
+import { Lane, SPOT_QUIET_MS } from './lane';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
-import { DAY_CARD_MS, dayCardText, type DayCard } from './dayGoal';
+import { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, type DayCard } from './dayGoal';
 import { anims } from '../../../src/survival/figure';
 import { BUBBLE_FADE, Bubble, View, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
 import { N_, t, untranslate } from '../../../src/survival/i18n';
 
 /** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. */
 export const radioToast = (text: string) => /^📻/u.test(text);
-/** A reward pop (decision 170): a number or a word that floats up from where it was earned. */
-export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good' | 'gold' | 'rare' | 'epic' | 'need' | 'bad'; x: number; y: number; big?: boolean; /** A world cue (cues.ts): always boxed so a word reads over the street, and held for `ms`. */ ms?: number };
+/** A reward pop (decision 170): a number that floats up from where it was earned. Words stand in the lane (lane.ts). */
+export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good' | 'gold' | 'rare' | 'epic' | 'need' | 'bad'; x: number; y: number };
+/** How long a number floats (ms). */
+export const POP_MS = 1100;
 /** Gains inside this many ms of each other climb the chime's ladder. */
 export const LADDER_MS = 2600;
-/** How long a world cue floats (ms): long enough to read a word or three; warnings and wins hold longer. */
-export const CUE_MS = { small: 1800, big: 2400 } as const;
 export const HIT_STOP_MS = 200, CLOSE_SLOW_MS = 650;
-/** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
-export type Beat = { id: number; kind: string; meaning: Meaning; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
+/** How long a headline holds the slot under the status bar (ms): one line, the escape with its second line, or the big plate. */
+export const HEAD_MS = { line: 1600, lost: 2500, big: 2400 } as const;
+/** `pips`: progress drawn as marks (n of `of` done, the newest one lit) instead of spelt out. `big`: the large plate, for the
+ *  few moments that turn the run (every shard found, the lockdown, an ending); all others are one line in the slot. */
+export type Beat = { id: number; kind: string; big: boolean; meaning: Meaning; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
 /** Speech bubbles (QA notes): on screen for `show` ms, then a `fade` ms fade; one person at most once every `gap` ms. */
 export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
 export type LocCard = { id: number; small: string; title: string; sub: string; color: string; crest: string };
@@ -73,14 +77,19 @@ export class Presenter {
   /** The hunters' newest radio line, flashed in the toast style for RADIO_MS (#61). */
   radio: RadioFlash | null = null;
   private radioId = 0;
-  /** New lines in the event log since it was last opened (the log button's badge). Lines are never shown over the street
-   *  (QA round, Dec 2026): what matters floats up off the runner as a world cue (cues.ts). */
+  /** The headline on screen; gone after HEAD_MS, except an ending's, which stays. */
   beat: Beat | null = null;
+  private beatUntil = 0;
+  /** The short words of the run (cues.ts, rewards), one or two lines under the status bar. */
+  readonly lane = new Lane();
+  private alarmSeen = 0;
+  /** The last frame's time (ms): what is raised between two frames counts from it. */
+  private now = 0;
   /** The new-day card (day x/x and the day's goal) and the day waiting to be shown. It waits its turn behind a chat, a
    *  chase, sleep, a trip, a level-up or any menu, and while it is up the level-up and the headline beats wait behind it. */
   dayCard: DayCard | null = null;
   dayPending: number | null = null;
-  /** A headline beat raised while the day card was up: shown when it goes. */
+  /** A headline beat raised while the day card or the sign of a hunter spotting you was up: shown when that goes. */
   private beatHeld: Beat | null = null;
   fx: { id: number; kind: string } | null = null;
   /** The arrival card: `color` is the district's neon colour (`city.ts`), `crest` the district's icon, drawn as a neon crest (#63). */
@@ -104,7 +113,7 @@ export class Presenter {
     this.bubbles = []; this.radio = null; this.saidAt.clear(); this.saysLater.clear();
     this.prev = null;
     this.pops = []; this.fxSeen = 0; this.ladder = 0; this.hitStopUntil = 0; this.slowUntil = 0;
-    this.beat = null; this.fx = null; this.dayCard = null; this.dayPending = null; this.beatHeld = null;
+    this.beat = null; this.fx = null; this.dayCard = null; this.dayPending = null; this.beatHeld = null; this.beatUntil = 0; this.lane.clear(); this.alarmSeen = this.alertbar;
   }
 
   /** Lines from before you came back to a saved run: in the log already, so none of them pops up again. */
@@ -112,7 +121,7 @@ export class Presenter {
 
   /** The run is over: the alarm, bubbles, cards and pops leave the screen, so the ending has it to itself. */
   clearForEnding() {
-    this.alertbar = 0; this.fx = null; this.loccard = null; this.pops = [];
+    this.alertbar = 0; this.fx = null; this.loccard = null; this.pops = []; this.lane.clear(); this.beatHeld = null;
     this.bubbles = []; this.saysLater.clear();
   }
   /** A hunter just spotted you: the alert bar, a sting and a buzz. */
@@ -241,10 +250,10 @@ export class Presenter {
       this.toastSound(tm);
       if (!tm.text) continue; // a reaction: bubble only
       // The log line itself stays in the log. A heard radio relay comes in over the radio flash; anything else that only
-      // the line said floats up off the runner as a world cue.
+      // the line said stands in the lane as a word or three.
       if (radioToast(tm.text)) { if (!this.radio && !this.host.s.result) this.radioRelay(tm.text); continue; }
       const c = this.host.s.result ? null : toastCue(untranslate(tm.text));
-      if (c) this.cue(c.word, c.tone, splitLead(tm.text).icon ?? undefined, c.big, c.there ? tm.at : undefined);
+      if (c) this.cue(c.word, c.tone, splitLead(tm.text).icon ?? undefined, c.big);
     }
     // Lines that waited for their speaker's last bubble to clear (one bubble a head, QA notes).
     if (!this.host.s.result) for (const [k, q] of this.saysLater) if (now >= q.at) { this.saysLater.delete(k); this.say(q.who, q.say, now); }
@@ -256,23 +265,44 @@ export class Presenter {
     this.radio = { id, text: splitLead(text).text, look: 'default' };
     this.host.later(() => { if (this.radio?.id === id) { this.radio = null; this.host.emit(); } }, RADIO_MS);
   }
-  /** A world cue: a word that floats up off the runner, in place of the old toast over the street. */
-  cue(word: string, tone: Pop['tone'], icon?: string, big = false, at: Pos = this.host.s.runner.pos) {
-    if (!this.host.started) return;
-    this.popAt({ at }, word, tone, icon, true, big ? CUE_MS.big : CUE_MS.small);
+  /** A short word about what just happened, in the lane under the status bar. */
+  cue(word: string, tone: Pop['tone'], icon?: string, big = false) {
+    if (this.host.started && !this.host.s.result) this.lane.add(this.now, this.host.nextId(), word, tone, icon, big);
+  }
+  /** One frame of the lane and the headline: one thing at a time under the status bar. Danger doesn't wait: it takes the slot
+   *  from a headline that is no danger itself, and from the day card, which comes back once the lane is empty. */
+  runLane(now: number) {
+    this.now = now;
+    if (this.alertbar !== this.alarmSeen) { this.alarmSeen = this.alertbar; if (this.alertbar) { this.lane.quietUntil = now + SPOT_QUIET_MS; if (this.headline && !this.beat!.big) this.endBeat(); } }
+    const alarm = now < this.lane.quietUntil;
+    if (this.lane.danger && !alarm) {
+      if (this.dayCard) { if (now - this.dayCard.at < DAY_HEAD_MS + DAY_GOALS_MS / 2) this.dayPending ??= this.dayCard.day; this.dayCard = null; this.host.emit(); }
+      if (this.headline && !this.beat!.big && this.beat!.meaning !== 'danger') this.endBeat();
+    }
+    if (this.headline && now >= this.beatUntil) this.endBeat();
+    if (this.beatHeld && !this.dayCard && !alarm && !this.headline) { this.showBeat({ ...this.beatHeld, id: this.host.nextId() }); this.beatHeld = null; }
+    if (this.lane.run(now, !this.dayCard && !this.headline)) this.host.emit();
+  }
+  /** A headline is up that goes by itself (an ending's stays). */
+  private get headline() { return !!this.beat && this.beatUntil > 0; }
+  private endBeat() { this.beat = null; this.beatUntil = 0; this.host.emit(); }
+  private showBeat(b: Beat) {
+    this.beat = b;
+    this.beatUntil = this.host.s.result ? 0 : this.now + (b.big ? HEAD_MS.big : b.kind === 'lost' ? HEAD_MS.lost : HEAD_MS.line);
+    this.host.emit();
   }
 
   // ---------- the director (decision 88) ----------
-  beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) {
-    const b: Beat = { id: this.host.nextId(), kind, meaning: beatMeaning(kind), kicker, title, sub, hunter, pips };
-    // The run's end always takes the screen; anything else waits for the day card to go (one big headline at a time).
-    if (this.dayCard && !this.host.s.result) this.beatHeld = b;
-    else { this.beat = b; if (this.host.s.result) this.dayCard = null; }
+  beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips'], big = !!this.host.s.result) {
+    const b: Beat = { id: this.host.nextId(), kind, big, meaning: beatMeaning(kind), kicker, title, sub, hunter, pips };
+    // The run's end always takes the screen; anything else waits for the day card or the spotted sign to go (one thing at a time).
+    if (!this.host.s.result && (this.dayCard || this.now < this.lane.quietUntil)) this.beatHeld = b;
+    else { this.showBeat(b); if (this.host.s.result) this.dayCard = null; }
   }
   /** Shows the waiting day card (the newest day, if two rolled over while you were busy). */
   openDayCard(now: number) {
     if (this.dayPending === null) return;
-    this.dayCard = { id: this.host.nextId(), at: now, ...dayCardText(this.dayPending) };
+    this.dayCard = { id: this.host.nextId(), at: now, ...dayCardText(this.dayPending, this.host.s) };
     this.dayPending = null;
     this.snd.heartbeat(); this.snd.boom(0.5); this.snd.buzz([30, 60, 30]);
     this.host.emit();
@@ -280,21 +310,20 @@ export class Presenter {
   /** A menu is open: the day card and what people say wait `ms` longer. */
   hold(ms: number) {
     if (this.dayCard) this.dayCard.at += ms;
+    this.lane.hold(ms); if (this.beatUntil) this.beatUntil += ms;
     for (const b of this.bubbles) { if (b.at !== undefined) b.at += ms; b.until += ms; }
     for (const q of this.saysLater.values()) q.at += ms;
   }
   /** Back from the settings: a day card that was up comes in again, so you get to read it. */
   replayDayCard(now: number) { if (this.dayCard) this.dayCard = { ...this.dayCard, id: this.host.nextId(), at: now }; }
   runDayCard(now: number) {
-    if (this.dayCard && now - this.dayCard.at >= DAY_CARD_MS) {
-      this.dayCard = null;
-      if (this.beatHeld) { this.beat = { ...this.beatHeld, id: this.host.nextId() }; this.beatHeld = null; }
-      this.host.emit();
-    }
+    if (this.dayCard && now - this.dayCard.at >= DAY_CARD_MS) { this.dayCard = null; this.host.emit(); }
+    this.runLane(now);
   }
   pulseFx(kind: string) { this.fx = { id: this.host.nextId(), kind }; }
   director(now: number) {
     const s = this.host.s;
+    this.now = now;
     const day = dayOf(s.t), chasing = huntersHere(s).some((h) => h.mode === 'chase') && !s.result;
     const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0 };
     this.movementSound(now);
@@ -312,7 +341,7 @@ export class Presenter {
     if (day > o.day) this.dayPending = day;
     if (p.clues > o.clues) {
       const need = shardsNeeded(s);
-      this.beatCard('clue', t('Key shard'), p.clues >= need ? t('KEY DECRYPTED') : t('SHARD RECOVERED'), p.clues >= need ? t('Backdoor: {0} {1}', CITY[s.exit.d].icon, CITY[s.exit.d].name) : '', undefined, p.clues >= need ? undefined : { n: p.clues, of: need });
+      this.beatCard('clue', t('Key shard'), p.clues >= need ? t('KEY DECRYPTED') : t('SHARD RECOVERED'), p.clues >= need ? t('Backdoor: {0} {1}', CITY[s.exit.d].icon, CITY[s.exit.d].name) : '', undefined, p.clues >= need ? undefined : { n: p.clues, of: need }, p.clues >= need);
       this.pulseFx('data'); this.snd.chime(p.clues >= need ? [523, 659, 784, 1047, 1319] : undefined); this.snd.buzz(50);
       this.hitStopUntil = now + HIT_STOP_MS; this.snd.boom(0.6);
     }
@@ -322,7 +351,7 @@ export class Presenter {
       if (e.kind === 'escaped') { const gr = e.grade === undefined ? '' : ['C', 'B', 'A', 'S'][e.grade]; this.beatCard('lost', gr ? t('Grade {0}', gr) : t('Out of sight'), t('LOST THEM'), `${e.mins ? t('{0} min on the run', e.mins) : ''}${e.near !== undefined ? t(' · {0} tiles at the closest', e.near) : ''}`); this.snd.chase(false); this.snd.relief(); if ((e.grade ?? 0) >= 2) this.snd.chime([659, 784, 988, 1319]); }
       if (e.kind === 'rival') {
         const left = (s.rivals ?? []).filter((x) => x.caught === null).length;
-        this.beatCard('rival', t('Another hacker down'), e.text.split(' ')[0].toUpperCase() + ' CAUGHT', left ? t('{0} still out there · fewer to split the hunt', left) : t('You are the last one they hunt'));
+        this.beatCard('rival', t('Another hacker down'), t('{0} CAUGHT', e.text.split(' ')[0].toUpperCase()), left ? t('{0} still out there · fewer to split the hunt', left) : t('You are the last one they hunt'));
         this.snd.boom(0.4); this.snd.buzz([40, 30, 40]);
       }
       if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('joker'); }
@@ -345,20 +374,22 @@ export class Presenter {
       this.reward(e, now);
     }
   }
-  private popAt(e: { at?: Pos }, text: string, tone: Pop['tone'], icon?: string, big = false, ms?: number) {
+  /** A plain number floats up from where it was earned; words go in the lane. */
+  private popAt(e: { at?: Pos }, text: string, tone: Pop['tone'], icon?: string, big = false) {
+    if (!/^\+\d+$/.test(text)) { this.cue(text, tone, icon, big); return; }
     const c = tileToCell(e.at ?? this.host.s.runner.pos), sc = toScreen(this.host.view, c.x, c.y);
-    // Pops fan out a little so two at once stay readable (a boxed cue is ~26 pt tall, so they step 30).
+    // Pops fan out a little so two at once stay readable.
     const k = this.pops.length;
-    const pop: Pop = { id: this.host.nextId(), text, icon, tone, big, ms, x: sc.x + ((k % 3) - 1) * 26, y: sc.y - 64 - (k % 4) * 30 };
+    const pop: Pop = { id: this.host.nextId(), text, icon, tone, x: sc.x + ((k % 3) - 1) * 26, y: sc.y - 64 - (k % 4) * 30 };
     this.pops = [...this.pops, pop].slice(-8);
-    this.host.later(() => { this.pops = this.pops.filter((x) => x !== pop); this.host.emit(); }, ms ?? (big ? 1500 : 1100));
+    this.host.later(() => { this.pops = this.pops.filter((x) => x !== pop); this.host.emit(); }, POP_MS);
   }
   private climb(now: number) {
     this.ladder = now - this.ladderAt < LADDER_MS ? Math.min(14, this.ladder + 1) : 0;
     this.ladderAt = now;
     return this.ladder;
   }
-  /** A reward line the sim never logs (a contract, a set bonus): into the log, and a big gold cue on the street. */
+  /** A reward line the sim never logs (a contract, a set bonus): into the log, and a gold word in the lane. */
   private rewardLine(text: string, word: string) {
     const tm = { t: this.host.s.t, text };
     this.seenToast.add(tm); this.host.s.toasts.push(tm);
@@ -369,7 +400,7 @@ export class Presenter {
     if (e.kind === 'xp') { this.popAt(e, `+${e.v}`, 'xp'); this.snd.pickup(this.climb(now)); this.snd.buzz(8); }
     if (e.kind === 'need') { this.popAt(e, `+${e.v}`, 'need', { thirst: 'water', hunger: 'food', energy: 'zzz' }[e.need!]); this.snd.pickup(this.climb(now), 0.7); this.snd.buzz(10); }
     if (e.kind === 'close') {
-      this.popAt(e, `${e.text === 'perfect' ? 'GHOSTED' : t('CLOSE CALL')} +${e.v}`, e.text === 'perfect' ? 'gold' : 'good', 'hide', true);
+      this.popAt(e, `${e.text === 'perfect' ? t('GHOSTED') : t('CLOSE CALL')} +${e.v}`, e.text === 'perfect' ? 'gold' : 'good', 'hide', true);
       this.slowUntil = now + CLOSE_SLOW_MS;
       this.snd.heartbeat(1.2); this.snd.pickup(this.climb(now) + 4); this.snd.buzz([20, 70, 20]);
       this.pulseFx(e.text === 'perfect' ? 'gold' : 'good');
@@ -382,15 +413,16 @@ export class Presenter {
     }
     if (e.kind === 'loot') {
       const tier = e.tier ?? 0;
-      this.popAt(e, RARITY[tier].name.toUpperCase(), (['xp', 'rare', 'epic', 'gold'] as const)[tier], e.text, tier >= 1);
+      // Common loot is a sound and a line in the log; only a rarer find says so.
+      if (tier) this.cue(t('{0} FIND', RARITY[tier].name.toUpperCase()), (['xp', 'rare', 'epic', 'gold'] as const)[tier], e.text, tier >= 2);
       this.snd.pickup(4 + tier * 4); if (tier >= 2) { this.snd.chime(tier === 3 ? [523, 784, 1047, 1319, 1568] : [659, 988, 1319]); this.pulseFx(tier === 3 ? 'gold' : 'joker'); }
       this.snd.buzz(tier >= 2 ? [30, 40, 80] : 14);
     }
-    if (e.kind === 'cover') { this.popAt(e, t('COVER ×{0}', e.v), 'good'); this.snd.pickup(2 + (e.v ?? 1) * 2, 0.6); this.snd.buzz(6); }
+    if (e.kind === 'cover') { this.snd.pickup(2 + (e.v ?? 1) * 2, 0.6); this.snd.buzz(6); }
     if (e.kind === 'coverLost' && (e.v ?? 1) >= 3) { this.popAt(e, t('COVER LOST'), 'bad'); this.snd.sfx('locked'); }
-    if (e.kind === 'contract') { this.rewardLine(`✅ ${e.text}`, t('CONTRACT DONE')); this.snd.chime([784, 988, 1175]); this.snd.buzz([15, 30, 15]); }
+    if (e.kind === 'contract') { this.rewardLine(`✅ ${e.text}`, t('JOB DONE')); this.snd.chime([784, 988, 1175]); this.snd.buzz([15, 30, 15]); }
     if (e.kind === 'set') { this.rewardLine(e.text ?? '', t('SET ×{0}', e.v ?? 2)); this.snd.chime([523, 784, 1047]); }
-    if (e.kind === 'lockdown') { this.beatCard('wanted', t('The backdoor is open'), 'LOCKDOWN', t('Every hunter is coming')); this.snd.alarm(); this.snd.slam(); this.pulseFx('spot'); this.snd.buzz([80, 40, 80, 40, 120]); }
+    if (e.kind === 'lockdown') { this.beatCard('wanted', t('The backdoor is open'), t('LOCKDOWN'), t('Every hunter is coming'), undefined, undefined, true); this.snd.alarm(); this.snd.slam(); this.pulseFx('spot'); this.snd.buzz([80, 40, 80, 40, 120]); }
     this.host.emit();
   }
 }

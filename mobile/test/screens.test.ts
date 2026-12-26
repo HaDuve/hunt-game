@@ -149,7 +149,7 @@ describe('the radio flash (#61)', () => {
   it('slides in like a toast with a danger-red edge, and holds still under reduced motion', async () => {
     const { RadioFlash } = await import('../src/ui/Effects');
     g.radio = { id: 1, text: 'Hoodie on the run!', call: 'VEX-03', look: 'default' };
-    const html = render(h(RadioFlash, { h: 800 }));
+    const html = render(h(RadioFlash, { top: 160 }));
     expect(text(html)).toContain('Hoodie on the run!');
     // A transmission, not a toast with an icon (QA round, Dec 2026): the callsign, no radio glyph.
     expect(text(html)).toContain('VEX-03');
@@ -157,11 +157,11 @@ describe('the radio flash (#61)', () => {
     expect(html).toContain(T.danger);
     expect(html).toContain('animationName');
     motion.reduced = true;
-    const calm = render(h(RadioFlash, { h: 800 }));
+    const calm = render(h(RadioFlash, { top: 160 }));
     expect(text(calm)).toContain('Hoodie on the run!');
     expect(calm).not.toContain('animationName');
     g.radio = null;
-    expect(render(h(RadioFlash, { h: 800 }))).toBe('');
+    expect(render(h(RadioFlash, { top: 160 }))).toBe('');
   });
 });
 
@@ -261,7 +261,7 @@ describe('the threat screen and the city map render (#54)', () => {
     expect(drop).not.toContain('NaN');
     g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g);
     g.toggleMap();
-    const map = render(h(CityMap, { maxWidth: 390 }));
+    const map = render(h(CityMap, { maxWidth: 370, maxHeight: 820 }));
     expect(map.length).toBeGreaterThan(500);
     expect(map).not.toContain('NaN');
   });
@@ -269,7 +269,7 @@ describe('the threat screen and the city map render (#54)', () => {
     const { CityMap } = await import('../src/ui/Overlays');
     deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
     g.toggleMap();
-    const map = render(h(CityMap, { maxWidth: 390 }));
+    const map = render(h(CityMap, { maxWidth: 370, maxHeight: 820 }));
     const strokes = new Set([...attrs(map, 'svg-rect', 'stroke'), ...attrs(map, 'svg-path', 'stroke'), ...attrs(map, 'svg-rect', 'fill')]);
     for (const d of CITY) expect(map.toLowerCase(), d.key).toContain(d.color);
     for (const d of CITY) expect(d.color).not.toBe(T.cyan);
@@ -455,13 +455,14 @@ describe('the level-up screen shows ranks and your build as paths (decision 179)
     g.skipLevelBurst(); g.skipLevelBurst();
     expect(g.lvl!.phase).toBe('pick');
   };
-  it('the three picks are just icons; name, effect, rank and set progress live in their labels and hover cards', async () => {
+  it('the three picks are just icons; the strip under them says what the chosen one does, and only its button names it again', async () => {
     const { LevelUp } = await import('../src/ui/Rewards');
     pick();
     const html = render(h(LevelUp, { maxWidth: 370, maxHeight: 800 }));
     const t = text(html);
-    // No text on the picks: no names, effects, rarity words, ranks or "At 2:" strings on screen.
-    for (const s of ['Hydro-recycler', 'Cortex coolant', 'Myomer legs', 'RARE', 'EPIC', 'RANK', 'At 2:', 'At 4:', 'slower']) expect(t, s).not.toContain(s);
+    // The one under the cursor is described once; the others are only their icons.
+    expect(t).toContain('Hydro-recycler'); expect(t).toContain('Install Hydro-recycler'); expect(t).toContain('Rank I of');
+    for (const s of ['Cortex coolant', 'Myomer legs', 'RARE', 'EPIC', 'RANK', 'At 2:', 'At 4:', 'NEXT', 'LEVEL UP']) expect(t, s).not.toContain(s);
     // Each pick still names itself for screen readers.
     const labels = attrs(html, 'div', 'aria-label').join(' | ');
     expect(labels).toContain('Common');

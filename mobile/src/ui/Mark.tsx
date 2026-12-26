@@ -175,7 +175,7 @@ function Pinned({ width, plates }: Plates) {
     let raf = 0, was = '';
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const k = g.shown(), p = k && g.markAt(k), c = g.dayCardBox, me = beside && k && !k.hover && !p?.below ? g.meOnScreen() : null, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''},${me ? `${Math.round(me.x)},${Math.round(me.y)}` : ''}` : '';
+      const k = g.shown(), p = k && g.markAt(k), c = g.slotBox, me = beside && k && !k.hover && !p?.below ? g.meOnScreen() : null, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''},${me ? `${Math.round(me.x)},${Math.round(me.y)}` : ''}` : '';
       if (key !== was) { was = key; setAt(p && { ...p, me }); }
     };
     raf = requestAnimationFrame(tick);
@@ -200,8 +200,8 @@ function Pinned({ width, plates }: Plates) {
   const under = !!plates && topAt < plates.h + edge, gap = under ? width - 2 * plates.w - 2 * edge : 0;
   const lo = under && gap >= box.w ? plates.w + edge : 0, xk = lo ? Math.max(lo + box.w / 2, Math.min(width - lo - box.w / 2, x0)) : x0;
   const top = under && !lo && (x0 - box.w / 2 < plates.w + edge || x0 + box.w / 2 > width - plates.w - edge) ? plates.h + edge : topAt;
-  // The new-day card and the pill are both to be read: the pill moves beside the card, or waits until it has gone.
-  const left = besideCard({ x: xk - box.w / 2, y: top, w: box.w, h: box.h }, g.dayCardBox, width, edge);
+  // What stands in the slot under the bar (a card, a headline, a line) and the pill are both to be read: the pill moves beside it, or waits until it has gone.
+  const left = besideCard({ x: xk - box.w / 2, y: top, w: box.w, h: box.h }, g.slotBox, width, edge);
   const x = left === null ? xk : left + box.w / 2, seen = !!box.w && left !== null;
   if (seen) cover.current = { x: x - box.w / 2, y: top, w: box.w, h: box.h };
   const to = at.tail ?? at.x, tx = Math.max(x - box.w / 2 + u(at.tail === undefined ? 24 : 14), Math.min(x + box.w / 2 - u(at.tail === undefined ? 24 : 14), to));
