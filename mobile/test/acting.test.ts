@@ -11,8 +11,8 @@ vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait()
 import { Game, type Store } from '../src/game/game';
 import { GameContext } from '../src/ui/useGame';
 import { setAudioPlatform } from '../../src/survival/audio';
-import { CITY, grid } from '../../src/survival/sim';
-import { partAt } from '../../src/survival/street';
+import { grid } from '../../src/survival/sim';
+import { partNow } from '../../src/survival/street';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 const store = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
@@ -21,10 +21,11 @@ const game = () => new Game(store(), { now: () => 0, setTimeout: () => {} } as n
 describe('acting in the normal game: the app', () => {
   it('the HUD says whether you are in part, and the hint says where to go', async () => {
     const { Needs } = await import('../src/ui/Hud');
-    const g = game(), see = () => renderToStaticMarkup(h(GameContext.Provider, { value: g }, h(Needs)));
+    // The city is random, and not every district has an office: start in one where an office worker has a part to play.
+    let g = game();
+    for (let i = 0; i < 50 && !partNow(grid(g.s), 'worker', 9 * 60); i++) g = game();
+    const see = () => renderToStaticMarkup(h(GameContext.Provider, { value: g }, h(Needs)));
     g.s.runner.look = 'worker'; g.s.runner.oocUntil = 0; g.s.t = 9 * 60;
-    // The city is random: start where an office worker has nothing to do, not by chance at an office.
-    g.s.runner.pos = CITY[g.s.d].streets.map((c) => grid(g.s).nearestWalkable(c)).find((p) => !partAt(grid(g.s), 'worker', p, g.s.t))!;
     g.s.runner.needs = { thirst: 90, hunger: 90, energy: 90 };
     expect(see()).toMatch(/Out of part/); expect(g.hint()).toMatch(/phone by an office/);
     g.s.t = 23 * 60; expect(see()).toMatch(/No part to play/);
