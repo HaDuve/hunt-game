@@ -3,8 +3,11 @@
 import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import { t, localize } from '../../../src/survival/i18n';
 
-/** How long the card stays up (real ms). Other big moments wait behind it. */
-export const DAY_CARD_MS = 4600;
+/** The card comes in two steps (real ms), one at a time in the same slot, so it never reaches down over the runner: the
+ *  headline (day x/x), then the day's goals. */
+export const DAY_HEAD_MS = 1800, DAY_GOALS_MS = 3400;
+/** How long the whole card stays up. Other big moments wait behind it. */
+export const DAY_CARD_MS = DAY_HEAD_MS + DAY_GOALS_MS;
 
 export type DayCard = { id: number; at: number; day: number; kicker: string; title: string; goals: string[]; pips?: { n: number; of: number } };
 

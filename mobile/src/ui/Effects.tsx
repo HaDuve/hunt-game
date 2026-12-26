@@ -6,12 +6,12 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { A, font, grad, r, RAW, T, monoFace, type, u, fsz } from './theme';
 import { Icon } from './Icon';
-import { beat as beatAnim, binShort, dayIn, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted } from './anim';
+import { beat as beatAnim, binShort, dayIn, goalsIn, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted } from './anim';
 import Portrait from './Portrait';
 import { Slam } from './Slam';
 import { beatMeaning, MEANING_TOKEN } from './slamPlan';
 import type { Appearance } from '../../../src/survival/meta';
-import { DAY_CARD_MS, type Beat, type DayCard } from '../game/game';
+import { DAY_GOALS_MS, DAY_HEAD_MS, type Beat, type DayCard } from '../game/game';
 import type { LockBox } from '../../../src/survival/catch';
 import { RADIO_LOOKS, type RadioLook } from '../../../src/survival/radioLook';
 import { dollhouse, PAL } from '../../../src/survival/dollhouse/look';
@@ -212,27 +212,28 @@ function BeatCard({ b, h }: { b: Beat; h: number }) {
   );
 }
 
-/** The new-day card (QA round 4): DAY x/x as the big headline, the days survived as pips, and the day's goal underneath on
- *  a dark plate so it reads over any street. The goals land one after another. */
+/** The new-day card (QA round 4): DAY x/x as the big headline, the days survived as pips. Once that has faded, the
+ *  day's goals take its place on a dark plate and land one after another: one plate at a time keeps the runner in view. */
 function DayCardView({ d, h }: { d: DayCard; h: number }) {
   const meaning = beatMeaning('day'), color = T[MEANING_TOKEN[meaning]];
   const last = !d.pips;
+  const slot = { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'center', opacity: 0 } as const;
   return (
-    <Animated.View accessibilityLabel={`${d.title.replace('/', ' of ')}. ${d.goals.join('. ')}`} style={[{ position: 'absolute', left: 0, right: 0, top: u(h * 0.2), alignItems: 'center', gap: u(2), opacity: 0 }, dayIn(DAY_CARD_MS)]}>
-      <View style={DOLL_FX ? board(color) : { alignItems: 'center', gap: u(2) }}>
+    <View accessibilityLabel={`${d.title.replace('/', ' of ')}. ${d.goals.join('. ')}`} style={{ position: 'absolute', left: 0, right: 0, top: u(h * 0.2) }}>
+      <Animated.View style={[slot, dayIn(DAY_HEAD_MS)]}><View style={DOLL_FX ? board(color) : { alignItems: 'center', gap: u(2) }}>
         <Text style={font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) })}>{d.kicker}</Text>
         <Slam text={d.title} meaning={meaning} size={46} spacing={5.5} />
         {d.pips ? <Pips n={d.pips.n} of={d.pips.of} color={color} /> : null}
-      </View>
-      <View style={[{ marginTop: u(12), paddingVertical: u(10), paddingHorizontal: u(16), gap: u(6), borderRadius: u(r.md), borderWidth: 1, borderColor: last ? `${T.mint}66` : A.white(0.18), borderLeftWidth: 3, borderLeftColor: last ? T.mint : T.cyan, maxWidth: '90%' }, grad(`linear-gradient(135deg, ${last ? A.mint(0.16) : A.cyan(0.12)}, ${A.sheet(0.92)} 60%)`), DOLL_FX ? director(last ? T.mint : T.cyan) : null]}>
+      </View></Animated.View>
+      <Animated.View style={[slot, goalsIn(DAY_GOALS_MS, DAY_HEAD_MS)]}><View style={[{ paddingVertical: u(10), paddingHorizontal: u(16), gap: u(6), borderRadius: u(r.md), borderWidth: 1, borderColor: last ? `${T.mint}66` : A.white(0.18), borderLeftWidth: 3, borderLeftColor: last ? T.mint : T.cyan, maxWidth: '90%' }, grad(`linear-gradient(135deg, ${last ? A.mint(0.16) : A.cyan(0.12)}, ${A.sheet(0.92)} 60%)`), DOLL_FX ? director(last ? T.mint : T.cyan) : null]}>
         <Text style={type.tele('xs', last ? T.mint : T.cyan)}>{last ? t('The way out') : t('Today')}</Text>
         {d.goals.map((g, i) => (
-          <Animated.View key={i} style={[{ flexDirection: 'row', alignItems: 'center', gap: u(10), opacity: 0 }, binShort(350 + i * 260)]}>
+          <Animated.View key={i} style={[{ flexDirection: 'row', alignItems: 'center', gap: u(10), opacity: 0 }, binShort(DAY_HEAD_MS + 150 + i * 180)]}>
             <View style={{ width: u(7), height: u(7), borderRadius: u(2), backgroundColor: last ? T.mint : T.cyan, transform: [{ rotate: '45deg' }] }} />
             <Text style={font('lg', '700', { color: RAW.xe3e8ff })}>{g}</Text>
           </Animated.View>
         ))}
-      </View>
-    </Animated.View>
+      </View></Animated.View>
+    </View>
   );
 }
