@@ -6,10 +6,10 @@
 import { CAT, DECK } from '../../../src/survival/names';
 import { Text, View } from 'react-native';
 import { Press } from './focus';
-import { PadGlyph, ToolGlyph } from './glyphs';
+import { KEYCAP, PadGlyph, ToolGlyph } from './glyphs';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { tipFor } from '../game/game';
+import { tipFor, type PadBtn } from '../game/game';
 import { finePointerNow } from './pointerMode';
 import { jokerWait } from '../../../src/survival/sim';
 import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, ut, word } from './theme';
@@ -33,7 +33,7 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
     <View style={{ flexDirection: 'row', gap: u(6), alignItems: 'center', justifyContent: 'space-between' }}>
       <View style={{ flexDirection: 'row', gap: u(6) }}>
         <LogTool />
-        <IconBtn noFocus icon="map" label={t('City map')} tip={t('City map: districts, signals, your route')} onPress={() => g.toggleMap()} size={TOUCH} pad="map" sound="none" />
+        <IconBtn noFocus icon="map" label={t('City map')} tip={withKey(t('City map'), 'map')} onPress={() => g.toggleMap()} size={TOUCH} pad="map" sound="none" />
       </View>
       <Speeds />
       {test ? null : <JokerButton />}
@@ -70,9 +70,11 @@ function PauseKeys() {
   );
 }
 
+/** A tool's tooltip ends in its key where there is a keyboard: "City map (M)". */
+const withKey = (name: string, btn: PadBtn) => (finePointerNow() ? `${name} (${KEYCAP[btn]})` : name);
 function LogTool() {
   const g = useGameObj();
-  return <IconBtn noFocus icon="log" label={t('What happened')} tip={t('Log: what happened')} onPress={() => g.toggleLog()} size={TOUCH} pad="log" sound="none" />;
+  return <IconBtn noFocus icon="log" label={t('What happened')} tip={withKey(t('What happened'), 'log')} onPress={() => g.toggleLog()} size={TOUCH} pad="log" sound="none" />;
 }
 
 const SPEEDS = ['pause', 'play', 'fast'], SPEED_NAMES = localize(['Pause', 'Normal speed', 'Fast forward']);

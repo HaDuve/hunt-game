@@ -7,6 +7,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { BackHandler, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { EASE_SNAP, edgeRamp, motion } from './anim';
+import { PILL_BESIDE } from '../game/pill';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import GameCanvas from './GameCanvas';
 import { Hud, Needs } from './Hud';
@@ -69,8 +70,6 @@ export function GameScreen() {
   const sheetW = Math.min(width - 20, 560);
   const [hudB, setHudB] = useState(90);
   const [dockT, setDockT] = useState(H - 150);
-  // The game lays the camera out in screen points (measured HUD bottom and dock top).
-  useEffect(() => { g.setLayout(W, H, hudB, dockT); g.insetTop = ins.top * k; }, [g, W, H, hudB, dockT, ins.top, k]);
   useEffect(() => { g.padSource = readPad; g.focusNav = nav; return () => { g.padSource = null; g.focusNav = null; }; }, [g]);
   // The control mode (controlMode.ts) is the one switch for prompts, the focus ring, the cursor, hover and the thumb sticks.
   useEffect(() => watchPointer((n) => g.noteInput(n), () => g.controlMode), [g]);
@@ -94,6 +93,11 @@ export function GameScreen() {
   const side = (width - col) / 2 >= THUMB_SIDE;
   const frame: DockFrame | null = ui.thumbs ? { stage: 0, row: side ? 0 : THUMB_ROW } : null;
   const [toolsH, setToolsH] = useState(64);
+  // The game lays the camera out in screen points (measured HUD bottom and dock top). On a phone held sideways the sticks' row
+  // is most of the street and holds nothing in its middle, so there the view reaches down to the tools: else you stand under
+  // the console.
+  const viewB = dockT + (height < PILL_BESIDE && frame?.row ? u(frame.row) : 0);
+  useEffect(() => { g.setLayout(W, H, hudB, viewB); g.insetTop = ins.top * k; }, [g, W, H, hudB, viewB, ins.top, k]);
   const thumbsBottom = side ? ins.bottom + 8 : ins.bottom + 8 + toolsH + 6;
   const hudOut = !ui.started || ui.hide;
   const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: EASE_SNAP }) as never;
