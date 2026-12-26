@@ -17,6 +17,7 @@ import { ROOM_GLOW, signLevel } from './dollhouse/glow';
 import { LADDER, LADDER_BAR, LADDER_NIGHT_GLOW, ladderPieces } from './ladder';
 import { cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
+import { BOOTH } from './props';
 import { SIGHT, SIGHT_GLSL, type RoomBox } from './sight';
 import { TownBuilder, type Town } from './dollhouse/town';
 import { outlineDetail } from './dollhouse/outline';
@@ -108,6 +109,8 @@ export type Frame3D = {
   stage?: StageFrame;
   /** The dumpster you peek out of (decision 173): its cell, how far its lid is up (0..1, `lift` stories at the edge) and the edge (0 +x, 1 +y, 2 -x, 3 -y). */
   binLid?: { x: number; y: number; k: number; side: number; lift: number } | null;
+  /** The phone booth you use (booth.ts): its cell, how far its door is open (0..1), and where you hold its receiver (cells, world height), if you do. */
+  booth?: { x: number; y: number; door: number; held: { x: number; y: number; h: number } | null } | null;
   /** The close camera's dark (sight.ts): the light map (a new `rev` = it changed), you in cells, how dark out of sight, and the room lit alone. */
   sight?: { map: Uint8Array; rev: number; x: number; y: number; dark: number; room: RoomBox | null; roomK: number } | null;
   /** Smoke bomb clouds (decision 175, smoke.ts smokeFx) and whether reduced motion is on. */
@@ -120,6 +123,8 @@ export type Frame3D = {
   people?: Person[]; vans?: Van[]; more?: Extras;
 };
 
+/** How far a booth's door swings open (radians). */
+const BOOTH_SWING = 1.8;
 /** World height of one 2D "story" (0.2 tile widths of screen height at a 30° camera). */
 const KY = 0.61237, KX = 0.70711;
 const SH = 0.2 / KY;
@@ -133,7 +138,7 @@ function col(c: string) {
 }
 const BLACK = new THREE.Color(0, 0, 0);
 /** The district's solid parts, nearest things first (three.js draws by `renderOrder`); effects start at 2. */
-const DRAW = { lids: 0.1, thin: 0.2, town: 0.3, ground: 0.4 };
+const DRAW = { booths: 0.05, lids: 0.1, thin: 0.2, town: 0.3, ground: 0.4 };
 
 /** `k4`: brightness of the four corners (baked ambient occlusion); `gloss`: sky sheen and highlight; `sway`: wind; `n`: a normal to use instead of the face's. */
 type QOpt = { alt?: THREE.Color; glow?: THREE.Color; cell?: [number, number, number]; dark?: number; k4?: [number, number, number, number]; gloss?: number; sway?: number; n?: V3; on?: number };
@@ -326,6 +331,8 @@ export class Renderer3D {
   private fogKey = ''; private sightRev = -1;
   private signs: { s: THREE.Sprite; cell?: [number, number]; size: number; place?: PlaceKind; /** 0 there, 1 stepped back (`inFront`). */ away: number }[] = [];
   private halos: THREE.Points | null = null;
+  /** The phone booths' doors and receivers in one mesh (town.ts `booths`), as they rest, and which booth is not at rest. */
+  private booths: { mesh: THREE.Mesh; at: ReturnType<TownBuilder['booths']>; pos: Float32Array; nor: Float32Array; moved: ReturnType<TownBuilder['booths']>[number] | null; key: string } | null = null;
   /** Every dumpster lid in one mesh; per lid its first vertex, vertex count and footprint, and its resting positions. */
   private lids: { mesh: THREE.Mesh; at: Map<number, { v0: number; n: number; x0: number; z0: number; x1: number; z1: number }>; base: Float32Array; lifted: number; key: string } | null = null;
   private figMesh: THREE.Mesh; private figTex: THREE.Texture | null = null; private figPos = new Float32Array(MAXP * 3); private figUV = new Float32Array(MAXP * 2);
@@ -1033,6 +1040,16 @@ export class Renderer3D {
       this.district.add(lm);
       this.lids = { mesh: lm, at: lidAt, base: Float32Array.from(lg.pos), lifted: -1, key: '' };
     }
+    this.booths = null;
+    if (doll) {
+      const bg = new Geo(), at = doll.booths(bg);
+      if (at.length) {
+        const bm = new THREE.Mesh(bg.build(), this.world('static'));
+        bm.castShadow = bm.receiveShadow = true; bm.frustumCulled = false; bm.customDepthMaterial = depth; bm.renderOrder = DRAW.booths;
+        this.district.add(bm);
+        this.booths = { mesh: bm, at, pos: Float32Array.from(bg.pos), nor: Float32Array.from(bg.nor), moved: null, key: '' };
+      }
+    }
     // Signs: icon billboards, pulled a little toward the camera so their own wall never clips them.
     for (const s of signs) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glyph(s.text, s.disc), transparent: true }));
@@ -1107,7 +1124,7 @@ export class Renderer3D {
     this.facTmp = this.facSet; this.facSet = seen;
     if (changed) { this.U.uFac.value!.needsUpdate = true; this.shadowDirty = true; }
     this.stage.update(f.stage);
-    this.liftLid(f.binLid ?? null);
+    this.liftLid(f.binLid ?? null); this.openBooth(f.booth ?? null);
     this.drawVehicles(f.vehicles ?? []);
     this.district.visible = !f.stage || f.stage.sink > 0.12;
     this.light(f, t);
@@ -1287,6 +1304,29 @@ export class Renderer3D {
       const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = whole.customDepthMaterial; m.renderOrder = order;
       this.district.add(m); this.tiles.push({ m, ...box });
     }
+  }
+  /** Swing the door of the booth you use, on its left post out over the pavement, and take the receiver off its hook. */
+  private openBooth(b: Frame3D['booth'] | null) {
+    const L = this.booths; if (!L) return;
+    const key = b && (b.door > 0.001 || b.held) ? `${b.x},${b.y},${b.door.toFixed(3)},${b.held ? [b.held.x, b.held.y, b.held.h].map((q) => q.toFixed(3)) : ''}` : '';
+    if (key === L.key) return;
+    L.key = key;
+    const P = L.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, N = L.mesh.geometry.getAttribute('normal') as THREE.BufferAttribute, p = P.array as Float32Array, n = N.array as Float32Array;
+    if (L.moved) for (const [to, from] of [[p, L.pos], [n, L.nor]]) to.set(from.subarray(L.moved.door * 3, L.moved.end * 3), L.moved.door * 3);
+    const e = (L.moved = (key && b && L.at.find((q) => q.x === b.x && q.y === b.y)) || null);
+    if (e && b) {
+      const a = b.door * BOOTH_SWING, c = Math.cos(a), s = Math.sin(a), hx = e.x + BOOTH.a + 0.02, hz = e.y + BOOTH.b;
+      for (let i = e.door * 3; i < e.hook * 3; i += 3) {
+        const dx = L.pos[i] - hx, dz = L.pos[i + 2] - hz;
+        p[i] = hx + dx * c - dz * s; p[i + 2] = hz + dx * s + dz * c;
+        n[i] = L.nor[i] * c - L.nor[i + 2] * s; n[i + 2] = L.nor[i] * s + L.nor[i + 2] * c;
+      }
+      if (b.held) {
+        const dx = b.held.x - e.x - BOOTH.hook[0], dy = b.held.h - BOOTH.hook[1], dz = b.held.y - e.y - BOOTH.hook[2];
+        for (let i = e.hook * 3; i < e.end * 3; i += 3) { p[i] += dx; p[i + 1] += dy; p[i + 2] += dz; }
+      }
+    }
+    P.needsUpdate = N.needsUpdate = true; this.shadowDirty = true;
   }
   /** Lift the lid of the dumpster you peek out of (decision 173): hinged on the far edge, the peek edge rises. */
   private liftLid(b: Frame3D['binLid'] | null) {

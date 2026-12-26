@@ -99,7 +99,8 @@ Pure black or grey. Unbevelled boxes. Danger red as decoration. Glow on everythi
 | Delivery van | `van.ts` | 3,334 | Driving and parked |
 | Café outside and inside | `town.ts` `front`, `interior` | in the district mesh | Works for doors facing south or east |
 | Houses, other shop fronts, roofs | `town.ts` `building` | in the district mesh | Neighbours, so the corner holds together |
-| Dumpster and lid, bench, lamp, phone booth, clothes bank, parasol table, fountain, planter, crates | `props.ts` | in the district mesh | Same footprint as before |
+| Dumpster and lid, bench, lamp, clothes bank, parasol table, fountain, planter, crates | `props.ts` | in the district mesh | Same footprint as before |
+| Phone booth | `props.ts` `booth`, `boothDoor`, `boothReceiver` | district mesh; doors and receivers one small mesh | Tall enough to stand in; the door faces the camera's left and swings out (booth.ts) |
 | Rooftop life: solar panels, washing line, deck chair, string lights, duct and dish, drone pad, water tank, café hologram | `town.ts` | in the district mesh | One per roof |
 | Neon signs (7 icons, 2 mounts) | `signs.ts` | in the district mesh | Placed by `dressing.ts` |
 | Street, pavement, kerbstones | `ground.ts`, `town.ts` `street` | ground texture plus kerbs | |

@@ -4,7 +4,7 @@ import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
-  serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
+  boothDoor, serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
   bagReady, cupComing, roomOffers, getOff, inChase, loopOrder, loopRisk, NEED_OK,
   setSprint,
 } from './sim';
@@ -47,7 +47,7 @@ const FOUNTAINS = per((c) => c.grid.spots('F'));
 const BINS = per((c) => c.grid.spots('b'));
 const BENCHES = per((c) => c.grid.spots('B'));
 const BEDS = per((c) => [...c.grid.spots('B'), ...c.grid.spots('P')]);
-const PHONES = per((c) => c.grid.spots('T'));
+const PHONES = per((c) => c.grid.spots('T').map((p) => boothDoor(c.grid, p)));
 const BOARDS = per((c) => c.grid.spots('N'));
 const SHOPS = per((c) => c.grid.spots('i'));
 const CAFES_IN = per((c) => c.grid.spots('c'));

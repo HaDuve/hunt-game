@@ -4,7 +4,7 @@
 import { ladderPieces, LADDER_BAR } from '../ladder';
 import { Clay, withDetail } from './clay';
 import { board, metro } from './kerbside';
-import { bench, booth, clothesBin, dumpster, dumpsterLid, fountain, parkedVan, terrace } from './props';
+import { bench, booth, boothDoor, clothesBin, dumpster, dumpsterLid, fountain, parkedVan, terrace } from './props';
 import { cableMast } from './rooftops';
 
 type XY = { x: number; y: number };
@@ -94,7 +94,7 @@ function simplify(p: XY[], eps: number): XY[] {
 export function propOutline(tm: string, x: number, y: number, badges: Badge[]): Loops {
   return traceModel((k) => {
     if (tm === 'b') { dumpster(k, x, y); dumpsterLid(k, x, y); }
-    else if (tm === 'T') booth(k, x, y); else if (tm === 'B') bench(k, x, y); else if (tm === 'K') clothesBin(k, x, y);
+    else if (tm === 'T') { booth(k, x, y); boothDoor(k, x, y); } else if (tm === 'B') bench(k, x, y); else if (tm === 'K') clothesBin(k, x, y);
     else if (tm === 'N') board(k, x, y); else if (tm === 'S') metro(k); else if (tm === 'V') parkedVan(k, x, y);
     else if (tm === 'C') terrace(k, k, x, y, false); else if (tm === 'F') { fountain(k); k.ball(0.5, 1.25 * (0.2 / UP), 0.5, 0.05, 0.12, 0.05, { c: '#ffffff' }); }
   }, badges);
