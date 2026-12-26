@@ -5,7 +5,8 @@ import { ALL_JOKERS, JOKER_DEFS, type Joker } from './jokers';
 import { HACK_LOOK, hacksOn } from './hackFx';
 import { HACK_FLASH, newSim, useJoker } from './sim';
 
-const run = (j: Joker) => { const s = newSim(11); s.hunters = []; s.ping.next = 1e9; s.jokers = [j]; useJoker(s, 0); return s; };
+/** With what each hack needs to do anything: a disguise on, somebody to blind and somebody to send a song to. */
+const run = (j: Joker) => { const s = newSim(11); s.runner.look = 'worker'; s.hunters = j === 'flashbang' ? [{ ...s.hunters[0], district: s.d, pos: { ...s.runner.pos }, z: 0 }] : []; s.npcs[0].pos = { ...s.runner.pos }; s.ping.next = 1e9; s.jokers = [j]; useJoker(s, 0); return s; };
 const on = (s: ReturnType<typeof newSim>, j: Joker) => hacksOn(s).some((h) => h.j === j);
 
 describe('hack looks', () => {

@@ -57,6 +57,13 @@ export function markRing(ctx: Ctx, x: number, y: number, R: number, pulse: numbe
 }
 /** A ring's name, where the caller found room for it. */
 export const ringName = (ctx: Ctx, x: number, y: number, label: string, col: string) => sticker(ctx, label, x, y, 12, col);
+/** The radar view's names, placed by the caller so no two lie on each other. */
+export const NAME_H = 18;
+export function nameWidth(ctx: Ctx, label: string) { ctx.font = face(12); return ctx.measureText(label).width + 6; }
+/** One of them, centred on (x, y). */
+export function nameAt(ctx: Ctx, x: number, y: number, a: number, col: string, label: string) {
+  ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; sticker(ctx, label, x, y, 12, col); ctx.restore();
+}
 /** Leaving the district: a cream clay compass whose fat needle swings round to your heading. */
 export function compass(ctx: Ctx, x: number, y: number, R: number, ang: number, a: number, dirs: readonly string[], label: string) {
   const disc = (r: number, c: string, dy = 0) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y + dy, r, 0, 7); ctx.fill(); };

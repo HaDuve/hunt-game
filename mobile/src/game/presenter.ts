@@ -20,8 +20,8 @@ import { anims } from '../../../src/survival/figure';
 import { BUBBLE_FADE, Bubble, View, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
 import { N_, t, untranslate } from '../../../src/survival/i18n';
 
-/** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. */
-export const radioToast = (text: string) => /^📻/u.test(text);
+/** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. Your own scanner switching on is no hunter's word. */
+export const radioToast = (text: string) => /^📻/u.test(text) && !/^📻 Scanner on/u.test(untranslate(text));
 /** A reward pop (decision 170): a number that floats up from where it was earned. Words stand in the lane (lane.ts). */
 export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good' | 'gold' | 'rare' | 'epic' | 'need' | 'bad'; x: number; y: number };
 /** How long a number floats (ms). */
@@ -346,7 +346,9 @@ export class Presenter {
       this.hitStopUntil = now + HIT_STOP_MS; this.snd.boom(0.6);
     }
     if (p.wanted > o.wanted) { this.beatCard('wanted', t('Heat rising'), t('WANTED {0}', '★'.repeat(p.wanted)), t('Sharper eyes, faster feet')); this.snd.slam(); this.pulseFx('spot'); this.snd.buzz([60, 40, 60]); }
-    if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
+    // A ping that hit your decoy is good news: no red (hacking audit, 5).
+    if (p.ping !== o.ping && p.ping && s.ping.last?.decoy) { this.pulseFx('good'); this.snd.radar(); this.snd.chime([784, 1175]); this.snd.buzz([15, 30, 15]); }
+    else if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
     for (const e of s.log.slice(o.log)) {
       if (e.kind === 'escaped') { const gr = e.grade === undefined ? '' : ['C', 'B', 'A', 'S'][e.grade]; this.beatCard('lost', gr ? t('Grade {0}', gr) : t('Out of sight'), t('LOST THEM'), `${e.mins ? t('{0} min on the run', e.mins) : ''}${e.near !== undefined ? t(' · {0} tiles at the closest', e.near) : ''}`); this.snd.chase(false); this.snd.relief(); if ((e.grade ?? 0) >= 2) this.snd.chime([659, 784, 988, 1319]); }
       if (e.kind === 'rival') {
@@ -354,7 +356,7 @@ export class Presenter {
         this.beatCard('rival', t('Another hacker down'), t('{0} CAUGHT', e.text.split(' ')[0].toUpperCase()), left ? t('{0} still out there · fewer to split the hunt', left) : t('You are the last one they hunt'));
         this.snd.boom(0.4); this.snd.buzz([40, 30, 40]);
       }
-      if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('joker'); }
+      if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('hack'); }
     }
     this.rewards(now);
     if (s.ping.warned && !s.travel && this.host.speed > 0 && !this.host.paused() && now - p.tick > 2000) { this.snd.clock(); p.tick = now; }

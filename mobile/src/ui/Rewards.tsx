@@ -32,7 +32,7 @@ export function Pops() {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       {pops.map((p) => (
-        <Animated.View key={p.id} style={[{ position: 'absolute', left: u(p.x - 90), top: u(p.y), width: u(180), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: u(4) }, reduced ? null : popFloat(POP_MS)]}>
+        <Animated.View key={p.id} style={[{ position: 'absolute', left: p.x - u(90), top: p.y, width: u(180), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: u(4) }, reduced ? null : popFloat(POP_MS)]}>
           {p.icon ? <Icon e={p.icon} size="sm" color={POP_TONE[p.tone]} /> : null}
           <Text style={[type.num('lg', '900'), { color: POP_TONE[p.tone], textShadowColor: A.black(0.9), textShadowRadius: u(5), textShadowOffset: { width: 0, height: u(1) } }]}>{p.text}</Text>
         </Animated.View>
@@ -42,7 +42,7 @@ export function Pops() {
 }
 
 /** The console's foot: your level and a thin XP line in cream, and the cover streak at its end. Breath and running hacks
- *  join in only while they run; from three hacks on, only the one that ends first says its time. */
+ *  join in only while they run: the two hacks that end first, then how many more. */
 export function RewardStrip() {
   const g = useGameObj(), x = useGame(foot), tap = () => g.openSigns();
   if (!x) return null;
@@ -60,12 +60,13 @@ export function RewardStrip() {
           <View style={[well(6), { width: u(44), height: u(10), padding: u(2) }]}><Fill k={x.breath} tone={x.breathCard.tone} /></View>
         </Info>
       ) : null}
-      {x.hacks.map((b, i) => (
+      {x.hacks.slice(0, 2).map((b) => (
         <Info key={b.title} hint={b} label={b.label} onTap={tap} style={{ flexDirection: 'row', alignItems: 'center', gap: u(2) }}>
-          <Icon e={b.icon} size="xs" color={T.amber} />
-          {i === 0 || x.hacks.length < 3 ? <Text style={[type.num('xs', '800'), tabular, { color: T.amber }]}>{b.left}</Text> : null}
+          <Icon e={b.icon} size="xs" color={b.tone} />
+          <Text style={[type.num('xs', '800'), tabular, { color: b.tone }]}>{b.left}</Text>
         </Info>
       ))}
+      {x.hacks.length > 2 ? <Text accessibilityLabel={t('{0} more hacks running', x.hacks.length - 2)} onPress={tap} style={[type.num('xs', '800'), { color: T.amber }]}>{`+${x.hacks.length - 2}`}</Text> : null}
       <Info hint={x.coverCard} label={x.coverCard.label} onTap={tap} style={[well(6), { flexDirection: 'row', gap: u(2), padding: u(2.5) }]}>
         {[1, 2, 3, 4, 5].map((i) => <View key={i} style={{ width: u(7), height: u(6), borderRadius: u(2), backgroundColor: i <= x.cover ? (x.cover >= 5 ? T.amber : T.mint) : T.line }} />)}
       </Info>

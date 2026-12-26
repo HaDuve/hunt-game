@@ -176,3 +176,20 @@ describe('the hacks in play', () => {
     expect(huntersHere(s).every((h) => h.suspicion === 0)).toBe(true);
   });
 });
+
+describe('a hack that would do nothing (hacking audit, 2)', () => {
+  const kept = (j: Joker, set: (s: ReturnType<typeof newSim>) => void) => { const s = newSim(3); calm(s); s.runner.look = 'worker'; set(s); play(s, j); return s.jokers.includes(j) && !s.jokerReady?.[j] && !buffOn(s, j); };
+  const far = (s: ReturnType<typeof newSim>) => s.npcs.forEach((n) => { n.pos = { x: s.runner.pos.x + 500, y: s.runner.pos.y }; });
+  it('stays on your deck, ready, with the reason said', () => {
+    expect(kept('flashbang', () => {})).toBe(true);
+    expect(kept('gift', far)).toBe(true);
+    for (const j of ['jacket', 'mask'] as Joker[]) {
+      expect(kept(j, (s) => { s.runner.look = 'hacker'; })).toBe(true);
+      expect(kept(j, () => {})).toBe(false);
+    }
+  });
+  it('one local alone is told apart from a crowd', () => {
+    const s = newSim(3); calm(s); far(s); s.npcs[0].pos = { ...s.runner.pos }; play(s, 'gift');
+    expect(s.toasts.some((x) => x.text.includes('the one phone near you'))).toBe(true);
+  });
+});

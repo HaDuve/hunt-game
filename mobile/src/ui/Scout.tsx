@@ -20,6 +20,8 @@ const LOW = 5;
 export function ScoutBar({ top, maxWidth }: { top: number; maxWidth: number }) {
   const g = useGameObj();
   const left = useGame((x) => { const s = x.screen === 'none' && !x.paused() ? x.droneLeft() : null; return s === null ? null : Math.round(s * 10) / 10; });
+  // With thumb controls the button under your right thumb lands it (Thumbs.tsx): one key for one thing.
+  const thumbs = useGame((x) => x.thumbsOn);
   if (left === null) return null;
   const tone = left <= LOW ? T.danger : T.mint, secs = Math.ceil(left);
   return (
@@ -28,7 +30,7 @@ export function ScoutBar({ top, maxWidth }: { top: number; maxWidth: number }) {
         <View style={token(32, tone)}><Icon e={JOKER_DEFS.scout.icon} size="md" color={tone} /></View>
         <View accessible accessibilityLabel={t('Drone: {0} seconds left', secs)} style={[well(8), { flex: 1, height: u(14), padding: u(2.5) }]}><Fill k={left / FULL} tone={tone} /></View>
         <Text style={[type.num('lg', '900'), tabular, { color: tone, minWidth: u(24), textAlign: 'right' }]}>{secs}</Text>
-        <Btn size="sm" onPress={() => g.callDrone()} accessibilityLabel={t('Call the drone back')}>{t('Land')}</Btn>
+        {thumbs ? null : <Btn size="sm" onPress={() => g.callDrone()} accessibilityLabel={t('Call the drone back')}>{t('Land')}</Btn>}
       </View>
     </Animated.View>
   );

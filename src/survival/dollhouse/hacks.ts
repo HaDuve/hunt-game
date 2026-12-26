@@ -1,8 +1,8 @@
 // Every hack's look in the dollhouse style: the same mark, colour and place as HACK_LOOK (hackFx.ts) says, made of clay toys,
 // chunky particles and paint on the ground instead of thin lines. The owner's rule holds: whoever knows them can tell which hacks
 // run just by looking, so no two share both a colour and a shape, and the ones that sit on you each have their own spot:
-//   over the head  focus, dronejam      left shoulder  coffee       at your feet  springs, caltrops, coldtrail
-//   round the head scanner, mask        right shoulder coin         round you     regen, jacket, pills
+//   over the head  focus      at a shoulder, then further out  one floating toy each (HOLD)      at your feet  springs, caltrops, coldtrail
+//   round you      regen, jacket
 import { HACK_LOOK, SCOUT_H, TRAIL, hacksOn, rnd, scoutCell, trail } from '../hackFx';
 import { CITY } from '../city';
 import { storiesAt } from '../heights';
@@ -26,12 +26,13 @@ const RX = 0.70711, RY = -0.70711, FX = 0.70711, FY = 0.70711;
 const TAU = Math.PI * 2;
 const RAINBOW = ['#ff5a6e', '#ff8ad8', '#ffe14d', '#5fe08a', '#4ad0ff', '#a77bff'];
 
-/** Places for the toys round you: cells to the screen's right, height over your feet. Shoulders, feet, then further out. */
-const HOLD: readonly [number, number][] = [[0.4, 0.46], [-0.4, 0.46], [0.46, 0.25], [-0.46, 0.25], [0.78, 0.3], [-0.78, 0.3], [0.78, 0.66], [-0.78, 0.66]];
+/** Places for the toys round you, in the order they fill: cells to the screen's right, height over your feet. Shoulders, further
+ *  out, and your feet last, because a toy there covers half of the one on that shoulder. */
+export const HOLD: readonly [number, number][] = [[0.4, 0.46], [-0.4, 0.46], [0.78, 0.3], [-0.78, 0.3], [0.78, 0.66], [-0.78, 0.66], [0.46, 0.2], [-0.46, 0.2]];
 /** Cells a held toy is pulled toward the camera. */
 const NEAR = 2.6;
-/** Where each toy likes to be; with several hacks on, whoever comes second takes the next free place. */
-const LIKES: Partial<Record<Toy, number>> = { lens: 1, shard: 0, heart: 0, radio: 1, pill: 3, coin: 1, bubble: 0, card: 1, cup: 0, shirt: 3, mask: 1, nodrone: 2, glove: 2, bin: 2, gift: 3, can: 2, bulb: 0, house: 1, sack: 2, tape: 0 };
+/** Which shoulder each toy likes; with several hacks on, whoever comes second takes the first free place. */
+const LIKES: Partial<Record<Toy, 0 | 1>> = { lens: 1, shard: 0, heart: 0, radio: 1, pill: 1, coin: 1, bubble: 0, card: 1, cup: 0, shirt: 1, mask: 1, nodrone: 0, glove: 0, bin: 0, gift: 1, can: 0, bulb: 0, house: 1, sack: 0, tape: 0 };
 
 /** Fill the list with every running hack. Returns how dark the city should go (0..1, the blackout) and the white-out (flashbang). */
 export function hackToys(L: FxList, v: HackStage, s: SimState): { dim: number; white: number } {
@@ -43,7 +44,7 @@ export function hackToys(L: FxList, v: HackStage, s: SimState): { dim: number; w
   // What floats beside you: one toy per hack, in the first free place round your shoulders, so two at once never overlap.
   const taken: boolean[] = [];
   const hold = (t: Toy, c: string, k: number, size = 1.25, yaw = 0, hop = 0): [number, number, number] => {
-    let n = LIKES[t] ?? 0; for (let i = 0; i < HOLD.length && taken[n]; i++) n = (n + 1) % HOLD.length;
+    let n: number = LIKES[t] ?? 0; if (taken[n]) { const free = HOLD.findIndex((_, i) => !taken[i]); if (free >= 0) n = free; }
     taken[n] = true;
     const [r, hh] = HOLD[n], [sx, sy] = side(r, 0.06);
     // Pulled straight toward the camera: the same place on screen, in front of the parasols and railings beside you.

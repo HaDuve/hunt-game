@@ -1,7 +1,7 @@
 // The mark on the city is its circle while you walk and says its words when you stand, or when they matter (HUD audit, problem 3).
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Game } from '../src/game/game';
-import { NEED_LOW, PILL_STILL_MS, pillFull } from '../src/game/pill';
+import { NEED_LOW, PILL_STILL_MS, clearOfMe, pillFull } from '../src/game/pill';
 import { CITY } from '../../src/survival/city';
 import { queue } from '../../src/survival/sim';
 import { setAudioPlatform } from '../../src/survival/audio';
@@ -24,9 +24,10 @@ describe('when the pill says its words', () => {
     expect(pillFull(g.s, mark(), PILL_STILL_MS - 1)).toBe(false);
     expect(pillFull(g.s, mark(), PILL_STILL_MS)).toBe(true);
   });
-  it('at once under the mouse, in a chat, while the step runs, and on the metro; still a circle on the way to it', () => {
-    for (const o of [{ hover: true }, { chat: {} }, { progress: 0.5 }, { on: null }]) expect(pillFull(g.s, mark(o), 0)).toBe(true);
+  it('at once under the mouse, in a chat, and on the metro; a circle on the way to it and while the step runs', () => {
+    for (const o of [{ hover: true }, { chat: {} }, { on: null }]) expect(pillFull(g.s, mark(o), 0)).toBe(true);
     expect(pillFull(g.s, mark({ progress: 0, going: true }), 0)).toBe(false);
+    expect(pillFull(g.s, mark({ progress: 0.5 }), 1e6)).toBe(false);
   });
   it('at once when it fills a need that is low', () => {
     const drink = mark({ step: { ...(step as object), preview: { need: 'thirst', to: 100 } } });
@@ -57,4 +58,15 @@ describe('when the pill says its words', () => {
     console.log(`full ${(100 * full / all).toFixed(1)}% of the minute, a mark ${(100 * marks / all).toFixed(1)}%`);
     expect(full / all).toBeLessThan(0.2);
   });
+});
+
+describe('the pill and you (hacking audit, 3 and 10)', () => {
+  const me = { x: 170, y: 380, w: 50, h: 90 }, meets = (a: typeof me, b: typeof me) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  it('never lies over you, and stays on the screen, wherever its thing is', () => {
+    for (const w of [44, 180, 245, 330]) for (let x = 0; x <= 390 - w; x += 15) for (let y = 60; y < 560; y += 20) {
+      const p = clearOfMe({ x, y, w, h: 90 }, me, 390, 60, 660, 8, true), box = { ...p, w, h: 90 };
+      expect(meets(box, me)).toBe(false); expect(p.x >= 0 && p.x + w <= 390 && p.y >= 60 && p.y + 90 <= 660).toBe(true);
+    }
+  });
+  it('stays where it was when it covers nothing of you', () => expect(clearOfMe({ x: 20, y: 100, w: 200, h: 90 }, me, 390, 60, 660, 8, true)).toEqual({ x: 20, y: 100 }));
 });

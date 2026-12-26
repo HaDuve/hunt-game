@@ -14,7 +14,7 @@ import { GameContext } from '../src/ui/useGame';
 import { Hud, Needs } from '../src/ui/Hud';
 import { RewardStrip } from '../src/ui/Rewards';
 import { Log } from '../src/ui/Overlays';
-import { HIDDEN_TONE, NEED_LOW, allReadouts, hiddenNow, needs } from '../src/ui/readouts';
+import { HIDDEN_TONE, NEED_LOW, allReadouts, foot, hiddenNow, needs } from '../src/ui/readouts';
 import { blink, blinkAt, blinkSteps, breathe, jglow, motion, popChip, pulseAlt } from '../src/ui/anim';
 import { T } from '../src/ui/theme';
 import { setAudioPlatform } from '../../src/survival/audio';
@@ -72,10 +72,16 @@ describe('the console can be read', () => {
     crisis();
     expect(render(h(Hud))).toContain('PING'); expect(board().toLowerCase()).not.toContain('#ffffff"');
   });
-  it('from three hacks on, only the one that ends first says its time', () => {
+  it('the two hacks that end first say their time, the others are a count', () => {
     const times = () => (text(render(h(RewardStrip))).match(/\d+[hm]\b/g) ?? []).length;
     const b = (g.s.buffs = {} as NonNullable<typeof g.s.buffs>); b.jacket = g.s.t + 170; b.regen = g.s.t + 170; expect(times()).toBe(2);
-    b.reveal = g.s.t + 170; expect(times()).toBe(1);
+    b.reveal = g.s.t + 170; expect(times()).toBe(2); expect(text(render(h(RewardStrip)))).toContain('+1');
+  });
+  it('a chase hack counts real seconds at the speed you play at, and turns red under 3', () => {
+    const b = (g.s.buffs = {} as NonNullable<typeof g.s.buffs>), first = () => foot(g)!.hacks[0]; g.speed = 1;
+    b.adrenaline = g.s.t + 20; expect(first().left).toBe('5 s'); expect(first().tone).toBe(T.amber);
+    b.adrenaline = g.s.t + 7; expect(first().left).toBe('2 s'); expect(first().tone).toBe(T.danger);
+    g.speed = 2; b.adrenaline = g.s.t + 24; expect(first().left).toBe('2 s');
   });
 });
 

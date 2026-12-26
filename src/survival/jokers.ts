@@ -45,9 +45,9 @@ export const JOKER_DEFS: Record<Joker, JokerDef> = localize({
   regen: { icon: '🔋', name: JOKER_NAME.regen, short: 'No pings for 10 h', text: 'Off the grid for 10 h: no ping finds you, and rest works twice as fast.', group: 'hide', tag: 'ghost', rarity: 2 },
   safehouse: { icon: '🏠', name: JOKER_NAME.safehouse, short: 'A bed for the night', text: 'Books a hacked safe flat nearby: hidden, fed and rested by morning.', group: 'hide', tag: 'talker', rarity: 2 },
 
-  adrenaline: { icon: '💉', name: JOKER_NAME.adrenaline, short: 'Sprint and never tire', text: 'For 20 min you run 10% faster and sprinting costs no breath.', group: 'chase', tag: 'runner', rarity: 1, mins: 20 },
-  flashbang: { icon: '💥', name: JOKER_NAME.flashbang, short: 'Blind hunters near you', text: 'Strobes every lamp and screen near you: hunters within 14 tiles are blinded for 5 min and lose you.', group: 'chase', tag: 'runner', rarity: 2 },
-  caltrops: { icon: 'spikes', name: JOKER_NAME.caltrops, short: 'Chasers run slower', text: 'For 30 min, hunters chasing you run 25% slower.', group: 'chase', tag: 'runner', rarity: 1, mins: 30 },
+  adrenaline: { icon: '💉', name: JOKER_NAME.adrenaline, short: 'Sprint and never tire', text: 'For about 5 seconds you run 10% faster and sprinting costs no breath.', group: 'chase', tag: 'runner', rarity: 1, mins: 20 },
+  flashbang: { icon: '💥', name: JOKER_NAME.flashbang, short: 'Blind hunters near you', text: 'Strobes every lamp and screen near you: hunters within 14 tiles are blinded for about 1 second and lose you.', group: 'chase', tag: 'runner', rarity: 2 },
+  caltrops: { icon: 'spikes', name: JOKER_NAME.caltrops, short: 'Chasers run slower', text: 'For about 8 seconds, hunters chasing you run 25% slower.', group: 'chase', tag: 'runner', rarity: 1, mins: 30 },
   scanner: { icon: '📻', name: JOKER_NAME.scanner, short: 'Hear the hunters\' radio', text: 'For 4 h you hear the hunters\' radio: who saw you, who is cutting you off, where they search.', group: 'chase', tag: 'tech', rarity: 0, mins: 240 },
 
   rations: { icon: '🥫', name: JOKER_NAME.rations, short: 'Food and water, full', text: 'A delivery drone drops a ration pack: thirst and hunger fill up at once.', group: 'gather', tag: 'runner', rarity: 0 },
