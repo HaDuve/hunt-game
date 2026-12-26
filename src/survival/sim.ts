@@ -17,17 +17,17 @@ import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, implant, spend, spent
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
 import { RUN_STYLES, runStyle, wantsSprint } from './stamina';
-import { ROOF, islandAt, nearestLadder, roofFov, roofsOf } from './roofs';
+import { ROOF, islandAt, nearestLadder, roofFov, roofsOf, storeysAt } from './roofs';
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } from './fixer';
 import { type Buffs, type Joker, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers } from './jokers';
 import { t, N_, localize, lower } from './i18n';
-import { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, eyesOn, goTo, grid, hour, huntersHere, hz, inCell, inChase, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rgrid, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
+import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, eyesOn, goTo, grid, hour, huntersHere, hz, inCell, inChase, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rgrid, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
 import { ASSIST, type Open, lineAhead, wayRound } from './steer';
 import { STREET, type PartAct, type Slip, type Street, bare, checking, dressStreet, partNow, partOption, patrolGoal, runStreet, startActing, streetGoal, unwatch, watch } from './street';
 import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Rival } from './rivals';
 // The kernel and the other hackers live in their own modules (architecture review #4); everything that was public here still is.
-export { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, bedtime, clock, dayOf, district, doorOf, eyesOn, grid, hour, huntersHere, inChase, note, npcInBed, onRoof, rgrid, roofs, runnerHidden, solidAt } from './simCore';
+export { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, bedtime, clock, dayOf, district, doorOf, eyesOn, grid, hour, huntersHere, inChase, note, npcInBed, onRoof, rgrid, roofs, runnerHidden, solidAt } from './simCore';
 export { BODY, CHATTER, RIVALS, RIVAL_HANDLES, colourRivals, inkOn, rivalColour, rivalsLeft, type Rival, type RivalBody, type RoofLeg, type RoofMove } from './rivals';
 
 // ---------- tuning ----------
@@ -3077,6 +3077,15 @@ export function traversal(s: SimState): { from: Pos; to: Pos; k: number; verb: S
   const fromZ = a.verb === 'climb' ? 0 : up(a.at), toZ = a.verb === 'descend' ? 0 : a.verb === 'ride' ? (R.cables[a.dest ?? -1]?.toH ?? 0) : up(a.land);
   return { from: a.at, to: a.land, k: Math.min(1, Math.max(0, 1 - c.left / (c.of || 1))), verb: a.verb, fromZ, toZ };
 }
+/** Whether a hunter's hands reach you: close along the ground and in height. On a ladder or a cable you count where you
+ *  are on it, not where you set off, and a roof counts by its storeys (owner, Dec 2026). */
+export function inGrabReach(s: SimState, h: Hunter): boolean {
+  if (h.climb) return false;
+  const r = s.runner, R = roofs(s), m = traversal(s);
+  const at = m ? { x: r.pos.x + (m.to.x - m.from.x) * m.k, y: r.pos.y + (m.to.y - m.from.y) * m.k } : r.pos;
+  const up = m ? m.fromZ + (m.toZ - m.fromZ) * m.k : onRoof(s) ? storeysAt(R, r.pos) : 0;
+  return dist(h.pos, at) <= GRAB_RANGE && Math.abs(up - (hz(h) ? storeysAt(R, h.pos) : 0)) <= GRAB_HEIGHT;
+}
 /** Hunters who heard or saw a roof move come to look (they climb if it's up there). */
 function heardOnRoof(s: SimState, at: Pos, z: 0 | 1, range: number, lead: string) {
   for (const h of huntersHere(s)) {
@@ -3510,7 +3519,7 @@ function runHunters(s: SimState, dt: number) {
   const r = s.runner, g = grid(s), patrol = district(s).patrol;
   trackRunner(s, dt);
   for (const h of huntersHere(s)) {
-    const d = dist(h.pos, r.pos);
+    const d = dist(h.pos, r.pos), reach = inGrabReach(s, h);
     const tr = h.nemesis?.traits ?? [];
     const eye = tr.includes('nightowl') && (hour(s.t) >= 22 || hour(s.t) < 6) ? 1.4 : 1;
     // Peeking out of a dumpster (decision 173): only your head shows, over one edge, to a hunter in front of it.
@@ -3662,7 +3671,7 @@ function runHunters(s: SimState, dt: number) {
     runNight(s, h, sees, was, dt);
     if (h.mode === 'chase' && s.chase) s.chase.near = Math.min(s.chase.near, dist(h.pos, r.pos));
     // Hiding in a dumpster only works out of sight: a hunter chasing you checks where you vanished.
-    if (r.hiding && h.mode === 'chase' && dist(h.pos, r.pos) <= GRAB_RANGE + 1) {
+    if (r.hiding && h.mode === 'chase' && !hz(h) && !h.climb && dist(h.pos, r.pos) <= GRAB_RANGE + 1) {
       s.result = { kind: 'caught', text: t('A hunter saw where you vanished and pulled you out of the dumpster.'), by: h.id };
       note(s, 'end', t('Pulled out of the dumpster'), { why: [t('hid while a hunter watched')], scene: catchScene(s) });
     }
@@ -3727,10 +3736,10 @@ function runHunters(s: SimState, dt: number) {
       } else if (hz(h)) hunterGo(s, h, pick(s, patrol), 0); else goTo(g, h, pick(s, patrol));
     }
 
-    if (d <= GRAB_RANGE && !runnerHidden(s) && !h.climb && hz(h) === (r.z ?? 0) && s.t >= (h.reelUntil ?? 0) && ((h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER + skill(s, 'slip')) || r.look === 'hacker' || r.stun)) {
+    if (reach && !runnerHidden(s) && !h.climb && s.t >= (h.reelUntil ?? 0) && ((h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER + skill(s, 'slip')) || r.look === 'hacker' || r.stun)) {
       if (shrugOff(s, h)) continue;
-      s.result = { kind: 'caught', text: r.stun ? t('A drone zapped you on the roof, and a hunter climbed up to cuff you.') : onRoof(s) ? t('A hunter climbed up after you and grabbed you on the roof.') : t('A corp hunter grabbed you.'), by: h.id };
-      note(s, 'end', t('Grabbed'), { why: r.look === 'hacker' && h.mode !== 'chase' ? [t('walked right up to them in your hacker look')] : s.chase?.why, lead: s.chase?.lead, scene: catchScene(s) });
+      s.result = { kind: 'caught', text: r.stun ? t('A drone zapped you on the roof, and a hunter climbed up to cuff you.') : hz(h) ? t('A hunter climbed up after you and grabbed you on the roof.') : t('A corp hunter grabbed you.'), by: h.id };
+      note(s, 'end', t('Grabbed'), { why: r.look === 'hacker' && h.mode !== 'chase' ? [t('walked right up to them in your hacker look')] : s.chase?.why, lead: s.chase?.lead, scene: { ...catchScene(s), roof: hz(h) ? true : undefined } });
     }
   }
   const low = layingLow(s);
