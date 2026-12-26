@@ -1,9 +1,11 @@
 // The reward layer (decision 170): XP and levels, skills and sets, the cover streak, close calls, chase grades, loot,
 // terminals, the fixer, the elite's keycard, lockdown and sprint.
 import { describe, expect, it } from 'vitest';
-import { DAY, MIN_PER_SEC, ELITE, JACK, SPRINT, START, SURVIVE_DAYS, behind, breathMax, dealt, eliteBusy, fenceHop, huntersHere, liftHolds, loot, newSim, noticeRange, pingEvery, queue, setSprint, spotsNear, sprinting, tick, type SimState } from './sim';
+import { DAY, MIN_PER_SEC, ELITE, JACK, SPRINT, START, SURVIVE_DAYS, behind, breathMax, dealt, eliteBusy, fenceHop, huntersHere, leaveTrade, liftHolds, loot, newSim, outfitKnown, noticeRange, pingEvery, queue, setSprint, spotsNear, sprinting, takeTrade, tick, tradeHack, tradeShard, tradeable, type SimState } from './sim';
 import { CLOSE, COVER, COVER_XP, CONTRACTS_PER_DAY, GRADE_XP, LEVEL, MUNDANE, RARITY, SKILLS, WEAR, XP, bump, earn, xpWorth, chaseGrade, coverMult, gainXp, hasSet, levelNeed, luck, newRpg, pickSkill, rollRarity, runScore, skill, skillOffer, tagCount, SKILL_KEYS, STAT_KEYS, skillMax, skillRank, offerRank, setTier, SET_AT } from './rpg';
-import { dealFor } from './flow';
+import { markOf } from './flow';
+import { DUD, PRIZES, TRACE, prizeOdds, type Prize } from './fixer';
+import { JOKER_DEFS, type Joker } from './jokers';
 import { CITY } from './city';
 import { dist } from './world';
 
@@ -257,27 +259,122 @@ describe('jack-in terminals', () => {
 });
 
 describe('the fixer', () => {
-  it('every district has one, and each deal is once a day at a price', () => {
-    const s = newSim(13); calm(s); disguised(s);
-    for (const ps of s.people) expect(ps.filter((n) => n.fixer).length).toBeLessThanOrEqual(1);
+  /** You at the fixer's side with these hacks, in need of everything a trade can give. */
+  const atFixer = (seed: number, jokers: Joker[]) => {
+    const s = newSim(seed); calm(s); disguised(s);
     const n = s.npcs.find((x) => x.fixer)!;
-    expect(n).toBeTruthy();
-    s.runner.needs.hunger = 90; s.runner.needs.thirst = 90;
-    expect(dealFor(s)).toBe('dealShard');
-    for (const c of s.clues) { c.known = true; c.r = 0; }
-    expect(dealFor(s)).toBe('dealJoker');
-    s.runner.pos = { ...n.pos }; s.runner.needs.hunger = 5;
-    const wanted = s.wanted;
-    queue(s, { kind: 'npc', npc: n.id, verb: 'dealMeal' });
-    run(s, 6);
-    expect(s.runner.needs.hunger).toBeGreaterThan(95);
-    expect(s.knownLook).toBe('local');
-    expect(dealt(s, 'dealMeal')).toBe(true);
-    expect(dealFor(s)).toBeNull() // one deal a day;
+    n.path = []; n.idleUntil = 1e9;
+    s.runner.pos = { ...n.pos }; s.jokers = [...jokers];
+    s.runner.needs.hunger = 20; s.runner.needs.thirst = 30;
+    s.wanted = 2; s.knownLook = s.runner.look; s.ping.next = s.t + 600;
+    const ask = () => { queue(s, { kind: 'npc', npc: n.id, verb: 'trade' }); run(s, 3); };
+    return { s, n, x: { kind: 'npc' as const, id: n.id }, ask };
+  };
+  /** One rolled trade of `gave`, not yet taken. */
+  const roll = (seed: number, gave: Joker) => { const { s, n } = atFixer(seed, [gave]); s.trade = { npc: n.id }; return { s, tr: tradeHack(s, 0)! }; };
+
+  it('takes a hack you choose, once a day per district, and backing out costs nothing', () => {
+    const { s, x, ask } = atFixer(13, ['coffee', 'smoke']);
+    for (const ps of s.people) expect(ps.filter((q) => q.fixer).length).toBeLessThanOrEqual(1);
+    expect(markOf(s, x)!.step).toMatchObject({ id: 'deal', big: true });
+    ask();
+    expect(s.trade).toEqual({ npc: x.id });
+    leaveTrade(s);
+    expect(s.trade).toBeNull();
+    expect(s.jokers).toEqual(['coffee', 'smoke']);
+    expect(dealt(s)).toBe(false);
+    ask();
+    const tr = tradeHack(s, 1)!;
+    expect(tr.gave).toBe('smoke');
+    expect(s.jokers).toEqual(['coffee']);
+    expect(dealt(s)).toBe(true);
+    expect(tradeHack(s, 0)).toBeNull(); // one hack a trade
+    takeTrade(s);
+    expect(s.trade).toBeNull();
+    expect(s.rpg!.stats.deals).toBe(1);
+    expect(markOf(s, x)).toBeNull();
+    s.t += DAY;
+    expect(dealt(s)).toBe(false);
+  });
+  it('without a hack there is no deal, and one that still runs or recharges stays yours', () => {
+    const { s, x, ask } = atFixer(13, []);
+    expect(markOf(s, x)!.step).toMatchObject({ id: 'deal', big: false });
+    ask();
+    expect(s.trade ?? null).toBeNull();
+    expect(dealt(s)).toBe(false);
+    s.jokers = ['smoke', 'coffee']; s.jokerReady = { smoke: s.t + 100 };
+    expect(s.jokers.map((_, i) => tradeable(s, i))).toEqual([false, true]);
+    ask();
+    expect(tradeHack(s, 0)).toBeNull();
+    expect(tradeHack(s, 1)).not.toBeNull();
+  });
+  it('the offer is gone once you walk off or a chase starts; a rolled trade waits for you', () => {
+    const { s, n, ask } = atFixer(13, ['coffee']);
+    ask();
+    s.runner.pos = { x: n.pos.x + 12, y: n.pos.y };
+    tick(s, 0.1);
+    expect(s.trade).toBeNull();
     s.runner.pos = { ...n.pos };
-    queue(s, { kind: 'npc', npc: n.id, verb: 'dealJoker' });
-    run(s, 6);
-    expect(s.wanted).toBe(wanted + 1);
+    ask();
+    tradeHack(s, 0);
+    s.runner.pos = { x: n.pos.x + 12, y: n.pos.y };
+    tick(s, 0.1);
+    expect(s.trade?.prize).toBeTruthy();
+  });
+  it('nothing is paid out before you take it, then each prize does what it says', () => {
+    const seen = new Map<Prize, number>();
+    for (let seed = 1; seed < 400 && seen.size < PRIZES.length; seed++) {
+      const gave: Joker = seed % 2 ? 'coffee' : 'badge', { s, tr } = roll(seed, gave), p = tr.prize!;
+      expect([s.wanted, s.runner.needs.hunger, s.jokers.length, s.rpg!.picks]).toEqual([2, 20, 0, 0]);
+      const look = s.runner.look, clue = tradeShard(s)!, ping = s.ping.next;
+      takeTrade(s);
+      if (tr.traced) expect(s.ping).toMatchObject({ next: s.t + TRACE.ping, warned: true }); else expect(s.ping.next).toBe(ping);
+      if (seen.has(p)) continue;
+      seen.set(p, seed);
+      expect([p, s.runner.needs.hunger === 100 && s.runner.needs.thirst === 100 && s.runner.look !== look && !outfitKnown(s)]).toEqual([p, p === 'meal']);
+      expect([p, s.wanted === 0 && !s.knownLook]).toEqual([p, p === 'slate']);
+      expect([p, s.jokers.map((j) => JOKER_DEFS[j].rarity)]).toEqual([p, p === 'up' ? [JOKER_DEFS[gave].rarity + 1] : []]);
+      expect([p, clue.known && clue.r === 4 && clue.hint.x === clue.at.x]).toEqual([p, p === 'shard']);
+      expect([p, s.rpg!.boost ?? 0]).toEqual([p, p === 'implant' ? 1 : 0]); // (the XP itself may bring a level)
+      if (p === 'implant') expect(s.rpg!.picks).toBeGreaterThan(0);
+    }
+    expect([...seen.keys()].sort()).toEqual([...PRIZES].sort());
+  });
+  it('a rarer hack pulls better prizes and fewer empty boxes; about one trade in three is traced', () => {
+    const N = 1500, give: Joker[] = ['coffee', 'badge', 'flashbang', 'implant'];
+    const base = atFixer(5, []).s;
+    const got = give.map((gave, r) => {
+      const n = Object.fromEntries(PRIZES.map((p) => [p, 0])) as Record<Prize, number>;
+      let traced = 0;
+      base.rpg!.rng = 77 + r;
+      for (let i = 0; i < N; i++) { base.jokers = [gave]; base.trade = { npc: 0 }; const tr = tradeHack(base, 0)!; n[tr.prize!]++; traced += +!!tr.traced; }
+      expect(Math.abs(traced / N - TRACE.odds)).toBeLessThan(0.04);
+      return n;
+    });
+    const share = (r: number, ...ps: Prize[]) => ps.reduce((a, p) => a + got[r][p], 0) / N;
+    for (const r of [1, 2, 3]) {
+      expect(share(r, 'implant')).toBeGreaterThan(share(r - 1, 'implant') + 0.02);
+      expect(share(r, 'shard', 'implant')).toBeGreaterThan(share(r - 1, 'shard', 'implant') + 0.1);
+      expect(share(r, 'dud')).toBeLessThan(share(r - 1, 'dud'));
+    }
+    // Each rarity has the prize it is known for: a meal, a shard, an implant.
+    const top = got.map((n) => PRIZES.reduce((a, p) => (n[p] > n[a] ? p : a)));
+    expect(top).toEqual(['meal', 'shard', 'implant', 'implant']);
+    expect(share(3, 'dud', 'up')).toBe(0);
+  });
+  it('a legendary hack is an implant pick already, so its implant prize pays two', () => {
+    for (const [gave, n] of [['flashbang', 1], ['implant', 2]] as [Joker, number][]) {
+      const { s } = atFixer(13, []), was = s.rpg!.picks;
+      s.trade = { npc: 0, gave, prize: 'implant' };
+      takeTrade(s);
+      expect([s.rpg!.picks - was, s.rpg!.boost]).toEqual([n, n]);
+    }
+  });
+  it('a prize you have no use for never comes up, and that never makes the empty box likelier', () => {
+    const odds = prizeOdds('coffee', (p) => p === 'up' || p === 'implant');
+    expect(odds.map((o) => o.p)).toEqual(['up', 'implant', 'dud']);
+    expect(odds.reduce((a, o) => a + o.k, 0)).toBeCloseTo(1);
+    expect(odds.at(-1)!.k).toBe(DUD[0]);
   });
 });
 

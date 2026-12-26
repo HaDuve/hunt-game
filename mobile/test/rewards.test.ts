@@ -5,6 +5,8 @@ import { setAudioPlatform } from '../../src/survival/audio';
 import { gainXp, levelNeed, skillOffer } from '../../src/survival/rpg';
 import { markOf } from '../../src/survival/flow';
 import type { SimState } from '../../src/survival/sim';
+import type { Joker } from '../../src/survival/jokers';
+import { STEP_GUARD_MS, TRADE_SPIN_MS } from '../src/game/game';
 import { DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, LEVEL_SPIN_MS, MENU_CALM_MS, levelBusy } from '../src/game/game';
 
 /** Several level-ups banked at once: one gain pays one and the next waits out the gap, so skip the wait. */
@@ -259,5 +261,97 @@ describe('rewards on screen', () => {
     gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
     clk.advance(50, g);
     expect(g.lvl!.phase).toBe('pick');
+  });
+});
+
+describe('the fixer\'s trade (decision 225)', () => {
+  /** At the fixer's side with these hacks, nobody after you. */
+  const atFixer = (jokers: Joker[]) => {
+    const { g, clk } = deployed(), s = g.s, n = s.npcs.find((x) => x.fixer)!;
+    s.hunters = []; s.ping.next = 1e9; s.jokers = [...jokers]; s.runner.look = 'local';
+    s.runner.needs.hunger = 40; s.runner.needs.thirst = 40;
+    n.path = []; n.idleUntil = 1e9; s.runner.pos = { ...n.pos }; s.runner.path = [];
+    const hold = () => { n.path = []; s.runner.path = []; };
+    const ask = () => { g['take']({ kind: 'npc', id: n.id }); for (let i = 0; i < 600 && !g.trade; i++) holding(g, clk, 17, hold); };
+    return { g, s, n, clk, ask };
+  };
+  it('the run pauses while you pick; backing out keeps your hacks and the offer', () => {
+    const { g, s, n, clk, ask } = atFixer(['coffee', 'badge', 'smoke']);
+    ask();
+    expect(g.trade).toMatchObject({ phase: 'pick', sel: 0 });
+    expect(g.paused()).toBe(true);
+    const t0 = s.t;
+    clk.advance(500, g);
+    g.menuMove('right'); g.menuMove('right');
+    expect(g.trade!.sel).toBe(2);
+    g.menuMove('right');
+    expect(g.trade!.sel).toBe(0);
+    g.toggleMap(); g.toggleLog(); g.openJokers();
+    expect([g.mapOpen, g.logOpen, g.jOpen]).toEqual([false, false, false]);
+    expect(g.back()).toBe(true);
+    expect(g.trade).toBeNull();
+    expect(s.t).toBe(t0);
+    expect(s.jokers).toEqual(['coffee', 'badge', 'smoke']);
+    clk.advance(700, g);
+    expect(g.trade).toBeNull();
+    expect(markOf(s, { kind: 'npc', id: n.id })!.step.id).toBe('deal');
+  });
+  it('the reel hides what you got until it lands, and nothing is paid out before you take it', () => {
+    const { g, s, clk, ask } = atFixer(['coffee', 'badge']);
+    ask();
+    g.act();
+    expect(g.trade!.phase).toBe('pick'); // the same double tap that opened it hands nothing over
+    clk.advance(STEP_GUARD_MS + 50, g);
+    g.selectTrade(1);
+    g.act();
+    expect(g.trade!.phase).toBe('spin');
+    expect(s.jokers).toEqual(['coffee']);
+    expect(s.trade).toMatchObject({ gave: 'badge' });
+    s.trade = { ...s.trade!, prize: 'meal', got: undefined, traced: true };
+    clk.advance(TRADE_SPIN_MS - 100, g);
+    expect(g.trade!.phase).toBe('spin');
+    clk.advance(150, g);
+    expect(g.trade!.phase).toBe('done');
+    expect(s.runner.needs.hunger).toBeLessThan(50);
+    clk.advance(STEP_GUARD_MS + 50, g);
+    g.act();
+    expect(g.trade).toBeNull();
+    expect(s.trade).toBeNull();
+    expect(s.runner.needs.hunger).toBe(100);
+    expect(s.ping.next - s.t).toBeLessThanOrEqual(20);
+    const t0 = s.t;
+    clk.advance(500, g);
+    expect(s.t).toBeGreaterThan(t0);
+  });
+  it('a tap stops the reel, and a hasty second one does not skip the prize', () => {
+    const { g, s, clk, ask } = atFixer(['coffee']);
+    ask(); clk.advance(STEP_GUARD_MS + 50, g);
+    g.nextTrade();
+    clk.advance(300, g);
+    g.nextTrade(); g.nextTrade();
+    expect(g.trade!.phase).toBe('done');
+    expect(s.trade?.prize).toBeTruthy();
+    clk.advance(STEP_GUARD_MS + 50, g);
+    expect(g.back()).toBe(true);
+    expect(s.trade).toBeNull();
+  });
+  it('a prototype implant leads straight on to the implant pick, epic or better', () => {
+    const { g, s, clk, ask } = atFixer(['coffee']);
+    ask(); clk.advance(STEP_GUARD_MS + 50, g);
+    g.nextTrade();
+    s.trade = { ...s.trade!, prize: 'implant', got: undefined, traced: false };
+    g.nextTrade(); clk.advance(STEP_GUARD_MS + 50, g);
+    g.nextTrade();
+    expect(g.trade).toBeNull();
+    clk.advance(MENU_CALM_MS + 200, g);
+    expect(g.lvl).not.toBeNull();
+    expect(Math.min(...skillOffer(s)!.map((c) => c.rarity))).toBeGreaterThanOrEqual(2);
+  });
+  it('with reduced motion there is no reel: the prize is just there', () => {
+    const { g, clk, ask } = atFixer(['coffee']);
+    g.reducedMotion = true;
+    ask(); clk.advance(STEP_GUARD_MS + 50, g);
+    g.nextTrade();
+    expect(g.trade!.phase).toBe('done');
   });
 });

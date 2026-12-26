@@ -2,6 +2,8 @@
 
 A hacker on the run hides in plain sight in a city full of people while a corporation's hunters look for them.
 
+The corp froze the hacker's accounts, so there is no money: whatever they need, they ask for, find or steal. The game shows this (a declined card, a stranger who shares) and never explains it.
+
 ## Language
 
 ### Hiding in plain sight

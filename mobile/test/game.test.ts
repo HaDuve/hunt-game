@@ -1738,10 +1738,10 @@ describe('the intro as one take (decision 162, reworked)', () => {
     });
     expect(introFrame(0, 0).news.head[1]).toBe('0%');
     expect(introFrame(1, 0).news).toMatchObject({ time: '00:00', hit: true });
-    expect(introFrame(2, 3600).alarm).toBe(false);
-    expect(introFrame(2, 4200).alarm).toBe(true);
+    expect(introFrame(2, 6000).alarm).toBe(false);
+    expect(introFrame(2, 6600).alarm).toBe(true);
     expect(introFrame(2, 100).sink).toBe(0);
-    expect(introFrame(2, 6600).sink).toBe(1);
+    expect(introFrame(2, 9000).sink).toBe(1);
     expect(introFrame(3, 500).lock.op).toBe(0);
     expect(introFrame(3, 2200).lock.k).toBe(1);
     expect(introFrame(4, 100).hunters).toBe(0);

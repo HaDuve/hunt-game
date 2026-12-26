@@ -94,6 +94,8 @@ export const xpFill = (from: number, delay = 0, ms = 420) => run({ from: { width
 export const reelSpin = (dist: number, ms: number) => run({ '0%': { transform: [{ translateY: 0 }] }, '90%': { transform: [{ translateY: -dist - 7 }] }, '100%': { transform: [{ translateY: -dist }] } }, ms, { ease: cubicBezier(0.3, 0.1, 0.25, 1) });
 /** A white flash that lands once (on the full XP bar, the screen on impact). */
 export const flashAt = (delay: number, ms = 380, peak = 1) => run({ '0%': { opacity: 0 }, '18%': { opacity: peak }, '100%': { opacity: 0 } }, ms, { delay, ease: 'ease-out' });
+/** A reel's icon the moment it lands: it jumps at you and settles, never smaller than it rolled in. */
+export const landPop = run({ '0%': { transform: [{ scale: 1 }] }, '30%': { transform: [{ scale: 1.3 }] }, '65%': { transform: [{ scale: 0.95 }] }, '100%': { transform: [{ scale: 1 }] } }, 460, { ease: 'ease-out' });
 /** The impact's kick: two quick jolts. */
 export const kick = (delay = 0) => run({ '0%': { transform: [{ translateX: 0 }, { translateY: 0 }] }, '20%': { transform: [{ translateX: -5 }, { translateY: 3 }] }, '45%': { transform: [{ translateX: 4 }, { translateY: -2 }] }, '70%': { transform: [{ translateX: -2 }, { translateY: 1 }] }, '100%': { transform: [{ translateX: 0 }, { translateY: 0 }] } }, 260, { delay, ease: 'linear' });
 /** An epic drop's neon tube (owner QA): the glow breathes between a hot inner rim and a wide halo, forever. */
