@@ -589,12 +589,13 @@ describe('hud', () => {
     expect(g.jOpen).toBe(true);
     expect(g.jSel).toEqual({ kind: 'draft', i: 0 });
     g.selectJoker('draft', 1);
+    const from = Date.now();
     g.confirmJoker();
     expect(g.s.jokers.length).toBe(before + 1);
     expect(g.s.jokers[g.s.jokers.length - 1]).toBe('scan');
     expect(g.jOpen).toBe(false);
     expect(g.jSel).toBeNull();
-    expect(Date.now() - g.jokerTook).toBeLessThan(1000);
+    expect(g.jokerTook).toBeGreaterThanOrEqual(from);
   });
 
   describe('a draft with a full deck (decision 215)', () => {

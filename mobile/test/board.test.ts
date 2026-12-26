@@ -10,7 +10,7 @@ const memStore = (): Store & { m: Map<string, string> } => { const m = new Map<s
 const e = (score: number) => ({ name: 'Rook', score, level: 3, days: 2, shards: 1, won: false, close: 2, grade: 'A', seed: 1 });
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const answer = (ok: boolean, body: unknown): Net => async () => ({ ok, json: async () => body });
-const clock: Clock = { now: () => 1000, setTimeout: () => 0 };
+const clock: Clock = { now: () => 1000, seed: () => 424242, setTimeout: () => 0 };
 
 describe('the shared leaderboard', () => {
   it('offline: nothing is kept on the device, nothing is posted, nothing throws', async () => {
