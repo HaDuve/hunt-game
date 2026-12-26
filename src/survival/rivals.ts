@@ -237,7 +237,7 @@ export function runBodies(s: SimState, dt: number) {
     }
     const ch = b.chaser !== null ? hs.find((h) => h.id === b.chaser && h.prey === x.id) : undefined;
     if (b.chaser !== null && !ch) b.chaser = null;
-    if (ch && b.doomed && dist(ch.pos, b.pos) <= GRAB_RANGE + 0.5) { catchRival(s, x, ch); continue; }
+    if (ch && b.doomed && !ch.z && !ch.climb && dist(ch.pos, b.pos) <= GRAB_RANGE + 0.5) { catchRival(s, x, ch); continue; }
     if (!b.path.length && dist(b.pos, b.exit) < 2) {
       // Doomed with a hunter on their heels: cornered at the road out (a van across it, a locked gate), waiting for the grab.
       if (b.doomed && ch) continue;

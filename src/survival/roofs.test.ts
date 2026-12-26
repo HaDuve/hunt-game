@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { CITY, EDGE } from './city';
 import { CABLE_HANG, CABLE_MAST, LADDER_GAP, ROOF, SMALL, cableAt, islandAt, roofsOf, storeysAt } from './roofs';
-import { DRONE, newSim, onRoof, queue, roofHeat, roofOptions, roofs, tick, grid, huntersHere, spotsNear, type SimState } from './sim';
+import { DRONE, GRAB_HEIGHT, inGrabReach, newSim, onRoof, queue, roofHeat, roofOptions, roofs, tick, grid, huntersHere, spotsNear, type SimState } from './sim';
 import { dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
@@ -183,5 +183,78 @@ describe('roofs in play (decision 174)', () => {
     let up = false;
     for (let i = 0; i < 20 * 4 && !s.result; i++) { tick(s, 0.25); if (keep.climb || keep.z === 1) up = true; }
     expect(up || !!s.result).toBe(true);
+  });
+
+  describe('a hunter only catches you when close along the ground and in height', () => {
+    /** One hunter in a chase, long enough in to grab, pinned to `pos` on level `z`. */
+    const pin = (s: SimState, pos: { x: number; y: number }, z: 0 | 1) => {
+      const h = huntersHere(s)[0];
+      s.hunters = [h];
+      const hold = () => {
+        h.pos = { ...pos }; h.z = z; h.climb = null; h.via = null; h.path = []; h.progress = 0; h.blindUntil = 0;
+        h.mode = 'chase'; h.target = { ...pos }; h.tz = z; h.repathAt = s.t + 99; h.chaseStart = s.t - 60; h.chaseUntil = h.giveUpAt = s.t + 99;
+      };
+      hold();
+      return { h, hold };
+    };
+    /** Take the ladder `l` (`verb` up or down) with the pinned hunter; how far along (0..1) you were caught, or null. */
+    const move = (s: SimState, l: { id: number }, verb: 'climb' | 'descend', hold: () => void, free: number): number | null => {
+      const r = s.runner, to = verb === 'climb' ? 1 : 0;
+      queue(s, { kind: 'spot', ...roofOptions(s, r.pos, 2).find((x) => x.verb === verb && x.dest === l.id)! });
+      const t0 = s.t;
+      for (let i = 0; i < 400 && (r.z ?? 0) !== to; i++) {
+        // The hunter gets there once you're `free` of the way along.
+        const c = r.current, k = c ? 1 - c.left / c.of! : 0;
+        if (k >= free) hold(); else s.hunters[0].blindUntil = s.t + 1, s.hunters[0].pos = { x: 1, y: 1 }, s.hunters[0].mode = 'patrol';
+        tick(s, 0.1);
+        if (s.result) return (s.t - t0) / ROOF.climb;
+      }
+      expect(r.z).toBe(to);
+      return null;
+    };
+    const ladder = (s: SimState) => { const R = roofs(s); return R.ladders.find((l) => storeysAt(R, l.top) >= 2)!; };
+
+    it('from the street: not once you are up the ladder, still on the first rungs', () => {
+      for (const [free, caught] of [[0, true], [0.5, false]] as const) {
+        const s = newSim(3), l = ladder(s), { hold } = pin(s, l.foot, 0);
+        s.runner.pos = { ...l.foot }; s.runner.path = []; s.runner.z = 0;
+        expect(move(s, l, 'climb', hold, free) !== null, `from ${free}`).toBe(caught);
+      }
+    });
+    it('from the roof: not while you set off below, but as you come over the edge', () => {
+      const s = newSim(3), l = ladder(s), { hold } = pin(s, l.top, 1);
+      s.runner.pos = { ...l.foot }; s.runner.path = []; s.runner.z = 0;
+      const at = move(s, l, 'climb', hold, 0);
+      expect(at).not.toBeNull();
+      expect(at!).toBeGreaterThan(0.5);
+    });
+    it('climbing down: from the street only near the ground', () => {
+      const s = newSim(3), l = ladder(s), { hold } = pin(s, l.foot, 0);
+      s.runner.pos = { ...l.top }; s.runner.path = []; s.runner.z = 1;
+      const at = move(s, l, 'descend', hold, 0);
+      expect(at).not.toBeNull();
+      expect(at!).toBeGreaterThan(0.5);
+      expect(s.result!.text).not.toMatch(/on the roof/);
+    });
+    it('on the roofs: not across a step of a storey or more, right beside you on your own roof', () => {
+      let steps = 0;
+      const s = newSim(3), R = roofs(s), { h } = pin(s, { x: 0, y: 0 }, 1);
+      s.runner.z = 1;
+      for (let y = 0; y < R.grid.H; y++) for (let x = 0; x < R.grid.W - 1; x++) {
+        const a = { x, y }, b = { x: x + 1, y };
+        if (!R.grid.walkable(a) || !R.grid.walkable(b)) continue;
+        s.runner.pos = a; h.pos = b;
+        const gap = Math.abs(storeysAt(R, a) - storeysAt(R, b));
+        if (gap) steps++;
+        expect(inGrabReach(s, h)).toBe(gap <= GRAB_HEIGHT);
+      }
+      expect(steps).toBeGreaterThan(0);
+    });
+    it('never through a roof: a hunter up there misses you in a dumpster below', () => {
+      const s = newSim(3), l = ladder(s), { hold } = pin(s, l.top, 1);
+      s.runner.pos = { ...l.foot }; s.runner.path = []; s.runner.z = 0; s.runner.hiding = true;
+      for (let i = 0; i < 10; i++) { hold(); tick(s, 0.1); }
+      expect(s.result).toBeFalsy();
+    });
   });
 });
