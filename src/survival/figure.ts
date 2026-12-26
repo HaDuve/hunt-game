@@ -319,8 +319,8 @@ function castHead(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who,
 
 /** `run` blends the walk into the run cycle (0..1), eased so starting and stopping a sprint never pops. */
 export type Anim = { x: number; y: number; phase: number; face: 1 | -1; moving: number; run?: number };
-/** Walk cycle speed (radians per real ms) at `v` tiles a real second: about 1.9 steps a second at your walk (4.8), 1.5 at a
- *  local's (3.2). `run` 0..1 adds a runner's quicker feet. Capped, so fast forward never turns legs into a blur. */
+/** Walk cycle speed (radians per real ms) at `v` tiles a real second: about 1.9 steps a second at your walk (5.3), 1.5 at a
+ *  local's (3.5). `run` 0..1 adds a runner's quicker feet. Capped, so fast forward never turns legs into a blur. */
 export const gaitRate = (v: number, run = 0) => Math.min(20, (2.4 + 0.75 * v) * (1 + 0.35 * run)) / 1000;
 export const anims = new Map<string, Anim>();
 export function animate(id: string, p: { x: number; y: number }, dtMs: number, running = false): Anim {

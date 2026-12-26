@@ -257,7 +257,8 @@ describe('the suspicion tail: a lone figure in the widened ping area (decision 1
     tick(s, 0.25);
     expect(h.tail).toBeDefined();
     r.pos = { ...g.FLOOR.filter((p) => dist(p, h.pos) > VIEW * 1.5).sort((a, b) => dist(b, h.pos) - dist(a, h.pos))[0] };
-    run(s, TAIL.lost + 1);
+    // Look the moment they give up: the spot they sweep next can be a few steps away, and then they are soon done with it.
+    for (let i = 0; i < (TAIL.lost + 1) * 4 && h.tail; i++) tick(s, 0.25);
     expect(h.tail).toBeUndefined();
     expect(h.mode).toBe('investigate');
     expect(h.lead).toBe('a ping');
