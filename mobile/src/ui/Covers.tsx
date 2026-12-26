@@ -509,7 +509,7 @@ const RANK_HINT = (h: { name: string; rank: number; squad: number; where: string
   : h.rank === 1
     ? { title: h.name, sub: t('Elite · squad of {0}', h.squad), icon: 'rank', tone: T.coral, text: t('Gives the orders in their district: when you\'re spotted or lost, their hunters flank, block and hold the gap.'), rows: [['pin', t('Starts in {0}', h.where)], ...skillRows('elite', h.skills ?? [])] }
     : { title: h.name, sub: t('Rookie'), icon: 'eye', tone: T.coral, text: t('Patrols and passes on what they see. Takes orders, never gives them.'), rows: [['pin', t('Starts in {0}', h.where)]] };
-/** The threat (decisions 87, 108, 227), two screens: the hunters, then the city map over the whole screen with hold-to-deploy. */
+/** The threat (decisions 87, 108, 228), two screens: the hunters, then the city map over the whole screen with hold-to-deploy. */
 export function Lineup({ insets }: { insets: { top: number; bottom: number } }) {
   const map = useGame((x) => x.dropMap);
   return map ? <DropMap insets={insets} /> : <Hunters insets={insets} />;

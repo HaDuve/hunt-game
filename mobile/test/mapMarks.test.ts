@@ -39,7 +39,7 @@ const cardOk = (m: MapMark) => {
   expect(m.label.length, m.key).toBeGreaterThan(2);
 };
 
-describe('the full-screen map before the drop (decision 227)', () => {
+describe('the full-screen map before the drop (decision 228)', () => {
   const room = { top: 102, bottom: 84, left: 70, right: 296, edge: { top: 8, bottom: 8 } };
   it('the canvas covers the screen, and the city is as large as the free space allows, clear of the controls', () => {
     const shapes = [[3, 3], [2, 2], [3, 2], [2, 3]], old = { ...CITY_SHAPE };

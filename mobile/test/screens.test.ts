@@ -358,7 +358,7 @@ describe('the arrival card keeps its name readable in every district colour (#63
     const { Effects } = await import('../src/ui/Effects');
     for (const d of CITY) {
       g.loccard = { id: 1, small: '08:00', title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: 'x' };
-      const html = render(h(Effects, { h: 800 }));
+      const html = render(h(Effects, { h: 800, hud: 120 }));
       const title = html.slice(html.lastIndexOf(`>${d.name.toUpperCase()}<`) - 700, html.lastIndexOf(`>${d.name.toUpperCase()}<`));
       expect(title, d.name).toContain(`&quot;color&quot;:&quot;${T.ink}&quot;`);
       expect(title, d.name).toContain(`&quot;textShadowColor&quot;:&quot;${d.color}&quot;`);

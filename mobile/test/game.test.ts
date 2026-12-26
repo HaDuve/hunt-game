@@ -87,7 +87,7 @@ describe('entrance', () => {
     expect(g.lineup).toBe(null);
   });
 
-  it('the hunters come before the map; back goes one screen at a time (decision 227)', () => {
+  it('the hunters come before the map; back goes one screen at a time (decision 228)', () => {
     g.meta.runs = 1; g.meta.perks = ['bottle']; g.meta.loadout = [];
     g.enter(); g.introDone();
     g.showDropMap();
