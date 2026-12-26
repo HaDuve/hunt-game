@@ -10,7 +10,7 @@ export type PlaceKind = 'shop' | 'cornerShop' | 'kiosk' | 'coffeeKiosk' | 'ticke
   | 'library' | 'lectureHall' | 'courthouse' | 'laundromat' | 'shelter' | 'soupKitchen';
 export type PieceId = 'shelves' | 'tap' | 'snacks' | 'bars' | 'magazines' | 'tickets' | 'cabinet' | 'stool' | 'window' | 'restroom' | 'oven' | 'trays' | 'jacket' | 'floor'
   | 'machine' | 'sink' | 'bench' | 'table' | 'papers' | 'computer' | 'board' | 'lectern' | 'backrow' | 'records' | 'beds' | 'soup' | 'water' | 'clothes';
-export type Job = 'barista' | 'server' | 'clerk' | 'attendant' | 'librarian' | 'volunteer';
+export type Job = 'barista' | 'server' | 'clerk' | 'attendant' | 'librarian' | 'lecturer' | 'volunteer';
 /** `hatch`: water through the hatch in the door while it is closed. */
 export type Place = { hours: Hours; pieces: readonly PieceId[]; job: Job; shift?: Hours; hatch?: boolean; /** Where whoever works there stands (u, v), when it isn't the usual spot of their job. */ post?: readonly [number, number] };
 
@@ -30,7 +30,7 @@ export const PLACES: Record<PlaceKind, Place> = {
   foodHall: { hours: [11, 23], pieces: ['stool', 'trays', 'restroom'], job: 'barista' },
   club: { hours: [20, 4], pieces: ['stool', 'floor', 'restroom'], job: 'barista' },
   library: { hours: [9, 20], pieces: ['table', 'papers', 'computer'], job: 'librarian' },
-  lectureHall: { hours: [9, 18], pieces: ['backrow', 'board', 'lectern'], job: 'librarian', post: [0.31, 0.44] },
+  lectureHall: { hours: [9, 18], pieces: ['backrow', 'board', 'lectern'], job: 'lecturer', post: [0.31, 0.44] },
   courthouse: { hours: [9, 18], pieces: ['table', 'papers', 'records'], job: 'librarian' },
   laundromat: { hours: DAY, pieces: ['machine', 'sink', 'bench'], job: 'attendant', shift: [8, 20] },
   shelter: { hours: DAY, pieces: ['soup', 'beds', 'water'], job: 'volunteer', shift: [10, 21] },

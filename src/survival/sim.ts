@@ -755,7 +755,7 @@ function makeNpcs(s: SimState, d: number): Npc[] {
   return all;
 }
 /** Where in the room each of them stands (cell units). */
-const POST: Record<Exclude<Job, 'server'>, readonly [number, number]> = { barista: [0.44, 0.2], clerk: [0.7, 0.4], attendant: [0.5, 0.42], librarian: [0.56, 0.32], volunteer: [0.75, 0.22] };
+const POST: Record<Exclude<Job, 'server'>, readonly [number, number]> = { barista: [0.44, 0.2], clerk: [0.7, 0.4], attendant: [0.5, 0.42], librarian: [0.56, 0.32], lecturer: [0.31, 0.44], volunteer: [0.75, 0.22] };
 /** Works out a worker's doorstep and how long they walk to it. */
 function setOff(n: Npc) {
   const w = n.staff!, d = CITY[n.district], c = roomCell(d.grid, w.post), k = c && placeAt(d, c);
@@ -1680,8 +1680,8 @@ export const crimeWitness = (s: SimState): Npc | null => (unreported(s) || runne
 export const whoIs = (n: Npc, mid = false): string => {
   if (n.contact) return n.name;
   const k = n.fixer ? 'fixer' : n.staff ? n.staff.job : n.role;
-  return (mid ? { fixer: t('the fixer'), barista: t('the barista'), server: t('the waiter'), clerk: t('the clerk'), attendant: t('the attendant'), librarian: t('the librarian'), volunteer: t('the volunteer'), worker: t('the clerk'), cleaner: t('the cleaner'), visitor: t('the tourist'), local: t('the local') }
-    : { fixer: t('The fixer'), barista: t('The barista'), server: t('The waiter'), clerk: t('The clerk'), attendant: t('The attendant'), librarian: t('The librarian'), volunteer: t('The volunteer'), worker: t('The clerk'), cleaner: t('The cleaner'), visitor: t('The tourist'), local: t('The local') })[k];
+  return (mid ? { fixer: t('the fixer'), barista: t('the barista'), server: t('the waiter'), clerk: t('the clerk'), attendant: t('the attendant'), librarian: t('the librarian'), lecturer: t('the lecturer'), volunteer: t('the volunteer'), worker: t('the clerk'), cleaner: t('the cleaner'), visitor: t('the tourist'), local: t('the local') }
+    : { fixer: t('The fixer'), barista: t('The barista'), server: t('The waiter'), clerk: t('The clerk'), attendant: t('The attendant'), librarian: t('The librarian'), lecturer: t('The lecturer'), volunteer: t('The volunteer'), worker: t('The clerk'), cleaner: t('The cleaner'), visitor: t('The tourist'), local: t('The local') })[k];
 };
 /** Breaking the law (decision 221): on top of looking odd, whoever sees it raises the alarm at once. The nearest hunter who
  *  isn't after you already comes to the spot, and unless you get out of the witness's sight they describe you on the phone. */

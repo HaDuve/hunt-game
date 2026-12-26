@@ -2147,6 +2147,8 @@ export const DE: Record<string, string> = {
   "Hunters learn where you went": "Jäger erfahren, wohin du fährst",
   "Get XP": "Bringt XP",
   "the attendant": "die Aufsicht",
+  "the lecturer": "die Lehrkraft",
+  "The lecturer": "Die Lehrkraft",
   "the librarian": "die Bibliothekskraft",
   "the volunteer": "die Helferin",
   "The attendant": "Die Aufsicht",
