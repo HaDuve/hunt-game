@@ -412,7 +412,7 @@ export function drawHacks(v: HackView, s: SimState) {
       case 'blackout': { // The city dims, and dead lamps in sight spit sparks.
         ctx.fillStyle = rgba('#04060f', 0.28 * k); ctx.fillRect(0, 0, v.w, v.h);
         const f = Math.floor(now / 110);
-        for (const l of districtLight(s.d).sources) {
+        for (const l of districtLight(s.d, s.t).sources) {
           if (l.kind !== 'lamp') continue;
           const q = v.at((l.x + 0.5) / SCALE, (l.y + 0.5) / SCALE, 0);
           if (q.x < -20 || q.x > v.w + 20 || q.y < -60 || q.y > v.h + 20) continue;

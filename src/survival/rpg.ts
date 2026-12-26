@@ -191,7 +191,7 @@ export type Rpg = {
 /** XP each deed pays (owner QA, Dec 2026: "levelups are roughly happening every 30 seconds", risky and cool things pay
  *  more than mundane and easy ones). Mundane deeds (`MUNDANE`) pay little and wear off when repeated; risky ones
  *  (`RISKY`, plus close calls and chase grades) pay most, and only they ride the cover streak. */
-export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, shard: 180, dawn: 70, jack: 100, contract: 45, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120 };
+export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, shard: 180, dawn: 70, jack: 100, contract: 45, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120, arcade: 15 };
 export type XpSrc = keyof typeof XP | 'close' | 'grade' | 'datatape';
 export const MUNDANE: readonly XpSrc[] = ['chat', 'friend', 'loyal', 'look', 'vault', 'deal', 'rumour'];
 export const RISKY: readonly XpSrc[] = ['close', 'grade', 'jack', 'lift', 'shard'];

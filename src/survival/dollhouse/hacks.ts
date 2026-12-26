@@ -165,7 +165,7 @@ export function hackToys(L: FxList, v: HackStage, s: SimState): { dim: number; w
         break;
       case 'blackout': { // The city dims; dead lamps drop sparks.
         hold('bulb', c, k, 1.7); out.dim = 0.3 * k; const f = Math.floor(now / 160);
-        for (const l of districtLight(s.d).sources) {
+        for (const l of districtLight(s.d, s.t).sources) {
           const lx = (l.x + 0.5) / SCALE, ly = (l.y + 0.5) / SCALE; if (l.kind !== 'lamp' || !v.near(lx, ly)) continue;
           const seed = Math.round(l.x * 7 + l.y * 13), u = loop(900, rnd(seed, 3)), hot = rnd(seed, f) > 0.45 ? 1 : 0;
           if (hot) { L.bit('glow', lx, ly, 0.88, 0.34, c, k * 0.8); L.bit('spark', lx, ly, 0.88, 0.1, c, k, rnd(seed, f) * 3, 1, 1); }

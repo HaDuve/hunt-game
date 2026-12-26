@@ -98,14 +98,14 @@ export function CityMark({ width }: { width: number }) { return useShown() ? <Pi
 function Pinned({ width }: { width: number }) {
   const g = useGameObj();
   const m = useGame((x) => { const k = x.shown(); return k ? { ...viewOf(k), hover: !!k.hover } : null; });
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number; below?: boolean } | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The city moves under it every frame; nothing re-renders while it stands still.
   useEffect(() => {
     let raf = 0, was = '';
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const k = g.shown(), p = k && g.markAt(k), key = p ? `${Math.round(p.x)},${Math.round(p.y)}` : '';
+      const k = g.shown(), p = k && g.markAt(k), key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0}` : '';
       if (key !== was) { was = key; setAt(p); }
     };
     raf = requestAnimationFrame(tick);
@@ -119,16 +119,18 @@ function Pinned({ width }: { width: number }) {
   if (!m || !at) return null;
   // Screen points from here on: always whole on the city, between the top bar and the dock.
   const tail = u(12), edge = u(8), v = g.view;
-  const x = Math.max(edge + box.w / 2, Math.min(width - edge - box.w / 2, at.x)), y = Math.max(v.top + box.h + tail + edge, Math.min(v.bottom - edge, at.y));
-  if (box.w) cover.current = { x: x - box.w / 2, y: y - tail - box.h, w: box.w, h: box.h };
+  const x = Math.max(edge + box.w / 2, Math.min(width - edge - box.w / 2, at.x));
+  // `y`: the pill's tip. Below a room the pill hangs from it, elsewhere it stands on its thing.
+  const y = at.below ? Math.max(v.top + edge, Math.min(v.bottom - edge - tail - box.h, at.y)) : Math.max(v.top + box.h + tail + edge, Math.min(v.bottom - edge, at.y));
+  if (box.w) cover.current = { x: x - box.w / 2, y: at.below ? y + tail : y - tail - box.h, w: box.w, h: box.h };
   const tx = Math.max(x - box.w / 2 + u(24), Math.min(x + box.w / 2 - u(24), at.x));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).
   const touch = m.hover ? 'none' : 'box-none';
   return (
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: box.w ? 1 : 0 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: box.w ? 1 : 0 }} />
       <View pointerEvents={touch} {...rightClick(() => g.tap(at.x, at.y, 'interact'))} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-        style={[{ position: 'absolute', left: x - box.w / 2, top: y - tail - box.h, maxWidth: Math.min(width - edge * 2, u(330)), opacity: box.w ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
+        style={[{ position: 'absolute', left: x - box.w / 2, top: at.below ? y + tail : y - tail - box.h, maxWidth: Math.min(width - edge * 2, u(330)), opacity: box.w ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
         <Animated.View key={m.id} style={pop()}><MarkPill m={m} onPress={() => g.act()} /></Animated.View>
       </View>
     </View>
