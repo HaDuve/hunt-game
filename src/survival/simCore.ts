@@ -3,6 +3,7 @@
 // Cycles back to sim.ts are `import type` only, so loading order never matters.
 import type { Hunter, LogEntry, LogKind, Mover, Npc, SimState, Toast } from './sim';
 import { CITY, District, EDGE } from './city';
+import { guestAt } from './guests';
 import { DIRS8, Grid, Pos, SCALE, dist, stepLength } from './world';
 import { ROOF, roofsOf, seesAcross, type Roofs } from './roofs';
 import { vehicleAt, vehicleHides } from './traffic';
@@ -95,6 +96,8 @@ export function solidAt(s: SimState, p: Pos, self?: Mover): boolean {
   if (self !== r && runnerHere(s) && onTile(r.pos, p)) return true;
   // Traffic (owner QA, Dec 2026): nobody walks through a car; people wait at the curb while it passes.
   if (s.traffic && vehicleAt(s.traffic, p, BODIES.car)) return true;
+  // The guests of a club or a lecture (guests.ts), while it is open.
+  if (guestAt(grid(s), p, hour(s.t))) return true;
   // The people who block a step here: awake locals out on the street (not the one you spend the night with) and the other
   // hackers' bodies in this district.
   // Whoever works in a room lets you squeeze past: its aisles are one tile wide (decision 218).

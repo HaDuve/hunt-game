@@ -7,7 +7,7 @@
 import type { Pos } from './world';
 import { SCALE, cellOf } from './world';
 import type { District } from './city';
-import { PIECES, PLACES, ROOM_SPOTS, type PieceId, type PlaceKind } from './places';
+import { type Facing, PIECES, PLACES, ROOM_SPOTS, type PieceId, type PlaceKind, boxOf } from './places';
 import { type Roofs, cableAt } from './roofs';
 import { type View, propBoxes, toScreen, wallStands } from './render';
 import { dollhouse } from './dollhouse/look';
@@ -118,9 +118,9 @@ export function clueObject(at: Pos): HitObj {
 
 /** The pieces of the room at cell (x, y) (decision 218): only those of the room you are in can be pointed at. `at`: where
  *  you stand for each. */
-export function roomObjects(spot: string, kind: PlaceKind, x: number, y: number): HitObj[] {
+export function roomObjects(spot: string, kind: PlaceKind, x: number, y: number, f: Facing): HitObj[] {
   return PLACES[kind].pieces.map((piece) => {
-    const [x0, y0, x1, y1, h] = PIECES[piece].box;
+    const [x0, y0, x1, y1] = boxOf(piece, f), h = PIECES[piece].box[4];
     return { spot, piece, p: cellTile(x, y), level: 'street', island: -1, parts: [corners({ x0: x + x0, x1: x + x1, y0: y + y0, y1: y + y1, b: 0, h })], depth: x + y + 1 + (x1 + y1) / 4 };
   });
 }

@@ -3,8 +3,9 @@
 // render.ts draws the world and calls in here for everyone standing in it.
 import { Appearance } from './meta';
 import { Pos } from './world';
+import type { PieceId } from './places';
 import { clipFor, drive, ease, playing, poseState, type PoseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
-import { pieceMid, DURATION, Npc, SimState, inChase } from './sim';
+import { grid, pieceMid, roomIn, DURATION, Npc, SimState, inChase } from './sim';
 import { hash } from './props';
 import { HAIR, ROLE_COLOR, SHARD, SKIN, roundRect, shade } from './paint';
 import type { View } from './render';
@@ -364,16 +365,18 @@ export function faceTo(a: Anim, p: Pos, q: Pos) {
   const sdx = (q.x - p.x) - (q.y - p.y);
   if (Math.abs(sdx) > 0.5) a.face = sdx > 0 ? 1 : -1;
 }
+/** The piece of the room you are in that you turn to. */
+const pieceSpot = (s: SimState, id: PieceId): Pos => { const c = roomIn(s); return c ? pieceMid(grid(s), c, id) : s.runner.pos; };
 export function runnerPose(s: SimState, a: Anim, now: number): Float32Array | null {
   const r = s.runner, cur = r.current;
   let want: string | null = null, u = -1;
   if (cur && cur.action.kind !== 'walk') {
     want = clipFor(cur.action.verb, cur.action.kind === 'spot' ? cur.action.spot : undefined);
     u = Math.max(0, Math.min(1, 1 - cur.left / ((s.street && cur.of) || DURATION[cur.action.verb] || 1)));
-    faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.kind === 'spot' && cur.action.piece ? pieceMid(cur.action.at, cur.action.piece) : cur.action.at);
+    faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.kind === 'spot' && cur.action.piece ? pieceSpot(s, cur.action.piece) : cur.action.at);
   } else if (r.sleep) want = 'sleep';
   else if (r.hiding) want = 'hidden';
-  else if (r.idle) { want = clipFor(r.idle.verb, r.idle.act ?? r.idle.spot); if (r.idle.piece) faceTo(a, r.pos, pieceMid(r.pos, r.idle.piece)); }
+  else if (r.idle) { want = clipFor(r.idle.verb, r.idle.act ?? r.idle.spot); if (r.idle.piece) faceTo(a, r.pos, pieceSpot(s, r.idle.piece)); }
   // Spotted: a start before you bolt.
   const chase = inChase(s);
   if (chase && !chaseWas && !r.sleep && !r.hiding) trigger(RPS, 'flinch', now);

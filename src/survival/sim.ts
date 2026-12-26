@@ -11,7 +11,8 @@ import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, c
 import { hash as hash3 } from './props';
 import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry, emptyBag, laundryGoal, runLaundry, settleLaundry, startLaundry, takeBag } from './laundry';
 import { CAT, DECK } from './names';
-import { type Hours, type Job, PIECES, PLACES, ROOM_SPOTS, SPOT_OF, type PieceId, type PlaceKind, type RoomState, bedsFree, kindOf, openAt, pieceFor, shiftOf, stateAt, within } from './places';
+import { type Facing, type Hours, type Job, PIECES, PLACES, ROOM_SPOTS, SPOT_OF, type PieceId, type PlaceKind, type RoomState, bedsFree, boxOf, kindOf, openAt, pieceFor, shiftOf, stateAt, turn, within } from './places';
+import { guestSeat } from './guests';
 import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
@@ -769,7 +770,10 @@ function onTheWay(n: Npc, tm: number): Pos {
   const p = CITY[n.district].grid.path(doorOf(n), to);
   return { ...(p[Math.max(0, p.length - 1 - Math.floor(left * ROUTINE.pace))] ?? to) };
 }
-const postOf = (g: Grid, c: Pos, job: Exclude<Job, 'server'>): Pos => g.nearestWalkable({ x: Math.floor((c.x + POST[job][0]) * SCALE), y: Math.floor((c.y + POST[job][1]) * SCALE) });
+const postOf = (g: Grid, c: Pos, job: Exclude<Job, 'server'>): Pos => {
+  const own = PLACES[g.places?.get(c.y * g.CW + c.x) ?? 'shop'].post, f = doorFacing(g.rows, c.x, c.y), [x, y] = own && f ? turn(own[0], own[1], f) : POST[job];
+  return g.nearestWalkable({ x: Math.floor((c.x + x) * SCALE), y: Math.floor((c.y + y) * SCALE) });
+};
 /** Every shop, laundromat, library and shelter is run by one of the residents (decision 218): nobody is added to the crowd,
  *  and no dice of the run's own are used. */
 function staffRooms(s: SimState, d: number, all: Npc[]) {
@@ -1387,20 +1391,24 @@ function roomByStep(g: Grid, p: Pos): Pos | null {
   }
   return null;
 }
-/** The middle of a piece of the room that tile `p` is in: what you turn to. */
-export const pieceMid = (p: Pos, id: PieceId): Pos => { const c = cellOf(p), [x0, y0, x1, y1] = PIECES[id].box; return { x: (c.x + (x0 + x1) / 2) * SCALE - 0.5, y: (c.y + (y0 + y1) / 2) * SCALE - 0.5 }; };
+/** Which way the door of the room at cell `c` faces. */
+const facing = (g: Grid, c: Pos): Facing => doorFacing(g.rows, c.x, c.y) ?? [1, 0];
+/** The middle of a piece of the room at cell `c`: what you turn to. */
+export const pieceMid = (g: Grid, c: Pos, id: PieceId): Pos => { const [x0, y0, x1, y1] = boxOf(id, facing(g, c)); return { x: (c.x + (x0 + x1) / 2) * SCALE - 0.5, y: (c.y + (y0 + y1) / 2) * SCALE - 0.5 }; };
 const standing = new WeakMap<Grid, Map<string, Pos>>();
-/** Where you stand to use a piece: the free tile of its room nearest to it. */
+/** Where you stand to use a piece: its seat, or the free tile of its room (or of the front area, for what stands there)
+ *  nearest to it. */
 export function pieceTile(g: Grid, c: Pos, id: PieceId): Pos {
   let m = standing.get(g);
   if (!m) standing.set(g, (m = new Map()));
   const k = `${id}@${c.x},${c.y}`, hit = m.get(k);
   if (hit) return hit;
-  const mid = pieceMid(centre(c), id);
+  const { seat, turned } = PIECES[id], f = facing(g, c), q = seat && turn(seat[0], seat[1], f);
+  const mid = q ? { x: Math.floor((c.x + q[0]) * SCALE), y: Math.floor((c.y + q[1]) * SCALE) } : pieceMid(g, c, id), cells = turned ? [c, { x: c.x + f[0], y: c.y + f[1] }] : [c];
   let best = g.nearestWalkable(centre(c)), bd = Infinity;
-  for (let y = c.y * SCALE + 1; y < (c.y + 1) * SCALE - 1; y++) for (let x = c.x * SCALE + 1; x < (c.x + 1) * SCALE - 1; x++) {
+  for (const o of cells) for (let y = o.y * SCALE; y < (o.y + 1) * SCALE; y++) for (let x = o.x * SCALE; x < (o.x + 1) * SCALE; x++) {
     const p = { x, y }, d = dist(p, mid);
-    if (d < bd && g.walkable(p)) { bd = d; best = p; }
+    if (d < bd && g.walkable(p) && !guestSeat(g, p)) { bd = d; best = p; }
   }
   m.set(k, best);
   return best;

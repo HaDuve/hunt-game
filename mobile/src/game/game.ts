@@ -17,7 +17,7 @@ import { pocketEnd } from '../../../src/survival/transit';
 import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
-import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist } from '../../../src/survival/world';
+import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist, doorFacing } from '../../../src/survival/world';
 import { roomBox, type RoomBox } from '../../../src/survival/sight';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { ROOM_SPOTS } from '../../../src/survival/places';
@@ -28,7 +28,7 @@ import {
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
-  placeAt, roomIn, staffOnPost,
+  placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
@@ -559,7 +559,7 @@ export class Game {
     const s = this.s, R = roofs(s), up = onRoof(s), room = this.roomHere();
     // Indoors, only the room's own furniture (decision 218).
     if (room) {
-      const list = roomObjects(spotsNear(s, centre(room))[0]?.spot ?? '', placeAt(district(s), room)!, room.x, room.y);
+      const list = roomObjects(spotsNear(s, centre(room))[0]?.spot ?? '', placeAt(district(s), room)!, room.x, room.y, doorFacing(grid(s).rows, room.x, room.y) ?? [1, 0]);
       for (const c of s.clues) if (c.d === s.d && this.inOwnRoom(c.at)) list.push(clueObject(c.at));
       for (const q of bagSpots(s)) if (this.inOwnRoom(q.bag)) list.push(bagObject(q.bag));
       return list;
@@ -568,11 +568,11 @@ export class Game {
     if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); }
     return list;
   }
-  /** The room you are in, past its door: null in the doorway, where the street is still in reach. */
-  private roomHere(): Pos | null { const s = this.s, c = s.runner && roomIn(s); return c && eqPos(c, cellOf(s.runner.pos)) ? c : null; }
+  /** The room you are in, its front area by the street included. */
+  private roomHere(): Pos | null { return this.s.runner ? roomIn(this.s) : null; }
   /** Indoors a finger finds whoever runs the room, never the customers beside them. */
   private tappable(n: Npc) { return !this.roomHere() || (staffOnPost(this.s, n) && this.inOwnRoom(n.pos)); }
-  private inOwnRoom(p: Pos) { const c = this.roomHere(); return !!c && eqPos(c, cellOf(p)); }
+  private inOwnRoom(p: Pos) { const c = this.roomHere(), q = c && roomCell(grid(this.s), p); return !!q && eqPos(c!, q); }
   /** The object drawn under a screen point, within `pad` px of its outline. */
   objectUnder(pt: { x: number; y: number }, pad: number): HitObj | null { return objectAt(this.view, this.objectsHere(), pt, pad); }
   /** The outline a glowing spot gets: its object's own shape, or null for the floor (a cell outline). */
@@ -1175,7 +1175,7 @@ export class Game {
     // Your closest friend in reach comes before the strangers beside them; not in a chase, where the bin is what saves you.
     const pal = inChase(s) ? null : out.reduce<ActTarget | null>((b, x) => (this.tie(x) > (b ? this.tie(b) : 0) ? x : b), null);
     const spots = new Map<string, ActTarget>();
-    const here = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) }, inRoom = INDOOR.has(g.rows[here.y]?.[here.x] as Cell);
+    const here = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) }, inRoom = !!room;
     for (let cy = here.y - 2; cy <= here.y + 2; cy++) for (let cx = here.x - 2; cx <= here.x + 2; cx++) {
       const p = { x: cx * SCALE + SCALE / 2, y: cy * SCALE + SCALE / 2 };
       if (!g.inBounds(p)) continue;

@@ -115,7 +115,7 @@ export type Frame3D = {
   /** Traffic (decision 188): rebuilt every frame, a few hundred quads at most. */
   vehicles?: VehFrame[];
   /** The room you are in: which of its pieces still work for you (decision 218). */
-  room?: { x: number; y: number; lit: number[] } | null;
+  room?: { x: number; y: number; /** Its front area's cell. */ dx: number; dy: number; lit: number[] } | null;
   /** The dollhouse look (dollhouse/look.ts): people and vans as models instead of `figs` sprites and boxes. */
   people?: Person[]; vans?: Van[]; more?: Extras;
 };
@@ -287,6 +287,16 @@ function vnoise(x: number, y: number, s: number) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
+/** How far a sign's sprite is pulled toward the camera, so its own wall never clips it. */
+const SIGN_PULL = 0.35;
+/** Does somebody at `p` cover the sign at `at` on screen, or stand so close under it that their head reaches into it?
+ *  Whoever is behind its house doesn't count. A person is 0.55 tall and about 0.24 wide. */
+export function inFront(p: { x: number; y: number; z?: number }, at: { x: number; y: number; z: number }, size: number): boolean {
+  const half = (size * 1.35) / KX / 2, foot = (p.z ?? 0) * SH;
+  if (p.x + p.y < at.x + at.z - 2 * KY * SIGN_PULL - 0.1) return false;
+  const up = (x: number, y: number, z: number) => y * 0.866 - (x + z) * 0.35355, sy = up(at.x, at.y, at.z);
+  return Math.abs((p.x - p.y - at.x + at.z) * KX) < half + 0.12 && sy > up(p.x, foot, p.y) - half && sy < up(p.x, foot + 0.55, p.y) + half + 0.04;
+}
 export class Renderer3D {
   /** Public so post-processing and effect modules can attach to them. */
   readonly r: THREE.WebGLRenderer;
@@ -304,7 +314,7 @@ export class Renderer3D {
     /** The comic ink (dollhouse look): the middle of the view, and 1 when post3d.ts draws the lines. */ uInk: { value: new THREE.Vector3(0, 0, 0) },
     /** The close camera's dark (sight.ts): the light map; you (cells) and how dark; the room and how much it is lit alone. */
     uSight: { value: null as THREE.DataTexture | null }, uEye: { value: new THREE.Vector3() }, uRoom: { value: new THREE.Vector4() }, uRoomK: { value: 0 },
-    uTime: { value: 0 }, uRoomGlow: { value: 0 }, uRoomAt: { value: new THREE.Vector2(-9, -9) }, uPieces: { value: new THREE.Vector4(1, 1, 1, 0) }, uGlow: { value: 0 }, uHour: { value: 12 }, uSignGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
+    uTime: { value: 0 }, uRoomGlow: { value: 0 }, uRoomAt: { value: new THREE.Vector4(-9, -9, -9, -9) }, uPieces: { value: new THREE.Vector4(1, 1, 1, 0) }, uGlow: { value: 0 }, uHour: { value: 12 }, uSignGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
     uDetail: { value: null as THREE.DataTexture | null }, uRefl: { value: null as THREE.Texture | null },
     uNeonP: { value: Array.from({ length: NEONS }, () => new THREE.Vector3(0, -99, 0)) },
     uNeonC: { value: Array.from({ length: NEONS }, () => new THREE.Color(0, 0, 0)) },
@@ -314,7 +324,7 @@ export class Renderer3D {
   private cur: Scene3D | null = null;
   private facData = new Uint8Array(1);
   private fogKey = ''; private sightRev = -1;
-  private signs: { s: THREE.Sprite; cell?: [number, number]; size: number; place?: PlaceKind }[] = [];
+  private signs: { s: THREE.Sprite; cell?: [number, number]; size: number; place?: PlaceKind; /** 0 there, 1 stepped back (`inFront`). */ away: number }[] = [];
   private halos: THREE.Points | null = null;
   /** Every dumpster lid in one mesh; per lid its first vertex, vertex count and footprint, and its resting positions. */
   private lids: { mesh: THREE.Mesh; at: Map<number, { v0: number; n: number; x0: number; z0: number; x1: number; z1: number }>; base: Float32Array; lifted: number; key: string } | null = null;
@@ -1026,11 +1036,11 @@ export class Renderer3D {
     // Signs: icon billboards, pulled a little toward the camera so their own wall never clips them.
     for (const s of signs) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glyph(s.text, s.disc), transparent: true }));
-      const k = 0.35;
+      const k = SIGN_PULL;
       sp.position.set(s.x + KY * k, s.z + 0.5 * k, s.y + KY * k);
       const w = (s.size * 1.35) / KX; sp.scale.set(w, w, 1);
       this.district.add(sp);
-      this.signs.push({ s: sp, cell: s.cell, size: s.size, place: s.place });
+      this.signs.push({ s: sp, cell: s.cell, size: s.size, place: s.place, away: 0 });
     }
     // Halos: one point sprite per lamp head and neon sign, drawn additively at night.
     const hp: number[] = [], hc: number[] = [];
@@ -1108,6 +1118,10 @@ export class Renderer3D {
     this.sight(f, sc);
     for (const sg of this.signs) {
       if (sg.cell) sg.s.visible = this.facData[sg.cell[1] * CW + sg.cell[0]] > 153;
+      // A place's icon steps back while somebody stands in front of it: a head would stick out of it.
+      const hid = sg.s.visible && sg.place && (f.people ?? []).some((p) => inFront(p, sg.s.position, sg.size)) ? 1 : 0;
+      sg.away += (hid - sg.away) * Math.min(1, f.dt / 90); if (Math.abs(hid - sg.away) < 0.02) sg.away = hid;
+      (sg.s.material as THREE.SpriteMaterial).opacity = 1 - sg.away; if (sg.away === 1) sg.s.visible = false;
       (sg.s.material as THREE.SpriteMaterial).color.setScalar(this.lightAt(sg.s.position.x, sg.s.position.z, sc) * (sg.place ? signLevel(sg.place, this.U.uHour.value, f.now) * (f.blackout ? 0.45 : 1) : 1));
     }
     // uShadowM is the light's own matrix object, so it is always the one the shadow map was drawn with.
@@ -1175,7 +1189,7 @@ export class Renderer3D {
     this.U.uGlow.value = this.U.uNight.value * 1.35 + (this.cur?.town ? 0.2 * (1 - k) : 0);
     // An open place shows by day as well, so its front and its furniture never drop to the windows' daytime level.
     this.U.uRoomGlow.value = f.blackout ? 0.1 : 0.5 + 0.85 * k;
-    if (f.room) { this.U.uRoomAt.value.set(f.room.x, f.room.y); this.U.uPieces.value.set(f.room.lit[0] ?? 0, f.room.lit[1] ?? 0, f.room.lit[2] ?? 0, 0); } else this.U.uRoomAt.value.set(-9, -9);
+    if (f.room) { this.U.uRoomAt.value.set(f.room.x, f.room.y, f.room.dx, f.room.dy); this.U.uPieces.value.set(f.room.lit[0] ?? 0, f.room.lit[1] ?? 0, f.room.lit[2] ?? 0, 0); } else this.U.uRoomAt.value.set(-9, -9, -9, -9);
     this.U.uLamp.value = k * (f.blackout ? 0 : 2.2); this.U.uCity.value = k * (f.blackout ? 0 : this.cur?.town ? 1.35 : 1);
     this.U.uWet.value = wet; this.U.uWind.value = 1 + 1.3 * Math.max(wet, f.rain ?? 0); this.U.uTime.value = (f.now % 1e7) / 1000;
     this.U.uCloud.value = 0.3 * (1 - k) * sunW * (1 - wet);

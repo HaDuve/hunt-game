@@ -135,6 +135,12 @@ const SEARCH: ClipDef = {
   osc: [['fx', 1.2, 380], ['fy', 1, 300, 1], ['bx', 1.1, 420, 2], ['by', 0.9, 340], ['lean', 0.06, 700], ['hx', 0.25, 1300]], oscIn: [0.2, 0.86],
   prop: Prop.Food,
 };
+/** On the dance floor: on the beat from the knees, both arms up in turns. */
+const DANCE: ClipDef = {
+  mode: 'idle', ms: 420,
+  keys: [{ u: 0 }, { u: 1, e: 'out', drop: 0.9, lean: 0.04, fx: 2.8, fy: -2.6, bx: 2.8, by: -0.6 }],
+  osc: [['drop', 0.9, 460], ['hipX', 1, 920], ['hx', 0.5, 920], ['fy', 3.4, 920], ['by', 3.4, 920, 3.14], ['lean', 0.07, 1840]],
+};
 const DEFS: Record<string, ClipDef> = {
   // ---- talking to people ----
   chat: {
@@ -297,6 +303,8 @@ const DEFS: Record<string, ClipDef> = {
     keys: [{ u: 0 }, { u: 0.4, e: 'out', fx: 2.4, fy: 2, bx: 2.6, by: 2.2, propK: 1 }, { u: 1, e: 'io', lean: -0.05, fx: 2.5, fy: -3, bx: 2.7, by: -2.6 }],
     osc: [['fy', 3.6, 5200, 0, 'pulse'], ['by', 3.6, 5200, 0, 'pulse'], ['hx', 0.5, 5200], ['hipX', 0.4, 3700]],
   },
+  /** Guests (guests.ts), and you among them: on the beat from the knees, both arms up in turns; sitting in a lecture. */
+  'act:dance': DANCE, 'crowd:cafeIn': DANCE, 'act:listen': sitWith({ hy: -0.1 }, Prop.None, [['hx', 0.25, 5200]]),
   stand: {
     mode: 'real', ms: 440,
     keys: [{ ...SIT, u: 0 }, { u: 0.42, e: 'in', drop: 2.4, lean: 0.45, hipX: -0.4, ff: 1, fx: 3, fy: 4, bx: 2.4, by: 4.4 }, { u: 1, e: 'back', ...REST, drop: 0, lean: 0, hipX: 0, ff: 0 }],
@@ -355,7 +363,7 @@ const ALIAS: Record<string, string> = {
   jack: 'tip', pick: 'search', dealJoker: 'ask', dealMeal: 'askFood', dealShard: 'ask',
   descend: 'climb',
   // The pieces of a room (decision 218).
-  snack: 'pickup', bread: 'pickup', trays: 'pickup', jacket: 'search', records: 'search', picklock: 'search', ticket: 'read', play: 'tip', watch: 'sit:cafeIn', crowd: 'stand', restroom: 'drink',
+  snack: 'pickup', bread: 'pickup', trays: 'pickup', jacket: 'search', records: 'search', picklock: 'search', ticket: 'read', play: 'tip', watch: 'sit:cafeIn', crowd: 'sit:library', restroom: 'drink',
   // Traffic: the phone out to hack a parked car (the fake-tip clip).
   alarm: 'tip',
   // The parts of the street test are variants (`act:cup`); without one, just wait.

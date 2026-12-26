@@ -3,6 +3,7 @@
 // district is built). Nothing here runs per frame. The test in props.test.ts checks these boxes against what the 3D scene
 // really draws, so a prop that moves or grows on screen without moving here fails the build.
 import type { Cell } from './world';
+import { FITS, type PlaceKind, turnBox } from './places';
 
 /** A box on the ground, in cell units: x0, y0, x1, y1. */
 export type Box = readonly [number, number, number, number];
@@ -135,7 +136,7 @@ export const INTERIOR: Record<string, Box[]> = {
 /** Every box a cell's drawn things stand on, in cell units from the cell's corner (a box may reach a little past the cell's
  *  edge, as fence posts do): `emit` is called once per drawn piece, with `screen` set for what also blocks sight (fences). Buildings and room walls are not
  *  here (the grid makes those whole cells and wall strips); street furniture, fences, trees, clutter and furniture are. */
-export function cellFootprint(rows: readonly string[], x: number, y: number, lamps: number, emit: (x0: number, y0: number, x1: number, y1: number, screen?: boolean) => void) {
+export function cellFootprint(rows: readonly string[], x: number, y: number, lamps: number, emit: (x0: number, y0: number, x1: number, y1: number, screen?: boolean) => void, places?: ReadonlyMap<number, PlaceKind>) {
   const t = at(rows, x, y);
   const put = (b: Box) => emit(b[0], b[1], b[2], b[3]);
   const disc = (u: number, w: number, r: number) => emit(u - r, w - r, u + r, w + r);
@@ -169,7 +170,13 @@ export function cellFootprint(rows: readonly string[], x: number, y: number, lam
     }
     case 'G': { const p = gatePole(rows, x, y); if (p) disc(p[0], p[1], GATE_POLE.r); break; }
     case 'd': if (!roomDoor(rows, x, y)) for (const p of gatePosts(gateRunsNS(rows, x, y))) put(p); break;
-    default: { const f = INTERIOR[t]; if (f) for (const b of f) put(b); }
+    default: {
+      if (!INTERIOR[t]) break;
+      // What a place adds to its room, and the furniture of the front area before it (places.ts FITS).
+      const kind = places?.get(y * rows[0].length + x), fit = kind && FITS[kind], door = [[1, 0], [0, 1], [-1, 0], [0, -1]].find(([dx, dy]) => at(rows, x + dx, y + dy) === 'd');
+      for (const b of fit?.room ?? INTERIOR[t]) put(b);
+      if (fit && door) for (const b of fit.turned) put(turnBox(b, door as [number, number]));
+    }
   }
   if (t === '.' && lampAt(x, y, lamps)) disc(0.15, 0.15, 0.035);
   if (junkCell(rows, x, y)) for (const side of [0, 1] as const) {

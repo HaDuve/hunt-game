@@ -3,11 +3,12 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { PLACES } from './places';
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
-import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt } from './world';
+import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt, roomDoorCell } from './world';
+import { guestsOf } from './guests';
 import { easeSight, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
 import { fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
-import { Appearance } from './meta';
+import { Appearance, randomLook, rngOf } from './meta';
 import { drive, ease, playing, poseState, type PoseState, N as PN, WU as PWU, WL as PWL, LIFT as PLIFT, DROP as PDROP, SQ as PSQ, LEAN as PLEAN, LIE as PLIE, FX as PFX, FY as PFY, BX as PBX, BY as PBY, HX as PHX, HY as PHY } from './pose';
 import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
@@ -214,9 +215,9 @@ export const THEMES: Theme[] = [
 export const setRunnerHood = (c: string | undefined) => { RS.runnerHood = c; };
 
 /** The room you are in, and which of its pieces are lit for you (decision 218). */
-function roomLit(s: SimState): { x: number; y: number; lit: number[] } | null {
-  const c = roomIn(s);
-  return c && { ...c, lit: PLACES[placeAt(CITY[s.d], c)!].pieces.map((id) => (pieceLit(s, c, id) ? 1 : 0)) };
+function roomLit(s: SimState): { x: number; y: number; dx: number; dy: number; lit: number[] } | null {
+  const c = roomIn(s), d = c && roomDoorCell(grid(s).rows, c.x, c.y);
+  return c && { ...c, dx: d?.x ?? -9, dy: d?.y ?? -9, lit: PLACES[placeAt(CITY[s.d], c)!].pieces.map((id) => (pieceLit(s, c, id) ? 1 : 0)) };
 }
 /** An indoor room (shop, café, laundromat, library, shelter), or the door into one. */
 export function isShop(d: District, x: number, y: number) { return roomAt(d.grid.rows, x, y) !== ''; }
@@ -452,6 +453,7 @@ export function roofLifted(d: District, x: number, y: number, at: Pos[]): boolea
   });
 }
 /** True while the shop cell under `p` (tile units) still has its roof on: people in there stay hidden until it lifts. */
+const GUEST_LOOKS: Look[] = ['local', 'visitor', 'worker'];
 function underRoof(d: District, p: Pos): boolean {
   const c = tileToCell(p), x = Math.floor(c.x), y = Math.floor(c.y);
   return isShop(d, x, y) && (RS.wallF.get(`${d.kind}:${x}:${y}`) ?? 1) >= 0.5;
@@ -1865,6 +1867,18 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       },
     });
   }
+  // The guests of a club or a lecture (guests.ts): they show like the people in a room do, once its roof is off.
+  if (L && !lid && !s.travel) guestsOf(g, hour(s.t)).forEach((q, i) => {
+    const p = { x: q.x * SCALE - 0.5, y: q.y * SCALE - 0.5 };
+    if (!inView(Math.floor(q.x), Math.floor(q.y)) || underRoof(d, p)) return;
+    const key = `g${s.d}:${i}`, fa = fadeOf(key, seen({ x: Math.round(p.x), y: Math.round(p.y) }), now, dtMs), seed = hash(i, s.d, 3);
+    if (fa <= 0) return;
+    const a = animate(key, p, dtMs);
+    a.face = q.act === 'listen' ? q.face : seed < 0.5 ? -1 : 1;
+    // Nobody dances quite in step.
+    const pose = actingPose(key, q.act, a, v.calm ? 0 : now + seed * 5000);
+    people.push({ x: q.x, y: q.y, look: GUEST_LOOKS[Math.floor(hash(i, s.d, 4) * GUEST_LOOKS.length)], a, seed, o: { app: randomLook(rngOf(i * 7919 + s.d)), alpha: fa, pose } });
+  });
   for (const k of [...RS.inViewSince.keys()]) if (!stillInView.has(k)) RS.inViewSince.delete(k);
   sweepFades(now);
   // A local about to call you in (decision 103): a phone over their head and a ring running out.

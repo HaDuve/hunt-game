@@ -12,6 +12,7 @@
 //   T phone booth   N notice board   K clothes donation bin
 //   indoor rooms (walls keep eyes out): i corner shop, c café, l laundromat, y library, z night shelter
 import { cellFootprint } from './props';
+import type { PlaceKind } from './places';
 export const SCALE = 8;
 export type Pos = { x: number; y: number };
 export type Cell = '#' | '.' | 'P' | 'F' | 'B' | 'b' | 'H' | 'C' | 'O' | 'W' | 'S' | 'V' | 'G' | 'f' | 'd' | 'i' | 'T' | 'N' | 'K' | 'c' | 'l' | 'y' | 'z';
@@ -188,8 +189,9 @@ export class Grid {
   private extra: Uint8Array;
 
   /** `lamps`: the district's street lamp density (lamp posts are solid). `roads`: which cells are streets and which way
-   *  they run, so their middles cost more to walk (ROAD); none for roof grids and tests. */
-  constructor(readonly rows: string[], lamps = 1, roads?: RoadAxis) {
+   *  they run, so their middles cost more to walk (ROAD); none for roof grids and tests. `places`: what each room is, by its
+   *  cell, for the furniture of its kind. */
+  constructor(readonly rows: string[], lamps = 1, roads?: RoadAxis, readonly places?: ReadonlyMap<number, PlaceKind>) {
     this.CW = rows[0].length;
     this.CH = rows.length;
     this.W = this.CW * SCALE;
@@ -237,7 +239,7 @@ export class Grid {
           if (ty1 < ty0) ty0 = ty1 = my;
           mark(ox + mx, oy + my);
           for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) mark(ox + tx, oy + ty);
-        });
+        }, places);
     const SW = this.W + 1;
     this.opaqueSum = new Int32Array(SW * (this.H + 1));
     for (let y = 0; y < this.H; y++)
