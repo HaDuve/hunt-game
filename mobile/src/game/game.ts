@@ -51,7 +51,7 @@ import { Profile, SAVE_SLOTS, type Controls, type Settings, type SlotInfo, type 
 export { Profile, SAVE_SLOTS, UI_MAX, UI_MIN, UI_STEP, parseSettings, snapUi, type Controls, type Settings, type SlotInfo, type Store } from './profile';
 export { DAY_CARD_MS, DAY_GOALS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, dayGoals, type DayCard } from './dayGoal';
 import { clearOfCard, type CardBox } from './dayGoal';
-export { STREET_TIPS, TIPS, TIP_CALM_MS } from './tips';
+export { STREET_TIPS, TIPS, TIP_CALM_MS, tipFor } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
 import { GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
@@ -783,8 +783,11 @@ export class Game {
     if (p && !bare(s) && p.d === s.d && !s.travel && dist(p.walk, s.runner.pos) < 3) { this.gpsPin = null; sfx.sfx('toast'); this.emit(); }
   }
   // ---------- actions from the HUD ----------
-  setSpeed(i: number) { this.speed = i; sfx.sfx('speed'); this.emit(); }
-  togglePause() { this.setSpeed(this.speed ? 0 : 1); }
+  setSpeed(i: number) {
+    // A tip holds the clock: any key that says "go on" closes it.
+    if (this.tip) { if (i) this.speed = i; else return; this.dismissTip(); sfx.sfx('speed'); return; }
+    this.speed = i; sfx.sfx('speed'); this.emit(); }
+  togglePause() { this.setSpeed(this.tip ? this.speed || 1 : this.speed ? 0 : 1); }
   stop() { if (inputLocked(this.s)) return; if (this.s.scout) { this.callDrone(); return; } cancel(this.s, 0); this.emit(); }
   approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.pointAt(p); if (this.speed === 0) this.speed = 1; }
   private pointAt(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
@@ -2314,7 +2317,7 @@ export class Game {
   }
   /** The street test's three tips, each at its first time, and no others (they teach the normal game's rules). */
   private checkStreetTips(now: number): boolean {
-    if (!this.started || this.s.result || this.tip || this.screen !== 'none' || this.paused() || now < this.nextTipCheck || this.breakout || this.dayCard) return false;
+    if (!this.started || this.s.result || this.tip || this.screen !== 'none' || this.paused() || now < this.nextTipCheck || this.breakout || this.dayCard || (this.tipsOff && !bare(this.s))) return false;
     this.tip = streetTip(this.s, this.profile.streetTipsSeen, () => { const x = this.actTargets().find((q) => q.kind === 'spot' && q.spot === 'part'); return x?.kind === 'spot' ? x : undefined; });
     if (!this.tip) return false;
     // Time stops at once: a check only lasts 3 seconds.
@@ -2326,6 +2329,7 @@ export class Game {
     if (!this.tip) return;
     if (this.s.street && (bare(this.s) || this.tip.key in STREET_TIPS)) {
       for (const k of all ? Object.keys(STREET_TIPS) : [this.tip.key]) this.profile.seeStreetTip(k);
+      if (all && !bare(this.s)) this.allTipsSeen();
       this.tip = null; this.tipHeld = false;
       if (this.speed === 0) this.speed = 1;
       this.emit();
@@ -2333,13 +2337,20 @@ export class Game {
     }
     this.tipsSeen.add(this.tip.key);
     if (this.tip.key === 'pingSleep') this.tipsSeen.add('ping'); // it explained the ping too
-    if (all) { this.tipsOff = true; for (const k of Object.keys(TIPS)) this.tipsSeen.add(k); }
+    if (all) this.allTipsSeen();
     this.saveTips();
     this.tip = null;
     this.lastTipAt = this.clk.now();
     this.nextTipCheck = this.lastTipAt + 1200;
     if (this.speed === 0) this.speed = 1;
     this.emit();
+  }
+  /** "Skip all tips" in the normal game means the acting tips too. */
+  private allTipsSeen() {
+    this.tipsOff = true;
+    for (const k of Object.keys(TIPS)) this.tipsSeen.add(k);
+    for (const k of Object.keys(STREET_TIPS)) this.profile.seeStreetTip(k);
+    this.saveTips();
   }
   skipTips() { this.tipsOff = true; this.tip = null; this.closeControls(); }
 

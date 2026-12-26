@@ -48,12 +48,14 @@ export const TIPS: Record<string, Tip> = localize({
   torch: { icon: '🔦', title: 'Flashlight', text: 'In the beam, the dark hides nothing. They sweep it where they lost you.' },
   lid: { icon: '🗑️', title: 'Under the lid', text: "Lid down: you only hear footsteps. Nudge a way to peek over that edge; keep going to climb out. Act searches it from inside." },
 });
-/** The street test's own tips (decision 207): three, each at its first time, remembered apart from the ones above. */
+/** The acting tips (decision 207), in the street test and the normal game: three, each at its first time, remembered apart from the ones above. */
 export const STREET_TIPS: Record<string, Tip> = localize({
   part: { icon: '🎭', title: 'Act the part', text: 'Do what people dressed like you do here. Press once and hold still.' },
   check: { icon: '👁', title: 'You are being checked', text: 'In part until the ring is full: they walk on. Out of part: they grow sure.' },
   opening: { icon: '💾', title: 'An opening', text: 'This one stops watching you for 8 seconds. Go now. This place will not fool them twice.' },
 });
+/** What a tip on screen says, whichever game it came up in: an open tip stops the clock, so it always has words. */
+export const tipFor = (key: string): Tip | undefined => STREET_TIPS[key] ?? TIPS[key];
 /** Which street test tip fits right now. A check outranks the rest, and nothing else may come up while one runs.
  *  `offer`: the nearest place in reach where your outfit has a part. */
 export function streetTip(s: SimState, seen: Set<string>, offer: () => { p: Pos } | { id: number } | undefined): TipPick | null {
