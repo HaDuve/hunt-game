@@ -9,7 +9,8 @@ import { TOYS, toyMesh } from './toys';
 
 /** Run hacks, wait until they show, and say what lands in the list. */
 function drawn(js: Joker[], hidden = false) {
-  const s = newSim(11); s.hunters = []; s.ping.next = 1e9; s.escort = null;
+  const s = newSim(11); s.runner.look = 'worker'; s.npcs[0].pos = { ...s.runner.pos }; s.ping.next = 1e9; s.escort = null;
+  s.hunters = js.includes('flashbang') ? [{ ...s.hunters[0], district: s.d, pos: { ...s.runner.pos }, z: 0 }] : [];
   for (const j of js) { s.jokers = [j]; s.jokerReady = {}; useJoker(s, 0); }
   if (js.includes('safehouse') && !s.escort) s.escort = { at: { ...s.runner.pos }, npc: null, until: s.t + 500 } as never;
   s.t += 10;

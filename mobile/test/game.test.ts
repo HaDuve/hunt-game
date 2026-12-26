@@ -669,7 +669,7 @@ describe('hud', () => {
 });
 
 describe('jokers', () => {
-  it('📡 pauses, pulls back over the whole district, and flies back in on Continue', () => {
+  it('📡 pauses, pulls back to you and the hunters around you, and flies back in on Continue', () => {
     deployed();
     clk.advance(CINE.ms + 300, g);
     g.skipTips(); g.tip = null;
@@ -684,8 +684,8 @@ describe('jokers', () => {
     const t0 = g.s.t;
     clk.advance(1500, g);
     expect(g.s.t).toBe(t0); // paused
-    expect(g.view.tw).toBeLessThan(twBefore / 2); // zoomed out
-    expect(g.view.cam.x).toBeCloseTo(g.s.hunters.length ? CITYW(g) / 2 : 0, 0);
+    expect(g.view.tw).toBeLessThan(twBefore * 0.8); expect(g.view.tw).toBeGreaterThan(twBefore * 0.35); // pulled back, people still big enough to see
+    const me = g.meOnScreen(), wide = g.view.wide!; expect(me.x > 0 && me.x < g.view.w && me.y > wide.top && me.y < wide.bottom).toBe(true);
     g.tap(10, 10); // a tap anywhere continues
     expect(g.overview?.phase).toBe('in');
     clk.advance(1200, g);
@@ -1031,7 +1031,6 @@ describe('canvas effects', () => {
   });
 });
 
-const CITYW = (x: Game) => grid(x.s).CW;
 function newGameMeta() { return JSON.parse(JSON.stringify(new Game(memStore(), clk).meta)); }
 void newSim;
 
@@ -1353,7 +1352,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.view.dark).toBe(0); expect(g.view.tw / base).toBeLessThan(1);
     stand(out);
     g.overview = { phase: 'out', t0: g['frameNow'], kind: 'radio' }; clk.advance(3000, g);
-    expect(g.view.dark).toBe(0); expect(g.view.tw).toBeLessThan(base);
+    expect(g.view.dark).toBe(0); expect(g.view.tw).toBeLessThan(base * CLOSE.street * 0.9);
   });
 
   it('pressing the city map sets a waypoint: here it is the point, elsewhere the road out toward it; it clears on arrival', () => {

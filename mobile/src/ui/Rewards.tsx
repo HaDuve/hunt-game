@@ -2,7 +2,7 @@
 // earned, the level-up screen with your build (decision 171), and the crew's jobs in the log.
 import { CAT } from '../../../src/survival/names';
 import { DOLL_FX, LevelBurst, LevelCoin, MarqueeRim, porthole, stickerText } from './dollhouseFx';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { CONTRACTS, RARITY, ROMAN, isUnique, SET_AT, SKILLS, SKILL_KEYS, TAGS, contractText, luck, offerRank, offerText, setTier, skillMax, skillOffer, skillRank, tagCount, type Rarity, type SkillKey, type Tag } from '../../../src/survival/rpg';
@@ -19,21 +19,40 @@ const popFloatIn = fadeIn(160);
 import { Info, useHint } from './hint';
 import { Fill, well } from './hudLook';
 import { CUE_MS, type Pop } from '../game/game';
+import { cueClear } from '../game/pill';
 import { num, t } from '../../../src/survival/i18n';
 
 /** Common, rare, epic, legendary: the game's ink, cyan, magenta and amber. */
 export const RARITY_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
 const POP_TONE: Record<Pop['tone'], string> = { xp: T.ink, good: T.mint, gold: T.amber, rare: T.cyan, epic: T.magenta, need: T.cyan, bad: T.danger };
 
+/** A boxed cue's height (a big one can take two lines), and how far any pop drifts up as it fades (anim.ts popFloat), in design points. */
+const CUE_H = 26, BIG_H = 52, RISE = 34;
+/** The top of each pop (screen points), kept clear of the pill on the city, which comes, goes and moves by itself (hacking audit, 10). */
+function useCueTops(pops: readonly Pop[]): number[] {
+  const g = useGameObj(), [tops, setTops] = useState<number[]>([]);
+  useEffect(() => {
+    if (!pops.length) return;
+    let raf = 0, was = '';
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const w = u(180), out = pops.map((p) => (p.ms ? cueClear({ x: p.x - w / 2, y: p.y, w, h: u(p.big ? BIG_H : CUE_H) }, g.view.pill ?? null, g.view.top, u(RISE)) : p.y)), key = out.map(Math.round).join();
+      if (key !== was) { was = key; setTops(out); }
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [g, pops]);
+  return tops;
+}
 /** Numbers and words that float up from where they were earned. Never takes a touch. */
 export function Pops() {
   const pops = useGame((g) => (g.started && !g.flags.ending ? g.pops : []));
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotion(), tops = useCueTops(pops);
   if (!pops.length) return null;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      {pops.map((p) => (
-        <Animated.View key={p.id} style={[{ position: 'absolute', left: u(p.x - 90), top: u(p.y), width: u(180), alignItems: 'center' }, reduced ? null : popFloat(p.ms ?? (p.big ? 1500 : 1100))]}>
+      {pops.map((p, i) => (
+        <Animated.View key={p.id} style={[{ position: 'absolute', left: p.x - u(90), top: tops[i] ?? p.y, width: u(180), alignItems: 'center' }, reduced ? null : popFloat(p.ms ?? (p.big ? 1500 : 1100))]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), paddingHorizontal: u(p.big ? 9 : 0), paddingVertical: u(p.big ? 3 : 0), borderRadius: u(r.sm), backgroundColor: p.big ? A.void(0.72) : 'transparent', borderWidth: p.big ? 1 : 0, borderColor: `${POP_TONE[p.tone]}${p.ms === CUE_MS.big ? '' : '88'}`, boxShadow: p.ms === CUE_MS.big ? `0 0 12px ${POP_TONE[p.tone]}88` : undefined } as never}>
             {p.icon ? <Icon e={p.icon} size={p.big ? 'sm' : 'sm'} color={POP_TONE[p.tone]} /> : null}
             <Text style={[type.num(p.big ? 'base' : 'lg', '900'), { color: POP_TONE[p.tone], letterSpacing: u(p.big ? 1 : 0), textShadowColor: A.black(0.9), textShadowRadius: u(5), textShadowOffset: { width: 0, height: u(1) } }]}>{p.text}</Text>
@@ -45,7 +64,7 @@ export function Pops() {
 }
 
 /** The console's foot: your level and a thin XP line in cream, and the cover streak at its end. Breath and running hacks
- *  join in only while they run; from three hacks on, only the one that ends first says its time. */
+ *  join in only while they run: the two hacks that end first, then how many more. */
 export function RewardStrip() {
   const g = useGameObj(), x = useGame(foot), tap = () => g.openSigns();
   if (!x) return null;
@@ -63,12 +82,13 @@ export function RewardStrip() {
           <View style={[well(6), { width: u(44), height: u(10), padding: u(2) }]}><Fill k={x.breath} tone={x.breathCard.tone} /></View>
         </Info>
       ) : null}
-      {x.hacks.map((b, i) => (
+      {x.hacks.slice(0, 2).map((b) => (
         <Info key={b.title} hint={b} label={b.label} onTap={tap} style={{ flexDirection: 'row', alignItems: 'center', gap: u(2) }}>
-          <Icon e={b.icon} size="xs" color={T.amber} />
-          {i === 0 || x.hacks.length < 3 ? <Text style={[type.num('xs', '800'), tabular, { color: T.amber }]}>{b.left}</Text> : null}
+          <Icon e={b.icon} size="xs" color={b.tone} />
+          <Text style={[type.num('xs', '800'), tabular, { color: b.tone }]}>{b.left}</Text>
         </Info>
       ))}
+      {x.hacks.length > 2 ? <Text accessibilityLabel={t('{0} more hacks running', x.hacks.length - 2)} onPress={tap} style={[type.num('xs', '800'), { color: T.amber }]}>{`+${x.hacks.length - 2}`}</Text> : null}
       <Info hint={x.coverCard} label={x.coverCard.label} onTap={tap} style={[well(6), { flexDirection: 'row', gap: u(2), padding: u(2.5) }]}>
         {[1, 2, 3, 4, 5].map((i) => <View key={i} style={{ width: u(7), height: u(6), borderRadius: u(2), backgroundColor: i <= x.cover ? (x.cover >= 5 ? T.amber : T.mint) : T.line }} />)}
       </Info>
