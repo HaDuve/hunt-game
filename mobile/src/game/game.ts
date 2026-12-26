@@ -995,6 +995,7 @@ export class Game {
     if (this.settingsOpen) { this.closeSettings(); return true; }
     if (this.controlsOpen) { this.closeControls(); return true; }
     if (this.leaveAsk) { this.closeLeave(); return true; }
+    if (this.locksOpen) { this.showLocks(false); return true; }
     if (this.giveUpAsk) { this.askGiveUp(false); return true; }
     if (this.boardOpen) { this.closeBoard(); return true; }
     if (this.breakout || this.screen === 'breakout') { this.breakoutSkip(); return true; }
@@ -1717,6 +1718,9 @@ export class Game {
   // ---------- leaving a run and coming back (menu audit, 1) ----------
   /** The question before a run is left. */
   leaveAsk = false;
+  /** The list of mods still locked, over the loadout. */
+  locksOpen = false;
+  showLocks(on: boolean) { if (this.locksOpen === on || (on && this.screen !== 'brief')) return; this.locksOpen = on; sfx.sfx(on ? 'open' : 'close'); this.emit(); }
   /** The title asks to hold before the saved run is given up. */
   giveUpAsk = false;
   /** The slot held a run this version can't play any more: the title says so once. */

@@ -84,7 +84,7 @@ export const MARK_CARD = {
   station: (name: string): HintBody => ({ title: t('Metro station'), sub: name, icon: 'metro', tone: K.metro, text: t('Ride the cyan line to any other district with a station. Quicker than walking the roads.') }),
   barrier: (kind: Barrier, a: string, b: string): HintBody => ({ title: BARRIER_CARD[kind].title, sub: t('{0} ⟷ {1}: no way across', a, b), icon: 'fence', tone: T.ink2, text: BARRIER_CARD[kind].text }),
   tag: (icon: string, label: string, name: string): HintBody => ({ title: label, sub: name, icon, tone: icon === 'shield' ? T.danger : T.ink, text: TAG_TEXT[icon] }),
-  nemesis: (name: string): HintBody => ({ title: t('Your nemesis'), sub: t('Patrols {0}', name), icon: 'skull', tone: T.coral, text: t('The hunter who caught you before starts the run here. They remember how you play.') }),
+  nemesis: (name: string, who: string): HintBody => ({ title: who, sub: t('Your nemesis · patrols {0}', name), icon: 'skull', tone: T.coral, text: t('The hunter who caught you before starts the run here. They remember how you play.') }),
   friends: (name: string): HintBody => ({ title: t('Friends live here'), sub: name, icon: 'star', tone: T.mint, text: t('Contacts you made on earlier runs. They can hide you, feed you or point the way.') }),
   fresh: (name: string): HintBody => ({ title: t('New district'), sub: name, icon: 'bulb', tone: T.cyan, text: t('You have never run here before. Unlocked for this run.') }),
   signal: (name: string): HintBody => ({ title: t('Shard signal'), sub: name, icon: 'signal', tone: T.cyan, text: t('A shard is somewhere inside this circle. Sweep it to find it.') }),

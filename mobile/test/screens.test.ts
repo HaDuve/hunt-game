@@ -17,6 +17,7 @@ import { T } from '../src/ui/theme';
 import { DEBRIEF_TONE, type DebriefKind } from '../src/ui/debrief';
 import { SPOILERS } from '../src/ui/ending';
 import { CITY, KINDS } from '../../src/survival/city';
+import { HOODS, PERKS } from '../../src/survival/meta';
 import { lockBox, CATCH } from '../../src/survival/catch';
 import { motion } from './rn-mock';
 import { setAudioPlatform } from '../../src/survival/audio';
@@ -146,16 +147,27 @@ describe('the catch lock is a UI overlay in the danger red (#60)', () => {
 
 describe('contact lore cards', () => {
   const app = { skin: 1, hair: 2, len: 1 as const, beard: false };
-  it('every contact on the briefing is a card stop (hover, tap, controller ring), the ones in the city and the ones away', async () => {
-    const { Brief } = await import('../src/ui/Covers');
+  it('who lives where is on the map, by name; the loadout is hackers and mods only', async () => {
+    const { Brief, Lineup } = await import('../src/ui/Covers');
     g.meta.runs = 2;
-    g.meta.contacts = [{ name: 'Mo Reyes', role: 'cleaner', app, key: 'oldtown', since: 1, help: { runs: 2, tips: 1, food: 2 } }, { name: 'Ada Lind', role: 'worker', app, key: 'downtown', since: 2 }];
+    g.meta.contacts = [{ name: 'Mo Reyes', role: 'cleaner', app, key: CITY[0].key, since: 1, help: { runs: 2, tips: 1, food: 2 } }];
     g.enter(); g.introDone();
-    g.setup.contacts = [g.meta.contacts[0]];
     const html = render(h(Brief, { insets }));
-    expect(html).toContain('aria-label="Mo Reyes, contact in Old Town"');
-    expect(html).toContain('aria-label="Ada Lind, contact, away this run"');
-    expect(html.match(/data-accessibilityhint="Shows what this means"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(text(html)).not.toContain('Mo Reyes');
+    for (const x of HOODS) expect(html).toContain(`aria-label="${x.name}"`);
+    g.setup.contacts = [g.meta.contacts[0]];
+    g.deploy(); g.showDropMap();
+    expect(text(render(h(Lineup, { insets })))).toContain('Mo Reyes');
+  });
+  it('one tile stands for every locked mod and lists how each is earned; Back closes it', async () => {
+    const { Brief } = await import('../src/ui/Covers');
+    g.meta.runs = 2; g.meta.perks = ['bottle']; g.enter(); g.introDone();
+    const n = Object.keys(PERKS).length - 1;
+    expect(text(render(h(Brief, { insets })))).toContain(`${n} locked`);
+    g.showLocks(true);
+    const list = text(render(h(Brief, { insets })));
+    for (const k of Object.keys(PERKS) as (keyof typeof PERKS)[]) if (k !== 'bottle') expect(list).toContain(PERKS[k].name);
+    expect(g.back()).toBe(true); expect(g.locksOpen).toBe(false); expect(g.screen).toBe('brief');
   });
   it('a card holds lore, what they do in a run, and how they helped from the save; the end screen shows the run you met them', async () => {
     const { contactHint } = await import('../src/ui/Covers');
