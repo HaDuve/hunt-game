@@ -36,7 +36,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
     const on = x.thumbsOn && x.started && x.screen === 'none' && !x.s.result && !x.s.travel && !x.overview && !x.departFx && !x.arriveFx && !x.flags.deploying && !x.paused();
     if (!on) return null;
     const m = x.mark();
-    return { step: m && (m.progress === null || m.going) ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen, going: !!m.going } : null };
+    return { step: m && (m.progress === null || m.going || m.step.id === 'up' || m.step.id === 'flee') ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen, going: !!m.going } : null };
   });
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
   /** What the right thumb is doing, for the picture: down, or the swipe it became. */

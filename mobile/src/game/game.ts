@@ -29,12 +29,12 @@ import {
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
-  flyScout, landScout, sendScout, placeAt, roomCell, roomIn, staffOnPost,
+  flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
-import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, helloMark, loopStep, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
+import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { chooseLook } from '../../../src/survival/dollhouse/look';
@@ -85,9 +85,12 @@ export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
 /** How much closer the camera sits during a chase. */
 export const CHASE_ZOOM = 1.25;
 /** The close camera (decision 216), on top of the zoom step: `street` most of the time, `roof` the overview you climb for,
- *  `wide` for the opening, the ending and the title. `room`: how much of the width, or of the free height, a room takes.
+ *  `wide` for the opening, the ending and the title. `room`: a cell's width in a room, as a share of the screen's:
+ *  a room and its front are drawn 1.5 cells wide, so 0.6 fills 0.9 of a phone. `roomTall`: the same against the free height.
  *  `ms`: how fast the camera and the dark follow. */
-export const CLOSE = { street: 1.55, roof: 0.75, wide: 1, room: 0.77, roomTall: 0.62, ms: 420 };
+export const CLOSE = { street: 1.55, roof: 0.75, wide: 1, room: 0.6, roomTall: 0.62, ms: 420 };
+/** How far (cells) the camera leads you out of the window you sit at. */
+const WATCH_LEAD = 0.6;
 /** How long the case file ignores the button that leaves it. */
 export const RESULT_GUARD_MS = 1000;
 /** Cinematic zoom (decision 78). */
@@ -168,6 +171,8 @@ export const ACT_REACH = 16;
 /** How far (px at the base zoom, scaled with it) a pointer may miss an object's outline and still hit it: a fingertip is
  *  wider than a ladder rail; a mouse is precise. */
 export const HIT_PAD = { tap: 12, hover: 3 };
+/** How far (screen px, whatever the zoom) a finger may miss a body, or a piece of the room you are in. */
+const FINGER = 22;
 /** The mouse chooses by distance (owner, Dec 2026): of what you can use, the thing nearest to where the cursor lands on the
  *  ground. `around`: things out of your own reach count too when they are this close to it (tiles). `floor`: how far off a
  *  spot that is the ground itself counts while the cursor is on it, so a thing standing right there comes first. */
@@ -527,6 +532,8 @@ export class Game {
   /** The room you're in: a place with a door, or the home you're staying at. Not on its roof, and not while a trip or a shot plays. */
   private roomNow(): RoomBox | null {
     const s = this.s, r = s.runner;
+    // From the window seat you look out: the street's zoom and light, and the room goes dim behind you.
+    if (r.idle?.verb === 'watch') return null;
     if (!this.started || s.result || s.travel || s.onboard || s.scout || this.breakout || r.z || runnerLevel(s).h) return null;
     if (s.stay) { const h = s.stay.house; return { x0: h.x, y0: h.y, x1: h.x + 1, y1: h.y + 1 }; }
     const c = tileToCell(r.pos);
@@ -544,6 +551,7 @@ export class Game {
     // A dumpster has its own dark (decision 173), and so does a trip's map.
     const own = (s.runner.hiding && !s.scout) || s.travel ? 0 : 1;
     this.view.dark = this.dark * own; this.view.room = this.room; this.view.roomK = this.roomK * own;
+    const on = this.roomK ? this.mark(now)?.on : null; this.view.pick = on?.kind === 'spot' ? on.ref?.piece ?? null : null;
   }
   private tw(now: number) {
     this.closeCam(now);
@@ -583,6 +591,18 @@ export class Game {
     const all: { npc?: Npc; obj?: HitObj; d: number; depth: number }[] = objectsAt(this.view, this.objectsHere(), pt, pad).map(({ o, d }) => ({ obj: o, d, depth: o.depth }));
     for (const q of this.people()) { const d = offBody(q, pt, scale), c = tileToCell(q.n.pos); if (d <= pad) all.push({ npc: q.n, d, depth: c.x + c.y }); }
     return all.sort((a, b) => a.d - b.d || b.depth - a.depth);
+  }
+  /** What a tap or click lands on: your own body, the crew, people and objects by what is drawn at that point, front-most
+   *  first. A `finger` that lands on nothing takes the closest outline within its reach, but never you. */
+  private touched(pt: { x: number; y: number }, finger: boolean): { me?: boolean; rival?: number; npc?: Npc; obj?: HitObj; d: number; depth: number }[] {
+    const scale = this.view.tw / 64, pad = finger ? FINGER : HIT_PAD.hover * scale, thing = finger && !this.roomHere() ? HIT_PAD.tap * scale : pad, out: ReturnType<Game['touched']> = [];
+    // An object with nothing to do now lets the finger through to what is behind it.
+    for (const { o, d } of objectsAt(this.view, this.objectsHere(), pt, thing)) if (!finger || !o.piece || markOf(this.s, this.spotThing({ p: o.p, spot: o.spot, obj: o }))) out.push({ obj: o, d, depth: o.depth });
+    const body = (q: { x: number; y: number }, pos: Pos, x: { me?: boolean; rival?: number; npc?: Npc }) => { const d = offBody(q, pt, scale), c = tileToCell(pos); if (d <= (x.me ? 0 : pad)) out.push({ ...x, d, depth: c.x + c.y }); };
+    for (const q of this.people()) body(q, q.n.pos, { npc: q.n });
+    for (const q of drawnRivals) { const b = this.s.rivals?.[q.id]?.body; if (b) body(q, b.pos, { rival: q.id }); }
+    if (this.heroUnder(pt)) body(this.meOnScreen(), this.s.runner.pos, { me: true });
+    return out.sort((a, b) => a.d - b.d || b.depth - a.depth);
   }
   /** The mark on the usable thing nearest to where the mouse lands on the ground: what is in your reach
    *  or right by the cursor. The sidewalk (your part) only counts under the cursor, and the crew never. */
@@ -681,7 +701,7 @@ export class Game {
     // On the pill itself: it stays on its thing, so you can press it.
     const b = this.view.pill;
     if (was?.near && was.on && was.on.kind !== 'goal' && b && pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) { const m = this.markOn(was.on); if (m) return (c.m = { ...m, near: true }); }
-    if (this.heroUnder(pt, true)) return null;
+    if (this.heroUnder(pt)) return null;
     const h = this.hoverHit();
     if (h?.kind === 'rival') return null;
     const goal = this.goalUnder(pt, h?.kind === 'npc' ? h.id : null);
@@ -697,9 +717,9 @@ export class Game {
   /** The one mark on screen: the one the mouse chooses, else on what Act would do. */
   shown(now = this.frameNow): GameMark | null { return this.hoverMark(now) ?? this.mark(now); }
   /** A click on your own hero does what the mark says. */
-  private heroUnder(pt: { x: number; y: number }, mouse = false) {
+  private heroUnder(pt: { x: number; y: number }) {
     const ms = this.meOnScreen(), scale = this.view.tw / 64;
-    return (mouse ? offBody(ms, pt, scale) === 0 : Math.hypot(ms.x - pt.x, ms.y - 14 * scale - pt.y) < 18 * scale) && !!this.mark() && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
+    return offBody(ms, pt, scale) === 0 && !!this.mark() && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
   }
   /** The goal waiting on your GPS (decision 138), if its pin or the friend waiting there is under this point. */
   private goalUnder(pt: { x: number; y: number }, npc: number | null) {
@@ -1103,15 +1123,14 @@ export class Game {
     if (how === 'interact' && this.takeShown()) return;
     const g = rgrid(s), view = this.view;
     const scale = view.tw / 64;
-    // Your own hero: whatever the mark is on (the same as Act).
-    if (use && this.heroUnder({ x: sx, y: sy }, how !== 'tap')) { this.act(); return; }
+    // Whatever is drawn under the finger or the mouse, front-most first: a body (yours stands for the mark, the same as Act),
+    // or an object. Only when nothing is, the outline closest to a finger (indoor audit).
+    const under = this.touched({ x: sx, y: sy }, how === 'tap'), top = under[0];
+    if (use && top?.me) { this.act(); return; }
     // One of the crew: a shout, if they're in earshot (no walk).
-    const crew = !use ? null : drawnRivals.map((x) => ({ id: x.id, d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) })).filter((x) => x.d < 22 * scale).sort((a, b) => a.d - b.d)[0];
-    if (crew && this.shout(crew.id)) return;
-    // People first: tap near their body where they are drawn this frame (decision 73). In a knot of people a finger finds the
-    // most loyal; a mouse is precise and has whatever is front-most under it.
-    const top = how === 'tap' ? null : this.drawnAt({ x: sx, y: sy })[0];
-    const hit = how !== 'tap' ? (top?.npc ? { n: top.npc } : undefined) : pickPerson(s, this.people().map((q) => ({ n: q.n, d: Math.hypot(q.x - sx, q.y - 14 * scale - sy) })).filter((x) => x.d < 22 * scale));
+    if (use && top?.rival !== undefined && this.shout(top.rival)) return;
+    // In a knot of people on the street a finger finds your friend; in a room, whoever is in front.
+    const hit = !top?.npc ? undefined : how === 'tap' && !this.roomHere() ? pickPerson(s, under.flatMap((q) => (q.npc ? [{ n: q.npc, d: q.d }] : []))) : { n: top.npc };
     // A goal waiting on your GPS (decision 138): tap its pin, or the friend waiting there, and you walk on together.
     const goal = this.goalUnder({ x: sx, y: sy }, hit?.n.id ?? null);
     if (goal) { this.walkToGoal(goal.at); return; }
@@ -1120,7 +1139,7 @@ export class Game {
     if (hit) { this.approach(hit.n.pos); this.emit(); return; }
     // The object drawn where you tapped (QA, Dec 2026): a ladder's rails, a bin's body, a booth's glass, not the cell below.
     // A mouse is precise: it uses what its hover mark is on (the hover's tighter pad), not a fingertip's reach.
-    const obj = this.objectUnder({ x: sx, y: sy }, (how === 'tap' ? HIT_PAD.tap : HIT_PAD.hover) * scale);
+    const obj = under.find((q) => q.obj)?.obj ?? null;
     const p = this.tileAt(sx, sy);
     if (!g.inBounds(p) && !obj) return;
     // In a dumpster (decision 173): tap the dumpster for its next step (search from inside); tap anywhere else to peek over the
@@ -1458,14 +1477,18 @@ export class Game {
     const off = loopStep(s);
     if (off) return { step: off, left: 0, progress: null, on: null };
     if (s.travel || s.escort || inputLocked(s)) return null;
-    const goal = gpsGoal(s);
-    const on = (x: Thing) => this.markOn(x);
+    const flee = fleeMark(s);
+    if (flee) return { ...flee, on: { kind: 'npc', id: flee.npc } };
+    const goal = gpsGoal(s), stay = stayMark(s);
+    // In the middle of something in a room: the way out of it, beside whatever more there is to do there.
+    const on = (x: Thing): GameMark | null => { const m = this.markOn(x); return !stay ? m : m && m.on === this.flowThing ? { ...m, stay } : { ...stay, on: this.flowThing ?? x }; };
     // The flow you are in keeps the mark, whoever steps closer: even when it has nothing left to offer.
     const at = this.flowThing && thingPos(s, this.flowThing);
     if (this.flowThing && s.flow?.key === thingKey(this.flowThing) && (busyNow(s) || (at && dist(at, r.pos) <= ACT_REACH))) {
       const m = on(this.flowThing);
       if (m || busyNow(s)) return m;
     }
+    if (stay) return { ...stay, on: this.flowThing ?? { kind: 'spot', spot: s.runner.idle!.spot, p: { ...r.pos }, ref: { spot: s.runner.idle!.spot, p: { ...r.pos }, piece: s.runner.idle!.piece } } };
     if (r.hiding && r.bin) return on({ kind: 'spot', spot: 'bin', p: r.bin });
     if (r.sleep) return null;
     const pk = this.picked;
@@ -1480,12 +1503,18 @@ export class Game {
     return near ? on(near) : null;
   }
   /** Where the mark points on screen this frame: the top of the thing it is on. */
-  markAt(m: GameMark): { x: number; y: number; below?: boolean } | null {
+  markAt(m: GameMark): { x: number; y: number; below?: boolean; tail?: number } | null {
     const v = this.view, scale = v.tw / 64, x = m.on;
     if (!x) return null;
     // Indoors the pill hangs below the room, so nothing covers the furniture (decision 223).
     const room = this.roomHere();
-    if (room && !m.hover && (x.kind === 'npc' || (x.kind === 'spot' && (x.ref?.piece || x.spot === 'bags')))) { const q = toScreen(v, room.x + 1, room.y + 1); return { x: q.x, y: q.y, below: true }; }
+    // At the window it hangs at the bottom of the view, clear of the street you watch.
+    if (m.step.id === 'up' && this.s.runner.idle?.verb === 'watch') return { x: this.meOnScreen().x, y: v.bottom, below: true };
+    if (room && !m.hover && (x.kind === 'npc' || (x.kind === 'spot' && (x.ref?.piece || x.spot === 'bags')))) { 
+      // Under the middle of the room and its front area. The pill stays put from piece to piece; its tail slides to the one it is about.
+      const f = doorFacing(grid(this.s).rows, room.x, room.y) ?? [0, 0], q = toScreen(v, room.x + 1 + f[0] / 2, room.y + 1 + f[1] / 2), xs = x.kind === 'npc' ? drawnNpcs.filter((n) => n.id === x.id).map((n) => n.x) : this.shapeOf(x.ref)?.flat().map((p) => p.x);
+      return { x: q.x, y: q.y, below: true, tail: xs?.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : undefined };
+    }
     const body = (xs: { id: number; x: number; y: number }[], id: number) => { const d = xs.find((q) => q.id === id); return d ? { x: d.x, y: d.y - 34 * scale } : null; };
     let at: { x: number; y: number } | null;
     if (x.kind === 'goal') { const p = this.cellOnScreen(x.at); at = { x: p.x, y: p.y - v.tw * 0.3 }; }
@@ -1510,6 +1539,8 @@ export class Game {
   private take(x: Thing): boolean {
     const s = this.s;
     if (x.kind === 'rival') { const ok = this.shout(x.id); this.markCache.at = -1e9; return ok; }
+    const up = this.mark();
+    if (up?.on && up.on.kind !== 'goal' && (up.step.id === 'up' || up.step.id === 'flee') && thingKey(up.on) === thingKey(x)) { this.act(); return true; }
     // Already on it (or in the chat): the mark shows that, so another tap is not a mistake.
     if (this.markOn(x)?.progress != null) { sfx.buzz(8); return false; }
     const st = takeStep(s, x);
@@ -1582,12 +1613,18 @@ export class Game {
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     if (s.scout) { this.callDrone(); return; }
     const m = this.look();
+    if (m?.step.id === 'flee' && !m.going) { this.leaveRoom(m.step); return; }
+    if (m?.step.id === 'up' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.getUp(); return; }
     if (!m || !m.on) { if (!busyNow(s)) sfx.sfx('locked'); return; }
     // Under way, or the next step only just came up: a double tap never takes two.
     if (m.progress !== null || this.frameNow - this.stepSince < STEP_GUARD_MS) { sfx.buzz(8); return; }
     if (m.on.kind === 'goal') { this.walkToGoal(m.on.at); return; }
     this.take(m.on);
   }
+  /** Out of the seat, the crowd or the restroom you are in. */
+  getUp() { if (!this.s.runner.idle) return; cancel(this.s, 0); this.flowThing = null; sfx.sfx('tap'); sfx.buzz(12); this.markCache.at = -1e9; this.look(); this.emit(); }
+  /** Drop everything and walk out of the room. */
+  private leaveRoom(st: Step) { cancel(this.s, 0); this.s.runner.queue = []; queue(this.s, st.action!); this.flowThing = null; this.picked = null; if (this.speed === 0) this.speed = 1; sfx.sfx('tap'); sfx.buzz(12); this.markCache.at = -1e9; this.look(); this.emit(); }
   /** Moves the controller highlight along a row: level-up, joker and spoils cards. */
   menuMove(dir: 'up' | 'down' | 'left' | 'right') {
     const step = { up: 0, down: 0, left: -1, right: 1 }[dir];
@@ -2542,6 +2579,9 @@ export class Game {
     if (lv?.h && !s.scout) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
     // Indoors the camera settles on the room and its front area, instead of on you: both are furnished (decision 223).
     if (this.room && this.roomNow()) { const q = this.room; target.x = (q.x0 + q.x1) / 2; target.y = (q.y0 + q.y1) / 2; }
+    // From the window seat it frames what you watch: halfway between you and the far pavement, with you still in the picture.
+    const out = s.runner.idle?.verb === 'watch' ? acrossStreet(s) : null;
+    if (out) { const c = tileToCell(out), dx = c.x - target.x, dy = c.y - target.y, k = Math.min(0.5, WATCH_LEAD / (Math.hypot(dx, dy) || 1)); target.x += dx * k; target.y += dy * k; }
     if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);
