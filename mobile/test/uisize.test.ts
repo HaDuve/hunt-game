@@ -14,13 +14,14 @@ vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reani
 vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait());
 
-import { Game, parseSettings, snapUi, type Store } from '../src/game/game';
+import { Game, parseSettings, snapUi, type Clock, type Store } from '../src/game/game';
 import { FS, IC, LAND_H, MIN_H, MIN_W, TOUCH, UI_MAX, UI_MIN, fitScale, font, maxFit, setUiScale, type, u, ut } from '../src/ui/theme';
 import { GameContext } from '../src/ui/useGame';
 import { setAudioPlatform } from '../../src/survival/audio';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 const memStore = (): Store & { m: Map<string, string> } => { const m = new Map<string, string>(); return { m, get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
+const clock: Clock = { now: () => 1000, seed: () => 424242, setTimeout: () => 0 };
 afterEach(() => setUiScale(1));
 
 describe('the tokens', () => {
@@ -109,13 +110,13 @@ describe('the setting', () => {
   });
   it('picking a size applies at once, persists, and comes back on the next launch', () => {
     const store = memStore();
-    const g = new Game(store);
+    const g = new Game(store, clock);
     let emits = 0; g.subscribe(() => emits++);
     g.setUiSize(1.6);
     expect(g.settings.ui).toBe(1.6);
     expect(emits).toBe(1);
     expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'tap', ui: 1.6, mode: 'mouse', lang: 'en' });
-    expect(new Game(store).settings.ui).toBe(1.6);
+    expect(new Game(store, clock).settings.ui).toBe(1.6);
     g.setUiSize(1.6); expect(emits).toBe(1); // same size: nothing to do
     g.setUiSize(Number.NaN); expect(g.settings.ui).toBe(1.6);
     g.setUiSize(10); expect(g.settings.ui).toBe(UI_MAX);
@@ -127,7 +128,7 @@ describe('the settings sheet', () => {
   const sizes = (html: string) => [...html.matchAll(/&quot;fontSize&quot;:([\d.]+)/g)].map((m) => +m[1]);
   it('offers a slider from 90% to 200% with − and + steps and a preview, and no preset buttons', async () => {
     const { SettingsSheet } = await import('../src/ui/Settings');
-    const g = new Game(memStore()); g.setUiSize(1.15); g.openSettings();
+    const g = new Game(memStore(), clock); g.setUiSize(1.15); g.openSettings();
     const html = render(g, h(SettingsSheet, { insets: { top: 0, bottom: 0 } }));
     expect(html).toMatch(/aria-label="Interface size"[^>]*data-accessibilityrole="adjustable"|data-accessibilityrole="adjustable"[^>]*aria-label="Interface size"/);
     expect(html).toMatch(/aria-valuenow="115"/);
@@ -139,7 +140,7 @@ describe('the settings sheet', () => {
   });
   it('every font in the sheet grows by the scale: nothing is left at a fixed size', async () => {
     const { SettingsSheet } = await import('../src/ui/Settings');
-    const g = new Game(memStore()); g.openSettings();
+    const g = new Game(memStore(), clock); g.openSettings();
     setUiScale(1); const a = sizes(render(g, h(SettingsSheet, { insets: { top: 0, bottom: 0 } })));
     setUiScale(1.3); const b = sizes(render(g, h(SettingsSheet, { insets: { top: 0, bottom: 0 } })));
     expect(a.length).toBeGreaterThan(20);
