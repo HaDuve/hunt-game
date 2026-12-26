@@ -28,7 +28,7 @@ describe('crimes bring the hunters (decision 221)', () => {
   it('somebody watching: the mark names them, a hunter comes, and in their sight they describe you', () => {
     const { s, w, h, thing, steal } = scene(true);
     expect(crimeWitness(s)).toBe(w);
-    expect(markOf(s, thing)!.step).toMatchObject({ word: 'Steal laundry', seen: 'crime', loss: 'Crime: the local calls the hunters' });
+    expect(markOf(s, thing)!.step).toMatchObject({ word: 'Steal laundry', seen: 'crime', loss: 'Crime: the local calls hunters' });
     steal();
     expect(h.mode).toBe('investigate');
     expect(s.callWarn?.npc).toBe(w.id);
@@ -38,7 +38,7 @@ describe('crimes bring the hunters (decision 221)', () => {
   });
   it('nobody watching: the mark says that, and nobody comes', () => {
     const { s, h, thing, steal } = scene(false);
-    expect(markOf(s, thing)!.step.loss).toBe('Crime: nobody is watching, yet');
+    expect(markOf(s, thing)!.step.loss).toBe('Crime: nobody sees you');
     steal();
     expect(s.runner.look).not.toBe('hacker');
     expect(h.mode).toBe('patrol');
