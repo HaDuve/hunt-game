@@ -748,10 +748,12 @@ const postOf = (g: Grid, c: Pos, job: Exclude<Job, 'server'>): Pos => g.nearestW
  *  and no dice of the run's own are used. */
 function staffRooms(s: SimState, d: number, all: Npc[]) {
   const g = CITY[d].grid, free = all.filter((n) => !n.staff);
-  free.sort((a, b) => (a.role === 'worker' ? 0 : a.role === 'local' ? 1 : 2) - (b.role === 'worker' ? 0 : b.role === 'local' ? 1 : 2) || a.id - b.id);
+// Office workers first, then locals; of those whoever lives closest, so everybody is home by bedtime.
+  const order = (n: Npc, c: Pos) => (n.role === 'worker' ? 0 : n.role === 'local' ? 1 : 2) * 1000 + dist(n.home, centre(c));
   for (const cell of ['i', 'l', 'y', 'z'] as const) for (const c of g.cells(cell)) {
-    const n = free.shift(), kind = placeAt(CITY[d], c)!, job = PLACES[kind].job as Exclude<Job, 'server'>;
+    const n = free.reduce<Npc | null>((a, b) => (!a || order(b, c) < order(a, c) ? b : a), null), kind = placeAt(CITY[d], c)!, job = PLACES[kind].job as Exclude<Job, 'server'>;
     if (!n) return;
+    free.splice(free.indexOf(n), 1);
     const post = postOf(g, c, job);
     n.staff = { job, post, shift: shiftOf(kind) }; n.work = post;
     // The attendant has a rack of forgotten clothes: they swap looks like anyone out with a laundry bag.
@@ -1020,8 +1022,8 @@ export function scheduleTarget(n: Npc, tm: number): Pos {
   if (n.bag && within(h, BAG.hours)) return n.bag[Math.floor(tm / 20 + n.id) % n.bag.length];
   if (h < 7 || h >= 22) return n.home;
   const streets = CITY[n.district].streets;
-  // Nobody waits in front of a closed door: they spend that time in the park.
-  const open = (p: Pos) => { const k = placeAt(CITY[n.district], cellOf(p)); return !k || openAt(k, hourF(tm)) ? p : n.park; };
+  // Nobody waits in front of a closed door: they spend that time in the park, and in the evening they go home.
+  const open = (p: Pos) => { const k = placeAt(CITY[n.district], cellOf(p)); return !k || openAt(k, hourF(tm)) ? p : h >= 20 ? n.home : n.park; };
   const work = open(n.work), cafe = open(n.cafe);
   switch (n.role) {
     case 'worker': return h < 12 || (h >= 13 && h < 17) ? work : h < 13 || h < 19 ? cafe : n.home;

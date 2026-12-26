@@ -12,6 +12,8 @@ import { drawGlyph } from './icons';
 import { HeadPart, MAX_HEAD_PARTS } from './figure';
 import { Stage3D, StageFrame } from './stage3d';
 import { NOIR } from './neon';
+import { type PlaceKind, stateAt } from './places';
+import { ROOM_GLOW, signLevel } from './dollhouse/glow';
 import { LADDER, LADDER_BAR, LADDER_NIGHT_GLOW, ladderPieces } from './ladder';
 import { cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
@@ -28,7 +30,7 @@ export type RecBox = { x0: number; y0: number; x1: number; y1: number; b: number
   /** A dumpster's lid (decision 173): its cell. Lids are their own small mesh so the one you're in can lift. */ lid?: [number, number] };
 export type Bld = {
   x: number; y: number; st: number; wall: string; roof: string; cut: string; shop: boolean; glass: boolean;
-  per: number; seedL: number; seedR: number; doorL: boolean; doorR: boolean; stripe: string; sign: string;
+  per: number; seedL: number; seedR: number; doorL: boolean; doorR: boolean; stripe: string; sign: string; /** What the room behind its door is. */ place?: PlaceKind;
   roofBox: 0 | 1 | 2; neon: string;
   /** Wall finish (decision 137, render.ts `Facade`): 0 plain, 1 brick, 2 corrugated, 3 siding, 4 panels, 5 stone,
    *  6 half-timber, 7 pilasters, 8 bands. Baked into the static mesh: nothing per frame. `noWin`: a blank wall
@@ -39,7 +41,7 @@ export type Bld = {
 };
 /** `sway`: how much the wind moves it (foliage); `lo`: a 20-triangle ball for small things. */
 export type Ball = { x: number; y: number; z: number; rx: number; ry: number; color: string; glow?: string; sway?: number; lo?: boolean };
-export type Sign = { x: number; y: number; z: number; text: string; size: number; disc?: string; cell?: [number, number] };
+export type Sign = { x: number; y: number; z: number; text: string; size: number; disc?: string; cell?: [number, number]; /** A room's sign: it is lit while the place is open. */ place?: PlaceKind };
 /** A 2D drawing surface: a canvas in the browser, a recorded Skia picture on iOS and Android. */
 export type Surface2D = { width: number; height: number; getContext(kind: '2d', o?: unknown): CanvasRenderingContext2D | null };
 /**
@@ -77,7 +79,7 @@ export type Scene3D = {
   key: string; CW: number; CH: number; ground: Surface2D; glassy: boolean;
   boxes: RecBox[]; blds: Bld[]; balls: Ball[]; signs: Sign[];
   trees: { x: number; y: number; seed: number }[]; lamps: { x: number; y: number }[];
-  neon: { x: number; y: number; color: string }[];
+  neon: { x: number; y: number; color: string; place?: PlaceKind }[];
   /** One byte per cell: 0 street, 1 paved, 2 grass, 3 solid building, 4 room you can look into. Drives baked AO and puddles. */
   surf?: Uint8Array;
   /** Dollhouse look only: what its builder needs on top (dollhouse/town.ts). */
@@ -109,6 +111,8 @@ export type Frame3D = {
   smoke?: SmokeFx[]; calm?: boolean;
   /** Traffic (decision 188): rebuilt every frame, a few hundred quads at most. */
   vehicles?: VehFrame[];
+  /** The room you are in: which of its pieces still work for you (decision 216). */
+  room?: { x: number; y: number; lit: number[] } | null;
   /** The dollhouse look (dollhouse/look.ts): people and vans as models instead of `figs` sprites and boxes. */
   people?: Person[]; vans?: Van[]; more?: Extras;
 };
@@ -293,7 +297,7 @@ export class Renderer3D {
     // Hemisphere ambient (sky above, ground below), light bounced off the ground, what glass and puddles mirror.
     uSky: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() }, uSkyRefl: { value: new THREE.Color() },
     /** The comic ink (dollhouse look): the middle of the view, and 1 when post3d.ts draws the lines. */ uInk: { value: new THREE.Vector3(0, 0, 0) },
-    uTime: { value: 0 }, uGlow: { value: 0 }, uHour: { value: 12 }, uSignGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
+    uTime: { value: 0 }, uRoomGlow: { value: 0 }, uRoomAt: { value: new THREE.Vector2(-9, -9) }, uPieces: { value: new THREE.Vector4(1, 1, 1, 0) }, uGlow: { value: 0 }, uHour: { value: 12 }, uSignGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
     uDetail: { value: null as THREE.DataTexture | null }, uRefl: { value: null as THREE.Texture | null },
     uNeonP: { value: Array.from({ length: NEONS }, () => new THREE.Vector3(0, -99, 0)) },
     uNeonC: { value: Array.from({ length: NEONS }, () => new THREE.Color(0, 0, 0)) },
@@ -303,7 +307,7 @@ export class Renderer3D {
   private cur: Scene3D | null = null;
   private facData = new Uint8Array(1);
   private fogKey = '';
-  private signs: { s: THREE.Sprite; cell?: [number, number]; size: number }[] = [];
+  private signs: { s: THREE.Sprite; cell?: [number, number]; size: number; place?: PlaceKind }[] = [];
   private halos: THREE.Points | null = null;
   /** Every dumpster lid in one mesh; per lid its first vertex, vertex count and footprint, and its resting positions. */
   private lids: { mesh: THREE.Mesh; at: Map<number, { v0: number; n: number; x0: number; z0: number; x1: number; z1: number }>; base: Float32Array; lifted: number; key: string } | null = null;
@@ -483,7 +487,7 @@ export class Renderer3D {
       vertexShader: `
         ${S ? 'attribute vec3 color; attribute vec3 aAlt; attribute vec3 aGlow; attribute vec3 aCell; attribute vec2 aMat; attribute float aOn; uniform float uHour; uniform float uSignGlow; uniform sampler2D uFac; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uBounce; uniform vec3 uSkyRefl; uniform float uGlow; uniform float uWet; uniform float uWind; varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'varying vec2 vUv;'}
         uniform mat4 uShadowM; uniform vec3 uSunDir;
-        varying vec4 vSC; varying float vNL; varying float vInk; uniform vec3 uInk; ${S ? CITY + NEON_ON : ''} ${CLOUD}
+        varying vec4 vSC; varying float vNL; varying float vInk; uniform vec3 uInk; ${S ? CITY + NEON_ON + ROOM_GLOW : ''} ${CLOUD}
         ${fade && !thin ? 'attribute float aFade;' : ''} ${fade ? 'varying float vFade;' : ''} ${thin ? `uniform vec2 uWho[${WHO}];` : ''}
         void main() {
           vec3 transformed = position;${fade && !thin ? ' vFade = aFade;' : ''}
@@ -504,7 +508,14 @@ export class Renderer3D {
           vec3 R = reflect(vec3(-0.61237, -0.5, -0.61237), normal);
           float g = aMat.x + uWet * max(normal.y, 0.0) * 0.35;
           vSpec = g * pow(max(dot(R, uSunDir), 0.0), 3.0) * 1.2;
-          vEmis = aGlow * (aOn > 0.0 ? uSignGlow * neonOn(aOn, uHour) : uGlow) + uSkyRefl * (g * 0.32);` : 'vUv = uv; vNL = max(uSunDir.y, 0.0) * cloud(position.xz);'}
+          if (aOn < 0.0) {
+            // A room or its front (decision 216): lit while it works, dark and dull while it doesn't.
+            glowRead(aOn, uHour, uTime, floor(position.xz));
+            float e = max(aGlow.r, max(aGlow.g, aGlow.b));
+            if (gFront < 0.5 || e > 0.2) vColor *= mix(0.4, 1.0, gL);
+            vEmis = aGlow * (gFront > 0.5 || gPiece > 0.5 ? uRoomGlow : uGlow) * gL + uSkyRefl * (g * 0.32);
+            if (gGone > 0.5) transformed.y -= 500.0;
+          } else vEmis = aGlow * (aOn > 0.0 ? uSignGlow * neonOn(aOn, uHour) : uGlow) + uSkyRefl * (g * 0.32);` : 'vUv = uv; vNL = max(uSunDir.y, 0.0) * cloud(position.xz);'}
           vSC = uShadowM * vec4(transformed + normal * 0.03, 1.0);
           ${S ? '// The tray under the dollhouse (outside the grid) takes no shadow: the map is too coarse for a grazing one there.\n          if (transformed.y < 0.08 && any(greaterThan(max(-transformed.xz, transformed.xz - uGrid), vec2(0.005)))) vSC.z = -vSC.w;' : ''}
           // What this surface is, as one number for the ink lines (post3d.ts INK): which way it faces and how deep it lies. About 12; 1 means "no ink here".
@@ -794,7 +805,7 @@ export class Renderer3D {
       }
       if (doll) {
         doll.building(b);
-        if ((b.doorL || b.doorR) && !doll.isCafe(b)) { const q = p(b.doorL ? 0 : 1, 0.5, 1.6 * SH, 0.02); signs.push({ x: q[0], y: q[2], z: q[1], text: b.sign, size: 0.16, cell: [x, y] }); }
+        if ((b.doorL || b.doorR) && !doll.isCafe(b)) { const q = p(b.doorL ? 0 : 1, 0.5, 1.6 * SH, 0.02); signs.push({ x: q[0], y: q[2], z: q[1], text: b.sign, size: 0.16, cell: [x, y], place: b.place }); }
         continue;
       }
       // Parapet: a lighter, sun-bleached lip round the roof (edge wear), tall enough to give the roofline a silhouette.
@@ -921,7 +932,7 @@ export class Renderer3D {
           g.quad(p(face, u0, 0.9 * SH, 0.16), p(face, u1, 0.9 * SH, 0.16), p(face, u1, 1.0 * SH, 0.16), p(face, u0, 1.0 * SH, 0.16), mul(c, 0.85), o);
         }
         const q = p(face, 0.5, 1.6 * SH, 0.02);
-        signs.push({ x: q[0], y: q[2], z: q[1], text: b.sign, size: 0.16, cell: [x, y] });
+        signs.push({ x: q[0], y: q[2], z: q[1], text: b.sign, size: 0.16, cell: [x, y], place: b.place });
       };
       if (b.doorL) door(0);
       if (b.doorR) door(1);
@@ -1002,12 +1013,12 @@ export class Renderer3D {
       sp.position.set(s.x + KY * k, s.z + 0.5 * k, s.y + KY * k);
       const w = (s.size * 1.35) / KX; sp.scale.set(w, w, 1);
       this.district.add(sp);
-      this.signs.push({ s: sp, cell: s.cell, size: s.size });
+      this.signs.push({ s: sp, cell: s.cell, size: s.size, place: s.place });
     }
     // Halos: one point sprite per lamp head and neon sign, drawn additively at night.
     const hp: number[] = [], hc: number[] = [];
     for (const l of sc.lamps) { hp.push(l.x + 0.1, LAMP_H + 0.08, l.y + 0.1); hc.push(1, 0.78, 0.42); }
-    for (const n of sc.neon) { const c = col(n.color); hp.push(n.x + 0.1, 1.3 * SH, n.y + 0.1); hc.push(c.r, c.g, c.b); }
+    for (const n of sc.neon) { if (n.place && stateAt(n.place, 23) === 'closed') continue; const c = col(n.color); hp.push(n.x + 0.1, 1.3 * SH, n.y + 0.1); hc.push(c.r, c.g, c.b); }
     const hg = new THREE.BufferGeometry();
     hg.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3));
     hg.setAttribute('color', new THREE.Float32BufferAttribute(hc, 3));
@@ -1060,6 +1071,7 @@ export class Renderer3D {
     // Shadows are redrawn only when walls moved or the sun did, and at most about 8 times a second.
     if (this.shadowDirty && t - this.shadowAt > 120) { this.r.shadowMap.needsUpdate = true; this.shadowDirty = false; this.shadowAt = t; this.maskDirty = true; }
     if (f.fog && f.fogKey !== this.fogKey) { this.fogKey = f.fogKey; const tx = this.U.uFog.value!; (tx.image.data as Uint8Array).set(f.fog); tx.needsUpdate = true; }
+    for (const sg of this.signs) if (sg.place) sg.s.material.color.setScalar(signLevel(sg.place, this.U.uHour.value, f.now) * (f.blackout ? 0.45 : 1));
     for (const sg of this.signs) if (sg.cell) sg.s.visible = this.facData[sg.cell[1] * CW + sg.cell[0]] > 153;
     // uShadowM is the light's own matrix object, so it is always the one the shadow map was drawn with.
     this.U.uShadowMap.value = this.sun.shadow.map?.texture ?? null;
@@ -1124,6 +1136,9 @@ export class Renderer3D {
     this.U.uNight.value = k * (f.blackout ? 0.12 : 1);
     // Lit windows, neon and lamp heads are brighter than white, so a bloom pass can pick them up; they still read right when clamped.
     this.U.uGlow.value = this.U.uNight.value * 1.35 + (this.cur?.town ? 0.2 * (1 - k) : 0);
+    // An open place shows by day as well, so its front and its furniture never drop to the windows' daytime level.
+    this.U.uRoomGlow.value = f.blackout ? 0.1 : 0.5 + 0.85 * k;
+    if (f.room) { this.U.uRoomAt.value.set(f.room.x, f.room.y); this.U.uPieces.value.set(f.room.lit[0] ?? 0, f.room.lit[1] ?? 0, f.room.lit[2] ?? 0, 0); } else this.U.uRoomAt.value.set(-9, -9);
     this.U.uLamp.value = k * (f.blackout ? 0 : 2.2); this.U.uCity.value = k * (f.blackout ? 0 : this.cur?.town ? 1.35 : 1);
     this.U.uWet.value = wet; this.U.uWind.value = 1 + 1.3 * Math.max(wet, f.rain ?? 0); this.U.uTime.value = (f.now % 1e7) / 1000;
     this.U.uCloud.value = 0.3 * (1 - k) * sunW * (1 - wet);
@@ -1140,7 +1155,7 @@ export class Renderer3D {
     this.U.uHour.value = nHour; this.U.uSignGlow.value = signGlow(nHour, k, f.blackout);
     if (f.now - this.neonAt > 400 || this.neonAt > f.now) {
       this.neonAt = f.now;
-      this.near = nearestNeons<NeonCand>([...this.cur!.neon.map((n) => ({ x: n.x, y: n.y, z: 0.45, color: n.color })), ...this.dressL.map((l) => ({ x: l.x, y: l.z, z: l.y, color: l.color, on: l.on }))], f.camX, f.camY, NEONS * 4);
+      this.near = nearestNeons<NeonCand>([...this.cur!.neon.filter((n) => !n.place || stateAt(n.place, nHour) !== 'closed').map((n) => ({ x: n.x, y: n.y, z: 0.45, color: n.color })), ...this.dressL.map((l) => ({ x: l.x, y: l.z, z: l.y, color: l.color, on: l.on }))], f.camX, f.camY, NEONS * 4);
     }
     const on = k * (f.blackout ? 0 : 1.5);
     const picked = this.pickedNeons, levels = this.pickedLevels, n = pickNeons(this.near, nHour, on, picked, levels);

@@ -149,9 +149,11 @@ const FIRST: Record<string, string[]> = { bin: ['hide', 'dig'], shop: ['browse']
 /** What the mark starts on in one: whatever you need most (decision 216). In danger that is what
  *  hides or changes you, else water, food, clothes, sleep, and then the rest. */
 const WANTS = [['drink', 'restroom'], ['soup', 'leftovers', 'bread', 'snack', 'trays'], ['dryer', 'swap'], ['bed'], ['records'], ['papers', 'ticket', 'jacket', 'play', 'jack']];
-export function wantRank(s: SimState, id: string): number {
+export function wantRank(s: SimState, { id, preview }: Pick<Step, 'id' | 'preview'>): number {
   if (inDanger(s)) { const i = ['restroom', 'crowd', 'dryer', 'swap', 'browse', 'read', 'sit', 'bed'].indexOf(id); if (i >= 0) return i - 20; }
   if (id === 'restroom' && s.runner.needs.thirst >= NEED_OK) return 9;
+  if (preview?.need === 'thirst') return 0;
+  if (preview?.need === 'hunger') return 1;
   const i = WANTS.findIndex((w) => w.includes(id));
   return i < 0 ? 8 : i;
 }
@@ -189,7 +191,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     const room = cellOf(spotAt), at = placeAt(district(s), room) && locked(s, room) ? opensAt(s, room) : '';
     if (inChase(s)) return [step('shut', 'lock', t('Closed'), t('Opens at {0}', at), '', 'neutral', null)];
     drink('tap');
-    out.push(step('picklock', 'lock', t('Pick the lock'), t('Closed till {0}', at), t('Looks odd, 10 min'), 'odd', { ...c, kind: 'spot' }, { big: true }));
+    out.push(step('picklock', 'lock', t('Pick the lock'), t('Nobody inside'), t('Closed till {0}, looks odd', at), 'odd', { ...c, kind: 'spot' }, { big: true }));
     return out;
   }
   switch (x.spot) {

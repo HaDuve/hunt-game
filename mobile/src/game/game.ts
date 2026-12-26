@@ -61,7 +61,7 @@ export const VERB_ICON: Record<string, string> = {
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
   browse: '🛒', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳',
   alarm: '📡', act: '🎭',
-  snack: '🥨', watch: '👁️', restroom: '🚻', ticket: '🎫', play: '🎮', bread: '🥐', trays: '🍱', jacket: '🧥', crowd: '🎵', records: '📁', picklock: '🔒',
+  snack: '🍔', watch: '👁️', restroom: '🚻', ticket: '🎫', play: '🎮', bread: '🥐', trays: '🍔', jacket: '🧥', crowd: '🎵', records: '📁', picklock: '🔒',
 };
 export const SPOT_TITLE: Record<string, string> = localize({
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
@@ -987,7 +987,7 @@ export class Game {
   /** Of the room at tile `p`: the piece with what you need most (flow.ts wantRank), or its locked door. */
   private bestPiece(p: Pos): Extract<Thing, { kind: 'spot' }> | null {
     let best: Extract<Thing, { kind: 'spot' }> | null = null, br = Infinity;
-    for (const x of this.pieces(p)) { const m = markOf(this.s, x), k = m ? wantRank(this.s, m.step.id) : Infinity; if (k < br) { br = k; best = x; } }
+    for (const x of this.pieces(p)) { const m = markOf(this.s, x), k = m ? wantRank(this.s, m.step) : Infinity; if (k < br) { br = k; best = x; } }
     return best;
   }
   /** Everything usable in the room at tile `p`, one thing for each piece. */
@@ -1166,7 +1166,7 @@ export class Game {
     const prev = this.actPrev && dist(this.actPrev.at, r.pos) <= 3 ? this.actPrev.keys : [];
     // In a room the order is what you need, not where you stand: three things, one tap apart.
     if (room) {
-      const k = (x: ActTarget) => (x.kind === 'npc' ? 7 : x.kind === 'spot' && x.spot === 'clue' ? -30 : x.kind === 'hunter' ? -25 : wantRank(s, markOf(s, x)!.step.id));
+      const k = (x: ActTarget) => (x.kind === 'npc' ? wantRank(s, markOf(s, x)!.step) + 0.5 : x.kind === 'spot' && x.spot === 'clue' ? -30 : x.kind === 'hunter' ? -25 : wantRank(s, markOf(s, x)!.step));
       this.actPrev = null;
       return can.map((x) => ({ x, k: k(x) })).sort((a, b) => a.k - b.k).map((q) => q.x);
     }
