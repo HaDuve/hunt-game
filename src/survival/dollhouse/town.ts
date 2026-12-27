@@ -135,6 +135,7 @@ export class TownBuilder {
           if (i > 0) k.box(0, v0 - 0.014, -0.02, 1, v0 + 0.014, 0.016, { c: trim, r: 0.008 });
           if (i > 0 && !bare && i !== board && fh > 0.42 && i === n - 1 && rnd(x, y, 72 + f) < 0.2) screen(k, 0.48, v0 + fh * 0.54, 0.62, fh * 0.6, x * 3 + y, this.q.signs);
           else if (i === board) wallSign(k, 0.5, v0 + fh * 0.52, sg!.glow!, sg!.on ?? 0, x * 7 + y, true, this.q.signs);
+          else if (i === 0 && !f && this.town.rows[y + 1]?.[x] === 'S') { /* the metro's entrance stands against it: a window or a machine would come through its back wall */ }
           else if (i === 0 && fh > 0.4 && !bare) this.groundFloor(b, f, fh, seed, trim, dark); else this.window(b, f, 0.5, v0 + fh * 0.24, 0.42, fh * 0.54, seed + i * 13, trim, i, bare);
         }
         if (sg && board < 0) wallSign(k, 0.93, H - 0.27, sg.glow!, sg.on ?? 0, x * 7 + y, false, this.q.signs, f);

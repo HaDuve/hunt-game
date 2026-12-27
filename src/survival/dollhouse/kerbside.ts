@@ -4,28 +4,54 @@ import { blend } from '../neon';
 import { hash, type WallJunk } from '../props';
 import { Clay, type Paint } from './clay';
 import { PAL } from './look';
+import { METRO_SIGN, STAIR, stairDepth } from '../stairs';
 
 const iron: Paint = { c: PAL.plum, r: 0.01, hi: 0.4, foot: 0.75 };
-/** Metro entrance: a lit stair going down behind a tiled back wall, a curved glass brim, the pole that carries the M. */
-export function metro(k: Clay) {
-  const q = (x0: number, z0: number, x1: number, z1: number, y: number, c: string, glow?: string) => k.panel([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], { c, glow, out: [0, 1, 0] });
-  // The stairwell is painted flat (you walk onto it): steps that darken as they go down, light coming up from the platform.
-  q(0.17, 0.26, 0.83, 0.83, 0.004, PAL.ink);
-  for (let i = 0; i < 6; i++) { const z = 0.8 - i * 0.088, t = i / 5; q(0.21, z - 0.075, 0.79, z, 0.007, blend('#b9a8bd', '#4a3a5e', t), i > 3 ? blend(PAL.room, '#000000', 0.62 - (i - 4) * 0.2) : undefined); q(0.21, z - 0.012, 0.79, z, 0.009, i ? blend(PAL.amber, PAL.plumMid, 0.25 + t * 0.4) : PAL.amber); }
-  for (const u of [0.185, 0.815]) q(u - 0.02, 0.27, u + 0.02, 0.82, 0.011, PAL.kerb);
-  // Back wall: glazed tiles under a band of blue light, a map and a poster.
-  k.box(0.15, 0, 0.15, 0.85, 0.42, 0.25, { c: '#3b6f9e', top: PAL.kerb, r: 0.014, hi: 0.35, foot: 0.65 });
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 8; i++) if ((i * 3 + j * 5) % 7) k.box(0.168 + i * 0.084, 0.05 + j * 0.076, 0.245, 0.243 + i * 0.084, 0.118 + j * 0.076, 0.256, { c: (i + j) % 5 ? '#d8e2ea' : '#6fa8cf', r: 0.004, foot: 0.95 });
-  k.box(0.15, 0.36, 0.246, 0.85, 0.4, 0.262, { c: '#7ab8ff', glow: '#3f8dff', power: 1.3, r: 0.004, foot: 1 }); k.box(0.846, 0.36, 0.16, 0.858, 0.4, 0.25, { c: '#7ab8ff', glow: '#3f8dff', power: 1.3, r: 0.004, foot: 1 });
-  k.box(0.56, 0.1, 0.25, 0.74, 0.31, 0.268, { ...iron }); k.box(0.572, 0.112, 0.262, 0.728, 0.298, 0.272, { c: PAL.cream, glow: '#6b5a3c', r: 0.002, foot: 1 });
-  for (const [c, a, b, d] of [[PAL.clay, 0.26, 0.2, 0.16], [PAL.teal, 0.16, 0.24, 0.27], [PAL.amber, 0.2, 0.14, 0.22]] as const) k.tube([[0.585, a, 0.275], [0.65, b, 0.275], [0.715, d, 0.275]], 0.005, { c, foot: 1 }, 4);
+/** Metro entrance: steps that really go down into the street (render3d.ts leaves a hole in the ground for them), through a lit mouth
+ *  under a tiled wall, into a passage. Then the glass brim and the pole that carries the M. `under`: false leaves out what lies below the street. */
+export function metro(k: Clay, under = true) {
+  const { x0, x1, top, mouth, steps, inner, floor, lintel, end, back, roof } = STAIR, tile = (i: number, j: number) => ((i + j) % 5 ? '#d8e2ea' : '#6fa8cf');
+  const warm = (n: number) => blend(PAL.room, '#000000', n);
+  if (under) {
+    // Steps: each darker where the one above throws its shade, with an amber edge, so you can count them from above. Warmer further down.
+    const flight = (from: number, to: number, n: number, c0: string, c1: string, glow: (t: number) => string) => {
+      for (let i = 0; i < n; i++) {
+        const z1 = from + ((to - from) * i) / n, z0 = from + ((to - from) * (i + 1)) / n, y = stairDepth(z0), t = i / (n - 1);
+        k.panel([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], { c: blend(c0, c1, t), glow: glow(t), out: [0, 1, 0], foot: 1 }, [0.5, 0.5, 1, 1]);
+        k.panel([x0, y + 0.003, z0 + 0.024], [x1, y + 0.003, z0 + 0.024], [x1, y + 0.003, z0], [x0, y + 0.003, z0], { c: PAL.amber, glow: blend(PAL.amber, '#000000', 0.5), out: [0, 1, 0], foot: 1 });
+      }
+    };
+    flight(top, mouth, steps, '#d9cbd8', '#c0a9b8', (t) => warm(0.92 - t * 0.12)); flight(mouth, end, inner, '#e2bd96', '#ffdca6', (t) => warm(0.65 - t * 0.35));
+    k.panel([x0, floor, end], [x1, floor, end], [x1, 0, end], [x0, 0, end], { c: PAL.cream, glow: warm(0.15), power: 1.2, out: [0, 0, 1], foot: 1 });
+    // The wall beside them: quiet tiles under a blue line, warm further in.
+    k.panel([x0, floor, end], [x0, floor, top], [x0, -0.001, top], [x0, -0.001, end], { c: '#8fa3ba', glow: warm(0.9), out: [1, 0, 0], foot: 1 });
+    for (let j = 0; j < 7; j++) for (let i = 0; i < 12; i++) {
+      const z = top - 0.012 - (i + 1) * 0.115, y = -0.04 - (j + 1) * 0.08; if (z < end || y + 0.07 < stairDepth(z)) continue;
+      k.panel([x0 + 0.003, y, z], [x0 + 0.003, y, z + 0.108], [x0 + 0.003, y + 0.073, z + 0.108], [x0 + 0.003, y + 0.073, z], { c: z < mouth ? '#ffe0b0' : blend('#aebfce', '#f0d2a8', Math.max(0, 1 - (z - mouth) / 0.4) * 0.7), gloss: 0.4, glow: warm(z < mouth ? 0.6 : 0.9), out: [1, 0, 0], foot: 1 });
+    }
+    k.panel([x0 + 0.004, -0.034, end], [x0 + 0.004, -0.034, top], [x0 + 0.004, -0.008, top], [x0 + 0.004, -0.008, end], { c: '#3f7fd0', glow: '#12305e', out: [1, 0, 0], foot: 1 });
+  }
+  // Kerb round the opening, and rails on both sides so it reads as a way down.
+  k.box(x0 - 0.045, 0, mouth - 0.01, x0, 0.03, top + 0.01, { c: PAL.kerb, r: 0.008, hi: 0.4 }); k.box(x1, 0, mouth - 0.01, x1 + 0.045, 0.03, top + 0.01, { c: PAL.kerb, r: 0.008, hi: 0.4 });
+  for (const x of [x0 - 0.023, x1 + 0.023]) { for (const z of [0.36, 0.62, 0.88]) k.can(x, 0.03, z, 0.008, 0.115, iron, 6); k.tube([[x, 0.145, 0.25], [x, 0.145, 0.89]], 0.01, { c: PAL.amber, gloss: 0.6, foot: 1 }, 6); }
+  // The house over them: two piers and a lintel with a row of glazed tiles and a band of blue light; inside it the steps go on down.
+  const shell: Paint = { c: '#3b6f9e', top: PAL.kerb, r: 0.014, hi: 0.35, foot: 0.65 }, a = x0 - 0.05, b = x1 + 0.05;
+  k.box(a, 0, back, x0 + 0.002, roof, mouth, shell); k.box(x1 - 0.002, 0, back, b, roof, mouth, shell); k.box(a, lintel, back, b, roof, mouth, { ...shell, under: true });
+  k.panel([x0, -0.03, back + 0.004], [x1, -0.03, back + 0.004], [x1, lintel, back + 0.004], [x0, lintel, back + 0.004], { c: '#e0a868', glow: warm(0.55), out: [0, 0, 1], foot: 1 });
+  k.panel([x0 + 0.003, -0.03, back], [x0 + 0.003, -0.03, mouth], [x0 + 0.003, lintel, mouth], [x0 + 0.003, lintel, back], { c: '#ffd9a0', glow: warm(0.55), out: [1, 0, 0], foot: 1 });
+  k.box(x0, lintel - 0.012, mouth - 0.012, x1, lintel + 0.01, mouth + 0.012, { c: PAL.cream, glow: PAL.bulb, r: 0.004, foot: 1, under: true });
+  for (let i = 0; i < 8; i++) k.box(a + 0.014 + i * 0.0855, lintel + 0.022, mouth - 0.005, a + 0.09 + i * 0.0855, lintel + 0.092, mouth + 0.006, { c: tile(i, 1), r: 0.004, foot: 0.95 });
+  k.box(a, roof - 0.07, mouth - 0.004, b, roof - 0.025, mouth + 0.012, { c: '#7ab8ff', glow: '#3f8dff', power: 1.3, r: 0.004, foot: 1 }); k.box(b - 0.004, roof - 0.07, back + 0.01, b + 0.008, roof - 0.025, mouth, { c: '#7ab8ff', glow: '#3f8dff', power: 1.3, r: 0.004, foot: 1 });
+  k.box(b, 0.14, 0.075, b + 0.01, 0.46, 0.235, { ...iron }); k.box(b + 0.006, 0.152, 0.087, b + 0.014, 0.448, 0.223, { c: PAL.cream, glow: '#6b5a3c', r: 0.002, foot: 1 });
+  for (const [c, u, v, w] of [[PAL.clay, 0.37, 0.31, 0.25], [PAL.teal, 0.22, 0.34, 0.39], [PAL.amber, 0.29, 0.2, 0.32]] as const) k.tube([[b + 0.017, u, 0.21], [b + 0.017, v, 0.155], [b + 0.017, w, 0.1]], 0.005, { c, foot: 1 }, 4);
   // Brim: ribs and panes curling out over the first step.
-  for (const u of [0.17, 0.5, 0.83]) k.bend([[u, 0.4, 0.2], [u, 0.66, 0.2], [u, 0.74, 0.3], [u, 0.75, 0.46]], 0.013, iron, 8, 5);
-  const arc: [number, number][] = [[0.56, 0.19], [0.68, 0.215], [0.738, 0.3], [0.752, 0.46]];
+  for (const u of [0.17, 0.5, 0.83]) k.bend([[u, roof - 0.02, 0.2], [u, roof + 0.1, 0.2], [u, roof + 0.16, 0.3], [u, roof + 0.17, 0.46]], 0.013, iron, 8, 5);
+  const arc: [number, number][] = [[roof + 0.05, 0.19], [roof + 0.115, 0.215], [roof + 0.158, 0.3], [roof + 0.172, 0.46]];
   for (let i = 0; i < 3; i++) for (const [a, b] of [[0.18, 0.49], [0.51, 0.82]]) k.panel([a, arc[i][0], arc[i][1]], [b, arc[i][0], arc[i][1]], [b, arc[i + 1][0], arc[i + 1][1]], [a, arc[i + 1][0], arc[i + 1][1]], { c: blend(PAL.glass, PAL.cream, 0.25 + i * 0.15), glow: '#1f3a55', gloss: 0.9, out: [0, 1, 0.3] });
-  k.box(0.15, 0.735, 0.445, 0.85, 0.77, 0.475, { ...iron, under: true }); k.box(0.17, 0.742, 0.474, 0.83, 0.76, 0.482, { c: PAL.cream, glow: PAL.bulb, r: 0.003, foot: 1 });
-  // The pole for the M (its disc is a sign the renderer hangs there).
-  k.lathe(0.855, 0.855, [[0.034, 0], [0.034, 0.02], [0.016, 0.04], [0.013, 0.7]], iron, 7); k.can(0.855, 0.12, 0.855, 0.02, 0.05, { c: PAL.amber }, 7);
+  k.box(0.15, roof + 0.155, 0.445, 0.85, roof + 0.19, 0.475, { ...iron, under: true }); k.box(0.17, roof + 0.162, 0.474, 0.83, roof + 0.18, 0.482, { c: PAL.cream, glow: PAL.bulb, r: 0.003, foot: 1 });
+  // The mast for the M over the house (its disc is a sign the renderer hangs there), and a bollard by the first step.
+  k.lathe(METRO_SIGN.x, METRO_SIGN.y, [[0.034, roof], [0.034, roof + 0.02], [0.016, roof + 0.04], [0.013, 1.24]], iron, 7);
+  k.lathe(0.855, 0.855, [[0.026, 0], [0.026, 0.02], [0.018, 0.03], [0.018, 0.15], [0.024, 0.16], [0.02, 0.185], [0, 0.19]], iron, 8); k.can(0.855, 0.1, 0.855, 0.02, 0.025, { c: PAL.amber }, 8);
 }
 /** Notice board: two posts, a cork panel under a little shingle roof, papers on pins, a lamp. */
 export function board(k: Clay, x: number, y: number) {

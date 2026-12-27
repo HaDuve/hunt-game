@@ -1,5 +1,6 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setDollhouse } from '../../src/survival/dollhouse/look';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { roadToward } from '../../src/survival/gpsRoute';
 import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, UNDER_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
@@ -849,7 +850,7 @@ describe('sleep and transport lock (owner, Dec 2026): nothing you press ends the
     deployed(); g.s.hunters = []; clk.advance(3000, g); if (g.tip) g.dismissTip(); clk.advance(500, g);
     const s = g.s, to = CITY.find((c) => c.id !== s.d && c.hasSubway)!.id;
     queue(s, { kind: 'spot', at: { ...s.runner.pos }, spot: 'subway', verb: 'go', dest: to });
-    for (let i = 0; i < 200 && !s.travel; i++) { if (g.tip) g.dismissTip(); clk.advance(1000 / 60, g); }
+    for (let i = 0; i < 400 && !s.travel; i++) { if (g.tip) g.dismissTip(); clk.advance(1000 / 60, g); }
     const tr = s.travel;
     expect(tr).not.toBeNull();
     expect(g.doing().stoppable).toBe(false);
@@ -1127,13 +1128,32 @@ describe('camera pull-backs (playtest feedback: no jumping)', () => {
 
   it('setting off for another district pulls back from where the camera is, not from the arrival spot', () => {
     settle();
-    const s = g.s, other = s.d === 0 ? 1 : 0;
-    // Take the subway from right here (set off inside the sim's own tick, as in play).
-    queue(s, { kind: 'spot', at: { ...s.runner.pos }, spot: 'subway', verb: 'go', dest: other });
-    const r = smoothness(2500);
+    // Out by road (set off inside the sim's own tick, as in play): the metro has its own shot down the steps (decision 285).
+    const s = g.s, side = (Object.keys(CITY[s.d].gates) as (keyof typeof GATES)[])[0], at = grid(s).nearestWalkable(centre(GATES[side][1]));
+    s.runner.pos = { ...at }; queue(s, { kind: 'spot', at, spot: 'gate', verb: 'go', dest: CITY[s.d].gates[side]! });
+    for (let i = 0; i < 400 && !g.departFx; i++) { if (g.tip) g.dismissTip(); clk.advance(1000 / 60, g); }
+    expect(g.departFx).not.toBeNull();
+    const r = smoothness(1200);
     expect(g.departFx).not.toBeNull();
     expect(r.jump).toBeLessThan(1.5);
     expect(r.zoom).toBeLessThan(1.15);
+  });
+
+  it('the metro cuts to its entrance once, then closes in smoothly on the steps until the dark (decision 285)', () => {
+    settle();
+    const s = g.s, st = grid(s).spots('S')[0];
+    if (!st) return;
+    s.npcs = []; s.runner.pos = { ...grid(s).nearestWalkable(st) };
+    g['take']({ kind: 'spot', spot: 'subway', p: st });
+    for (let i = 0; i < 400 && s.onboard?.phase !== 'in'; i++) { g.tip = null; clk.advance(1000 / 60, g); }
+    expect(s.onboard?.phase).toBe('in');
+    setDollhouse(true); onTestFinished(() => setDollhouse(false)); // the 3D look has the steps
+    const wide = g.view.tw; clk.advance(1000 / 60, g); const r = smoothness(2150);
+    expect(s.travel).toBeNull(); // the walk takes about 2.4 real seconds
+    expect(r.jump).toBeLessThan(0.1); expect(r.zoom).toBeLessThan(1.02);
+    expect(g.view.tw).toBeGreaterThan(wide);
+    for (let i = 0; i < 60 && !g.departFx; i++) clk.advance(1000 / 60, g);
+    expect(s.travel?.loop).toBeTruthy(); expect(g.departFx?.under).toBe(true);
   });
 
   it('the couch / safehouse pull-back starts from the current view', () => {
@@ -1156,7 +1176,7 @@ describe('district transfer (owner feedback: precise map, 66% of the time, arriv
     const to = by === 'walk' ? CITY[s.d].gates[side]! : CITY.find((c) => c.id !== s.d && c.hasSubway)!.id;
     if (by === 'walk') { const at = grid(s).nearestWalkable(centre(GATES[side][1])); s.runner.pos = { ...at }; queue(s, { kind: 'spot', at, spot: 'gate', verb: 'go', dest: to }); }
     else queue(s, { kind: 'spot', at: { ...s.runner.pos }, spot: 'subway', verb: 'go', dest: to });
-    for (let i = 0; i < 200 && !s.travel; i++) { if (g.tip) g.dismissTip(); clk.advance(1000 / 60, g); }
+    for (let i = 0; i < 400 && !s.travel; i++) { if (g.tip) g.dismissTip(); clk.advance(1000 / 60, g); }
     expect(s.travel).not.toBeNull();
     return to;
   };
