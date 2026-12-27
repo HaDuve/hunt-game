@@ -11,6 +11,7 @@ import { TOYS, toyMesh } from './toys';
 function drawn(js: Joker[], hidden = false) {
   const s = newSim(11); s.runner.look = 'worker'; s.npcs[0].pos = { ...s.runner.pos }; s.ping.next = 1e9; s.escort = null;
   s.hunters = js.includes('flashbang') ? [{ ...s.hunters[0], district: s.d, pos: { ...s.runner.pos }, z: 0 }] : [];
+  if (js.includes('blackout')) s.t = 22 * 60;
   for (const j of js) { s.jokers = [j]; s.jokerReady = {}; useJoker(s, 0); }
   if (js.includes('safehouse') && !s.escort) s.escort = { at: { ...s.runner.pos }, npc: null, until: s.t + 500 } as never;
   s.t += 10;

@@ -6,7 +6,7 @@ import { setAudioPlatform } from '../../src/survival/audio';
 import { CITY } from '../../src/survival/city';
 import { SCALE, cellOf } from '../../src/survival/world';
 import { type Npc, district, grid, roofs, spotsNear } from '../../src/survival/sim';
-import { drawnNpcs, drawnRivals, propBoxes, setLayerFactory, staticScene, toScreen } from '../../src/survival/render';
+import { drawnNpcs, drawnRivals, drawnWalkers, propBoxes, setLayerFactory, staticScene, toScreen } from '../../src/survival/render';
 import { PROP_SPOT, type HitObj, cellTile, findObject, groundGap, objectAt, objectsFor, project, silhouette, staticObjects } from '../../src/survival/hit';
 import { markOf, thingKey } from '../../src/survival/flow';
 import { roofsOf } from '../../src/survival/roofs';
@@ -319,6 +319,27 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     g.hover(at.pt); expect(g.shown()?.near).toBe(true);
     g.hover({ x: at.pt.x + 16 * k, y: at.pt.y }); expect(g.shown()?.near).toBeUndefined();
     drawnRivals.length = 0;
+  });
+
+  it('a passer-by takes a tap and the mouse on their own body, answers, and nobody walks up to them', () => {
+    atLadder(); g.s.npcs = []; drawnNpcs.length = 0;
+    const me = g.s.runner.pos, k = g.view.tw / 64, pos = grid(g.s).nearestWalkable({ x: me.x + 9, y: me.y + 3 });
+    g.s.walkers = [{ kind: 'npc', id: 7, pos, path: [], progress: 0, exit: { ...pos }, to: 1, speed: 1, look: 'worker', app: { skin: 0, hair: 0, len: 1, beard: false }, waited: 0 }];
+    const f = toScreen(g.view, (pos.x + 0.5) / SCALE, (pos.y + 0.5) / SCALE), pt = { x: f.x, y: f.y - 14 * k };
+    drawnWalkers.length = 0; drawnWalkers.push({ id: 7, x: f.x, y: f.y });
+    // From here they are only a pointer away: the mark does not go to them by itself.
+    expect(g.actTargets().some((x) => x.kind === 'walker')).toBe(false);
+    g.hover(pt); expect(g.shown()).toMatchObject({ hover: true, on: { kind: 'walker', id: 7 }, step: { id: 'hail' } });
+    g.hover(null);
+    const said = g.s.toasts.length;
+    g.tap(pt.x, pt.y);
+    expect(g.s.toasts[said]).toMatchObject({ who: { kind: 'walker', id: 7 } });
+    expect(g.s.runner.queue).toEqual([]);
+    // Right beside you, with other things in reach, they still come last.
+    g.s.walkers[0].askedAt = undefined; g.s.walkers[0].pos = { ...me };
+    const ts = g.actTargets();
+    expect(ts.length).toBeGreaterThan(1); expect(ts.at(-1)).toMatchObject({ kind: 'walker', id: 7 });
+    drawnWalkers.length = 0; g.s.walkers = [];
   });
 
   it('a running chat keeps its mark while the mouse is on bare ground', () => {
