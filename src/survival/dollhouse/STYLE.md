@@ -379,5 +379,6 @@ The room: a wire cart with shirts on its rail, a folded stack and a box of powde
 - **Steps first.** They read by their amber edges. The wall beside them is one quiet tile; no pattern, no blue checker, or it wins over the steps.
 - **Warm at the bottom.** The street is cool, so the lit passage is where the eye goes, day and night.
 - **Nothing in front.** The M stands on a mast behind the house, not at the corner, where its pole hid whoever walked down.
+- **Headroom.** People are up to 0.78 cells tall with antennas, and the frame is measured against all nine hackers (`stairs.test.ts`). At the bottom you turn right, behind the wall: straight on you would walk through the back of the house. A house wall behind the entrance has no window or machine on its ground floor, they came through too.
 - **Shallow outside, steep inside.** The camera sees a point at depth d only 1.22 d away from the front and right edge. Deeper steps outside would show only the wall.
 - **The shot:** 2.4 s down, 1.9 s up, whatever the speed key says. It ends when the house hides you, then a short dark, then the carriage. Reduced motion keeps the shot still.

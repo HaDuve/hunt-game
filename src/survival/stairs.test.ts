@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { HACKERS } from './cast';
+import { modelOf, posed } from './dollhouse/actors';
+import { load, type FolkKey } from './dollhouse/folk';
+import { FOLK } from './dollhouse/folk/index';
 import { openGround } from './render3d';
 import type { Onboard, SimState } from './sim';
 import { RIDE } from './traffic';
@@ -21,11 +25,24 @@ describe('the way down to the metro', () => {
     const a = walk('in', 0), b = walk('in', 1);
     expect(a.alpha).toBe(1); expect(a.y).toBeCloseTo(0);
     expect(b.alpha).toBe(0); expect(b.y).toBeLessThan(STAIR.sill); expect(b.z).toBeLessThan(cell.y + STAIR.mouth);
-    let was = a; for (let u = 0.05; u <= 1; u += 0.05) { const w = walk('in', u); expect(w.y).toBeLessThanOrEqual(was.y); expect(w.z).toBeLessThan(was.z); was = w; }
+    let was = a; for (let u = 0.05; u <= 1; u += 0.05) { const w = walk('in', u); expect(w.y).toBeLessThanOrEqual(was.y); expect(w.z).toBeLessThanOrEqual(was.z); expect(w.x).toBeGreaterThanOrEqual(was.x);
+      // Never into the wall at the back: a body is about 0.1 deep.
+      expect(w.z - cell.y - 0.1).toBeGreaterThan(STAIR.back); was = w; }
+    expect(walk('in', 0.4).yaw).toBeCloseTo(-Math.PI / 2); expect(walk('in', 0.95).yaw).toBeCloseTo(0); expect(walk('out', 0.6).yaw).toBeCloseTo(Math.PI / 2);
     for (const u of [0, 0.3, 0.8, 1]) { const up = walk('out', u), down = walk('in', 1 - u); expect(up.z).toBeCloseTo(down.z); expect(up.y).toBeCloseTo(down.y); }
   });
-  it('your head clears the top of the opening', () => {
-    expect(stairDepth(STAIR.mouth) + 0.55).toBeLessThan(STAIR.lintel);
+  it('every hacker clears the top of the opening, hair and antennas included', async () => {
+    await Promise.all((Object.keys(FOLK) as FolkKey[]).map((k) => load(k)));
+    for (const h of HACKERS) {
+      let tall = 0;
+      for (let phase = 0; phase < 6.3; phase += 0.6) {
+        const g = posed({ x: 0, y: 0, look: 'hacker', a: { x: 0, y: 0, phase, face: 1, moving: 1 }, seed: 0.31, o: { hood: h.c, big: true, yaw: 0 } }), { a } = modelOf(g.kind, 1)!.all, P = a.position, R = g.row;
+        for (let i = 0; i < P.length / 3; i++) { const b = a.aBone[i] * 12 + 4; tall = Math.max(tall, R[b] * P[i * 3] + R[b + 1] * P[i * 3 + 1] + R[b + 2] * P[i * 3 + 2] + R[b + 3]); }
+      }
+      expect(tall, h.key).toBeGreaterThan(0.6);
+      // A little before the opening too: the back of a head reaches under it while the feet are still a step higher.
+      expect(stairDepth(STAIR.mouth + 0.1) + tall, h.key).toBeLessThan(STAIR.lintel);
+    }
   });
   it('the close-up holds all the way down and has let go of you when you are back on the street; it stands still under reduced motion', () => {
     for (const u of [0, 0.5, 1]) expect(stairShot(walk('in', u), cell, false).k).toBe(1);

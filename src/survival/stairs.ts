@@ -7,10 +7,10 @@ import type { Pos } from './world';
 
 /** In cells from the corner of the entrance's cell; `y` is up, the steps go down away from us. `mouth`: where they pass under the
  *  house, `sill`: how deep they are there (shallow enough that the camera sees the steps and not only the wall beside them). Inside they
- *  go on, steeper, to `floor` at `end`. `lintel`: the top of the opening, `back`: how far back the house reaches. */
-export const STAIR = { x0: 0.2, x1: 0.8, top: 0.94, mouth: 0.25, sill: -0.22, steps: 5, floor: -0.66, inner: 6, end: -0.5, lintel: 0.345, back: 0.02, roof: 0.52 } as const;
+ *  go on, steeper, to `floor` at `end`. `lintel`: the top of the opening, over the tallest head (hair and antennas too), `back`: how far back the house reaches. */
+export const STAIR = { x0: 0.2, x1: 0.8, top: 0.94, mouth: 0.25, sill: -0.22, steps: 5, floor: -0.66, inner: 6, end: -0.5, lintel: 0.6, back: 0.06, roof: 0.78 } as const;
 /** The lit M on its mast over the entrance (cells, `z` in storeys), behind the steps so it never hangs in front of who walks down them. */
-export const METRO_SIGN = { x: 0.5, y: 0.2, z: 3.3, r: 0.17 } as const;
+export const METRO_SIGN = { x: 0.5, y: 0.2, z: 4.0, r: 0.17 } as const;
 /** How deep the steps are (cells up, ≤ 0) at `z` cells from the corner. Feet follow the edges of the steps, so it is a slope. */
 export function stairDepth(z: number): number {
   const { top, mouth, sill, floor, end } = STAIR;
@@ -27,14 +27,19 @@ export function stairsUnder(rows: readonly string[], x: number, y: number): numb
   return stairDepth(w) * side;
 }
 
-/** The walk down (or up): from the pavement before the first step to inside the passage. `y` up in cells, `alpha` as the dark takes you. */
-export type StairWalk = { x: number; z: number; y: number; alpha: number; down: boolean; /** 0..1 how far down. */ k: number };
-// The right side of the house hides them from about z = -0.1, so the fade only tidies up.
-const FROM = 1.0, TO = -0.14, GONE = [-0.04, -0.14] as const;
+/** The walk down (or up): from the pavement before the first step, down under the house and round to the right, where its wall hides you.
+ *  Straight on, your head would go through the back wall. `y` up in cells, `yaw` where you face, `alpha` as the dark takes you. */
+export type StairWalk = { x: number; z: number; y: number; yaw: number; alpha: number; down: boolean; /** 0..1 how far down. */ k: number };
+const FROM = 1.0, BEND = 0.19, ASIDE = 0.78, GONE = [0.68, 0.77] as const;
+/** The way itself, `k` 0..1 from the street: straight down for three quarters, then the turn. */
+function wayDown(k: number) {
+  const u = Math.max(0, (k - 0.7) / 0.3), x = 0.5 + (ASIDE - 0.5) * (0.4 * u + 0.6 * u * u), z = Math.max(BEND, FROM + ((BEND - FROM) * k) / 0.78);
+  return { x, z, y: stairDepth(z) - 0.35 * (x - 0.5) };
+}
 export function stairWalk(s: SimState, o: Onboard, cell: Pos): StairWalk | null {
   if (o.mode !== 'subway' || o.phase === 'drive') return null;
-  const t = onboardK(s, o), down = o.phase === 'in', k = down ? t : 1 - t, z = FROM + (TO - FROM) * k;
-  return { x: cell.x + 0.5, z: cell.y + z, y: stairDepth(z), alpha: Math.min(1, Math.max(0, (z - GONE[1]) / (GONE[0] - GONE[1]))), down, k };
+  const t = onboardK(s, o), down = o.phase === 'in', k = down ? t : 1 - t, p = wayDown(k), a = wayDown(Math.max(0, k - 0.02)), b = wayDown(Math.min(1, k + 0.02)), way = down ? 1 : -1;
+  return { x: cell.x + p.x, z: cell.y + p.z, y: p.y, yaw: Math.atan2((b.z - a.z) * way, (b.x - a.x) * way), alpha: Math.min(1, Math.max(0, (GONE[1] - p.x) / (GONE[1] - GONE[0]))), down, k };
 }
 /** How long the walk takes to watch (seconds), whatever the speed key says; the rules count the same few minutes. */
 export const STAIR_SECS = { down: 2.4, up: 1.9 } as const;

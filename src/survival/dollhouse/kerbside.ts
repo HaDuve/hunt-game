@@ -42,15 +42,15 @@ export function metro(k: Clay, under = true) {
   k.box(x0, lintel - 0.012, mouth - 0.012, x1, lintel + 0.01, mouth + 0.012, { c: PAL.cream, glow: PAL.bulb, r: 0.004, foot: 1, under: true });
   for (let i = 0; i < 8; i++) k.box(a + 0.014 + i * 0.0855, lintel + 0.022, mouth - 0.005, a + 0.09 + i * 0.0855, lintel + 0.092, mouth + 0.006, { c: tile(i, 1), r: 0.004, foot: 0.95 });
   k.box(a, roof - 0.07, mouth - 0.004, b, roof - 0.025, mouth + 0.012, { c: '#7ab8ff', glow: '#3f8dff', power: 1.3, r: 0.004, foot: 1 }); k.box(b - 0.004, roof - 0.07, back + 0.01, b + 0.008, roof - 0.025, mouth, { c: '#7ab8ff', glow: '#3f8dff', power: 1.3, r: 0.004, foot: 1 });
-  k.box(b, 0.1, 0.045, b + 0.01, 0.38, 0.225, { ...iron }); k.box(b + 0.006, 0.112, 0.057, b + 0.014, 0.368, 0.213, { c: PAL.cream, glow: '#6b5a3c', r: 0.002, foot: 1 });
-  for (const [c, u, v, w] of [[PAL.clay, 0.31, 0.25, 0.19], [PAL.teal, 0.18, 0.28, 0.32], [PAL.amber, 0.24, 0.16, 0.27]] as const) k.tube([[b + 0.017, u, 0.2], [b + 0.017, v, 0.135], [b + 0.017, w, 0.07]], 0.005, { c, foot: 1 }, 4);
+  k.box(b, 0.14, 0.075, b + 0.01, 0.46, 0.235, { ...iron }); k.box(b + 0.006, 0.152, 0.087, b + 0.014, 0.448, 0.223, { c: PAL.cream, glow: '#6b5a3c', r: 0.002, foot: 1 });
+  for (const [c, u, v, w] of [[PAL.clay, 0.37, 0.31, 0.25], [PAL.teal, 0.22, 0.34, 0.39], [PAL.amber, 0.29, 0.2, 0.32]] as const) k.tube([[b + 0.017, u, 0.21], [b + 0.017, v, 0.155], [b + 0.017, w, 0.1]], 0.005, { c, foot: 1 }, 4);
   // Brim: ribs and panes curling out over the first step.
-  for (const u of [0.17, 0.5, 0.83]) k.bend([[u, 0.5, 0.2], [u, 0.7, 0.2], [u, 0.78, 0.3], [u, 0.79, 0.46]], 0.013, iron, 8, 5);
-  const arc: [number, number][] = [[0.62, 0.19], [0.72, 0.215], [0.778, 0.3], [0.792, 0.46]];
+  for (const u of [0.17, 0.5, 0.83]) k.bend([[u, roof - 0.02, 0.2], [u, roof + 0.1, 0.2], [u, roof + 0.16, 0.3], [u, roof + 0.17, 0.46]], 0.013, iron, 8, 5);
+  const arc: [number, number][] = [[roof + 0.05, 0.19], [roof + 0.115, 0.215], [roof + 0.158, 0.3], [roof + 0.172, 0.46]];
   for (let i = 0; i < 3; i++) for (const [a, b] of [[0.18, 0.49], [0.51, 0.82]]) k.panel([a, arc[i][0], arc[i][1]], [b, arc[i][0], arc[i][1]], [b, arc[i + 1][0], arc[i + 1][1]], [a, arc[i + 1][0], arc[i + 1][1]], { c: blend(PAL.glass, PAL.cream, 0.25 + i * 0.15), glow: '#1f3a55', gloss: 0.9, out: [0, 1, 0.3] });
-  k.box(0.15, 0.775, 0.445, 0.85, 0.81, 0.475, { ...iron, under: true }); k.box(0.17, 0.782, 0.474, 0.83, 0.8, 0.482, { c: PAL.cream, glow: PAL.bulb, r: 0.003, foot: 1 });
+  k.box(0.15, roof + 0.155, 0.445, 0.85, roof + 0.19, 0.475, { ...iron, under: true }); k.box(0.17, roof + 0.162, 0.474, 0.83, roof + 0.18, 0.482, { c: PAL.cream, glow: PAL.bulb, r: 0.003, foot: 1 });
   // The mast for the M over the house (its disc is a sign the renderer hangs there), and a bollard by the first step.
-  k.lathe(METRO_SIGN.x, METRO_SIGN.y, [[0.034, 0.52], [0.034, 0.54], [0.016, 0.56], [0.013, 1.0]], iron, 7);
+  k.lathe(METRO_SIGN.x, METRO_SIGN.y, [[0.034, roof], [0.034, roof + 0.02], [0.016, roof + 0.04], [0.013, 1.24]], iron, 7);
   k.lathe(0.855, 0.855, [[0.026, 0], [0.026, 0.02], [0.018, 0.03], [0.018, 0.15], [0.024, 0.16], [0.02, 0.185], [0, 0.19]], iron, 8); k.can(0.855, 0.1, 0.855, 0.02, 0.025, { c: PAL.amber }, 8);
 }
 /** Notice board: two posts, a cork panel under a little shingle roof, papers on pins, a lamp. */

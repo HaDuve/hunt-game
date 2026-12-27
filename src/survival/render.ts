@@ -2177,7 +2177,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill();
           if (left > 0) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
           }
-          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && film?.kind !== 'win' && !steps, solid: !!steps, yaw: steps ? (steps.down ? -Math.PI / 2 : Math.PI / 2) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw, perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && film?.kind !== 'win' && !steps, solid: !!steps, yaw: steps ? steps.yaw : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw, perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         // Feet to marker, as the canvas has it: 33 units over you, 20 lying down, over the rim in a dumpster.
         // Indoors the ring under you is enough (indoor audit): the arrow would be the first thing you see in every room.
@@ -2554,7 +2554,7 @@ function useProps(fake: CanvasRenderingContext2D, rv: View, x: number, y: number
   }
   if (tm === 'S') {
     subway(fake, rv, x, y);
-    boxes.push({ x0: x + 0.2, y0: y + 0.27, x1: x + 0.8, y1: y + 0.8, b: 0, h: 0.04, top: '#2c3440', left: '#2c3440' }, { x0: x + 0.84, y0: y + 0.84, x1: x + 0.87, y1: y + 0.87, b: 0, h: 0.5, top: '#666677', left: '#666677' }, { x0: x + 0.485, y0: y + 0.185, x1: x + 0.515, y1: y + 0.215, b: 0.6, h: 2.2, top: '#666677', left: '#666677' });
+    boxes.push({ x0: x + 0.2, y0: y + 0.27, x1: x + 0.8, y1: y + 0.8, b: 0, h: 0.04, top: '#2c3440', left: '#2c3440' }, { x0: x + 0.84, y0: y + 0.84, x1: x + 0.87, y1: y + 0.87, b: 0, h: 0.5, top: '#666677', left: '#666677' }, { x0: x + 0.485, y0: y + 0.185, x1: x + 0.515, y1: y + 0.215, b: 0.6, h: 2.9, top: '#666677', left: '#666677' });
     signs.push({ x: x + METRO_SIGN.x, y: y + METRO_SIGN.y, z: METRO_SIGN.z * SHW, text: 'M', size: METRO_SIGN.r, disc: '#1f6fff' });
   }
   if (tm === 'V') {
