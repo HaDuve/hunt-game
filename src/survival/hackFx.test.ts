@@ -1,12 +1,12 @@
 // Every hack shows while it runs (hackFx.ts, owner QA Dec 2026): a look for each, no two alike, on from the moment it runs
 // until its effect ends, and gone after.
 import { describe, expect, it } from 'vitest';
-import { ALL_JOKERS, JOKER_DEFS, type Joker } from './jokers';
+import { ALL_JOKERS, JOKER_DEFS, SPEED_JOKERS, type Joker } from './jokers';
 import { HACK_LOOK, hacksOn } from './hackFx';
 import { HACK_FLASH, newSim, useJoker } from './sim';
 
-/** With what each hack needs to do anything: a disguise on, somebody to blind, night for the blackout and somebody to send a song to. */
-const run = (j: Joker) => { const s = newSim(11); s.runner.look = 'worker'; s.hunters = j === 'flashbang' ? [{ ...s.hunters[0], district: s.d, pos: { ...s.runner.pos }, z: 0 }] : []; s.npcs[0].pos = { ...s.runner.pos }; s.ping.next = 1e9; if (j === 'blackout') s.t = 22 * 60; s.jokers = [j]; useJoker(s, 0); return s; };
+/** With what each hack needs to do anything: a disguise on, somebody to blind, night for the blackout, a speedhunt under way and somebody to send a song to. */
+const run = (j: Joker) => { const s = newSim(11); s.runner.look = 'worker'; if (SPEED_JOKERS.includes(j)) s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target: 'you', since: s.t, until: s.t + 480, used: 1, hits: 1, next: s.t + 60 } }; s.hunters = j === 'flashbang' ? [{ ...s.hunters[0], district: s.d, pos: { ...s.runner.pos }, z: 0 }] : []; s.npcs[0].pos = { ...s.runner.pos }; s.ping.next = 1e9; if (j === 'blackout') s.t = 22 * 60; s.jokers = [j]; useJoker(s, 0); return s; };
 const on = (s: ReturnType<typeof newSim>, j: Joker) => hacksOn(s).some((h) => h.j === j);
 
 describe('hack looks', () => {

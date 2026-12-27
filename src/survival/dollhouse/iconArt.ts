@@ -248,6 +248,12 @@ export const ICON_ART: Record<string, Layer[]> = {
   blood: [clay(DROP, P.clay), gloss('M8.4 14.8c.1 1.7 1 2.8 2.6 3.2', 1.5), line('M12.6 10.8v5M10.1 13.3h5', P.cream, 1.7)],
   ear: [clay('M6 10.4A6.6 6.6 0 0 1 19 9.6c.2 3-1.4 4.4-2.8 6c-1 1.3-.6 5.6-4.4 5.6c-2.4 0-3.6-1.6-3.6-3.4', SKIN), line('M9.2 10.4c0-4 6.6-4.2 6.6-.4c0 2.8-3 2.6-3 5', P.wood, 1.7), tube('M2.4 7.6c-.5 1.9-.5 3.9 0 5.8', P.cyan, 1.7)],
   care: [clay('M12 11.4C8.4 9 6.8 7.2 6.8 5.2a2.7 2.7 0 0 1 5.2-1a2.7 2.7 0 0 1 5.2 1c0 2-1.6 3.8-5.2 6.2z', P.magenta), clay('M2.6 11.6a1.5 1.5 0 0 1 2.8-.4l2 3.4l3.4 1.6v5H7.6C4.4 19.4 2.8 16 2.6 11.6zM21.4 11.6a1.5 1.5 0 0 0-2.8-.4l-2 3.4l-3.4 1.6v5h3.2c3.2-1.8 4.8-5.2 5-9.6z', SKIN)],
+  // A second heart: a small one beating beside yours, its wires plugged in.
+  heart2: [tube('M7.6 7.6V3.4M11.6 7V2.8', P.steelLight, 1.8), clay('M9.6 20.4C5 17 2.8 14.3 2.8 11.4A3.7 3.7 0 0 1 9.6 9.6a3.7 3.7 0 0 1 6.8 1.8C16.4 14.3 14.2 17 9.6 20.4z', P.clay), gloss('M5.4 11.6c.1-1 .6-1.7 1.5-1.9', 1.4), clay('M17.2 13.4c-2.5-1.9-3.7-3.3-3.7-4.9a2 2 0 0 1 3.7-1a2 2 0 0 1 3.7 1c0 1.6-1.2 3-3.7 4.9z', PINK)],
+  headset: [tube('M4.8 13.4V12a7.2 7.2 0 0 1 14.4 0v1.4', P.steelLight, 2.4), tube('M18.8 18.6c-.4 1.8-2.2 2.4-4.6 2.4', P.steel, 1.7), clay(B(2.6, 12.2, 5, 7.6, 1.8), P.tealLight), clay(B(16.4, 12.2, 5, 7.6, 1.8), P.tealLight), clay(O(13, 20.8, 1.5), P.amber)],
+  // A raised barrier: the way is open (gatecrash.exe).
+  opengate: [tube('M3.4 21h17.2', P.plumLight, 2), tube('M8 13.4L20.2 4', P.cream, 5), line('M11.2 8.4l2.6 3.4M15.4 5.2l2.6 3.4', P.teal, 2.6), clay(B(3, 10, 7.6, 10.6, 1.8), P.steel), clay(O(6.8, 14, 2.3), P.mint)],
+  mesh: [clay(SHIRT, P.steelLight), line('M8 12.6h8M8 15.4h8M8 18.2h8M10.4 9.6v10M13.6 9.6v10', P.tealDark, 1.1), line('M5.2 7.6l1.6 2.6M18.8 7.6l-1.6 2.6', P.cyan, 1.3)],
   heart: [clay(HEART, PINK), gloss('M6.2 9.6c.1-1.2.8-2 1.9-2.2', 1.5)],
   magnet: [clay('M3.4 4h5.2v8.4a3.4 3.4 0 0 0 6.8 0V4h5.2v8.4a8.6 8.6 0 0 1-17.2 0z', P.clay), flat('M3.2 3.8h5.6v4.2H3.2zM15.2 3.8h5.6v4.2h-5.6z', P.steelLight), gloss('M5.4 12.6c.2 2 1.2 3.4 2.8 4.4', 1.4)],
   fire: [clay('M12.4 1.8c.6 3.6 6.8 6 6.8 12a7.2 7.2 0 0 1-14.4 0c0-3 1.6-4.8 3-6.6c.6 1.2 1.2 1.8 2.2 2.2c-.2-3 .6-5.6 2.4-7.6z', P.room), clay('M12.2 11c.4 1.8 3 2.8 3 5.4a3.2 3.2 0 0 1-6.4 0c0-2.2 2.2-3 3.4-5.4z', P.bulb)],

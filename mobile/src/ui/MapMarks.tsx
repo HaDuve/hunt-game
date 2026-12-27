@@ -82,6 +82,7 @@ export const MARK_CARD = {
   riding: (to: string): HintBody => ({ title: t('You, on the move'), sub: t('Heading to {0}', to), icon: 'hacker', tone: T.amber, text: t('Where you are on the trip. You step out at the gold pin.') }),
   station: (name: string): HintBody => ({ title: t('Metro station'), sub: name, icon: 'metro', tone: K.metro, text: t('Ride the pale line to any other district with a station. Quicker than walking the roads.') }),
   barrier: (kind: Barrier, a: string, b: string): HintBody => ({ title: BARRIER_CARD[kind].title, sub: t('{0} ⟷ {1}: no way across', a, b), icon: 'fence', tone: T.ink2, text: BARRIER_CARD[kind].text }),
+  shut: (a: string, b: string, till: string): HintBody => ({ title: t('Road shut'), sub: t('{0} ⟷ {1}: opens at {2}', a, b, till), icon: '🚧', tone: T.danger, text: t('A speedhunt is on. Until it ends, no road, metro or van leaves any district.') }),
   tag: (icon: string, label: string, name: string): HintBody => ({ title: label, sub: name, icon, tone: icon === 'shield' ? T.danger : T.ink, text: TAG_TEXT[icon] }),
   nemesis: (name: string, who: string): HintBody => ({ title: who, sub: t('Your nemesis · patrols {0}', name), icon: 'skull', tone: T.coral, text: t('The hunter who caught you before starts the run here. They remember how you play.') }),
   friends: (name: string): HintBody => ({ title: t('Friends live here'), sub: name, icon: 'star', tone: T.mint, text: t('Contacts you made on earlier runs. They can hide you, feed you or point the way.') }),

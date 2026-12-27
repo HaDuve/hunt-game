@@ -37,8 +37,8 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
-import { glide, threat } from './simCore';
+import { shutIn, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
+import { glide, hhmm, roadsShut, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
 import { JOKER_FX } from './jokers';
@@ -86,6 +86,8 @@ const freshState = () => ({
   gpsCache: null as { key: string; at: Pos; path: Pos[] } | null,
   sleepAlpha: 0,
   sleepAt: 0,
+  /** Whether a speedhunt's barriers let you through, and since when (wall clock ms). */
+  gate: { open: false, at: -1e9 },
   /** How far the lid is up (0..1) and over which edge; eased per frame. One dumpster at a time: yours. */
   /** The way down or up the metro steps you are drawn on. */
   onSteps: null as Onboard | null,
@@ -843,11 +845,11 @@ function headBeams(veh: Vehicle): LightSource[] {
   return [{ x: p.x + ux * a, y: p.y + uy * a, r: veh.kind === 'bike' ? TRAFFIC_LOOK.beamR * 0.6 : TRAFFIC_LOOK.beamR, k: TRAFFIC_LOOK.beamK, kind: 'lamp' }];
 }
 /** A road out (QA notes): a New York style street sign on a pole, green with a white rim, and an arrow that points the
- *  way the road leads on screen. */
-function gateSign(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number) {
+ *  way the road leads on screen. In a speedhunt it says until when the road is shut, in danger red, without the arrow. */
+function gateSign(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, shutTill: string | null) {
   const side = (Object.keys(d.gates) as Side[]).find((k) => GATES[k].some((c) => c.x === x && c.y === y));
   if (!side) return;
-  const to = CITY[d.gates[side]!];
+  const to = CITY[d.gates[side]!], shut = shutTill !== null;
   const o = OUTWARD[side];
   const p = toScreen(v, x + 0.5 - o.x * GATE_POLE.back, y + 0.5 - o.y * GATE_POLE.back), q = toScreen(v, x + 0.5 + o.x * 0.65, y + 0.5 + o.y * 0.65);
   const ang = Math.atan2(q.y - p.y, q.x - p.x);
@@ -856,16 +858,17 @@ function gateSign(ctx: CanvasRenderingContext2D, v: View, d: District, x: number
   ctx.strokeStyle = dollhouse() ? '#4c3f68' : '#4a515c'; ctx.lineWidth = Math.max(2, v.tw * 0.025);
   ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - h); ctx.stroke();
   ctx.font = `800 ${fs}px system-ui, sans-serif`;
-  const label = `${to.icon} ${to.name.toUpperCase()}`;
-  const tw = artOn() ? labelWidth(ctx, label, fs) : ctx.measureText(label).width, aw = ph; // the arrow gets a square at the end of the plate
+  const label = shut ? `🚧 ${t('Closed till {0}', shutTill).toUpperCase()}` : `${to.icon} ${to.name.toUpperCase()}`;
+  const tw = artOn() ? labelWidth(ctx, label, fs) : ctx.measureText(label).width, aw = shut ? 0 : ph; // the arrow gets a square at the end of the plate
   const w = tw + aw + ph * 0.8, x0 = p.x - w / 2, y0 = p.y - h - ph;
   const doll = dollhouse(); // plum enamel with a cyan line and cream letters: the same board as the city's neon
   ctx.fillStyle = doll ? '#2a2042' : '#0f6b3c';
   roundRect(ctx, x0, y0, w, ph, ph * (doll ? 0.3 : 0.14)); ctx.fill();
-  ctx.strokeStyle = doll ? NEON.cyan : '#fff'; ctx.lineWidth = Math.max(1, ph * 0.07);
+  ctx.strokeStyle = shut ? NEON.danger : doll ? NEON.cyan : '#fff'; ctx.lineWidth = Math.max(1, ph * (shut ? 0.1 : 0.07));
   roundRect(ctx, x0 + ph * 0.09, y0 + ph * 0.09, w - ph * 0.18, ph - ph * 0.18, ph * (doll ? 0.22 : 0.08)); ctx.stroke();
   ctx.fillStyle = doll ? '#fff4e2' : '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   if (artOn()) drawLabel(ctx, label, x0 + ph * 0.4, y0 + ph / 2 + 1, y0 + ph / 2, fs); else ctx.fillText(label, x0 + ph * 0.4, y0 + ph / 2 + 1);
+  if (shut) { ctx.restore(); return; }
   // The arrow: a shaft and a head, turned the way the road goes.
   const ax = x0 + w - ph * 0.3 - aw / 2, ay = y0 + ph / 2, L = aw * 0.36;
   ctx.translate(ax, ay); ctx.rotate(ang);
@@ -1605,6 +1608,31 @@ function hunterLevel(s: SimState, h: Hunter): { pos: Pos; h: number } {
   const h0 = h.z ? roofStoreys(R, c.from) : 0, h1 = c.z ? roofStoreys(R, c.to) : 0;
   return between(c.from, c.to, h0, h1, k, 'climb');
 }
+/** Half a barrier's width, in cells. */
+const BARRIER_HALF = 0.42;
+/** Where a speedhunt's barriers stand in a district: the middle (cells) and the way the planks run. `open` 0..1 swings each
+ *  on one end, out of the district (at the metro: off the stairs), till the way is clear. */
+export function roadblocks(d: District, g: { rows: readonly string[]; CW: number; CH: number }, open = 0): { x: number; y: number; ax: number; ay: number }[] {
+  const at = Object.keys(d.gates).flatMap((side) => GATES[side as Side].map((c) => { const o = OUTWARD[side as Side]; return { x: c.x + 0.5 - o.x * 0.2, y: c.y + 0.5 - o.y * 0.2, o }; }));
+  if (d.hasSubway) for (let y = 0; y < g.CH; y++) { const x = g.rows[y].indexOf('S'); if (x >= 0) at.push({ x: x + 0.5, y: y + 0.93, o: { x: 0, y: 1 } }); }
+  const c = Math.cos(open * SWING), k = Math.sin(open * SWING);
+  return at.map(({ x, y, o }) => {
+    const wx = Math.abs(o.y), wy = Math.abs(o.x), ax = wx * c + o.x * k, ay = wy * c + o.y * k;
+    return { x: x + (ax - wx) * BARRIER_HALF, y: y + (ay - wy) * BARRIER_HALF, ax, ay };
+  });
+}
+/** How far a barrier swings open (radians), and how long it takes (ms). */
+const SWING = 1.45, SWING_MS = 450;
+/** The same barrier in the classic look: two striped planks on posts, a lamp at each end. */
+function plainBarrier({ x, y, ax, ay }: { x: number; y: number; ax: number; ay: number }, open: boolean, on: boolean): VehBox[] {
+  const lamp = open ? NEON.mint : NEON.danger;
+  const box = (u0: number, u1: number, w: number, b: number, h: number, c: string, glow?: string): VehBox => {
+    const at = (u: number, q: number) => ({ x: x + u * ax - q * ay, y: y + u * ay + q * ax });
+    return { q: [at(u0, -w), at(u1, -w), at(u1, w), at(u0, w)], b, h, top: c, side: c, glow };
+  };
+  const planks = [0.35, 0.85].flatMap((b) => Array.from({ length: 7 }, (_, i) => box(-0.42 + i * 0.12, -0.3 + i * 0.12, 0.02, b, 0.32, i % 2 ? '#f4f4f0' : '#ff7a1f')));
+  return [...planks, ...[-0.32, 0.32].flatMap((u) => [box(u - 0.025, u + 0.025, 0.05, 0, 1.2, '#5a6172'), box(u - 0.04, u + 0.04, 0.04, 1.2, 0.2, on ? lamp : '#3a3148', on ? lamp : undefined)])];
+}
 /** The backdoor in the classic look, as plain boxes: a frame, the light behind it, the leaf on its hinge (and a shed). */
 function plainDoor(D: Backdoor, open: number, way: boolean): VehBox[] {
   const w = DOOR.half, H = DOOR.h / STOREY, a = open * 1.75, at = (out: number, u: number) => ({ x: D.x + D.nx * out + D.ny * u, y: D.y + D.ny * out + D.nx * u });
@@ -1667,6 +1695,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw * 0.5 && p.y < v.h + v.tw * 3;
   };
   const sprites: Sprite[] = [];
+  // With gatecrash.exe running the barriers let you through: they swing open, their lamps turn mint and the signs name the next district again.
+  const barred = roadsShut(s) && !v.scene && !v.over, shutTill = barred && shutIn(s) ? hhmm(s.speed!.hunt!.until) : null;
   for (let k = 0; k < g.CW + g.CH - 1; k++)
     for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
       const y = k - x;
@@ -1675,7 +1705,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       if (lid && LID_HIDES.has(tm) && !lid.has({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE })) continue;
       // The geometry is already on the GPU; only the walls-down factors and the gate signs are worked out here.
       if (tm === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, tm !== '#', storiesAt(d, x, y));
-      else if (tm === 'G' && !indoors && !v.scene && !v.over) sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
+      else if (tm === 'G' && !indoors && !v.scene && !v.over) sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y, shutTill) });
     }
   // Roof gear without 3D (decision 174): ladders as two rails up the wall, cables as a sagging line between masts.
   // Ladders (decision 177): safety yellow over a near-black outline, so they stand out on every wall; at night their
@@ -1858,6 +1888,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       const air = b.z > 0.95, a = Math.atan2(b.y - f.cell.y - 0.5, b.x - f.cell.x - 0.5);
       fowl.push({ x: b.x, y: b.y, z: b.z, dir: air ? a + Math.PI / 2 : (b.face < 0 ? Math.PI * 0.75 : -Math.PI / 4) + a * 0.25, flap: b.flap, peck: b.peck, alpha: fa });
     } else sprites.push({ depth: b.x + b.y + (b.z > 0.3 ? 1 : 0), draw: () => { ctx.save(); ctx.globalAlpha = fa; pigeon(ctx, v, b, now); ctx.restore(); } });
+  }
+  // A speedhunt shuts every way out: a barrier across each road at its mouth, and one before the metro stairs.
+  const blocks: VehBox[] = [], passes = barred && !shutTill;
+  if (RS.gate.open !== passes) RS.gate = { open: passes, at: barred ? now : -1e9 };
+  const swung = v.calm ? 1 : ease(2, Math.min(1, (now - RS.gate.at) / SWING_MS));
+  if (barred && !lid && !s.travel) for (const b of roadblocks(d, g, passes ? swung : 1 - swung)) {
+    if (!inView(Math.floor(b.x), Math.floor(b.y))) continue;
+    if (L) sig.roadblock(L, b, passes, now, !!v.calm); else blocks.push(...plainBarrier(b, passes, (now / 420) % 1 < 0.58));
   }
   let doorBoxes: VehBox[] | null = null;
   // The backdoor itself, in the wall by the exit, from the moment you have seen it (endfilm.ts).
@@ -2104,6 +2142,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Traffic (decision 188): cars, taxis, vans and bikes on the streets, with their lights on at night.
   const vehs3: VehFrame[] = [], vans: Van[] = [], modelVans = dollhouse();
   if (doorBoxes) vehs3.push({ parts: doorBoxes, alpha: 1 });
+  if (blocks.length) vehs3.push({ parts: blocks, alpha: 1 });
   if (!s.travel && s.traffic?.d === s.d) for (const veh of s.traffic.cars) {
     if (!inLid(veh.pos)) continue;
     const fa = fadeOf(`v${veh.id}`, seen(veh.pos), now, dtMs) * vehFade(s.d, veh, s.t);

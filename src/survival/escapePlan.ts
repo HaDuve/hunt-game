@@ -3,6 +3,7 @@
 import { CITY } from './city';
 import { routeToward } from './gpsRoute';
 import { SPEED, START, SURVIVE_DAYS, DAY, TRAVEL_MIN, type SimState, doorIn, doorLead, exitOpen, shardsNeeded } from './sim';
+import { hhmm } from './simCore';
 import { t } from './i18n';
 import type { Pos } from './world';
 
@@ -21,7 +22,6 @@ export function wayToDoor(s: SimState): number | null {
 export type PlanStep = { id: 'key' | 'door' | 'trail'; icon: string; text: string; done: boolean; /** Helps, but you can leave without it. */ extra?: boolean };
 /** `leave`: when to set off on foot to be there as it opens, once that is within a day ("06:40"). */
 export type EscapePlan = { open: boolean; left: number; steps: PlanStep[]; way: number | null; leave: string | null; go: { d: number; at: Pos } | null };
-const hm = (tm: number) => { const m = ((Math.floor(tm) % DAY) + DAY) % DAY; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 export function escapePlan(s: SimState): EscapePlan {
   const e = s.exit, lead = doorLead(s), need = shardsNeeded(s) - s.runner.clues, name = CITY[e.d].name, open = exitOpen(s), left = doorIn(s), way = wayToDoor(s);
   const steps: PlanStep[] = [
@@ -33,7 +33,7 @@ export function escapePlan(s: SimState): EscapePlan {
   else if (lead === 'found' && !s.rpg?.lockdown) steps.push({ id: 'trail', icon: 'mask', done: false, extra: true, text: t('Lay a false trail: finish a jack-in outside {0}', name) });
   return {
     open, left, steps, way,
-    leave: way !== null && !open && left <= DAY && way < left ? hm(START + SURVIVE_DAYS * DAY - way) : null,
+    leave: way !== null && !open && left <= DAY && way < left ? hhmm(START + SURVIVE_DAYS * DAY - way) : null,
     go: lead === 'lost' ? null : { d: e.d, at: lead === 'found' ? e.at : e.hint ?? e.at },
   };
 }

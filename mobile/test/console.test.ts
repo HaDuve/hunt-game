@@ -57,6 +57,21 @@ describe('the console leads with one thing', () => {
   });
 });
 
+describe('a speedhunt has its own row', () => {
+  const on = (target: 'you' | number, heard: boolean) => { g.s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target, d: g.s.d, since: g.s.t, until: 18 * 60 + 40, used: 2, hits: 0, next: 1e9, heard } }; };
+  it('not there while none is on', () => { expect(text(board())).not.toMatch(/Speedhunt/); });
+  it('counts the pings and says when the roads open, not who it is after', () => {
+    on('you', false);
+    const out = text(board());
+    expect(out).toContain('Speedhunt: ping 2/4'); expect(out).toContain('till 18:40'); expect(out).not.toMatch(/After/);
+    expect(allReadouts(g)[0].title).toBe('Speedhunt: ping 2/4');
+  });
+  it('says who once you have heard it', () => {
+    on('you', true); expect(text(board())).toContain('After you');
+    on(0, true); expect(text(board())).toContain(`After ${g.s.rivals![0].name}`);
+  });
+});
+
 describe('the outfit badge alone says whether you are hidden', () => {
   it('red when they know the look, and a different colour for each other state that differs', () => {
     g.s.runner.look = 'worker'; g.s.knownLook = 'worker';

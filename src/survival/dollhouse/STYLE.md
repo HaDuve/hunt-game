@@ -259,7 +259,7 @@ Hacks, signals, weather and the big moments. Street effects are things in the 3D
 | Paint lies on the street | Ground marks go under people and dim behind walls. Nothing is drawn over a face |
 | Ink edge, one bevel, one light | Every mark has an ink edge and is lit from the upper left, like the props. Toys are about as wide as your shoulders, so they read on a phone |
 | Your marker is ours | A turned clay arrow with a cream collar, never a crystal. Mint: safe, amber: watched, red: hunted |
-| Red means a hunter knows something | The ping, a chase, a hunter's sign. A hack may use its own red only on its toy, never on a ring in the street |
+| Red means a hunter knows something | The ping, a chase, a hunter's sign, a speedhunt's barriers and its row on the console (red until you know it is after somebody else). A hack may use its own red only on its toy, never on a ring in the street |
 | People who are not there are projections | Decoy, ping suspect, traced hunters: one colour, scan lines, no shadow |
 | Air is made of balls | Smoke, steam and dust are solid billows that swell and shrink. Rain is fat drops. The front of a cloud stays see-through so you find yourself |
 | Big moments are signs and toys | Sticker letters with an ink edge, enamel plates, clay confetti, marquee lamps for epic finds. Reduced motion keeps the sign and drops the throw |

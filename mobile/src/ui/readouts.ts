@@ -11,6 +11,8 @@ import { fmtLeft } from '../game/timeLeft';
 import type { HintBody } from './hint';
 import { districtCard } from './MapHotspots';
 import { T, needTone } from './theme';
+import { speedSeen } from '../../../src/survival/speedHunt';
+import { hhmm } from '../../../src/survival/simCore';
 
 type Card = Exclude<HintBody, string>;
 /** `label`: what a screen reader says for it. */
@@ -102,6 +104,21 @@ export function ping(s: Game['s']): Readout & { state: 'fired' | 'soon' | 'calm'
   };
 }
 
+/** A speedhunt: the ping it is on, how long the roads stay shut, and who it is after once you know. Null while none is on. */
+export function speedhunt(s: Game['s']): (Readout & { ping: number; value: string; who: string | null }) | null {
+  const h = speedSeen(s);
+  if (!h) return null;
+  const you = h.target === 'you', who = you ? t('After you') : h.name ? t('After {0}', h.name) : null, title = t('Speedhunt: ping {0}/{1}', h.ping, h.of);
+  return {
+    icon: '🚧', tone: who && !you ? T.amber : T.danger, title, who, ping: h.ping, value: t('till {0}', hhmm(h.until)), sub: t('Roads open at {0}', hhmm(h.until)), label: [title, who, t('roads open at {0}', hhmm(h.until))].filter(Boolean).join(', '),
+    text: you ? t('They are after you. No road, metro or van gets you out. Move after every ping, change clothes and hide.')
+      : h.name ? t('They are after {0}, not you. Still, no road, metro or van gets you out.', h.name)
+      : t('They hunt one hacker, and it could be you. No road, metro or van gets you out. Move after every ping.'),
+  };
+}
+/** The ping cell stays off the board during a speedhunt: the sweep of the whole city waits until it is over. */
+export const pingShown = (s: Game['s'], p: ReturnType<typeof ping>) => !speedSeen(s) || !(p.state === '' || p.state === 'soon');
+
 // ---------- the foot line ----------
 /** Hacks that end within 10 seconds. */
 const SHORT_HACKS: ReadonlySet<Joker> = new Set<Joker>(['adrenaline', 'flashbang', 'caltrops']);
@@ -131,7 +148,7 @@ export function foot(g: Game) {
 
 /** Everything the console shows, in the order it shows it: the card behind a tap on it, and behind a button in the log. */
 export function allReadouts(g: Game): Readout[] {
-  const s = g.s, f = foot(g);
-  return [outfit(s), ...needs(g), ping(s), wanted(s), shards(s), door(s), ...(f ? [...f.hacks, f.coverCard, f.level, f.breathCard] : [])]
+  const s = g.s, f = foot(g), sh = speedhunt(s), pg = ping(s);
+  return [...(sh ? [sh] : []), outfit(s), ...needs(g), ...(pingShown(s, pg) ? [pg] : []), wanted(s), shards(s), door(s), ...(f ? [...f.hacks, f.coverCard, f.level, f.breathCard] : [])]
     .map(({ icon, tone, title, sub, text, label }) => ({ icon, tone, title, sub, text, label }));
 }

@@ -62,9 +62,9 @@ export type StatKey = 'face' | 'cool' | 'crowd' | 'lungs' | 'camel' | 'charm' | 
 /** One-of-a-kind implants: offered only at their tier, held once, each bends one rule of the game. */
 export type UniqueKey =
   // Rare: a rule of yours, bent.
-  | 'afterimage' | 'smokegland' | 'forager' | 'shadow' | 'cortex' | 'synthgut' | 'mirrorn' | 'policeband'
+  | 'afterimage' | 'smokegland' | 'forager' | 'shadow' | 'cortex' | 'synthgut' | 'mirrorn' | 'policeband' | 'secondheart'
   // Epic: a rule of theirs, broken.
-  | 'camo' | 'reflex' | 'breaker' | 'compiler' | 'chameleon' | 'kingpin' | 'echo'
+  | 'camo' | 'reflex' | 'breaker' | 'compiler' | 'chameleon' | 'kingpin' | 'echo' | 'faraday'
   // Legendary: another game.
   | 'nullsig' | 'phantom' | 'lazarus' | 'godeye' | 'overclock' | 'midas' | 'hypno';
 export type SkillKey = StatKey | UniqueKey;
@@ -105,6 +105,7 @@ export const SKILLS: Record<SkillKey, SkillDef> = localize({
   synthgut: uniq('🥫', 'synthgut', 'runner', 1, `Thirst and hunger never drop below ${IMPLANT_FX.synthgut.floor}%`),
   mirrorn: uniq('🪞', 'mirrorn', 'talker', 1, 'Every chat you land warms them twice as much: friends in one, loyal in two'),
   policeband: uniq('📻', 'policeband', 'tech', 1, 'You always hear the hunters\' radio'),
+  secondheart: uniq('🫀', 'secondheart', 'runner', 1, 'During a speedhunt, sprinting costs no breath'),
   // ----- Epic: a rule of theirs, broken -----
   camo: uniq('🫣', 'camo', 'ghost', 2, 'Disguised and standing still, no hunter can notice you at all'),
   reflex: uniq('⚡', 'reflex', 'runner', 2, `Hunters chasing you run ${pct(1 - IMPLANT_FX.reflex.slow)} slower`),
@@ -113,6 +114,7 @@ export const SKILLS: Record<SkillKey, SkillDef> = localize({
   chameleon: uniq('🧥', 'chameleon', 'ghost', 2, 'Hunters can never hold a description of your outfit (hacker gear still shows)'),
   kingpin: uniq('👑', 'kingpin', 'talker', 2, `No local ever calls the corp on you, and chats land ${pct(IMPLANT_FX.kingpin.odds)} more often`),
   echo: uniq('🎭', 'echo', 'tech', 2, 'Every other ping hits a ghost echo of you somewhere else in the district'),
+  faraday: uniq('mesh', 'faraday', 'tech', 2, 'Every other speedhunt ping on you finds nothing'),
   // ----- Legendary: another game -----
   nullsig: uniq('🔋', 'nullsig', 'tech', 3, 'No ping ever finds you again'),
   phantom: uniq('👁', 'phantom', 'ghost', 3, `Disguised, hunters notice you from ${pct(IMPLANT_FX.phantom.notice)} less far, and close calls pay triple`),
@@ -126,9 +128,11 @@ export const SKILL_KEYS = Object.keys(SKILLS) as SkillKey[];
 /** The stacking implants, and the one-of-a-kind ones by tier. */
 export const STAT_KEYS = SKILL_KEYS.filter((k) => !SKILLS[k].tier) as StatKey[];
 export const UNIQUE_KEYS = SKILL_KEYS.filter((k) => SKILLS[k].tier) as UniqueKey[];
+/** The implants against a speedhunt: on offer once one has got you (meta.ts `speedKit`). */
+export const SPEED_IMPLANTS: UniqueKey[] = ['secondheart', 'faraday'];
 export const isUnique = (k: SkillKey): k is UniqueKey => !!SKILLS[k].tier;
 /** What tag each perk and joker counts toward. */
-export const PERK_TAG: Partial<Record<PerkKey, Tag>> = { bottle: 'runner', burner: 'tech', safehouse: 'talker', gobag: 'ghost', pockets: 'tech', streetsmarts: 'talker', lightfeet: 'runner', jammer: 'tech', transit: 'ghost', hobo: 'ghost', speedhack: 'tech' };
+export const PERK_TAG: Partial<Record<PerkKey, Tag>> = { bottle: 'runner', burner: 'tech', safehouse: 'talker', gobag: 'ghost', pockets: 'tech', streetsmarts: 'talker', lightfeet: 'runner', jammer: 'tech', transit: 'ghost', hobo: 'ghost', speedhack: 'tech', bosstap: 'tech' };
 export const JOKER_TAG = Object.fromEntries(Object.entries(JOKER_DEFS).map(([j, d]) => [j, d.tag])) as Record<Joker, Tag>;
 
 export type Offer = { key: SkillKey; rarity: Rarity };
@@ -192,7 +196,7 @@ export type Rpg = {
 /** XP each deed pays (owner QA, Dec 2026: "levelups are roughly happening every 30 seconds", risky and cool things pay
  *  more than mundane and easy ones). Mundane deeds (`MUNDANE`) pay little and wear off when repeated; risky ones
  *  (`RISKY`, plus close calls and chase grades) pay most, and only they ride the cover streak. */
-export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, door: 90, shard: 180, dawn: 70, jack: 100, contract: 45, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120, arcade: 15 };
+export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, door: 90, speedhunt: 120, shard: 180, dawn: 70, jack: 100, contract: 45, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120, arcade: 15 };
 export type XpSrc = keyof typeof XP | 'close' | 'grade' | 'datatape';
 export const MUNDANE: readonly XpSrc[] = ['chat', 'friend', 'loyal', 'look', 'vault', 'deal', 'rumour'];
 export const RISKY: readonly XpSrc[] = ['close', 'grade', 'jack', 'lift', 'shard'];
@@ -314,8 +318,12 @@ export function settleLevel(s: SimState) {
 }
 /** Do hacks you run always come back (Burner deck perk, Self-compiling deck implant)? */
 export const hacksRecharge = (s: SimState) => s.perks.includes('burner') || implant(s, 'compiler');
-/** Implants that would do nothing in this run: once your hacks never burn, the ones that stop them burning. */
-const pointless = (s: SimState, k: SkillKey) => (k === 'mirror' || k === 'compiler') && hacksRecharge(s);
+/** Implants that would do nothing in this run: once your hacks never burn, the ones that stop them burning; once no ping
+ *  finds you or sprinting is free, the ones that do the same for a speedhunt only. */
+const pointless = (s: SimState, k: SkillKey) => ((k === 'mirror' || k === 'compiler') && hacksRecharge(s))
+  || (k === 'faraday' && implant(s, 'nullsig')) || (k === 'secondheart' && implant(s, 'overclock'));
+/** Not yours to find yet. */
+const lockedImplant = (s: SimState, k: UniqueKey) => SPEED_IMPLANTS.includes(k) && !s.setup.speedKit;
 /** The three implants on offer for the next banked level-up (rolled once, kept until you pick). Each card rolls a tier
  *  first (on `OFFER_WEIGHT`); from Rare up it is often a one-of-a-kind implant of that tier you don't hold yet, else a
  *  stat implant at that tier's strength. No implant shows twice in one offer, nor more than one epic-or-better card,
@@ -333,7 +341,7 @@ export function skillOffer(s: SimState): Offer[] | null {
     // At most one epic-or-better card per ordinary offer: a second one comes down to rare.
     if (!floor && rarity >= 2 && out.some((o) => o.rarity >= 2)) rarity = 1;
     let key: SkillKey | null = null;
-    if (rarity > 0 && rpgRand(rp) < UNIQUE_CHANCE[rarity]) key = draw(UNIQUE_KEYS.filter((k) => SKILLS[k].tier === rarity && !rp.skills[k] && free(k)));
+    if (rarity > 0 && rpgRand(rp) < UNIQUE_CHANCE[rarity]) key = draw(UNIQUE_KEYS.filter((k) => SKILLS[k].tier === rarity && !rp.skills[k] && !lockedImplant(s, k) && free(k)));
     if (!key) {
       const open = STAT_KEYS.filter((k) => free(k) && (rp.skills[k] ?? 0) < SKILLS[k].cap - 1e-9);
       key = draw(open.length ? open : STAT_KEYS.filter(free));
