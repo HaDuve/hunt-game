@@ -28,7 +28,7 @@ import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject,
 import {
   CLUES, JACK, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
-  colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
+  colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
@@ -36,7 +36,7 @@ import { glide } from '../../../src/survival/simCore';
 import { jackedIn } from '../../../src/survival/booth';
 import { pillFull } from './pill';
 import { radarFrame, radarLabels } from './radar';
-import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
+import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
@@ -297,6 +297,8 @@ export class Game {
   /** The hack picked out on the sheet. `swap` is the new hack (its place in the draft) you chose with a full deck: the
    *  hack picked out in the hand is then the one it replaces (decision 215). */
   jSel: { kind: 'hand' | 'draft'; i: number; swap?: number } | null = null;
+  /** The hacks picked to upload (places in the hand), in the order you tapped them. */
+  jUp: number[] = [];
   /** When the sheet last asked which hack to replace: a double tap never answers it. */
   private swapSince = -1e9;
   tip: { key: string; at: () => Pos } | null = null;
@@ -861,10 +863,17 @@ export class Game {
     sfx.sfx('cards');
     if (this.jOpen || this.lvl || this.trade || inputLocked(this.s) || this.s.result) return;
     this.jOpen = true;
-    this.jSel = this.s.draft ? { kind: 'draft', i: 0 } : this.s.jokers.length ? { kind: 'hand', i: 0 } : null;
+    this.jSel = this.s.draft ? { kind: 'draft', i: 0 } : null;
+    this.jUp = this.uploading();
     this.emit();
   }
-  closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; this.emit(); }
+  /** The hacks already on their way, as places in the hand: the one uploading now, then the rest in order. */
+  private uploading(): number[] {
+    const out: number[] = [];
+    for (const j of this.s.upload?.queue ?? []) { const i = this.s.jokers.findIndex((k, at) => k === j && !out.includes(at)); if (i >= 0) out.push(i); }
+    return out;
+  }
+  closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; this.jUp = []; this.emit(); }
   /** The screen has room for a busy screen (a level-up, the joker draft, the new-day card): in a run, on foot, nothing
    *  else mid-beat (a tip, a cut-scene, a trip, the catch). What's going on in the street is the busy queue's part. */
   stageFree() {
@@ -1030,7 +1039,20 @@ export class Game {
     // Choosing what to replace stays that until you go back to the new hacks.
     const swap = kind === 'hand' ? this.jSel?.swap : undefined;
     this.jSel = swap === undefined ? { kind, i } : { kind, i, swap };
+    // Back to the new hacks: what you picked to upload is off again, what was already on its way stays.
+    if (kind === 'draft') this.jUp = this.uploading();
     sfx.tick(0.8); this.emit();
+  }
+  /** A press on a hack in your hand: it joins the upload as the last one, and a second press takes it out again. */
+  toggleUpload(i: number) {
+    const s = this.s, j = s.jokers[i];
+    if (!j) return;
+    const on = this.jUp.includes(i);
+    // A burner deck keeps its hacks and recharges them: the same one can't go twice.
+    if (!on && (jokerWait(s, j) > 0 || (hacksRecharge(s) && this.jUp.some((k) => s.jokers[k] === j)))) { sfx.sfx('locked'); if (!s.draft) this.jSel = { kind: 'hand', i }; this.emit(); return; }
+    this.jUp = on ? this.jUp.filter((k) => k !== i) : [...this.jUp, i];
+    this.jSel = s.draft && !this.jUp.length ? { kind: 'draft', i: 0 } : { kind: 'hand', i };
+    sfx.tick(on ? 0.6 : 0.9 + 0.1 * this.jUp.length); this.emit();
   }
   /** Leave the new hacks and keep the deck as it is (a full deck, decision 215). */
   skipDraft() {
@@ -1040,9 +1062,8 @@ export class Game {
   }
   confirmJoker() {
     const sel = this.jSel, s = this.s;
-    if (!sel) return;
     // Taking a new joker closes the menu; the joker button glows a moment to show where it went (playtest feedback).
-    if (s.draft && (sel.kind === 'draft' || sel.swap !== undefined)) {
+    if (s.draft && sel && (sel.kind === 'draft' || sel.swap !== undefined)) {
       if (sel.kind === 'draft' && deckFull(s)) {
         this.jSel = { kind: 'hand', i: 0, swap: sel.i }; this.swapSince = this.frameNow;
         sfx.tick(1); this.emit();
@@ -1054,15 +1075,22 @@ export class Game {
       this.closeJokers();
       return;
     }
-    const j = s.jokers[sel.i];
-    useJoker(s, sel.i);
+    if (!this.jUp.length && !s.upload) { sfx.sfx('locked'); return; }
+    queueUpload(s, this.jUp.map((i) => s.jokers[i]));
+    if (s.upload) { sfx.sfx('confirm'); sfx.buzz(20); if (this.speed === 0) this.speed = 1; } else sfx.sfx('close');
     this.closeJokers();
+  }
+  /** `sec` real seconds of upload, and what the hack that lands does to the screen. */
+  uploadFrame(sec: number) {
+    const s = this.s, j = runUpload(s, sec);
+    if (!j) return;
     // The smoke bomb goes off on the street (decision 175): its pop and hiss, a hit in the hand and the pad.
-    if (j === 'smoke' && s.smoke?.at(-1)?.t === s.t) { sfx.smokeBomb(); sfx.buzz([45, 30, 18]); rumble(260, 0.8); }
+    if (j === 'smoke') { sfx.smokeBomb(); sfx.buzz([45, 30, 18]); rumble(260, 0.8); }
     // The drone's strip takes the new-day card's slot under the HUD: the card makes way and comes again once you are up.
-    if (j === 'scout' && s.scout && this.dayCard) { this.dayPending = this.dayCard.day; this.dayCard.at = -1e9; }
-    if (j === 'scout' && s.scout) { this.waypoints = []; this.droneAt = this.frameNow; sfx.whoosh(1.4); sfx.buzz([20, 40, 20]); }
-    if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; sfx.whoosh(1.2); this.emit(); }
+    if (j === 'scout' && this.dayCard) { this.dayPending = this.dayCard.day; this.dayCard.at = -1e9; }
+    if (j === 'scout') { this.waypoints = []; this.droneAt = this.frameNow; sfx.whoosh(1.4); sfx.buzz([20, 40, 20]); }
+    if (j === 'reveal') { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; sfx.whoosh(1.2); }
+    this.emit();
   }
   /** Continue from the 📡 overview: fly back in, then the clock runs again. */
   endOverview() {
@@ -1722,9 +1750,9 @@ export class Game {
       if (step && ok.length) this.selectTrade(ok[(at + step + ok.length) % ok.length]);
       return;
     }
-    if (this.jOpen && this.jSel) {
-      const list = this.jSel.kind === 'draft' ? this.s.draft ?? [] : this.s.jokers;
-      if (list.length) this.selectJoker(this.jSel.kind, (this.jSel.i + Math.sign(step) + list.length) % list.length);
+    if (this.jOpen) {
+      const at = this.jSel ?? { kind: 'hand' as const, i: -1 }, list = at.kind === 'draft' ? this.s.draft ?? [] : this.s.jokers;
+      if (list.length && step) this.selectJoker(at.kind, at.i < 0 ? (step > 0 ? 0 : list.length - 1) : (at.i + step + list.length) % list.length);
       return;
     }
     if (this.screen === 'spoils') {
@@ -2701,6 +2729,8 @@ export class Game {
         tick(s, slice);
         minutes -= slice;
       }
+      // An upload takes real seconds whatever the speed. It waits while the game stands still.
+      if (!held && this.timeScale > 0) this.uploadFrame(dtMs / 1000);
       if (Math.floor(s.t / 60) !== this.savedHour) this.saveRun();
       // Stepped out in the new district: fly back in (the departure shot in reverse).
       if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.loop?.start ?? riding.from, riding.to).dir }; sfx.whoosh(1.2); this.emit(); }
