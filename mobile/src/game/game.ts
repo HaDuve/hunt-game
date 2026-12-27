@@ -195,8 +195,10 @@ const FINGER = 22;
 export const MOUSE_PICK = { around: 8, floor: 1.5, rest: 8 };
 /** How fast the right stick, pushed all the way, scrolls a menu (points a second); a light push is slower. */
 const SCROLL_PX_S = 1500;
+/** Two taps or clicks this close together (ms) are a double one. */
+export const DOUBLE_MS = 340;
 /** What a press on the city means: a finger's tap moves or uses (whatever is under it); a mouse's left click only moves,
- *  its right click only uses (QA round 7). */
+ *  its right click only uses (QA round 7). A double left click on a person or an object is a right click on it. */
 export type TapHow = 'tap' | 'move' | 'interact';
 /** Holding the left button (QA round 7): within `stopTiles` of the hero the cursor doesn't push; from `fullTiles` on it
  *  walks at full pace. `holdMs`: how long a press must last before it steers rather than clicks. */
@@ -432,6 +434,10 @@ export class Game {
   private alertFor: unknown = null;
   /** Sprint wanted by: Shift or a controller's right trigger, a thumb held after swiping up, a double tap. Never by how far a stick is pushed (decision 204). */
   private sprintKey = false; private sprintThumb = false; private sprintTap = false; private lastTapAt = 0;
+  /** What the last left click was on: a second one right after takes its step. */
+  private clicked: { x: Thing; pt: { x: number; y: number } } | null = null;
+  /** The last double click that took a step, and whether the button is still down from it. */
+  private doubleAt = -1e9; private clickSpent = false;
   /** A level-up just landed: the joker button glows until you open it. */
   levelAt = 0;
   /** The level-up screen (decision 171): the run pauses, a burst plays, then three skills. One at a time; more wait in line. */
@@ -606,8 +612,8 @@ export class Game {
   }
   /** The mouse over the city (web): what's under it, and whether it can be acted on from here. */
   private hoverPt: { x: number; y: number } | null = null;
-  private hoverHit(): ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'rival'; id: number } | Stranger | { kind: 'spot'; p: Pos; spot: string; obj?: HitObj }) & { reach: boolean } | null {
-    const pt = this.hoverPt, s = this.s;
+  private hoverHit(pt = this.hoverPt): ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'rival'; id: number } | Stranger | { kind: 'spot'; p: Pos; spot: string; obj?: HitObj }) & { reach: boolean } | null {
+    const s = this.s;
     if (!pt || !this.started || this.screen !== 'none' || s.result || s.travel || s.scout || inputLocked(s)) return null;
     const scale = this.view.tw / 64, near = (xs: { id: number; x: number; y: number }[]) => xs.map((x) => ({ id: x.id, d: offBody(x, pt, scale) })).filter((x) => x.d <= HIT_PAD.hover * scale).sort((a, b) => a.d - b.d)[0];
     const h = near(drawnHunters);
@@ -791,18 +797,35 @@ export class Game {
     if (h?.kind === 'rival') return null;
     const goal = this.goalUnder(pt, h?.kind === 'npc' ? h.id : null);
     if (goal) return (c.m = { ...this.goalMark(goal.at), hover: true });
-    if (h?.kind === 'walker' || h?.kind === 'guest') { const m = this.markOn({ kind: h.kind, id: h.id }); if (m) return (c.m = { ...m, hover: true }); }
-    if (h?.kind !== 'hunter') for (const q of this.drawnAt(pt)) {
-      const x: Thing = q.npc ? { kind: 'npc', id: q.npc.id } : this.spotThing({ p: q.obj!.p, spot: q.obj!.spot, obj: q.obj });
-      // The mouse still rests where you clicked the ladder: that is not pointing at it again.
-      if (this.justUsed(x) && this.used?.pt && Math.hypot(pt.x - this.used.pt.x, pt.y - this.used.pt.y) < MOUSE_PICK.rest) continue;
-      const m = this.markOn(x);
-      if (m) return (c.m = { ...m, hover: true });
-    }
+    const on = this.markUnder(pt, h);
+    if (on) return (c.m = { ...on, hover: true });
     const r = s.runner, doing = r.current?.action ?? r.queue[0];
     if (r.sleep || r.hiding || r.idle || s.talk?.on || (doing && doing.kind !== 'walk')) return null;
     // Pointing at nothing: what stands right in front of you comes before what is near the cursor.
     return this.faced() ? null : (c.m = this.nearestTo(pt));
+  }
+  /** The mark on the person or object drawn right under the mouse, never on the ground itself. `h`: what the mouse is on. */
+  private markUnder(pt: { x: number; y: number }, h: ReturnType<Game['hoverHit']>): GameMark | null {
+    if (h?.kind === 'hunter' || h?.kind === 'rival') return null;
+    if (h?.kind === 'walker' || h?.kind === 'guest') { const m = this.markOn({ kind: h.kind, id: h.id }); if (m) return m; }
+    for (const q of this.drawnAt(pt)) {
+      const x: Thing = q.npc ? { kind: 'npc', id: q.npc.id } : this.spotThing({ p: q.obj!.p, spot: q.obj!.spot, obj: q.obj });
+      // The mouse still rests where you clicked the ladder: that is not pointing at it again.
+      if (this.justUsed(x) && this.used?.pt && Math.hypot(pt.x - this.used.pt.x, pt.y - this.used.pt.y) < MOUSE_PICK.rest) continue;
+      const m = this.markOn(x);
+      if (m) return m;
+    }
+    return null;
+  }
+  /** What a double click here acts on: the person or object under the mouse, or one of the crew in earshot. Null on the
+   *  ground, on yourself and on a goal's pin: a double click runs there. */
+  private clickable(pt: { x: number; y: number }): Thing | null {
+    if (this.heroUnder(pt)) return null;
+    const h = this.hoverHit(pt);
+    if (h?.kind === 'rival') return h.reach ? { kind: 'rival', id: h.id } : null;
+    if (this.goalUnder(pt, h?.kind === 'npc' ? h.id : null)) return null;
+    const on = this.markUnder(pt, h)?.on;
+    return on && on.kind !== 'goal' ? on : null;
   }
   /** The one mark on screen: the one the mouse chooses, else on what Act would do. */
   shown(now = this.frameNow): GameMark | null { return this.hoverMark(now) ?? this.mark(now); }
@@ -1247,16 +1270,21 @@ export class Game {
    *  or uses whatever is under it; a mouse splits the two, left click 'move' only goes there (a fence hopped, a dumpster
    *  peeked out of, a GPS goal walked to: all ways of going) and right click 'interact' does what the mark on screen says,
    *  wherever the mouse is (decision 212); with no mark up it only shouts to a crew member under it, never walking on bare ground. A finger that taps a thing the mark is
-   *  not on yet walks up to it and puts the mark there; the next tap takes the step. A mouse has read it on the hover mark. */
-  tap(sx: number, sy: number, how: TapHow = 'tap') {
+   *  not on yet walks up to it and puts the mark there; the next tap takes the step. A mouse has read it on the hover mark.
+   *  A double left click on a person or an object takes its step, like a right click; on the ground it runs there.
+   *  `tapNow`: when it was pressed, which a slow frame can put well before now. */
+  tap(sx: number, sy: number, how: TapHow = 'tap', tapNow = this.clk.now()) {
     const s = this.s;
     if (s.travel?.loop && this.started && how !== 'move') { this.act(); return; }
     if (s.result || s.travel || !this.started) return;
     const use = how !== 'move', go = how !== 'interact';
     // A double tap (or double left click) runs there (decision 170).
+    const first = this.clicked;
+    this.clicked = null; this.clickSpent = false;
+    // One click too many after a double one: it must not walk you off what you just started.
+    if (how === 'move' && tapNow - this.doubleAt < DOUBLE_MS) { this.clickSpent = true; return; }
     if (go) {
-      const tapNow = this.clk.now();
-      this.sprintTap = tapNow - this.lastTapAt < 340;
+      this.sprintTap = tapNow - this.lastTapAt < DOUBLE_MS;
       this.lastTapAt = tapNow;
     }
     if (this.overview) { this.endOverview(); return; }
@@ -1278,6 +1306,18 @@ export class Game {
     // Peeking out of a dumpster, any click or tap on it (or on your head) puts you back under the lid.
     if (s.runner.peek != null && this.onMyBin({ x: sx, y: sy }, how === 'tap')) { this.duck(); return; }
     if (how === 'interact' && this.takeShown()) return;
+    if (how === 'move') {
+      const pt = { x: sx, y: sy }, x = this.clickable(pt);
+      // The second click counts for what the first one was on: you set off at once, so the city has moved under the mouse.
+      if (first && this.sprintTap && (Math.hypot(sx - first.pt.x, sy - first.pt.y) <= MOUSE_PICK.rest || (x && thingKey(x) === thingKey(first.x)))) {
+        this.sprintTap = false; this.clickSpent = true; this.doubleAt = tapNow;
+        this.take(first.x); return;
+      }
+      if (x) this.clicked = { x, pt };
+      // You are with it already: walking up to it would only end the chat, or start what you do there from the top.
+      const at = x && s.flow?.key === thingKey(x) ? thingPos(s, x) : null;
+      if (at && (busyNow(s) || dist(at, s.runner.pos) <= 3)) { if (this.speed === 0) this.speed = 1; this.emit(); return; }
+    }
     const g = rgrid(s), view = this.view;
     const scale = view.tw / 64;
     // Whatever is drawn under the finger or the mouse, front-most first: a body (yours stands for the mark, the same as Act),
@@ -1349,6 +1389,8 @@ export class Game {
    *  go. Shift still sprints. */
   holdSteer(pt: { x: number; y: number } | null) {
     if (!pt) { this.steer(0, 0, false); return; }
+    // The second press of a double click, held a little long, is still that click.
+    if (this.clickSpent) return;
     const dc = this.s.scout && scoutCell(this.s.scout), ms = dc ? toScreen(this.view, dc.x, dc.y) : this.meOnScreen(), scale = this.view.tw / 64;
     const dx = pt.x - ms.x, dy = pt.y - (ms.y - 14 * scale), d = Math.hypot(dx, dy);
     const near = MOUSE_HOLD.stopTiles * this.view.tw * 0.5, full = MOUSE_HOLD.fullTiles * this.view.tw * 0.5;
@@ -2044,7 +2086,7 @@ export class Game {
     this.s = s; this.speed = 0; this.leaveAsk = false; this.logOpen = false; this.jOpen = false; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.picked = null; this.flowThing = null; this.used = null; this.face = this.faceAt = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
-    this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = []; this.trade = null;
+    this.levelAt = 0; this.sprintTap = false; this.clicked = null; this.lvl = null; this.lvlQueue = []; this.trade = null;
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '', word: false };
     this.view.film = null; this.filmAt = 0;
     this.cues.reset();

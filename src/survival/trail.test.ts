@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
 import { huntersHere, newSim, tick, type SimState } from './sim';
 import { PING, streetPing } from './simCore';
-import { SPEED_HUNT, type SpeedTarget } from './speedHunt';
-import { TRAIL, fanAhead, heading, joinTrail, pingTrail, seenFrom, waitAhead, type PingMark } from './trail';
+import { SPEED_HUNT, speedSeen, type SpeedTarget } from './speedHunt';
+import { TRAIL, fanAhead, heading, joinTrail, pingTrail, seenFrom, shownTrail, waitAhead, type PingMark } from './trail';
 import { dist, type Pos } from './world';
 
 const mark = (x: number, y: number, d = 0, t = 0): PingMark => ({ d, at: { x, y }, r: 8, t });
@@ -88,18 +88,46 @@ describe('ping trail (owner, Dec 2026)', () => {
     expect(s.hunt!.ux).toBeGreaterThan(0.6);
   });
 
-  it('a speedhunt ping leaves the same circle on the street, whoever it hit', () => {
-    for (const target of ['you', 1] as SpeedTarget[]) {
-      const s = quiet(13);
-      if (target !== 'you') { s.rivals![target].d = s.d; s.rivals![target].at = { ...CITY[s.d].streets[30] }; }
-      hunted(s, target);
-      for (let i = 0; i < 8; i++) tick(s, 0.25);
-      const p = streetPing(s)!;
-      expect(s.speed!.hunt!.used).toBe(1);
-      expect(p).toBe(s.ping.speed); expect(p.d).toBe(s.d); expect(s.t - p.t).toBeLessThan(PING.shown);
-      // Only pings on you are on your trail.
-      expect(s.ping.trail ?? []).toHaveLength(target === 'you' ? 1 : 0);
+  it('a speedhunt ping looks and reads the same whether it is after you or not', () => {
+    const cases: ((s: SimState) => void)[] = [
+      () => {},
+      (s) => { s.ping.decoy = { d: s.d, at: { ...CITY[s.d].streets[50] } }; },
+      (s) => { s.perks = ['jammer']; },
+      (s) => { s.offGridUntil = s.t + 600; },
+    ];
+    for (const set of cases) for (const seed of [13, 21]) {
+      const seen = (target: SpeedTarget) => {
+        const s = quiet(seed);
+        set(s); hunted(s, target);
+        for (let i = 0; i < 6; i++) tick(s, 0.25);
+        expect(s.speed!.hunt!.used).toBe(1);
+        const p = streetPing(s);
+        return { ring: p && { at: p.at, r: p.r, t: p.t }, street: pingTrail(s), map: shownTrail(s).map((q) => q.at), hunt: speedSeen(s), said: s.toasts.map((x) => x.text).filter((x) => x.includes('Speedhunt')), decoy: s.ping.decoy };
+      };
+      const you = seen('you');
+      expect(you.said).toHaveLength(1);
+      for (const other of [0, 1, 2]) expect(seen(other)).toEqual(you);
     }
+  });
+
+  it('one on somebody else waits like one on you: not while a hunter has you in sight', () => {
+    for (const target of ['you', 1] as SpeedTarget[]) {
+      const s = quiet(13); hunted(s, target);
+      s.track = { ...s.track!, d: s.d, at: { ...s.runner.pos }, t: s.t + 0.1, vx: 0, vy: 0 };
+      for (let i = 0; i < 24; i++) tick(s, 0.25);
+      expect(s.speed!.hunt!.used).toBe(0);
+    }
+  });
+
+  it('hunters after somebody else learn nothing about you, and its pings go once you know', () => {
+    const s = quiet(13); straight(s, { x: 1, y: 0 });
+    const way = heading(s.ping.trail);
+    hunted(s, 1);
+    for (let i = 0; i < 6; i++) tick(s, 0.25);
+    expect(shownTrail(s)).toHaveLength(3); expect(shownTrail(s)[2].sweep).toBe(true);
+    expect(heading(s.ping.trail)).toEqual(way); expect(s.hunt ?? null).toBeNull();
+    s.speed!.hunt!.heard = true; tick(s, 0.25);
+    expect(s.ping.speed).toBeUndefined(); expect(shownTrail(s).some((p) => p.sweep)).toBe(false); expect(shownTrail(s)).toHaveLength(2);
   });
 
   it('shows on the street, newest first and paler with age, as long as the newest has its circle', () => {

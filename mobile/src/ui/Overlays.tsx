@@ -7,7 +7,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, ROADS } from '../../../src/survival/city';
 import { hhmm, roadsShut } from '../../../src/survival/simCore';
-import { TRAIL } from '../../../src/survival/trail';
+import { TRAIL, shownTrail } from '../../../src/survival/trail';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
 import { JOKER_INFO, stopsAhead, dayOf, doorIn, doorLead, exitAt, exitOpen, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
@@ -337,7 +337,7 @@ export const cityMapData = (x: Game) => {
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 },
       tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, at: tr.at, start: tr.loop && tr.loop.passed ? stationAt(tr.from) : s.runner.pos, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
       // Your last three pings, the newest first: what the hunters guess your way from (trail.ts).
-      trail: tr ? [] : [...(s.ping.trail ?? [])].reverse().map((p, i) => ({ d: p.d, x: Math.round(p.at.x / CITY[p.d].grid.W * 200) / 200, y: Math.round(p.at.y / CITY[p.d].grid.H * 200) / 200, k: TRAIL.fade[i], when: clock(p.t) })),
+      trail: tr ? [] : shownTrail(s).reverse().map((p, i) => ({ d: p.d, x: Math.round(p.at.x / CITY[p.d].grid.W * 200) / 200, y: Math.round(p.at.y / CITY[p.d].grid.H * 200) / 200, k: TRAIL.fade[i], when: clock(p.t) })),
       // Other hackers' last pings (QA feedback): where the corp last placed them; old pings fade.
       // A trip map leaves the crew out: they change nothing about where you get off (metro audit, 11).
       rivals: tr ? [] : (s.rivals ?? []).filter((x) => x.caught === null && x.last).map((x) => ({ name: x.name, c: rivalColour(x), d: x.last!.d, x: Math.round(x.last!.at.x / CITY[x.last!.d].grid.W * 200) / 200, y: Math.round(x.last!.at.y / CITY[x.last!.d].grid.H * 200) / 200, fade: Math.round(Math.max(0.35, 1 - (s.t - x.last!.t) / (RIVALS.shown * 2)) * 10) / 10 })),

@@ -6,8 +6,8 @@
 //             from the other districts first (a plan), and gives it up if they come too late.
 //   Pings:    not while a hunter still sees the target. After that as soon as the last search came up empty.
 //   You left: it goes on. The next ping finds you wherever you went, and every hunter in the city follows it there.
-//   You see:  that one is on, "ping 2/4" and how long the roads stay shut. Not who it is after. A ping in your district
-//             leaves the same circle on the street as a regular one, whoever it hit.
+//   You see:  that one is on, "ping 2/4" and how long the roads stay shut. Not who it is after: each ping sweeps
+//             every hacker's phone, yours too, and leaves the same circle on you. Only the hunters know whose they wanted.
 //
 // sim.ts runs it once a tick and lends it what only the sim can do (`SpeedHooks`). Its decisions roll hashed dice, never the
 // game's, so a run without a speedhunt plays out as it always did. Cycles back to sim.ts are `import type` only.
@@ -17,7 +17,7 @@ import { backupSlots, assignBackup } from './pursuit';
 import { rivalsLeft, speedPing, turnBack, type Rival } from './rivals';
 import { earn, implant } from './rpg';
 import { hash } from './props';
-import { fanAhead, heading, joinTrail } from './trail';
+import { dropSweeps, fanAhead, heading, joinTrail } from './trail';
 import { Pos, dist } from './world';
 import { t, N_, localize } from './i18n';
 
@@ -170,28 +170,41 @@ function runHunt(s: SimState, sp: Speed, h: SpeedHunt, k: SpeedHooks) {
   if (h.target !== 'you' && (!x || x.caught !== null)) { over(s, sp, h); return; }
   if (s.t >= h.until) { over(s, sp, h); return; }
   if (!left || x?.doomAt != null) return;
-  // Somebody has you in sight: a ping would tell them nothing new.
-  if (h.target === 'you' && s.track && s.track.t > h.since && s.t - s.track.t < SPEED_HUNT.lost) h.next = Math.max(h.next, s.track.t + SPEED_HUNT.lost);
+  // You know it is after somebody else: from here on its pings are theirs alone.
+  const notYou = !!h.heard && h.target !== 'you';
+  if (notYou) dropSweeps(s);
+  // Somebody has you in sight: a ping would tell them nothing new. The same when it is after somebody else, or one that
+  // comes right then would give it away.
+  if (!notYou && s.track && s.track.t > h.since && s.t - s.track.t < SPEED_HUNT.lost) h.next = Math.max(h.next, s.track.t + SPEED_HUNT.lost);
   if (s.t < h.next) return;
   // On your way to another district: they wait till you are there, no ping is wasted on the road.
-  if (h.target === 'you' && (s.travel || s.onboard)) return;
+  if (!notYou && (s.travel || s.onboard)) return;
   h.used++;
   const [a, b] = SPEED_HUNT.every;
   if (left > 1) h.next = s.t + Math.min(a + die(s, 1) * (b - a), (h.until - s.t) / left);
   else h.until = Math.min(h.until, s.t + SPEED_HUNT.last);
   const count = t('📡 Speedhunt: ping {0}/{1}.', h.used, SPEED_HUNT.pings);
-  if (h.target === 'you') pingYou(s, h, count, k); else { toast(s, h.heard ? t('📡 Speedhunt: ping {0}/{1}, on {2}.', h.used, SPEED_HUNT.pings, x!.name) : count); speedPing(s, x!, SPEED_HUNT.crew.want - 2); }
+  if (notYou) toast(s, t('📡 Speedhunt: ping {0}/{1}, on {2}.', h.used, SPEED_HUNT.pings, x!.name));
+  const f = notYou ? null : sweep(s, h, count, k);
+  if (x) speedPing(s, x, SPEED_HUNT.crew.want - 2, notYou); else pingYou(s, h, f, k);
 }
 
-/** A ping on you. Everything that fools a regular ping fools this one, and then you hear about it. */
-function pingYou(s: SimState, h: SpeedHunt, count: string, k: SpeedHooks) {
+/** A ping as you see it, whoever it is after: everything that fools a regular ping fools this one (and is used up by it), and
+ *  you hear about it. It must read the same either way, so nothing in here may say whom they want. */
+function sweep(s: SimState, h: SpeedHunt, count: string, k: SpeedHooks): Fix | null {
   const skin = implant(s, 'faraday') && h.used % 2 === 0, f = skin ? null : k.locate(s, SPEED_HUNT.radius);
-  note(s, 'ping', f && !f.fooled ? t('Speedhunt ping {0} found you', h.used) : t('Speedhunt ping {0} missed you', h.used));
   toast(s, skin ? t('{0} Your Faraday skin blanks it.', count) : !f ? t('{0} It finds nothing: you’re off the grid.', count)
     : f.fooled === 'decoy' ? t('{0} It hits your 🎭 decoy.', count) : f.fooled ? t('{0} Your jammer sends it to the wrong street.', count) : count);
-  if (!f) return;
-  s.ping.speed = { d: f.d, at: f.at, r: f.r, t: s.t, decoy: f.decoy };
+  if (!f) return null;
+  s.ping.speed = { d: f.d, at: f.at, r: f.r, t: s.t, decoy: f.decoy, sweep: h.target !== 'you' };
   s.ping.trail = joinTrail(s.ping.trail, s.ping.speed);
+  return f;
+}
+
+/** What the hunters do with a ping on you. */
+function pingYou(s: SimState, h: SpeedHunt, f: Fix | null, k: SpeedHooks) {
+  note(s, 'ping', f && !f.fooled ? t('Speedhunt ping {0} found you', h.used) : t('Speedhunt ping {0} missed you', h.used));
+  if (!f) return;
   if (!f.fooled) h.hits++;
   surround(s, f, h.until);
   // The roadblocks let hunters through. You got out of the district they had shut: all of them come after you.
@@ -220,6 +233,7 @@ function surround(s: SimState, f: Fix, until: number) {
 function over(s: SimState, sp: Speed, h: SpeedHunt) {
   const x = rival(s, h.target);
   sp.hunt = null; sp.ready = s.t + SPEED_HUNT.gap;
+  dropSweeps(s);
   if (s.mob) s.mob.until = Math.min(s.mob.until, s.t);
   if (h.target === 'you') { if (s.hunt) s.hunt.until = Math.min(s.hunt.until, s.t); earn(s, 'speedhunt'); }
   note(s, 'speed', h.target === 'you' ? t('You outlasted a speedhunt') : t('The speedhunt ended'));

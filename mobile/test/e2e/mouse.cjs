@@ -1,6 +1,7 @@
 // Mouse controls (QA round 7) in a real browser: left click walks, holding the left button steers toward the cursor and
 // stops on release, right click takes the step of the mark on screen (no browser menu), wherever the mouse is: on bare ground, on
-// the pill itself, and with the left button held.
+// the pill itself, and with the left button held. A double left click with the clock running: on a person or a thing it takes the
+// step at a walk, on bare ground it runs there.
 // node mouse.cjs <webDir> <outDir>
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
@@ -86,6 +87,25 @@ const [dir, out] = process.argv.slice(2);
     res[`right_${how}`] = { mark, showing, did: await G(() => { const r = window.__game.s.runner; return (r.queue[0] ?? r.current?.action)?.verb ?? null; }), noMenu: await G(() => window.__ctx) };
     if (how === 'chord') await p.mouse.up();
     if (how === 'ground') await p.screenshot({ path: `${out}/3-right-click-ground.png` });
+  }
+  for (const [how, gap] of [['thing', 60], ['thing', 220], ['ground', 120]]) {
+    await G(() => { const g = window.__game, r = g.s.runner; g.hover(null); g.tip = null; Object.assign(r, { queue: [], path: [], current: null, idle: null }); g.s.flow = null; g.speed = 0; });
+    await p.mouse.move(2, 2); await wait(1200);
+    // A thing a way off, so you set off (and the city moves) between the two clicks.
+    const q = await G(([b, how]) => {
+      const g = window.__game, gr = window.__city[g.s.d].grid;
+      for (let y = 140; y < b.h - 200; y += 8) for (let x = 200; x < b.w - 200; x += 8) { if (Math.hypot(x - b.w / 2, y - b.h / 2) < 170) continue; const h = g.hover({ x, y }); if (how === 'ground') { if (!h.pointer && gr.walkable(g.tileAt(x, y))) { g.hover(null); return { x, y }; } continue; } const m = g.shown(); if (m?.hover && m.on.kind === 'spot' && m.on.ref?.spot) { g.hover(null); return { x, y, word: m.step.word }; } }
+      return null;
+    }, [box, how]);
+    if (!q) { res[`double_${how}_${gap}`] = 'nothing on screen'; continue; }
+    await p.mouse.move(box.x + q.x, box.y + q.y); await wait(200);
+    await G(() => { window.__game.speed = 1; });
+    // What the mark on screen says as the first click lands: a camera still settling can slip off a thin ladder.
+    await G(() => { window.__at = null; window.addEventListener('pointerdown', () => { const m = window.__game.shown(); window.__at = { word: m?.step.word ?? null, onIt: !!m?.hover }; }, { capture: true, once: true }); });
+    // Not waiting for the page to answer in between: a hand doesn't either, and software 3D draws a frame in half a second.
+    const click = () => [p.mouse.down(), p.mouse.up()], one = click(); await new Promise((f) => setTimeout(f, gap)); await Promise.all([...one, ...click()]); await wait(150);
+    res[`double_${how}_${gap}`] = await G((word) => { const g = window.__game, r = g.s.runner, a = r.queue[0] ?? r.current?.action; return { aimedAt: word ?? null, mark: window.__at, did: a?.verb ?? a?.kind ?? null, sprint: !!r.sprint, word: g.mark()?.step.word ?? null }; }, q.word);
+    await p.screenshot({ path: `${out}/4-double-${how}-${gap}.png` });
   }
   await freeze(false);
   // Left click: walks.
