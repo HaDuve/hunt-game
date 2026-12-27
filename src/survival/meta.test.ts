@@ -326,7 +326,7 @@ describe('every perk is earned with a feat (decision 282)', () => {
   it('every perk has its own feat, and a run is told which are still to do, easiest first', () => {
     expect(Object.keys(FEATS).sort()).toEqual(Object.keys(PERKS).sort());
     expect(new Set(Object.values(FEATS).map((f) => f.stat)).size).toBe(Object.keys(PERKS).length);
-    expect(planRun({ ...newMeta(), perks: ['gobag', 'burner'] }, 1).feats).toEqual(['lightfeet', 'jammer', 'hobo', 'pockets', 'bottle', 'streetsmarts', 'transit', 'safehouse', 'speedhack']);
+    expect(planRun({ ...newMeta(), perks: ['gobag', 'burner'] }, 1).feats).toEqual(['lightfeet', 'jammer', 'hobo', 'pockets', 'bottle', 'streetsmarts', 'transit', 'safehouse', 'speedhack', 'bosstap']);
   });
   it('the list remembers your best run at each feat you have not managed yet', () => {
     const m = newMeta();

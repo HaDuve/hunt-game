@@ -26,6 +26,17 @@ describe('world cues (log overlays removed, QA round Dec 2026)', () => {
     expect(toastCue('📟 You are in. The good stuff sits deeper.')?.word).toBe('YOU ARE IN');
     expect(toastCue('💥 Every lamp near you strobes. 2 hunters blinded.')?.word).toBe('2 BLINDED');
   });
+  it('a speedhunt ping says what to do, and whether it found you', () => {
+    const ping = (rest: string) => toastCue(`📡 Speedhunt: ping 2/4${rest}`);
+    expect(ping('.')).toMatchObject({ word: 'PING! MOVE', tone: 'bad' });
+    expect(ping(', on Byte.')).toMatchObject({ word: 'PING, NOT ON YOU', tone: 'good' });
+    expect(ping('. It hits your 🎭 decoy.')?.word).toBe('DECOY HIT');
+    expect(ping('. It finds nothing: you’re off the grid.')?.word).toBe('OFF THE GRID');
+    expect(ping('. Your jammer sends it to the wrong street.')?.word).toBe('WRONG STREET');
+    expect(ping('. Your Faraday skin blanks it.')?.word).toBe('PING BLANKED');
+    expect(toastCue('🛡️ The whole crew follows the ping: 6 more hunters are coming in.')).toMatchObject({ word: 'WHOLE CREW COMING', tone: 'bad' });
+    expect(toastCue('🚧 Speedhunt over. It was after Byte. The roads are open.')?.word).toBe('ROADS OPEN');
+  });
   it('what the world already shows, and flavour, stays in the log only', () => {
     for (const t of ['🪑 You sit down for a while.', '🫣 Lid down. Out of sight.', '🪜 Up on the roofs.', '📯 HONK! A driver leans on the horn at you. Heads turn.', '🙂 "Nice talking to you."'])
       expect(toastCue(t)).toBeNull();

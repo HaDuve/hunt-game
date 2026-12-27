@@ -1,4 +1,4 @@
-// Which thing the action button takes (decision 288): up a ladder the cable, not the way back down; on a lawn the fountain,
+// Which thing the action button takes (decision 289): up a ladder the cable, not the way back down; on a lawn the fountain,
 // not the grass; and first of all what stands right in front of you: walk up to a bench with a loyal friend
 // at your back, it is the bench; turn round, it is the friend. node actpick.cjs <webDir> <outDir>
 const { chromium } = require('playwright');

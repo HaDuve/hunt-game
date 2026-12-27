@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
-import { CITY } from '../../../src/survival/city';
+import { CITY, ROADS } from '../../../src/survival/city';
+import { hhmm, roadsShut } from '../../../src/survival/simCore';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
 import { JOKER_INFO, stopsAhead, dayOf, doorIn, doorLead, exitAt, exitOpen, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
@@ -32,9 +33,9 @@ import { rideLabel, rideShown } from './ridePicture';
 import { PAL } from '../../../src/survival/dollhouse/look';
 import { allReadouts } from './readouts';
 import { youTagAt, youTagText, youTagWidth } from './youTag';
-import { CityArt, DistrictLabel, YOU_GLOW, YouGlow, YouHere, mapCentre, metroPath, planBox, plateAt } from './CityPlan';
+import { CityArt, DistrictLabel, ShutArt, YOU_GLOW, YouGlow, YouHere, mapCentre, metroPath, planBox, plateAt } from './CityPlan';
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
-import { cityFrame, exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
+import { cityFrame, exitOnPlan, pointAlong, roadMid, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots } from './MapHotspots';
 import { escapePlan } from '../../../src/survival/escapePlan';
 import { StopList, useTripShare } from './StopList';
@@ -329,6 +330,8 @@ export const cityMapData = (x: Game) => {
     if (!(x.mapOpen || tr) || x.departFx) return null;
     return {
       held: x.onHold(),
+      // A speedhunt has shut every way out until then.
+      shut: roadsShut(s) ? hhmm(s.speed!.hunt!.until) : null,
       // During a trip you're still where you set off (the sim moves you on arrival): the route starts there.
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 },
       tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, at: tr.at, start: tr.loop && tr.loop.passed ? stationAt(tr.from) : s.runner.pos, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
@@ -402,6 +405,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
         <View style={[{ alignSelf: 'center', width: u(F.w), height: u(F.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%">
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
+            {m.shut ? <ShutArt W={W} H={H} /> : null}
             {tr ? null : <YouGlow {...you} />}
             {m.nodes.map((c) => {
               const p = P(c.id), here = !tr && c.id === m.d;
@@ -505,6 +509,7 @@ function PlaceStrip({ m, d, spot, pointed, onSet }: { m: CityMapData; d: number;
   const g = useGameObj(), n = m.nodes[d], c = CITY[d], tone = readable(c.color);
   const lost = !pointed && !m.tr && !m.door && !m.nodes.some((x) => x.sig);
   const facts: [string, string, string][] = [];
+  if (m.shut) facts.push(['🚧', t('Shut till {0}', m.shut), T.dangerSoft]);
   if (m.door?.d === d) facts.push(['door', m.door.area ? t('Backdoor area · {0}', m.door.left) : t('Backdoor · {0}', m.door.left), T.mint]);
   if (n.sig) facts.push(['shard', t('Shard signal'), T.cyan]);
   if (n.seen !== undefined) facts.push(['eye', n.seen ? t('{0} hunter{1}', n.seen, n.seen === 1 ? '' : 's') : t('No hunters seen'), n.seen ? T.dangerSoft : T.ink2]);
@@ -553,6 +558,7 @@ export function cityMarks(m: CityMapData, W: number, H: number): MapMark[] {
     const y = at(m.d, m.you.x, m.you.y);
     out.push({ key: 'you', x: y.x, y: y.y - 12, w: 26, h: 36, label: t('You: {0}', CITY[m.d].name), card: MARK_CARD.you(CITY[m.d].name), d: m.d, pad: true });
   }
+  if (m.shut) for (const [a, b] of ROADS) { const q = roadMid(a, b, W, H); if (q) out.push({ key: `sh${a}-${b}`, x: q.x, y: q.y, r: 9, label: t('Road shut, {0} to {1}', CITY[a].name, CITY[b].name), card: MARK_CARD.shut(CITY[a].name, CITY[b].name, m.shut), pad: true }); }
   for (const c of m.nodes) {
     const p = mapCentre(c.id, W, H), sz = planBox(c.id, W, H);
     m.signals.filter((x) => x.d === c.id).forEach((x, i) => { const q = at(c.id, x.x, x.y); out.push({ key: `sg${c.id}-${i}`, ...q, r: Math.max(3, x.r * sz.w), label: t('Shard signal in {0}', c.name), card: MARK_CARD.signal(c.name), d: c.id, pad: true }); });

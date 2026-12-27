@@ -181,12 +181,18 @@ export const GLYPHS: Record<string, Glyph> = {
   tape: { d: `M3 6h18v12H3zM7 18l2-4h6l2 4${circ(8, 10, 1.8)}${circ(16, 10, 1.8)}M9.8 10h4.4` },
   clover: { d: `${circ(9, 9, 3)}${circ(15, 9, 3)}${circ(9, 15, 3)}${circ(15, 15, 3)}M12 12l5 9` },
   gem: { d: 'M12 2l9 10l-9 10L3 12zM3 12h18M12 2v20M7.5 7l9 10M16.5 7l-9 10' },
+  // Against the speedhunt (speedHunt.ts).
+  headset: { d: 'M4 14v-2a8 8 0 0 1 16 0v2M3 14h4v6H3zM17 14h4v6h-4zM19 20c0 1.5-2 2-5 2' },
+  opengate: { d: 'M3 21h18M5 21V11h4v10M7 11L19.5 3.5M10.6 8.8l1.6 1.8M14 6.8l1.6 1.8M14 15h6M17.5 12.5L20 15l-2.5 2.5' },
+  mesh: { d: 'M8.5 3.5L3 7l2.2 4.3l2.3-1.1v10.3h9V10.2l2.3 1.1L21 7l-5.5-3.5a3.5 3.5 0 0 1-7 0zM7.5 14h9M7.5 17h9M10.5 10v10.5M13.5 10v10.5' },
+  /** An anatomical heart with a chip in it. */
+  heart2: { d: 'M12 21C6 16.5 4 13.5 4 10.5A4.3 4.3 0 0 1 12 8.6a4.3 4.3 0 0 1 8 1.9C20 13.5 18 16.5 12 21zM8 5V2.5M12 6V2.5M16 5V2.5' },
 };
 
 /** Emoji (and a few symbols) the game data uses → glyph names. Keys have no variation selector. */
 const EMOJI: Record<string, string> = {
   '☀': 'sun', '🌙': 'moon', '🌆': 'dusk', '🌅': 'dawn', '🚪': 'door', '🚶': 'walk', '🏃': 'walk', '🚗': 'car', '🚕': 'car', '🚇': 'metro', '🚚': 'van',
-  '🏘': 'oldtown', '🏙': 'downtown', '⚓': 'harbor', '🌳': 'tree', '🏮': 'market', '🎓': 'campus', '🚉': 'station', '🚂': 'yards', '🏡': 'suburbs', '🎰': 'strip', '🏛': 'civic', '🌉': 'underpass', '🛣': 'road', '🚧': 'fence', '🏪': 'shop',
+  '🏘': 'oldtown', '🏙': 'downtown', '⚓': 'harbor', '🌳': 'tree', '🏮': 'market', '🎓': 'campus', '🚉': 'station', '🚂': 'yards', '🏡': 'suburbs', '🎰': 'strip', '🏛': 'civic', '🌉': 'underpass', '🛣': 'road', '🚧': 'fence', '🛂': 'opengate', '🏪': 'shop',
   '📚': 'library', '📖': 'library', '🏠': 'house', '📍': 'pin', '★': 'star', '⭐': 'star', '💾': 'shard', '📡': 'ping', '👣': 'steps', '🚨': 'alert', '☠': 'skull',
   '🛡': 'shield', '👁': 'eye', '👀': 'eye', '🫣': 'hide', '🔒': 'lock', '🔋': 'battery', '⏳': 'hourglass', '⏱': 'hourglass', '🗓': 'calendar', '📁': 'folder', '❗': 'bang', '⚠': 'bang',
   '💧': 'water', '🍔': 'food', '😴': 'zzz', '💤': 'zzz', '💼': 'worker', '🧹': 'cleaner', '📷': 'tourist', '🛍': 'local', '🕶': 'hacker',
@@ -196,7 +202,7 @@ const EMOJI: Record<string, string> = {
   '🥐': 'box', '📦': 'box', '🚰': 'tapwater', '🛒': 'cart', '🚻': 'restroom', '🧺': 'laundry', '📰': 'news', '🍲': 'soup', '🛏': 'bed', '☕': 'coffee', '🪑': 'bench', '🔦': 'torch',
   '🙂': 'smile', '🎁': 'gift', '🎭': 'mask', '🌑': 'blackout', '💨': 'smoke', '📶': 'signal', '🧴': 'lunch', '📱': 'burner', '🎒': 'bag', '👖': 'jeans', '🧠': 'chip',
   '👟': 'shoe', '🎫': 'ticket', '🦅': 'eye', '🦉': 'owl', '🐕': 'trail', '⚡': 'bolt', '🎯': 'pin',
-  '🪜': 'ladder', '🛸': 'drone', '🚁': 'scout', '🧗': 'zip', '🪟': 'skylight', '🛢': 'barrel', '🥬': 'leaf', '🦎': 'hop', '📻': 'radio', '😐': 'neutral', '😠': 'angry', '😍': 'love', '🤨': 'suspect', '❓': 'ask', '😤': 'angry', '🛌': 'bed', '🤢': 'neutral', '💥': 'bolt', '🕊': 'steps', '💉': 'syringe', '🥫': 'can', '💊': 'pill', '🧊': 'ice', '🧤': 'hand', '📼': 'tape', '🍀': 'clover', '💠': 'gem',
+  '🪜': 'ladder', '🛸': 'drone', '🚁': 'scout', '🧗': 'zip', '🪟': 'skylight', '🛢': 'barrel', '🥬': 'leaf', '🦎': 'hop', '📻': 'radio', '😐': 'neutral', '😠': 'angry', '😍': 'love', '🤨': 'suspect', '❓': 'ask', '😤': 'angry', '🛌': 'bed', '🤢': 'neutral', '💥': 'bolt', '🕊': 'steps', '💉': 'syringe', '🥫': 'can', '💊': 'pill', '🧊': 'ice', '🧤': 'hand', '📼': 'tape', '🍀': 'clover', '💠': 'gem', '🎧': 'headset', '🫀': 'heart2',
 };
 /** Names only the clay art draws on their own: the classic look shows the nearest glyph it has. */
 const NEAREST: Record<string, string> = { jammer: 'signal', spikes: 'pin', wind: 'smoke', locate: 'signal', jaws: 'shield', resize: 'eye' };

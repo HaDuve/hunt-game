@@ -3,7 +3,7 @@
 // Rivals roll their own dice (`rrand`, s.rivalRng), never the game's, so seeded runs replay the same.
 // Cycles back to sim.ts are `import type` only.
 import type { Hunter, SimState } from './sim';
-import { GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, dayOf, district, grid, huntersHere, inChase, note, roofs, step, toast, walk } from './simCore';
+import { GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, dayOf, district, grid, huntersHere, inChase, note, roadsShut, roofs, step, toast, walk } from './simCore';
 import { HOODS } from './meta';
 import { CITY, GATES, SUBWAY, Side, gateArrival, gateAt } from './city';
 import { pocketEnd, wayIn } from './transit';
@@ -18,6 +18,8 @@ import { t, N_, localize } from './i18n';
  *  district with chance `travel`. Their last pings show on the maps for `shown` min. Each hacker still free delays your own
  *  pings by `split` min. */
 export const RIVALS = { count: 3, split: 15, every: 240, hunters: 1, search: 30, found: 20, catchBase: 0.04, catchPerDay: 0.03, crowd: [0.5, 2] as const, move: 90, wander: 24, travel: 0.15, shown: 240 };
+/** A speedhunt ping on another hacker (speedHunt.ts): the chance it gets them, × the same `crowd` as above. */
+const SPEED_CATCH = 0.08;
 /** Other hackers in the flesh (decision 154). In your district a hacker is a body on the street: the crew leaves the hideout
  *  together and scatters to the roads out, a pinged hacker bolts for a road out, one passing through walks in from a road
  *  and melts into the crowd. Bodies `run` faster than a hunter in a chase (1.375), so a chase is something you watch, not
@@ -133,6 +135,22 @@ const segDist = (p: Pos, a: Pos, b: Pos) => {
   return Math.hypot(p.x - a.x - vx * k, p.y - a.y - vy * k);
 };
 const rshuffle = <T>(s: SimState, xs: readonly T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rrand(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+/** With every road shut (a speedhunt), a hacker runs for some street well away from here and from whoever is after them. */
+function farStreet(s: SimState, from: Pos, away: Pos | null): Pos {
+  const pool = Array.from({ length: 8 }, () => rpick(s, district(s).streets)), score = (p: Pos) => Math.min(dist(p, from), 60) + (away ? dist(p, away) : 0);
+  return pool.reduce((a, b) => (score(b) > score(a) ? b : a));
+}
+/** The roads just shut: every hacker on their way out of your district turns round into its streets. */
+export function turnBack(s: SimState) {
+  for (const x of s.rivals ?? []) {
+    const b = x.body;
+    if (!b || b.to === s.d || b.caughtAt !== undefined) continue;
+    b.to = s.d; b.exit = farStreet(s, b.pos, null);
+    if (!b.roof && !b.move) b.path = grid(s).path(b.pos, b.exit);
+  }
+  // Passers-by find another door to go in at.
+  for (const w of s.walkers ?? []) if (w.kind === 'npc') { const home = rpick(s, s.npcs)?.home; if (home) { w.exit = grid(s).nearestWalkable(home); w.path = []; w.metro = false; } }
+}
 /** A hacker bolts for a road out of your district: the one furthest from whoever is after them. */
 function bolt(s: SimState, x: Rival, from: Pos, away: Pos | null, why: RivalBody['why']) {
   // Never straight back out of the pocket they just ran in by.
@@ -140,6 +158,12 @@ function bolt(s: SimState, x: Rival, from: Pos, away: Pos | null, why: RivalBody
   const roads = all.filter((e) => e.rank < 2), exits = roads.length ? roads : all;
   if (!exits.length) return null;
   // Away from the hunter, and past you if it can be: the route's closest pass to you counts against it (decision 154).
+  if (roadsShut(s)) {
+    const pos = g.nearestWalkable(from), exit = farStreet(s, pos, away);
+    x.d = s.d; x.at = { ...pos };
+    x.body = { pos, path: g.path(pos, exit), progress: 0, exit, to: s.d, speed: x.doomAt !== null ? BODY.doomed : BODY.run, chaser: null, why, doomed: x.doomAt !== null };
+    return x.body;
+  }
   const you = s.runner.pos, pass = (e: { at: Pos }) => segDist(you, from, e.at);
   const score = (e: { at: Pos }) => (away ? dist(e.at, away) - dist(e.at, from) * 0.6 : 0) - pass(e) * BODY.past + rrand(s) * 4;
   const e = exits.reduce((a, b) => (score(b) > score(a) ? b : a));
@@ -324,7 +348,7 @@ export function runRivals(s: SimState) {
     if (!x.body && s.t >= x.moveAt && x.doomAt === null) {
       x.moveAt = s.t + RIVALS.move * (0.5 + rrand(s));
       const next = Object.values(CITY[x.d].gates).filter((v): v is number => typeof v === 'number');
-      if (next.length && rrand(s) < RIVALS.travel) {
+      if (next.length && rrand(s) < RIVALS.travel && !roadsShut(s)) {
         const from = x.d, to = rpick(s, next);
         // Through your streets (decision 154): out by the road you can see, or in by one and into the crowd.
         if (here(x)) leaveOnFoot(s, x, to);
@@ -332,13 +356,12 @@ export function runRivals(s: SimState) {
       } else x.at = CITY[x.d].grid.nearestWalkable({ x: x.at.x + (rrand(s) - 0.5) * 2 * RIVALS.wander, y: x.at.y + (rrand(s) - 0.5) * 2 * RIVALS.wander });
     }
     if (s.t < x.next) continue;
+    // The sweep waits for a speedhunt to end, for them as for you (sim.ts runPing).
+    if (roadsShut(s)) { x.next += 30; continue; }
     x.next = s.t + RIVALS.every;
-    const g = CITY[x.d].grid, a = rrand(s) * Math.PI * 2, k = rrand(s) * PING.radius * 0.6;
-    const at = g.nearestWalkable({ x: x.at.x + Math.cos(a) * k, y: x.at.y + Math.sin(a) * k });
+    const at = pingSpot(s, x, PING.radius);
     x.last = { d: x.d, at, r: PING.radius, t: s.t };
-    const n = s.hunters.filter((h) => h.district === x.d).length;
-    const crowd = Math.min(RIVALS.crowd[1], Math.max(RIVALS.crowd[0], n / HUNTERS_PER_DISTRICT));
-    if (rrand(s) < (RIVALS.catchBase + RIVALS.catchPerDay * (dayOf(s.t) - 1)) * crowd) x.doomAt = s.t + RIVALS.found;
+    if (rrand(s) < (RIVALS.catchBase + RIVALS.catchPerDay * (dayOf(s.t) - 1)) * crowdOn(s, x)) x.doomAt = s.t + RIVALS.found;
     // Pinged next door, they may run your way (decision 154): in by the road between, hunted across your streets.
     let from = at;
     if (!here(x) && !s.travel && !x.body && Object.values(district(s).gates).includes(x.d) && rrand(s) < BODY.flee) {
@@ -349,7 +372,7 @@ export function runRivals(s: SimState) {
     if (here(x)) hunted(s, x, from, N_('another hacker\'s ping'));
   }
   // A quiet spell (decision 154): a patrol next door spots one of the crew, and they run your way.
-  if (!s.travel && !inChase(s) && s.t - (s.bodyAt ?? s.t) > BODY.lull) {
+  if (!s.travel && !inChase(s) && !roadsShut(s) && s.t - (s.bodyAt ?? s.t) > BODY.lull) {
     const nb = Object.values(district(s).gates).filter((v): v is number => typeof v === 'number');
     const free = rivalsLeft(s).filter((x) => !x.body && x.doomAt === null && x.d !== s.d);
     const near = free.filter((x) => nb.includes(x.d));
@@ -358,9 +381,23 @@ export function runRivals(s: SimState) {
     if (x && nb.length) { const by = nb.includes(x.d) ? x.d : rpick(s, nb); x.d = s.d; hunted(s, x, inFrom(s, by), N_('a hacker on the run')); }
   }
 }
+/** Roughly where a ping puts them. */
+function pingSpot(s: SimState, x: Rival, radius: number): Pos {
+  const a = rrand(s) * Math.PI * 2, k = rrand(s) * radius * 0.6;
+  return CITY[x.d].grid.nearestWalkable({ x: x.at.x + Math.cos(a) * k, y: x.at.y + Math.sin(a) * k });
+}
+/** How much likelier a catch is with this many hunters in their district. */
+const crowdOn = (s: SimState, x: Rival) => Math.min(RIVALS.crowd[1], Math.max(RIVALS.crowd[0], s.hunters.filter((h) => h.district === x.d).length / HUNTERS_PER_DISTRICT));
+/** A speedhunt ping on them. Nothing on your map says so (you don't know who it is after); in your district you see `n`
+ *  hunters run at them. */
+export function speedPing(s: SimState, x: Rival, n: number) {
+  const at = pingSpot(s, x, PING.minRadius);
+  if (rrand(s) < SPEED_CATCH * crowdOn(s, x)) x.doomAt = s.t + RIVALS.found;
+  if (x.d === s.d && !s.travel) hunted(s, x, at, N_('a speedhunt ping'), n);
+}
 /** A hacker running across your district with the nearest patrolling hunter after them (decision 154). */
-function hunted(s: SimState, x: Rival, from: Pos, lead: string) {
-  const hs = huntersHere(s).filter((h) => h.mode === 'patrol').sort((p, q) => dist(p.pos, from) - dist(q.pos, from)).slice(0, RIVALS.hunters);
+function hunted(s: SimState, x: Rival, from: Pos, lead: string, n = RIVALS.hunters) {
+  const hs = huntersHere(s).filter((h) => h.mode === 'patrol').sort((p, q) => dist(p.pos, from) - dist(q.pos, from)).slice(0, n);
   // Already on your streets: that hacker is the one they run after.
   const b = x.body && x.body.caughtAt === undefined && !x.body.hold ? x.body : bolt(s, x, from, hs[0]?.pos ?? null, 'pinged');
   if (b && x.doomAt !== null) {

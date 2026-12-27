@@ -90,7 +90,8 @@ export type Vehicle = {
   /** How far out it has pulled to pass one standing at the curb (0 to 1, see `drawnAt`). */
   swerve?: number;
 };
-export type Traffic = { d: number; cars: Vehicle[]; seq: number; next: number };
+/** `shut`: the roads out are blocked (a speedhunt). Nothing drives in, and whoever wants out turns round and parks. */
+export type Traffic = { d: number; cars: Vehicle[]; seq: number; next: number; shut?: boolean };
 
 /** Paint per kind: [top, side]. Cars come in the city's usual car colours; vans are white with a courier stripe. */
 export const VEH_PAINT: Record<VehKind, [string, string][]> = {
@@ -308,6 +309,15 @@ function driveOff(d: number, v: Vehicle, k: (i: number) => number, direct = fals
   return true;
 }
 
+/** At a roadblock: back into the district, to stop at some curb until the roads open. */
+function turnRound(d: number, v: Vehicle, k: (i: number) => number) {
+  const here = { x: Math.floor((v.pos.x + 0.5) / SCALE), y: Math.floor((v.pos.y + 0.5) / SCALE) };
+  const cells = onStreetLine(here.x, here.y) ? bfs(d, here, curbCell(d, k, 60)) : null;
+  if (!cells || cells.length < 2) return;
+  v.route = lanePoints(cells, TRAFFIC.lane[v.kind], { ...v.pos }).slice(1);
+  v.then = v.to!; v.to = null;
+}
+
 // ---------- geometry ----------
 const fwd = (v: Vehicle) => ({ x: Math.cos(v.dir), y: Math.sin(v.dir) });
 /** A part's footprint as both renderers draw it: four corners in cell units (rear-left, front-left, front-right, rear-right). */
@@ -423,7 +433,7 @@ function parkCars(tr: Traffic, tm: number, seed: number) {
 export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, people: readonly Person[], rider: number | null = null): TrafficEvent[] {
   const ev: TrafficEvent[] = [], D = CITY[tr.d];
   // New arrivals, more in busy hours.
-  if (tm >= tr.next) {
+  if (tm >= tr.next && !tr.shut) {
     const hr = Math.floor(tm / 60) % 24, k = trafficDice(seed, tm, tr.seq);
     tr.next = tm + (TRAFFIC.every[0] + k(0) * (TRAFFIC.every[1] - TRAFFIC.every[0])) / Math.max(0.3, busyAt(hr, D.key));
     if (tr.cars.filter((v) => !v.parked).length < capOf(D.key, hr)) {
@@ -443,7 +453,7 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
     const S = VEH[v.kind], u = fwd(v), half = S.len / 2;
     // At a stop: wait, let the passenger out, then off down a road out.
     if (v.stopUntil !== undefined) {
-      if (tm >= v.stopUntil && !v.alarm) { if (!driveOff(tr.d, v, trafficDice(seed, tm, v.id))) { tr.cars.splice(tr.cars.indexOf(v), 1); ev.push({ kind: 'gone', car: v.id, to: null }); } }
+      if (tm >= v.stopUntil && !v.alarm && !tr.shut) { if (!driveOff(tr.d, v, trafficDice(seed, tm, v.id))) { tr.cars.splice(tr.cars.indexOf(v), 1); ev.push({ kind: 'gone', car: v.id, to: null }); } }
       v.v = 0;
       continue;
     }
@@ -459,6 +469,7 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
       ev.push({ kind: 'gone', car: v.id, to: v.to });
       continue;
     }
+    if (tr.shut && !v.mine && v.to !== null && v.route.length === 1 && dist(v.pos, v.route[0]) < SCALE + half + 1) turnRound(tr.d, v, trafficDice(seed, tm, v.id));
     // What's ahead in my lane: the nearest gap to a vehicle or a person.
     let gapCar = Infinity, gapPerson = Infinity, person: Person | null = null, passing = false;
     // Held up too long: squeeze through for a moment (a single step through would just stop it again, nose to nose).

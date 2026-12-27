@@ -6,7 +6,9 @@ import { PAL } from './look';
 
 export const TOYS = ['marker', 'coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 'cage', 'case', 'shard', 'drone', 'pin', 'bolt', 'cup', 'hoop',
   // What each running hack floats beside you (hacks.ts, `ITEM`).
-  'house', 'bin', 'mask', 'pill', 'bulb', 'can', 'gift', 'radio', 'tape', 'bubble', 'nodrone', 'shirt', 'heart', 'sack', 'lens', 'glove', 'coil',
+  'house', 'bin', 'mask', 'pill', 'bulb', 'can', 'gift', 'radio', 'tape', 'bubble', 'nodrone', 'shirt', 'heart', 'sack', 'lens', 'glove', 'coil', 'target',
+  // The corp's roadblock in a speedhunt (signals.ts), and what gatecrash.exe floats beside you.
+  'barrier',
   // Somebody's washing (signals.ts); what is in people's hands is on the people (people.ts, `held`).
   'laundry'] as const;
 export type Toy = (typeof TOYS)[number];
@@ -204,6 +206,25 @@ const MAKE: Record<Toy, (k: Clay) => void> = {
   },
   /** A stubby spring, foot at the origin, a cream cap to stand on. */
   coil(k) { k.tube(Array.from({ length: 22 }, (_, i) => { const a = (i / 21) * Math.PI * 5; return [Math.cos(a) * 0.06, 0.014 + (i / 21) * 0.1, Math.sin(a) * 0.06] as V3; }), 0.0105, { ...lit(0.6), foot: 0.9 }, 6, 0.0105, true); k.can(0, 0.115, 0, 0.07, 0.014, { c: PAL.cream, hi: 0.3 }, 12); },
+  /** A painted target with a dart in it. */
+  target(k) {
+    front(k, () => {
+      const rim = (r0: number, r1: number, z: number, p: object) => k.at([0, 0, 0], () => k.lathe(0, 0, r0 ? [[r0, -z], [r1, -z], [r1, z], [r0, z]] : [[0, -z], [r1, -z], [r1, z], [0, z]], p as never, 22), [Math.PI / 2, 0, 0]);
+      rim(0, 0.104, 0.012, { c: PAL.cream, foot: 0.85, hi: 0.2 }); rim(0.054, 0.082, 0.016, { ...lit(0.4) }); rim(0, 0.028, 0.017, { ...lit(0.4) });
+      k.tube([[0.004, 0.004, 0.014], [0.05, 0.044, 0.09]], 0.0075, { c: PAL.steelLight }, 6); for (const [x, y] of [[0.018, -0.012], [-0.012, 0.018]]) k.tube([[0.05, 0.044, 0.09], [0.066 + x, 0.058 + y, 0.112]], 0.0085, { c: PAL.amber }, 5);
+    });
+  },
+  /** A roadblock: two striped planks on trestles, a lamp at each end in the tint. Base at the origin, a fifth of a cell wide. */
+  barrier(k) {
+    for (const s of [-1, 1]) {
+      for (const z of [-1, 1]) k.tube([[s * 0.076, 0.002, z * 0.03], [s * 0.076, 0.094, z * 0.004]], 0.0058, { c: PAL.plumLight, foot: 0.8 }, 6);
+      k.can(s * 0.076, 0.094, 0, 0.009, 0.008, { c: PAL.plum }, 8); k.ball(s * 0.076, 0.111, 0, 0.0125, 0.013, 0.0125, { ...lit(1.2), gloss: 0.8 }, 9, 7);
+    }
+    for (const [y0, y1] of [[0.062, 0.092], [0.024, 0.046]]) {
+      k.box(-0.1, y0, -0.008, 0.1, y1, 0.008, { c: PAL.cream, r: 0.0035, hi: 0.3, foot: 0.85, under: true });
+      for (let i = 0; i < 4; i++) { const x = -0.092 + i * 0.05, d = (y1 - y0) * 0.5; k.slab([[x, y0 + 0.002], [x + 0.022, y0 + 0.002], [x + 0.022 + d, y1 - 0.002], [x + d, y1 - 0.002]], -0.0095, 0.0095, { c: PAL.room, foot: 0.9 }, 0.001); }
+    }
+  },
   /** A laundry sack in its owner's colour, stuffed until it slumps: lumps of washing push out all round, a cream cord ties
    *  the neck under a wide ruffle, and a striped sock hangs out limp. No loop and no arch in the outline: with those it
    *  read as a teapot. Base at the origin. */

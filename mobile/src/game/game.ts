@@ -54,7 +54,7 @@ import { type Command, type Dir, type InputCtx, InputRouter, STEER, type PadBtn,
 import { BusyQueue } from './busy';
 import { HEAD_MS, Presenter, type PresenterHost } from './presenter';
 import { placeLabels } from './ringLabels';
-export { BUBBLE, CLOSE_SLOW_MS, HEAD_MS, HIT_STOP_MS, LADDER_MS, POP_MS, radioToast, type Beat, type Pop } from './presenter';
+export { BUBBLE, CLOSE_SLOW_MS, HEAD_MS, headMs, HIT_STOP_MS, LADDER_MS, POP_MS, radioToast, type Beat, type Pop } from './presenter';
 import { Profile, SAVE_SLOTS, type Controls, type Settings, type SlotInfo, type Store, snapUi } from './profile';
 export { Profile, SAVE_SLOTS, UI_MAX, UI_MIN, UI_STEP, parseSettings, snapUi, startUi, type Controls, type Settings, type SlotInfo, type Store } from './profile';
 export { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, contactsOf, dayCardText, dayGoals, type DayCard, type Goal } from './dayGoal';
@@ -2548,7 +2548,7 @@ export class Game {
   closeBoard() { if (!this.boardOpen) return; this.boardOpen = null; sfx.sfx('close'); this.emit(); }
   debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }
   /** Did this run change anything the unlocks screen shows? */
-  private anyNews() { const x = this.spoils?.settled; return !!this.meta.offer || !!x && !!(x.got.length || x.slot || x.nemesis || x.corpSkill || x.contacts.length); }
+  private anyNews() { const x = this.spoils?.settled; return !!this.meta.offer || !!x && !!(x.got.length || x.slot || x.nemesis || x.corpSkill || x.speedKit || x.contacts.length); }
   /** What the run changed; nothing did: straight on. */
   toSpoils() {
     if (!this.anyNews()) { this.nextRun(); return; }

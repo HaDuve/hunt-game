@@ -35,7 +35,7 @@ export const implantsFor = (gave?: Joker) => (gave && JOKER_DEFS[gave].rarity ==
 export const TRACE = { odds: 1 / 3, ping: 20 };
 
 /** The hacks one rarity up that you don't hold yet. */
-export const betterHacks = (gave: Joker, held: readonly Joker[]) => JOKERS.filter((j) => JOKER_DEFS[j].rarity === JOKER_DEFS[gave].rarity + 1 && !held.includes(j));
+export const betterHacks = (gave: Joker, held: readonly Joker[], pool: readonly Joker[] = JOKERS) => pool.filter((j) => JOKER_DEFS[j].rarity === JOKER_DEFS[gave].rarity + 1 && !held.includes(j));
 /** What the reel can stop on, with its chance, given what is any use to you right now. */
 export function prizeOdds(gave: Joker, useful: (p: Prize) => boolean): { p: Prize; k: number }[] {
   const r = JOKER_DEFS[gave].rarity, out = PRIZES.flatMap((p) => (p === 'dud' || !PRIZE_WEIGHT[p][r] || !useful(p) ? [] : [{ p: p as Prize, k: PRIZE_WEIGHT[p][r] }]));

@@ -45,6 +45,8 @@ export const HACK_LOOK: Record<Joker, HackLook> = {
   datatape: { on: 'you', mark: 'green code rains into you', color: '#00ff66' },
   focus: { on: 'you', mark: 'a gold halo over your head', color: '#ffd24a' },
   coin: { on: 'you', mark: 'a green coin flips over your shoulder', color: '#4cff9a' },
+  gatecrash: { on: 'you', mark: 'a small roadblock with blinking police-blue lamps', color: '#3f7dff' },
+  scapegoat: { on: 'you', mark: 'a painted target comes off you and flies away', color: '#ff6f3c' },
   implant: { on: 'you', mark: 'a cyan chip spins down into your chest', color: '#56f0ff' },
 };
 
@@ -500,6 +502,19 @@ export function drawHacks(v: HackView, s: SimState) {
             ctx.fillText(rnd(col * 7 + i, Math.floor(now / 150)) > 0.5 ? '1' : '0', x, y);
           }
         }
+        break;
+      }
+      case 'gatecrash': { // A small striped roadblock over your shoulder, its two lamps blinking police blue in turn.
+        const x = p.x + 14 * sc, y = p.y - 30 * sc, w = 9 * sc;
+        ctx.globalAlpha = k; ctx.fillStyle = '#f4e3c8'; ctx.fillRect(x - w, y, w * 2, 4 * sc);
+        ctx.fillStyle = '#ff9f45'; for (let i = 0; i < 3; i++) ctx.fillRect(x - w + (1.5 + i * 6) * sc, y, 3 * sc, 4 * sc);
+        ctx.fillStyle = '#8b95a5'; for (const d of [-1, 1]) ctx.fillRect(x + d * 7 * sc - 0.7 * sc, y + 4 * sc, 1.4 * sc, 5 * sc);
+        for (const d of [-1, 1]) { ctx.fillStyle = rgba(c, (now / 700 + (d > 0 ? 0.5 : 0)) % 1 < 0.5 ? 1 : 0.25); ctx.shadowColor = c; ctx.shadowBlur = 8 * sc; ctx.beginPath(); ctx.arc(x + d * 7 * sc, y - 2 * sc, 2.2 * sc, 0, 7); ctx.fill(); }
+        break;
+      }
+      case 'scapegoat': { // The target on you comes off and flies away to somebody else.
+        const u = Math.max(0, (burst - 0.4) / 0.6), x = p.x + 12 * sc + u * u * 90 * sc, y = p.y - 26 * sc - Math.sin(u * 2.4) * 26 * sc;
+        for (const [r, col] of [[8, '#f4e3c8'], [6, c], [4, '#f4e3c8'], [2, c]] as const) { ctx.fillStyle = rgba(col, k); ctx.beginPath(); ctx.arc(x, y, r * sc * (1 - 0.6 * u), 0, 7); ctx.fill(); }
         break;
       }
       case 'implant': { // A cyan chip spins down into your chest.

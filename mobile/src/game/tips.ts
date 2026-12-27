@@ -40,6 +40,7 @@ export const TIPS: Record<string, Tip> = localize({
   rumour: { icon: '📶', title: 'Shard signal', text: 'A shard is broadcasting from in here. Sweep the area on foot.' },
   ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h the corp traces you. Get clear or get under a roof, and never be alone on the street.` },
   pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: "They're on their way. Wake up and move, or only sleep behind a door." },
+  speedhunt: { icon: '🚧', title: 'Speedhunt', text: 'The boss hunts one hacker and shuts every way out. Up to 4 pings, and nobody says on whom. Move after each one.' },
   known: { icon: '👁', title: 'They know your outfit', text: 'Every hunter now spots those clothes from further off. Change them.' },
   joker: { icon: CAT.joker.emoji, title: CAT.joker.Many, text: CAT.joker.blurb },
   clue: { icon: '💾', title: 'Dead drop', text: `All ${CLUES} together are the key to the backdoor.` },
@@ -72,12 +73,12 @@ export function streetTip(s: SimState, seen: Set<string>, offer: () => { p: Pos 
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
-  you: 1, hunter: 1, known: 1, npc: 1, ping: 1, pingSleep: 1, joker: 2, rumour: 1, clue: 1, exit: 1, area: 1, dark: 1, torch: 1, lid: 1,
+  you: 1, hunter: 1, known: 1, npc: 1, ping: 1, pingSleep: 1, speedhunt: 1, joker: 2, rumour: 1, clue: 1, exit: 1, area: 1, dark: 1, torch: 1, lid: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
   door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3, bags: 3,
 };
 /** Tips that jump the queue, ignoring cooldowns and the calm wait. */
-export const URGENT = new Set(['hunter', 'ping', 'pingSleep']);
+export const URGENT = new Set(['hunter', 'ping', 'pingSleep', 'speedhunt']);
 const TIP_COOLDOWN = { 1: 15, 2: 40, 3: 90 } as const;
 /** No tips until a chase has been over this long. */
 export const TIP_CALM_MS = 4000;
@@ -87,13 +88,14 @@ export const SPOT_TIP: Partial<Record<SpotKind, string>> = {
   phone: 'phone', board: 'board', clothes: 'clothes', bags: 'bags', cafe: 'cafe', shop: 'shop', cafeIn: 'cafeIn', laundry: 'laundry', library: 'library', shelter: 'shelter',
 };
 
-/** Tips that can't wait (playtest feedback): your first ping, your first ping while asleep, your first hunter. */
+/** Tips that can't wait (playtest feedback): your first ping, your first ping while asleep, your first speedhunt, your first hunter. */
 export function urgentTip(s: SimState, view: View, mem: TipMemory): TipPick | null {
 const g = grid(s);
   const pinged = s.ping.last && !s.ping.last.decoy && s.ping.last.d === s.d && s.t - s.ping.last.t < 20;
   // Only sleeping rough is risky: behind a door (couch, safehouse) the ping can't touch you, so no 'wake up and move'.
   if (pinged && s.runner.sleep && s.runner.sleep.quality !== 'couch' && !s.runner.hiding && !mem.seen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
   if (pinged && !mem.seen.has('ping')) return { key: 'ping', at: () => s.runner.pos };
+  if (s.speed?.hunt && !mem.seen.has('speedhunt')) return { key: 'speedhunt', at: () => s.runner.pos };
   if (mem.seen.has('hunter') || mem.used.has('hunter')) return null;
   const vis = g.fov(s.runner.pos);
   const h = huntersHere(s).find((x) => {

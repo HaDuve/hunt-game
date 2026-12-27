@@ -6,9 +6,9 @@ vi.mock('react-native', async () => (await import('./rn-mock')).rn());
 vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reanimated());
 vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 
-import { CITY, KINDS, STARTER, buildCity, metroRing, planCity } from '../../src/survival/city';
-import { metroPath } from '../src/ui/CityPlan';
-import { metroLegs, stationAt, transferRoute } from '../src/ui/mapGeom';
+import { CITY, KINDS, ROADS, STARTER, buildCity, metroRing, planCity } from '../../src/survival/city';
+import { metroPath, plateAt } from '../src/ui/CityPlan';
+import { cityFrame, mapCentre, mapScale, metroLegs, planBox, roadMid, stationAt, transferRoute } from '../src/ui/mapGeom';
 
 const W = 340, H = 500;
 type Pt = { x: number; y: number };
@@ -26,6 +26,22 @@ const cities = function* (n: number, count: number) {
   }
 };
 afterAll(() => buildCity(STARTER));
+
+describe('a shut road on the map', () => {
+  it('has its barrier in the middle of the road you can see, clear of the name plate and the next plan', () => {
+    for (let n = 3; n <= 9; n++) for (const _ of cities(n, 10)) for (const [bw, bh] of [[330, 480], [390, 300], [900, 560]]) {
+      const { W: w, H: h } = cityFrame(bw, bh);
+      for (const [a, b] of ROADS) {
+        const m = roadMid(a, b, w, h)!, down = Math.abs(CITY[a].map.x - CITY[b].map.x) < 0.01, pa = mapCentre(a, w, h), pb = mapCentre(b, w, h);
+        if (!down) { expect(m.x).toBeCloseTo((pa.x + pb.x) / 2, 0); expect(Math.abs(m.deg % 180)).toBeCloseTo(0, 5); continue; }
+        const top = pa.y < pb.y ? a : b, low = top === a ? b : a, plate = plateAt(top, w, h), half = 7.2 * 1.4 / 2;
+        expect(m.deg).toBe(90);
+        expect(m.y - half).toBeGreaterThan(mapCentre(top, w, h).y + plate.y + plate.h / 2);
+        expect(m.y + half).toBeLessThan(mapCentre(low, w, h).y - planBox(low, w, h).h / 2 - 5 * mapScale(w, h));
+      }
+    }
+  });
+});
 
 describe('the metro ring', () => {
   it('stops once at every station', () => {

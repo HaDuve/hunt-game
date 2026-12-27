@@ -260,7 +260,7 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
     expect(g.dayCard?.day).toBe(Math.floor(g.s.t / DAY) + 1);
   });
   it('waits behind an open menu, and holds headline beats while it is up', () => {
-    running(); clk.advance(DAY_CARD_MS + 100, g);
+    running(); g.s.speed = { ...g.s.speed!, ready: 1e9 }; clk.advance(DAY_CARD_MS + 100, g);
     g.mapOpen = true; nextDay(); clk.advance(200, g);
     expect(g.dayCard).toBeNull();
     g.mapOpen = false; g.s.ping.warned = true; g.s.ping.next = g.s.t + 900; g.lane.clear(); clk.advance(LEVEL_CALM + 200, g);
