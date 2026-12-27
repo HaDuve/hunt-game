@@ -89,7 +89,7 @@ function Row({ b, wide, fam, lit }: { b: Bind; wide: boolean; fam: PadFamily; li
   );
 }
 
-/** The first run waits here, on the street just before GO. A new player also says here whether they want tips (decision 286):
+/** The first run waits here, on the street just before GO. A new player also says here whether they want tips (decision 287):
  *  either answer starts the run. Asked once, so after that the card only has Continue. */
 export function ControlsCard({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();

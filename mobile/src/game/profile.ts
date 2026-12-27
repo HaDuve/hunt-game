@@ -39,7 +39,7 @@ export const startUi = (w: number, h: number): number => (h >= 1080 && w >= 1350
 const parseUi = (v: unknown, start: number): number => v === undefined ? start : typeof v === 'number' && Number.isFinite(v) ? snapUi(v) : typeof v === 'string' && Object.hasOwn(UI_LEGACY, v) ? UI_LEGACY[v] : 1;
 /** `ui`: the interface scale (1 = Default). `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it.
  *  `lang`: German or English (i18n.ts), the device's language until the player picks one.
- *  `tips`: the first-time tips, which pause the game (decision 286). Missing until the player has answered; only a "no" turns them off. */
+ *  `tips`: the first-time tips, which pause the game (decision 287). Missing until the player has answered; only a "no" turns them off. */
 export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang; tips?: boolean };
 /** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. `start`: its interface size (`startUi`). */
 export const parseSettings = (raw: string | null, finePointer = false, start = 1): Settings => {

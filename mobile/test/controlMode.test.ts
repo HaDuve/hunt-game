@@ -187,7 +187,7 @@ describe('the controls legend and the first run (decision 203)', () => {
     expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
   });
-  describe('asks a new player whether they want tips (decision 286)', () => {
+  describe('asks a new player whether they want tips (decision 287)', () => {
     it('no: the run starts and no tip ever comes up, after a restart too', () => {
       const store = memStore(), { g, run } = firstRun(store, true);
       expect(g.tipsAsk).toBe(true);

@@ -311,7 +311,7 @@ export class Game {
   private swapSince = -1e9;
   tip: { key: string; at: () => Pos } | null = null;
   get tipsSeen(): Set<string> { return this.profile.tipsSeen; }
-  /** The player said no to tips (decision 286): none comes up until they turn them on in Settings. */
+  /** The player said no to tips (decision 287): none comes up until they turn them on in Settings. */
   get tipsOff() { return this.settings.tips === false; }
   set tipsOff(off: boolean) { this.profile.patchSettings({ tips: !off }); }
   /** The controls card also asks a new player whether they want tips: until they have answered once. */
