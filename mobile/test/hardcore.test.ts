@@ -1,0 +1,125 @@
+// Arcade or hardcore (decision 295): the choice on a new save, the start straight on 3, 2, 1, GO, and a screen that shows
+// the stats and the time and explains nothing.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement as h, type ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+vi.mock('react-native', async () => (await import('./rn-mock')).rn());
+vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reanimated());
+vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
+vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait());
+vi.mock('../src/ui/Carriage', async () => (await import('./rn-mock')).carriage());
+
+import { BREAKOUT, CINE, Game, type Store } from '../src/game/game';
+import { GameContext } from '../src/ui/useGame';
+import { plainView } from '../src/ui/Mark';
+import { setAudioPlatform } from '../../src/survival/audio';
+
+setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
+
+class FakeClock {
+  t = 1000; private q: { at: number; f: () => void }[] = []; private seeds = 0;
+  now = () => this.t;
+  seed = () => 424242 + 7919 * this.seeds++;
+  setTimeout = (f: () => void, ms: number) => { this.q.push({ at: this.t + ms, f }); this.q.sort((a, b) => a.at - b.at); };
+  advance(ms: number, g?: Game, fps = 60) {
+    const end = this.t + ms;
+    while (this.t < end) { this.t = Math.min(end, this.t + 1000 / fps); while (this.q.length && this.q[0].at <= this.t) this.q.shift()!.f(); g?.frame(this.t); }
+  }
+}
+const memStore = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
+const insets = { top: 0, bottom: 0 };
+let clk: FakeClock, store: Store, g: Game;
+// The tutorial hints are switched on, so their silence is hardcore's doing.
+beforeEach(() => { clk = new FakeClock(); store = memStore(); g = new Game(store, clk); g.tipsOff = false; g.setLayout(390, 844, 90, 700); });
+const text = (el: ReactElement) => renderToStaticMarkup(h(GameContext.Provider, { value: g }, el)).replace(/<[^>]+>/g, (x) => ` ${x.match(/(?:aria-label|accessibilityLabel)="([^"]*)"/)?.[1] ?? ''} `).replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+const covers = () => import('../src/ui/Covers');
+const COUNT = 3 * BREAKOUT.beat;
+/** Into a hardcore run, past GO. */
+const hard = () => { g.startAs(true); clk.advance(COUNT + 100, g); expect(g.breakout).toBeNull(); };
+const caught = () => { g.s.result = { kind: 'caught', by: g.s.hunters[0].id } as never; clk.advance(150, g); clk.advance(CINE.ms + 3000, g); expect(g.screen).toBe('result'); };
+
+describe('a new save asks: arcade or hardcore', () => {
+  it('on the title, until its first run is under way', async () => {
+    const { Title } = await covers();
+    const title = () => text(h(Title, { insets }));
+    expect(title()).toContain('Arcade'); expect(title()).toContain('Hardcore'); expect(title()).not.toContain('Start run');
+    g.startAs(false);
+    expect([g.hard, g.screen]).toEqual([false, 'intro']);
+    g.introDone(); g.deploy(); clk.advance(2000, g); g.skipLineup(); g.breakoutSkip(); g.closeControls(); g.saveRun(); g.nextRun();
+    expect(g.pickMode).toBe(false); expect(title()).toContain('Continue');
+    // Too late to change it.
+    g.startAs(true); expect([g.screen, g.meta.mode]).toEqual(['title', undefined]);
+    // The run given up before it ended: the save is as new as before.
+    g.giveUpRun(); expect(g.pickMode).toBe(true);
+    g.meta.runs = 1; expect(title()).toContain('Start run 2');
+  });
+  it('and under an empty save slot; the slot then wears its mode', async () => {
+    const { SlotPicker } = await import('../src/ui/Campaign');
+    g.meta.you = { alias: 'Moth', hood: 2 }; g.meta.runs = 5; g.saveMeta();
+    g.openSlots(); expect(text(h(SlotPicker, { insets }))).not.toContain('Hardcore');
+    g.useSlot(1); g.openSlots(); expect(text(h(SlotPicker, { insets }))).toContain('Stats and time only');
+    g.startAs(true); g.nextRun(); g.openSlots();
+    expect(g.slotList().map((s) => !s.empty && s.hard)).toEqual([false, true, false]);
+  });
+  it('is kept when the game is closed, and asked again once the save is erased', () => {
+    hard(); g.nextRun(); g.meta.runs = 1; g.saveMeta();
+    g = new Game(store, clk); expect(g.hard).toBe(true);
+    g.eraseSlot(0); expect([g.hard, g.pickMode]).toEqual([false, true]);
+  });
+});
+
+describe('a hardcore run starts on the count', () => {
+  const onCount = () => { expect([g.screen, g.started, g.speed, g.controlsOpen, g.flags.deploying]).toEqual(['none', true, 0, false, false]); expect(clk.t - g.breakout!.t0).toBe(BREAKOUT.count); expect(g.breakout!.walkers).toEqual([]); };
+  it('no intro, briefing or opening: 3, 2, 1, GO and the clock runs', () => {
+    g.startAs(true); onCount();
+    const at = { ...g.s.runner.pos }, t = g.s.t;
+    clk.advance(COUNT - 100, g); expect(g.breakout).not.toBeNull(); expect(g.s.t).toBe(t); expect(g.s.runner.pos).toEqual(at);
+    clk.advance(200, g); expect([g.breakout, g.speed, g.controlsOpen]).toEqual([null, 1, false]);
+    clk.advance(1000, g); expect(g.s.t).toBeGreaterThan(t);
+    // An arcade save made later still gets the film.
+    expect(g.introSeen).toBe(false);
+  });
+  it('the count is not a pause: nothing says so, and no key starts the clock before GO', () => {
+    g.startAs(true); const t = g.s.t;
+    expect([g.pausedOnStreet(), g.shownSpeed()]).toEqual([false, 1]);
+    g.togglePause(); g.toggleFast(); expect(g.speed).toBe(0);
+    clk.advance(COUNT - 100, g); expect(g.s.t).toBe(t);
+  });
+  it('"Run again" does the same', () => {
+    hard(); caught(); clk.advance(1200, g);
+    expect(g.resultStep()).toBe('again');
+    g.runAgain(); onCount(); expect(g.meta.runs).toBe(1);
+  });
+});
+
+describe('a hardcore run explains nothing', () => {
+  it('no hint, card, word or flash, whatever happens', () => {
+    hard();
+    const told: string[] = [];
+    const look = () => { for (const [k, v] of Object.entries({ tip: g.tip, day: g.dayCard, place: g.loccard, beat: g.beat, fx: g.fx, radio: g.radio, overview: g.overview, level: g.lvl })) if (v) told.push(k); if (g.lane.lines.length) told.push('lane'); if (g.pops.length) told.push('pops'); if (g.alertbar) told.push('sign'); };
+    g.s.spotted = { hunter: g.s.hunters[0].id, t: g.s.t } as never;
+    const t = g.s.t; clk.advance(50, g); expect(g.s.t).toBeGreaterThan(t); look();
+    g.s.runner.clues = 1; g.s.wanted = 2; g.s.runner.needs.thirst = 0; clk.advance(50, g); look(); g.s.runner.needs.thirst = 80;
+    for (let i = 0; i < 60; i++) { clk.advance(500, g); look(); g.s.hunters.forEach((x) => { x.mode = 'patrol'; x.suspicion = 0; }); }
+    expect(told).toEqual([]);
+    g.toggleLog(); g.openSigns(); g.openJokers(); expect([g.logOpen, g.jOpen]).toEqual([false, false]);
+  });
+  it('the mark on a thing is its icon: no gain, cost, note, colour or hearts', () => {
+    const v = plainView({ id: 'x', icon: 'water', word: 'Drink', gain: 'Water', loss: 'Crime', notes: [{ text: 'Nobody sees you' }], seen: 'crime', runs: false, going: false, chat: {} as never, stay: null, left: 0, progress: null });
+    expect([v.icon, v.gain, v.loss, v.notes, v.seen, v.chat]).toEqual(['water', '', '', undefined, 'neutral', null]);
+  });
+  it('the dock and the settings have no hacks, log or hints; the title no leaderboard', async () => {
+    hard();
+    const { Dock } = await import('../src/ui/Dock'), { SettingsSheet } = await import('../src/ui/Settings'), { Title } = await covers();
+    const dock = text(h(Dock, { frame: null })); expect(dock).toContain('City map'); expect(dock).toContain('Pause'); expect(dock).not.toMatch(/Today|Hacks/);
+    g.openSettings(); const set = text(h(SettingsSheet, { insets })); expect(set).toContain('Interface size'); expect(set).not.toContain('Tutorial hints'); g.closeSettings();
+    g.nextRun(); g.meta.runs = 1; const title = text(h(Title, { insets })); expect(title).toContain('Hardcore'); expect(title).not.toContain('Leaderboard');
+  });
+  it('ends on its numbers, off the shared board', async () => {
+    hard(); caught();
+    const { Result } = await covers(), end = text(h(Result, { insets }));
+    for (const x of g.debrief()!.stats) expect(end).toContain(x.label);
+    expect(end).not.toMatch(/Next run:|Full case file|Leaderboard/); expect(g.standing).toBeNull();
+  });
+});

@@ -1,0 +1,30 @@
+// Arcade or hardcore (decision 295): the choice on the title and under an empty save slot, a hardcore run from its first
+// frame, the map, a chase, the end, and the title of a hardcore save. node hardcore.cjs <webDir> <outDir> [w] [h] [dpr] [lang]
+const { chromium } = require('playwright');
+const serve = require('./serve.cjs');
+const [dir, out, W = 390, H = 844, DPR = 1, LANG = 'en'] = process.argv.slice(2);
+(async () => {
+  const srv = await serve(dir), b = await chromium.launch(), errs = [];
+  const ctx = await b.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: +DPR, hasTouch: +W < 1000, isMobile: +W < 600, locale: LANG });
+  const p = await ctx.newPage(), G = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
+  p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  const shot = async (n) => { await p.screenshot({ path: `${out}/${n}.png` }); console.log('shot', n); };
+  await p.goto(srv.url); await p.waitForFunction(() => window.__game, null, { timeout: 30000 }); await wait(2000);
+  await shot('1-title');
+  await G(() => { const g = window.__game; g.meta.you = { alias: 'Moth', hood: 2 }; g.meta.runs = 5; g.saveMeta(); g.openSlots(); g.useSlot(1); g.openSlots(); }); await wait(900); await shot('2-slots');
+  const t0 = Date.now(), key = p.getByRole('button', { name: /^Hardcore/ });
+  await key.click(); await p.waitForFunction(() => window.__game.breakout, null, { timeout: 5000 }); console.log('press to count, ms:', Date.now() - t0);
+  await wait(250); await shot('3-count');
+  await p.waitForFunction(() => !window.__game.breakout, null, { timeout: 15000 }); await wait(120); await shot('4-go');
+  await wait(3500); await shot('5-street');
+  await G(() => window.__game.toggleMap()); await wait(800); await shot('6-map'); await G(() => window.__game.closeMap());
+  // A chase: every hunter here close by and after you.
+  await G(() => { const g = window.__game, s = g.s, at = s.runner.pos; s.wanted = 2; s.hunters.filter((h) => h.district === s.d).slice(0, 2).forEach((h, i) => { h.pos = { x: at.x + 14 + i * 5, y: at.y + (i ? 6 : 0) }; h.mode = 'chase'; h.suspicion = 100; }); s.spotted = { hunter: s.hunters.find((h) => h.district === s.d).id, t: s.t }; });
+  await wait(700); await shot('7-chase');
+  await G(() => { const g = window.__game; g.s.result = { kind: 'caught', by: g.s.hunters.find((h) => h.district === g.s.d).id, text: '' }; });
+  await p.waitForFunction(() => window.__game.screen === 'result', null, { timeout: 30000 }); await wait(1500); await shot('8-end');
+  await G(() => window.__game.toMenu()); await wait(2200); await shot('9-title-hardcore');
+  await G(() => window.__game.openSlots()); await wait(900); await shot('10-slots-used');
+  console.log(errs.length ? errs.slice(0, 5) : 'no errors');
+  await b.close(); srv.close?.();
+})().catch((e) => { console.error(e); process.exit(1); });

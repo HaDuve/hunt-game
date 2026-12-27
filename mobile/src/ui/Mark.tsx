@@ -28,6 +28,10 @@ const SIZE = 44, R = 20, L = 2 * Math.PI * R;
 export type MarkView = Pick<GameMark, 'left' | 'progress'> & { id: string; icon: string; word: string; gain: string; loss: string; notes?: Note[]; seen: Seen; runs: boolean; going: boolean; chat: ChatNow | null; stay: { icon: string; word: string; gain: string; left: number | null } | null };
 export const viewOf = (m: GameMark): MarkView => ({ id: m.step.id, icon: m.step.icon, word: m.step.word, gain: m.step.gain, loss: m.step.loss, notes: m.step.notes, seen: m.step.seen, runs: !!m.step.runs, left: m.left, progress: m.progress, going: !!m.going, chat: m.chat ?? null, stay: m.stay ? { icon: m.stay.step.icon, word: m.stay.step.word, gain: m.stay.step.gain, left: m.stay.progress } : null });
 
+/** Hardcore: the mark is its icon and its ring. No word, gain, cost or colour tells what the step brings, and no hearts how a
+ *  chat goes; only a screen reader still hears the word. */
+export const plainView = (v: MarkView): MarkView => ({ ...v, gain: '', loss: '', notes: undefined, seen: 'neutral', chat: null });
+
 const ARect = Animated.createAnimatedComponent(Rect);
 /** The light that runs round the pill while you walk up to what you took: `w` x `h` is the pill, `rad` its corner. */
 function EdgeSpin({ w, h, rad, tone, inset }: { w: number; h: number; rad: number; tone: string; /** The pill's border, which it runs on. */ inset: number }) {
@@ -165,7 +169,7 @@ export function CityMark(p: Plates) { return useShown() ? <Pinned {...p} /> : nu
 type Plates = { width: number; /** Where the top bar ends. */ hud: number; plates?: { w: number; h: number } | null };
 function Pinned({ width, hud, plates }: Plates) {
   const g = useGameObj();
-  const m = useGame((x) => { const k = x.shown(); return k ? { ...viewOf(k), hover: !!k.hover, full: x.pillFull(k), runsNow: running(k) } : null; });
+  const m = useGame((x) => { const k = x.shown(); return k ? { ...(x.hard ? plainView(viewOf(k)) : viewOf(k)), plain: x.hard, hover: !!k.hover, full: x.pillFull(k), runsNow: running(k) } : null; });
   const [held, setHeld] = useState(false), beside = useViewport().height < PILL_BESIDE;
   const [at, setAt] = useState<{ x: number; y: number; below?: boolean; tail?: number; /** You on screen. */ me: Box; beside: boolean; hunters: Box[]; /** "Spotted! Run!" is up. */ sign: boolean } | null>(null);
   const slot = useRef<Slot>('home');
@@ -219,7 +223,7 @@ function Pinned({ width, hud, plates }: Plates) {
   if (seen) cover.current = { x: x - box.w / 2, y: py, w: box.w, h: box.h };
   const to = at.tail ?? at.x, tx = Math.max(x - box.w / 2 + u(at.tail === undefined ? 24 : 14), Math.min(x + box.w / 2 - u(at.tail === undefined ? 24 : 14), to));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).
-  const small = m.runsNow || (!m.full && !held);
+  const small = m.plain || m.runsNow || (!m.full && !held);
   const touch = m.hover || hidden ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
   return (
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>

@@ -20,7 +20,7 @@ import { escapePlan } from '../../../src/survival/escapePlan';
 import { pocketEnd } from '../../../src/survival/transit';
 import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
-import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
+import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, hardcore, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist, doorFacing } from '../../../src/survival/world';
 import { roomBox, type RoomBox } from '../../../src/survival/sight';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
@@ -297,6 +297,8 @@ export class Game {
   finale: Ending | null = null;
   runSeed: number;
   setup: RunSetup;
+  /** Hardcore (decision 295): no perks, hacks, level-ups or tips, and nothing on screen that explains the run. */
+  get hard(): boolean { return hardcore(this.s); }
   s: SimState;
   screen: Screen = 'title';
   spoils: { settled: Settled; cards: Reward[]; got: Reward[]; result: string } | null = null;
@@ -509,13 +511,13 @@ export class Game {
   }
   musicFor() { return this.cues.musicFor(); }
   /** Overlays pause the game and never change the speed: once they close it runs, or stands paused, as it did before; the speed buttons show ❚❚ while they're open. */
-  shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
+  shownSpeed() { return this.tip || this.paused() ? 0 : this.breakout ? 1 : this.speed; }
   /** An overlay holds the clock: map, log, jokers, settings or the controls card (a trip draws the map itself, so that one doesn't count then). */
   paused() { return this.settingsOpen || this.controlsOpen || !!this.lvl || !!this.trade || this.leaveAsk || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
   /** The run stands still: an overlay is open or the player pressed ❚❚. Holds everywhere, rides and nights included. */
   onHold() { return this.speed === 0 || this.paused(); }
   /** You pressed ❚❚ on the street, and nothing else on screen says that time stands still. */
-  pausedOnStreet() { return this.started && this.screen === 'none' && this.speed === 0 && !this.paused() && !this.tip && !this.s.result && !this.s.travel; }
+  pausedOnStreet() { return this.started && this.screen === 'none' && this.speed === 0 && !this.breakout && !this.paused() && !this.tip && !this.s.result && !this.s.travel; }
   setLayout(w: number, h: number, top: number, bottom: number) {
     this.view.w = w; this.view.h = h; this.layout = { top, bottom };
   }
@@ -899,6 +901,8 @@ export class Game {
   }
   // ---------- actions from the HUD ----------
   setSpeed(i: number) {
+    // The 3, 2, 1 is not a pause: no key starts the clock before GO.
+    if (this.breakout) return;
     // A tip holds the clock: any key that says "go on" closes it.
     if (this.tip) { if (i) this.speed = i; else return; this.dismissTip(); sfx.sfx('speed'); return; }
     this.speed = i; sfx.sfx('speed'); if (!i) this.saveRun(); this.emit();
@@ -916,7 +920,7 @@ export class Game {
     return this.waypoints.map((w) => w.pos);
   }
   openJokers() {
-    if (bare(this.s)) return;
+    if (bare(this.s) || this.hard) return;
     sfx.sfx('cards');
     if (this.jOpen || this.lvl || this.trade || inputLocked(this.s) || this.s.result) return;
     this.jOpen = true;
@@ -1157,9 +1161,9 @@ export class Game {
     sfx.whoosh(0.8);
     this.emit();
   }
-  toggleLog() { if (this.lvl || this.trade) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.logView = 'log'; this.mapOpen = false; this.emit(); }
+  toggleLog() { if (this.lvl || this.trade || this.hard) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.logView = 'log'; this.mapOpen = false; this.emit(); }
   /** A tap on the console, or the button in the log: the card that names every sign up there. */
-  openSigns() { if (this.lvl || this.trade || this.s.setup.street) return; sfx.sfx('paper'); this.logOpen = true; this.logView = 'signs'; this.mapOpen = false; this.emit(); }
+  openSigns() { if (this.lvl || this.trade || this.s.setup.street || this.hard) return; sfx.sfx('paper'); this.logOpen = true; this.logView = 'signs'; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
   toggleMap() { if (this.lvl || this.trade || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
@@ -2143,13 +2147,21 @@ export class Game {
     // A check runs at normal speed: it is only 3 seconds, and it is the game.
     if (st.checker !== null && this.speed > 1) this.speed = 1;
   }
+  /** A new save asks how it is played before its first run. */
+  get pickMode(): boolean { return this.profile.fresh(); }
+  /** Arcade or hardcore on a new save, then straight in. */
+  startAs(hard: boolean) {
+    if (!this.profile.setMode(hard ? 'hardcore' : undefined)) return;
+    if (hard !== this.hard) { this.setup = planRun(this.meta, this.runSeed); this.loadRun(this.runSeed, this.setup); }
+    this.enter();
+  }
   /** The first tap on the title: sound on, then back into the run you left, the intro (first time) or the briefing. */
   enter() {
     sfx.unlock();
     sfx.boom(1); sfx.glitch(); sfx.buzz(40);
     if (this.profile.hasRun() && this.resumeRun()) return;
     this.runLost = false;
-    if (!this.introSeen) return this.intro();
+    if (!this.introSeen && !this.hard) return this.intro();
     sfx.startDrone();
     this.toBrief(); this.emit();
   }
@@ -2269,6 +2281,7 @@ export class Game {
     if (finalePending(this.meta)) { this.toFinale(); return; }
     if (this.meta.offer) { this.screen = 'spoils'; return; }
     this.ensureAlias();
+    if (this.hard) { this.countIn(); return; }
     if (!this.hasLoadout()) { this.deploy(); return; }
     this.screen = 'brief';
   }
@@ -2306,6 +2319,13 @@ export class Game {
     else m.loadout.push(k);
     this.saveMeta(); sfx.tick(0.8); this.emit();
     return true;
+  }
+  /** Hardcore: no briefing and no opening. You stand on the street and the count is at 3. */
+  private countIn() {
+    this.loadRun(this.runSeed, this.setup);
+    sfx.stopDrone(); sfx.lidRain(0);
+    this.screen = 'breakout';
+    this.breakoutStreet(true);
   }
   /** The threat (decisions 87, 108, 229): who is hunting you, then the map with your start on it; hold to deploy drops you in. */
   deploy() {
@@ -2423,17 +2443,17 @@ export class Game {
     return { you, crew, ...runScene(this.runSeed, { runs: m.runs, last: m.last, copies: m.crew.length, old: crew.some((x) => x.crew), nemesis: m.nemesis?.name }) };
   }
   /** Out of the server room and onto the street (decision 154): you and the crew walk out of the door together, one of them
-   *  counts you in, the count runs down, and on GO everyone scatters. The clock holds till then. */
-  breakoutStreet() {
+   *  counts you in, the count runs down, and on GO everyone scatters. The clock holds till then.
+   *  `placed` (hardcore): everyone stands there already, at the normal zoom, and the count starts at once. */
+  breakoutStreet(placed = false) {
     if (this.screen !== 'breakout') return;
     const now = this.clk.now(), s = this.s, g = grid(s), h = s.hideout;
     this.screen = 'none';
-    this.flash = this.uid++;
-    sfx.whoosh(1.6); sfx.boom(0.5);
+    if (!placed) { this.flash = this.uid++; sfx.whoosh(1.6); sfx.boom(0.5); }
     this.started = true; this.speed = 0;
-    this.flags.deploying = true;
-    this.cine = null; this.cineVal = BREAKOUT.zoom;
-    const st = this.streetStarts(), crew = st?.crew ?? (s.rivals ?? []).filter((x) => x.body?.hold);
+    this.flags.deploying = !placed;
+    this.cine = null; this.cineVal = placed ? 1 : BREAKOUT.zoom;
+    const st = placed ? null : this.streetStarts(), crew = st?.crew ?? (s.rivals ?? []).filter((x) => x.body?.hold);
     const walkers: { path: Pos[]; delay: number; set: (p: Pos) => void }[] = [];
     if (h && st) {
       crew.forEach((x, i) => { const b = x.body!, to = { ...b.pos }, from = st.starts[i]; b.pos = from; walkers.push({ path: g.path(from, to), delay: i * BREAKOUT.gap, set: (p) => { b.pos = p; x.at = { ...p }; } }); });
@@ -2442,7 +2462,7 @@ export class Game {
       walkers.push({ path: g.path(from, to), delay: crew.length * BREAKOUT.gap, set: (p) => { s.runner.pos = p; } });
     }
     resetAnims();
-    this.breakout = { t0: now, walkers, said: 0, crew: crew.map((x) => x.id) };
+    this.breakout = { t0: placed ? now - BREAKOUT.count : now, walkers, said: placed ? 1 : 0, crew: crew.map((x) => x.id) };
     this.emit();
   }
   /** The street part of the opening, as it plays (decision 154). */
@@ -2479,7 +2499,7 @@ export class Game {
     if (!b) return;
     for (const w of b.walkers) if (w.path.length) w.set({ ...w.path[w.path.length - 1] });
     // A new player's first run holds here for the controls (decision 203): nothing has moved yet, and GO comes on Continue.
-    if (this.meta.runs === 0 && !this.tipsSeen.has(CONTROLS_SEEN)) {
+    if (this.meta.runs === 0 && !this.hard && !this.tipsSeen.has(CONTROLS_SEEN)) {
       this.controlsOpen = true; this.controlsSkipped = skipped;
       sfx.sfx('open'); this.emit();
       return;
@@ -2510,6 +2530,7 @@ export class Game {
     this.started = true; this.speed = 1;
     this.cine = null; this.relax = { from: this.cineVal, t0: now };
     this.deployAt = 0;
+    if (this.hard) { this.emit(); return; }
     this.flags.deploying = true;
     const d = district(this.s);
     this.loccard = { id: this.uid++, small: clock(this.s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: t('{0} hunters here · {1}', huntersHere(this.s).length, d.edge) };
@@ -2535,6 +2556,8 @@ export class Game {
     this.saveMeta();
     this.spoils = { settled, cards: [...settled.got, ...(this.meta.offer?.cards ?? [])], got: [...settled.got], result: res.kind };
     const sum = runSummary(s), tally = runTally(s);
+    // The shared board is a list of arcade scores: hardcore has no XP to score with.
+    if (this.hard) { this.standing = null; return; }
     this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: Math.min(SURVIVE_DAYS, tally.days), shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => this.emit());
   }
   /** The board sheet: the shared boards as they load (rows stay null when offline or the backend did not answer). */
@@ -2547,7 +2570,7 @@ export class Game {
   closeBoard() { if (!this.boardOpen) return; this.boardOpen = null; sfx.sfx('close'); this.emit(); }
   debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }
   /** Did this run change anything the unlocks screen shows? */
-  private anyNews() { const x = this.spoils?.settled; return !!this.meta.offer || !!x && !!(x.got.length || x.slot || x.nemesis || x.corpSkill || x.speedKit || x.contacts.length); }
+  private anyNews() { if (this.hard) return false; const x = this.spoils?.settled; return !!this.meta.offer || !!x && !!(x.got.length || x.slot || x.nemesis || x.corpSkill || x.speedKit || x.contacts.length); }
   /** What the run changed; nothing did: straight on. */
   toSpoils() {
     if (!this.anyNews()) { this.nextRun(); return; }
@@ -2676,8 +2699,8 @@ export class Game {
   private talkEndAt = -1e9;
   private checkTips(now: number) {
     const s = this.s, r = s.runner;
-    // No card over the drone's few seconds.
-    if (s.scout) return;
+    // No card over the drone's few seconds, and none at all in hardcore.
+    if (s.scout || this.hard) return;
     if (s.street) { if (this.checkStreetTips(now) || bare(s)) return; }
     if (this.started && !s.result) this.noteUsed();
     // Whatever you are doing or about to do counts as known.
@@ -2860,7 +2883,8 @@ export class Game {
       this.opening.t0 += gap; this.introT0 += gap;
       if (this.alert && now - gap < this.alert.until) this.alert.until += gap;
       this.cues.hold(gap);
-    }
+    // The first look at a street takes a phone a moment to draw: that never eats into the 3, 2, 1.
+    } else if (this.breakout) this.breakout.t0 += gap - dtMs;
     const s = this.s;
     if (s.spotted && s.spotted !== this.alertFor) {
       this.alertFor = s.spotted;
@@ -2868,8 +2892,9 @@ export class Game {
       this.spottedThisRun = true;
       // Danger never comes at fast forward: the city drops back to normal speed (decision 199).
       if (this.speed > 1) this.speed = 1;
-      if (first) this.spotFreezeUntil = now + SPOT_FREEZE_MS;
-      this.alert = { hunter: s.spotted.hunter, until: now + (first ? SPOT_FREEZE_MS : 1000), seen: s.spotted, ms: first ? SPOT_FREEZE_MS : 1000 };
+      const stop = first && !this.hard;
+      if (stop) this.spotFreezeUntil = now + SPOT_FREEZE_MS;
+      this.alert = { hunter: s.spotted.hunter, until: now + (stop ? SPOT_FREEZE_MS : 1000), seen: s.spotted, ms: stop ? SPOT_FREEZE_MS : 1000 };
       this.cues.spotted();
     }
     if (this.started) this.cues.director(now);
@@ -2895,7 +2920,7 @@ export class Game {
       // Picking up a walk from your GPS (decision 138) is no news: no second pull-back.
       const prev = this.escortShown as typeof s.escort, again = !!prev && prev.at.x === s.escort.at.x && prev.at.y === s.escort.at.y;
       this.escortShown = s.escort;
-      if (!again && !this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; sfx.whoosh(1.2); this.emit(); }
+      if (!again && !this.hard && !this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; sfx.whoosh(1.2); this.emit(); }
     }
     // Setting off for another district: hold the clock while the camera pulls back and drifts that way.
     if (s.travel && s.travel !== this.departSeen) {
@@ -3159,6 +3184,7 @@ export class Game {
     ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
   }
   private ringLabel(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, label: string, color: string, a: number) {
+    if (this.hard) return;
     ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     if (dollhouse()) { shots.ringName(ctx, p.x, p.y, label, color); return; }
     ctx.font = '800 11px system-ui, -apple-system, sans-serif';
@@ -3188,6 +3214,7 @@ export class Game {
     if (now - this.yawAt >= 100 || now < this.yawAt) { this.yawAt = now; this.view.meYaw = this.lookAt(); }
     this.view.over = !!this.s.result;
     this.view.held = now < this.spotFreezeUntil;
+    this.view.plain = this.hard;
     this.view.spotter = this.alert && now < this.alert.until ? this.alert.hunter : null;
     this.view.stage = this.stageNow();
     this.view.scene = sceneFor(this.screen, this.started);
@@ -3257,7 +3284,7 @@ export class Game {
     if (sunk > 0) { ctx.save(); ctx.globalAlpha = Math.min(1, sunk); ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, this.view.w, this.view.h); ctx.restore(); }
     if (!d) return;
     const k = Math.min(1, (now - d.t0) / DEPART_MS), view = this.view;
-    const show = Math.min(1, Math.max(0, (k - 0.25) / 0.2)) * (1 - Math.max(0, (k - 0.85) / 0.15));
+    const show = this.hard ? 0 : Math.min(1, Math.max(0, (k - 0.25) / 0.2)) * (1 - Math.max(0, (k - 0.85) / 0.15));
     const cx = view.w / 2, cy = (view.top + view.bottom) / 2, R = 34;
     ctx.save();
     // Where you set off from, and the shard signals here, stay marked until the fade (playtest feedback).
@@ -3265,7 +3292,7 @@ export class Game {
     if (marks > 0) {
       for (const q of this.signalRings(ctx, marks)) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), NEON.cyan, marks);
       const at = this.s.travel ? tileToCell(this.s.travel.at) : tileToCell(this.s.runner.pos);
-      this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', t('YOU'), 99, now, marks);
+      this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', this.hard ? '' : t('YOU'), 99, now, marks);
       ctx.globalAlpha = 1;
     }
     if (show > 0 && dollhouse()) {
@@ -3320,7 +3347,7 @@ export class Game {
   }
   private spotlight(ctx: CanvasRenderingContext2D, now: number) {
     const view = this.view, s = this.s, alert = this.alert;
-    if (alert && now < alert.until) {
+    if (alert && now < alert.until && !this.hard) {
       const h = s.hunters.find((x) => x.id === alert.hunter && x.district === s.d);
       if (h) {
         const c = tileToCell(h.pos), p = toScreen(view, c.x, c.y);

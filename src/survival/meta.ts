@@ -163,6 +163,8 @@ export type Reward =
   | { kind: 'slot' };
 export type Meta = {
   v: 1; runs: number; wins: number;
+  /** How this save is played, chosen when it starts and fixed from then on. Absent: arcade (every save from before the choice). */
+  mode?: 'hardcore';
   unlocked: DistrictKey[]; perks: PerkKey[]; slots: number; loadout: PerkKey[];
   /** Start districts of the last runs, newest first. */
   starts: DistrictKey[];
@@ -196,8 +198,8 @@ export type Meta = {
 export type Escapee = { alias: string; hood: number; run: number };
 /** Escapes it takes to break the story (decision 151): one leak can be buried, three can't. */
 export const LEAKS = 3;
-export const newMeta = (): Meta => ({
-  v: 1, runs: 0, wins: 0, unlocked: [...STARTER], perks: [], slots: 2, loadout: [],
+export const newMeta = (mode?: Meta['mode']): Meta => ({
+  v: 1, ...(mode ? { mode } : null), runs: 0, wins: 0, unlocked: [...STARTER], perks: [], slots: 2, loadout: [],
   starts: [], fresh: null, nemesis: null, contacts: [], offer: null, you: { alias: '', hood: 0 }, best: { days: 0, shards: 0 },
   crew: [], lastCrew: [], ng: 0,
 });
@@ -261,7 +263,11 @@ export type RunSetup = {
   speedKit?: boolean;
   /** Perks whose feat is still to do: the run tells you the moment you have done it. */
   feats?: PerkKey[];
+  /** A hardcore run: no hacks, no level-ups, no perks, nothing explained. */
+  hard?: boolean;
 };
+/** Is this run hardcore? */
+export const hardcore = (s: { setup?: RunSetup }) => !!s.setup?.hard;
 export const rngOf = (seed: number) => {
   let s = seed >>> 0;
   return () => { s = (s + 0x6d2b79f5) >>> 0; let tm = s; tm = Math.imul(tm ^ (tm >>> 15), tm | 1); tm ^= tm + Math.imul(tm ^ (tm >>> 7), tm | 61); return ((tm ^ (tm >>> 14)) >>> 0) / 4294967296; };
@@ -281,16 +287,16 @@ export function planRun(m: Meta, seed: number): RunSetup {
   const keys = shuffle([startKey, ...rest.slice(0, n - 1)], r);
   const start = keys.indexOf(startKey);
   const others = keys.map((_, i) => i).filter((i) => i !== start);
-  const layout = planCity(keys.length, r);
+  const layout = planCity(keys.length, r), hard = m.mode === 'hardcore';
   return {
     run: m.runs + 1, keys, mirror: r() < 0.5, layout, start,
-    perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots),
+    perks: hard ? [] : m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots),
     nemesis: m.nemesis, nemesisAt: others[Math.floor(r() * others.length)], corps: m.corps ? structuredCorps(m.corps) : undefined,
     contacts: m.contacts.filter((c) => keys.includes(c.key)),
     // Playtest feedback: after the first run, you drop in at a random time of day (in quarter hours).
     startAt: m.runs >= 1 ? Math.floor(r() * 96) * 15 : 8 * 60,
     ng: m.ng, crew: m.ng ? rivalCrew(m) : undefined,
-    feats: lockedPerks(m), speedKit: m.speedKit,
+    ...(hard ? { hard } : { feats: lockedPerks(m), speedKit: m.speedKit }),
   };
 }
 /** New Game+ (decision 151): the old crew as the other hackers, one per handle, never the handle you run as now. */
@@ -410,9 +416,9 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   for (const c of got) claim(m, c);
   m.offer = cards.length ? { cards, picks: 1 } : null;
   // From run 3 the third perk slot is yours, free (it used to take a pick).
-  const slot = m.slots < 3 && m.runs >= 3;
+  const arcade = m.mode !== 'hardcore', slot = arcade && m.slots < 3 && m.runs >= 3;
   if (slot) m.slots = 3;
-  const speedKit = !m.speedKit && !!sum.feats?.speedhunts;
+  const speedKit = arcade && !m.speedKit && !!sum.feats?.speedhunts;
   if (speedKit) m.speedKit = true;
   return { nemesis: nem, contacts: fresh, got, slot, best, ...(speedKit ? { speedKit } : {}), ...(leak ? { leak, finale: leak >= LEAKS } : {}), ...(corpSkill ? { corpSkill } : {}) };
 }
@@ -435,8 +441,13 @@ export function newGamePlus(m: Meta): NemesisRec | null {
 
 /** What a run brings (decision 282). Perks: exactly the ones whose feat you did in it. One is simply yours (`got`), from
  *  several you keep one (`cards`), none brings none. New districts come every other run, three to choose from; a pick
- *  between perks pushes them back a run, so there is never more than one pick. */
+ *  between perks pushes them back a run, so there is never more than one pick. Hardcore: no perks and no picks, only a
+ *  district every other run. */
 export function rewards(m: Meta, sum: RunSummary, r: () => number = Math.random): { got: Reward[]; cards: Reward[] } {
+  if (m.mode === 'hardcore') {
+    const shut = KINDS.map((k) => k.key).filter((k) => !m.unlocked.includes(k));
+    return { got: m.runs % 2 === 0 && shut.length ? [{ kind: 'district', key: shuffle(shut, r)[0] }] : [], cards: [] };
+  }
   const done = (k: PerkKey) => sum.feats?.[FEATS[k].stat] ?? 0;
   const perks = lockedPerks(m).filter((k) => done(k) >= FEATS[k].need).map((key): Reward => ({ kind: 'perk', key }));
   for (const k of lockedPerks(m)) if (done(k)) m.tries = { ...m.tries, [FEATS[k].stat]: Math.max(m.tries?.[FEATS[k].stat] ?? 0, done(k)) };
