@@ -92,7 +92,7 @@ export function urgentTip(s: SimState, view: View, mem: TipMemory): TipPick | nu
 const g = grid(s);
   const pinged = s.ping.last && !s.ping.last.decoy && s.ping.last.d === s.d && s.t - s.ping.last.t < 20;
   // Only sleeping rough is risky: behind a door (couch, safehouse) the ping can't touch you, so no 'wake up and move'.
-  if (pinged && s.runner.sleep && s.runner.sleep.quality !== 'couch' && !mem.seen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
+  if (pinged && s.runner.sleep && s.runner.sleep.quality !== 'couch' && !s.runner.hiding && !mem.seen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
   if (pinged && !mem.seen.has('ping')) return { key: 'ping', at: () => s.runner.pos };
   if (mem.seen.has('hunter') || mem.used.has('hunter')) return null;
   const vis = g.fov(s.runner.pos);

@@ -56,7 +56,7 @@ export function needs(g: Game): NeedOut[] {
     one('thirst', 'water', t('Thirst'), pv?.need === 'thirst' ? pv.to : undefined),
     one('hunger', 'food', t('Hunger'), pv?.need === 'hunger' || pv?.also ? pv.to : undefined),
     one('energy', 'zzz', t('Energy'), pv?.need === 'energy' ? pv.to : undefined),
-  ];
+  ].filter((n) => n.icon !== 'food' || !s.perks.includes('bottle')); // Nutri-stims: no hunger, no gauge
 }
 
 // ---------- the city and the corp ----------
@@ -93,7 +93,7 @@ export function ping(s: Game['s']): Readout & { state: 'fired' | 'soon' | 'calm'
   const chase = inChase(s), tail = !s.travel && !chase && s.leads.filter((l) => l.d === s.d).sort((x, y) => x.knownAt - y.knownAt)[0];
   const fresh = !!s.ping.last && s.t - s.ping.last.t < 20 && (!chase || !!s.ping.last.decoy), off = (s.offGridUntil ?? 0) - s.t;
   if (!tail && off > 0 && !fresh) return { state: 'calm', value: fmtLeft(off), icon: '🔋', tone: T.mint, title: t('Off the grid'), sub: t('{0} left', fmtLeft(off)), label: t('Off the grid'), text: t('No pings can find you until this runs out.') };
-  if (!tail && fresh && s.ping.last!.decoy) return { state: 'decoy', value: t('DECOY'), icon: '🎭', tone: T.mint, title: t('Next ping'), sub: t('It hit your decoy'), label: t('The ping hit your decoy'), text: t('Every so often the corp pings your phone. Hunters rush to where you were. Move before it lands.') };
+  if (!tail && fresh && s.ping.last!.decoy) return { state: 'decoy', value: t('DECOY'), icon: '🎭', tone: T.mint, title: t('Next ping'), sub: s.ping.last!.jammed ? t('Your jammer sent it to the wrong street') : t('It hit your decoy'), label: t('The ping hit your decoy'), text: t('Every so often the corp pings your phone. Hunters rush to where you were. Move before it lands.') };
   const value = tail ? fmtLeft(tail.knownAt - s.t) : fresh ? 'PING' : fmtLeft(s.ping.next - s.t);
   return {
     state: tail || fresh ? 'fired' : s.ping.warned ? 'soon' : '', value, icon: tail ? '👣' : '📡', tone: T.amber, title: t('Next ping'), sub: value, label: t('Next ping'),

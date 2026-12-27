@@ -13,7 +13,7 @@ export const TAGS: Record<Tag, { icon: string; name: string; two: string; four: 
   ghost: { icon: '👻', name: 'Ghost', two: 'Close calls pay half again', four: 'Disguised, hunters notice you from 10% less far' },
   runner: { icon: '👟', name: 'Runner', two: '+4% speed while chased', four: 'Losing a chase drops a wanted star' },
   talker: { icon: '💬', name: 'Talker', two: '+1 patience in every chat', four: 'Friendly and neutral locals never refuse a chat' },
-  tech: { icon: '📟', name: 'Tech', two: '+1 Luck', four: 'Pings come 30 min later; a jack-in calls no ping' },
+  tech: { icon: '📟', name: 'Tech', two: '+1 Luck', four: '30 min more between pings; a jack-in calls no ping' },
 });
 /** Tiers of anything rolled: skills on a level-up, loot from bins, drops and terminals. `mult` scales a stat implant's
  *  strength; from Rare up a card is more often a one-of-a-kind implant that changes a rule (owner QA, Dec 2026:
@@ -85,10 +85,10 @@ export const SKILLS: Record<SkillKey, SkillDef> = localize({
   grit: { icon: '🩸', name: SKILL_NAME.grit, tag: 'runner', per: 0.25, cap: 1, text: (v) => t('Running on empty, you hold out {0} longer before you collapse', pct(v)) },
   charm: { icon: '😎', name: SKILL_NAME.charm, tag: 'talker', per: 0.08, cap: 0.32, text: (v) => t('Chats land {0} more often', pct(v)) },
   gossip: { icon: '👂', name: SKILL_NAME.gossip, tag: 'talker', per: 0.4, cap: 1.6, text: (v) => t('Rumours {0} more likely', pct(v)) },
-  quick: { icon: '🎭', name: SKILL_NAME.quick, tag: 'talker', per: 0.15, cap: 0.6, text: (v) => t('Odd behaviour is forgotten {0} sooner', pct(v)) },
+  quick: { icon: '🎭', name: SKILL_NAME.quick, tag: 'talker', per: 0.15, cap: 0.6, text: (v) => t('After something odd, hunters stop staring {0} sooner', pct(v)) },
   warm: { icon: '🫶', name: SKILL_NAME.warm, tag: 'talker', per: 0.5, cap: 2, text: (v) => t('+{0} patience in every chat', num(v)) },
   luck: { icon: '🍀', name: SKILL_NAME.luck, tag: 'tech', per: 1, cap: 5, text: (v) => t('+{0} Luck', num(v)) },
-  noise: { icon: 'jammer', name: SKILL_NAME.noise, tag: 'tech', per: 15, cap: 75, text: (v) => t('Pings come {0} min later', Math.round(v)) },
+  noise: { icon: 'jammer', name: SKILL_NAME.noise, tag: 'tech', per: 15, cap: 75, text: (v) => t('{0} min more between pings', Math.round(v)) },
   scav: { icon: '🧲', name: SKILL_NAME.scav, tag: 'tech', per: 0.4, cap: 1, text: (v) => t('Bins come up empty or spoiled {0} less often', pct(v)) },
   hands: { icon: '🧤', name: SKILL_NAME.hands, tag: 'tech', per: 0.25, cap: 1, text: (v) => t('Jack-ins and lifts are {0} quicker', pct(v)) },
   cache: { icon: '🧠', name: SKILL_NAME.cache, tag: 'tech', per: 0.08, cap: 0.4, text: (v) => t('+{0} XP from everything', pct(v)) },
@@ -128,7 +128,7 @@ export const STAT_KEYS = SKILL_KEYS.filter((k) => !SKILLS[k].tier) as StatKey[];
 export const UNIQUE_KEYS = SKILL_KEYS.filter((k) => SKILLS[k].tier) as UniqueKey[];
 export const isUnique = (k: SkillKey): k is UniqueKey => !!SKILLS[k].tier;
 /** What tag each perk and joker counts toward. */
-export const PERK_TAG: Partial<Record<PerkKey, Tag>> = { bottle: 'runner', burner: 'tech', safehouse: 'talker', gobag: 'ghost', pockets: 'tech', streetsmarts: 'talker', lightfeet: 'runner', jammer: 'tech', transit: 'ghost' };
+export const PERK_TAG: Partial<Record<PerkKey, Tag>> = { bottle: 'runner', burner: 'tech', safehouse: 'talker', gobag: 'ghost', pockets: 'tech', streetsmarts: 'talker', lightfeet: 'runner', jammer: 'tech', transit: 'ghost', hobo: 'ghost' };
 export const JOKER_TAG = Object.fromEntries(Object.entries(JOKER_DEFS).map(([j, d]) => [j, d.tag])) as Record<Joker, Tag>;
 
 export type Offer = { key: SkillKey; rarity: Rarity };
@@ -179,7 +179,7 @@ export type Rpg = {
   /** Today's crew contracts, the day they are for, and whether the all-three bonus was paid. */
   contracts: Contract[]; contractDay: number; bonusPaid?: boolean;
   /** Tallies for the debrief and the board. */
-  stats: { close: number; nearest: number; grades: string[]; loot: number[]; jacks: number; contracts: number; deals: number; vaults: number };
+  stats: { close: number; nearest: number; grades: string[]; loot: number[]; jacks: number; contracts: number; deals: number; vaults: number; /** Bins searched and nights on a couch, for the feats (meta.ts); absent in runs saved before they counted. */ searches?: number; couches?: number };
   fx: RpgFx[]; fxN: number;
   /** When the last level-up or bonus pick landed (game minutes), and mundane deeds repeated lately (count, last time). */
   leveledAt?: number; wear?: Partial<Record<XpSrc, { n: number; t: number }>>;
