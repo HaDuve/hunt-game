@@ -125,13 +125,13 @@ describe('thumb sticks and controllers (decision 116)', () => {
     expect(g.s.runner.drive ?? null).toBeNull();
   });
 
-  it('on covers and overlays the controller drives the focus ring: direction moves it, Ⓐ down/up press or hold it, Ⓑ backs out', () => {
+  it('on covers and overlays the controller drives the focus ring: direction moves it, Ⓐ presses it once, Ⓑ backs out', () => {
     const calls: string[] = [];
-    g.focusNav = { active: () => true, move: (d) => calls.push(`move:${d}`), down: () => { calls.push('down'); g.enter(); }, up: () => calls.push('up'), show: () => calls.push('show'), sync: () => {} };
+    g.focusNav = { active: () => true, move: (d) => calls.push(`move:${d}`), down: () => { calls.push('down'); g.enter(); }, show: () => calls.push('show'), sync: () => {} };
     press('right');
     expect(calls).toContain('move:right');
     press('a');
-    expect(calls.filter((c) => c === 'down' || c === 'up')).toEqual(['down', 'up']);
+    expect(calls.filter((c) => c === 'down')).toEqual(['down']);
     expect(g.screen).toBe('intro');
     press('b');
     expect(g.screen).not.toBe('intro');
@@ -143,7 +143,7 @@ describe('thumb sticks and controllers (decision 116)', () => {
     pad.name = null; // a keyboard: on a controller only Ⓑ leaves the hacks (decision 231)
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
-    g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
+    g.focusNav = { active: () => true, move: () => {}, down: () => {}, show: () => {}, sync: () => {} };
     const n = g.s.npcs.find(Boolean)!;
     g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
     clk.advance(50, g);
@@ -181,7 +181,7 @@ describe('thumb sticks and controllers (decision 116)', () => {
     // The hacks (owner, Dec 2026): Ⓐ takes the ringed card, Ⓑ closes the sheet, nothing else does anything there.
     g.s.draft = null; g.s.jokers = ['smoke', 'reveal', 'smoke'] as never;
     let moved = 0;
-    g.focusNav = { active: () => true, move: () => { moved++; g.selectJoker('hand', 1); return true; }, canMove: () => false, down: () => (g.jUp.length ? g.confirmJoker() : g.toggleUpload(1)), up: () => {}, show: () => {}, sync: () => {} };
+    g.focusNav = { active: () => true, move: () => { moved++; g.selectJoker('hand', 1); return true; }, canMove: () => false, down: () => (g.jUp.length ? g.confirmJoker() : g.toggleUpload(1)), show: () => {}, sync: () => {} };
     press('rb'); expect(g.jOpen).toBe(true);
     for (const b of ['x', 'y', 'lb', 'rb', 'start', 'select'] as B[]) press(b);
     expect([g.jOpen, g.settingsOpen, g.s.jokers.length]).toEqual([true, false, 3]);
@@ -211,7 +211,7 @@ describe('thumb sticks and controllers (decision 116)', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     let edge = false;
-    g.focusNav = { active: () => true, move: () => !edge, canMove: () => !edge, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
+    g.focusNav = { active: () => true, move: () => !edge, canMove: () => !edge, down: () => {}, show: () => {}, sync: () => {} };
     const tick = async (ms: number) => { for (let t = 0; t < ms; t += 50) { clk.advance(50, g); await Promise.resolve(); await Promise.resolve(); } };
     press('x'); expect(g.jOpen).toBe(true);
     edge = true;

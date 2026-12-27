@@ -1,6 +1,6 @@
 // The presenter (presenter.ts) on a hand-built sim with a fake sound port, plus the new-day card's turn-taking in Game.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Presenter, type PresenterHost, type SoundPort } from '../src/game/presenter';
+import { Presenter, SPOT_COOLDOWN_MS, SPOT_SIGN_MS, type PresenterHost, type SoundPort } from '../src/game/presenter';
 import { CITY } from '../../src/survival/city';
 import { contactsOf, dayGoals, DAY_GAP, RUNNER_TALL, besideCard, clearOfCard } from '../src/game/dayGoal';
 import { BREAKOUT, CINE, DAY_CARD_MS, DEPLOY, Game, LEVEL_CALM_MS as LEVEL_CALM, Store, dayCardText } from '../src/game/game';
@@ -38,6 +38,36 @@ const setup = (seed = 424242) => {
     at: (t: number) => { now = t; for (const x of timers.filter((x) => x.at <= t)) { timers.splice(timers.indexOf(x), 1); x.f(); } return t; },
   };
 };
+
+describe('the "Spotted! Run!" sign has a cooldown (decision 292)', () => {
+  /** Spotted at `t`: whether the sign came up, and what was heard. */
+  const spotting = () => {
+    const k = setup();
+    return { ...k, spot: (t: number) => { const id = k.p.alertbar, n = k.snd.calls.length; k.p.runLane(k.at(t)); k.p.spotted(); return { sign: k.p.alertbar !== id, heard: k.snd.names().slice(n) }; } };
+  };
+  const full = { sign: true, heard: ['sting', 'buzz'] }, quiet = { sign: false, heard: [] };
+  it('repeats neither sign, sound nor buzz within it, and counts from the last sign shown', () => {
+    const { spot } = spotting();
+    expect(spot(1000)).toEqual(full);
+    expect(spot(4000)).toEqual(quiet);
+    expect(spot(1000 + SPOT_COOLDOWN_MS - 1)).toEqual(quiet);
+    expect(spot(1000 + SPOT_COOLDOWN_MS)).toEqual(full);
+  });
+  it('without a sign the action pill and the short words have nothing to wait for', () => {
+    const { p, spot } = spotting();
+    spot(1000);
+    expect(p.signUp(1000 + SPOT_SIGN_MS - 1)).toBe(true); expect(p.signUp(1000 + SPOT_SIGN_MS)).toBe(false);
+    p.runLane(1100); spot(5000); p.runLane(5100);
+    expect(p.signUp(5100)).toBe(false); expect(p.lane.quietUntil).toBeLessThan(5000);
+  });
+  it('waits behind an open menu, and a new run starts without it', () => {
+    const { p, spot } = spotting();
+    spot(1000); p.hold(5000);
+    expect(spot(1000 + SPOT_COOLDOWN_MS)).toEqual(quiet);
+    p.reset();
+    expect(spot(1100 + SPOT_COOLDOWN_MS)).toEqual(full);
+  });
+});
 
 describe('headline beats the game raises carry their meaning (#51)', () => {
   /** Director primed on the sim as it is. */

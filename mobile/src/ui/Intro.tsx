@@ -5,7 +5,7 @@ import { Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
-import { A, DOLL, keycap, font, grad, r, RAW, sans, T, monoFace, u, fsz, useViewport, word } from './theme';
+import { A, DOLL, keycap, font, grad, r, RAW, sans, T, monoFace, u, ut, fsz, useViewport, word } from './theme';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
 import { Btn } from './kit';
@@ -138,28 +138,13 @@ export function IntroShots({ now, next, skip, insets }: {
   );
 }
 
-/** Skip the opening (I1): hold for half a second, so a stray tap never throws the story away; a quick tap says how.
- *  The controller's Ⓐ skips at once (a deliberate press). What to do stands under the key. The last card has no ⏭: its one key runs. */
-const HOLD_SKIP = 500;
-function SkipBtn({ top, onSkip, autoFocus }: { top: number; onSkip: () => void; autoFocus?: boolean }) {
-  const [held, setHeld] = useState(false);
-  const tm = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const done = useRef(false);
-  const stop = () => { if (tm.current) clearTimeout(tm.current); tm.current = null; setHeld(false); };
-  useEffect(() => () => stop(), []);
+/** Skip a part of the opening (I1), one tap, the same key in every part. The last card has no ⏭: its one key runs. */
+export function SkipBtn({ top, onSkip, autoFocus, tip }: { top: number; onSkip: () => void; autoFocus?: boolean; tip?: string }) {
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', top: u(top), right: u(14), alignItems: 'flex-end', gap: u(4), zIndex: 3 }}>
-    <Press accessibilityRole="button" accessibilityLabel={t('Hold to skip')} autoFocus={autoFocus} tip={t('Hold to skip')} sound="none"
-      padPress={onSkip}
-      onPressIn={() => { done.current = false; setHeld(true); tm.current = setTimeout(() => { done.current = true; setHeld(false); sfx.sfx('open'); sfx.buzz(20); onSkip(); }, HOLD_SKIP); }}
-      onPressOut={() => { if (!done.current) stop(); }}
-      onPress={() => {}}
-      style={(st) => ({ borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (st as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, ...(DOLL ? keycap({ hovered: (st as { hovered?: boolean }).hovered, pressed: st.pressed }) : null), minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6), overflow: 'hidden', cursor: 'pointer' }) as never}>
-      {held ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: A.amber(0.35) }, fillBar]} /> : null}
+    <Press accessibilityRole="button" accessibilityLabel={t('Skip')} autoFocus={autoFocus} tip={tip} settle sound="confirm" onPress={onSkip}
+      style={(st) => ({ position: 'absolute', top: u(top), right: u(14), zIndex: 3, borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (st as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, ...(DOLL ? keycap({ hovered: (st as { hovered?: boolean }).hovered, pressed: st.pressed }) : null), minHeight: ut(44), minWidth: ut(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6), cursor: 'pointer' }) as never}>
       <Icon e="skip" size="md" color={T.ink} />
+      <Text style={word('base', '700', { color: T.ink })}>{t('Skip')}</Text>
     </Press>
-    <Text aria-hidden style={font('micro', '600', { color: RAW.white, textShadowColor: RAW.black, textShadowRadius: u(3), textShadowOffset: { width: 0, height: 1 } })}>{t('Hold to skip')}</Text>
-    </View>
   );
 }
-const fillBar = { width: '100%', animationName: { from: { width: '0%' }, to: { width: '100%' } }, animationDuration: `${HOLD_SKIP}ms`, animationTimingFunction: 'linear' } as never;

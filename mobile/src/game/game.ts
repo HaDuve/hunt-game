@@ -156,8 +156,6 @@ export type Ending = {
 export type { PadBtn, PadFrame } from './inputRouter';
 /** How long time stands still the first time a hunter spots you in a run (ms). */
 export const SPOT_FREEZE_MS = 1600;
-/** How long the "Spotted! Run!" sign shows (ui/anim.ts `spotted`), also when the freeze is shorter. */
-export const SPOT_SIGN_MS = 1600;
 export { EDGE_CLOSE_MS, STEER } from './inputRouter';
 /** The level-up screen: how long the burst plays before the three skills deal in; a queued pick's burst is shorter. */
 export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
@@ -375,7 +373,7 @@ export class Game {
   /** Reads the controller and keyboard each frame (set by the screen; absent in tests). */
   padSource: (() => PadFrame | null) | null = null;
   /** The UI's focus ring for controllers (set by the screen; absent in tests unless given). */
-  focusNav: { active(): boolean; move(d: 'up' | 'down' | 'left' | 'right'): unknown; canMove?(d: 'up' | 'down' | 'left' | 'right'): unknown; down(): void; up(): void; show(): void; hide?(): void; sync(): void; scroll?(px: number): void } | null = null;
+  focusNav: { active(): boolean; move(d: 'up' | 'down' | 'left' | 'right'): unknown; canMove?(d: 'up' | 'down' | 'left' | 'right'): unknown; down(): void; show(): void; hide?(): void; sync(): void; scroll?(px: number): void } | null = null;
   view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
   /** Where the HUD ends and the dock starts, from the UI layout. */
   layout = { top: 90, bottom: 600 };
@@ -389,8 +387,8 @@ export class Game {
   slotBox: CardBox | null = null;
   /** Where hunters with a sign stand on screen, sign, head and body: the action pill never covers them. */
   hunterBoxes() { return drawnHunters.flatMap((h) => h.sign ?? []); }
-  /** The "Spotted! Run!" sign is up: it stands under the top bar for SPOT_SIGN_MS. */
-  signUp() { return !!this.alert && this.frameNow < this.alert.until - this.alert.ms + SPOT_SIGN_MS; }
+  /** The "Spotted! Run!" sign is up: it stands under the top bar, and the action pill waits where it would cover it. */
+  signUp() { return this.cues.signUp(this.frameNow); }
   get dayCard() { return this.cues.dayCard; } set dayCard(v) { this.cues.dayCard = v; }
   get dayPending() { return this.cues.dayPending; } set dayPending(v) { this.cues.dayPending = v; }
   get fx() { return this.cues.fx; } set fx(v) { this.cues.fx = v; }
@@ -2057,7 +2055,6 @@ export class Game {
         return;
       }
       case 'ringDown': fn?.down(); return;
-      case 'ringUp': fn?.up(); return;
       case 'edge': this.setEdge(c.dir, now); return;
       case 'closeAtEdge': this.closeAtEdge(); return;
       case 'scroll': fn?.scroll?.(c.y * Math.abs(c.y) * SCROLL_PX_S * Math.min(0.05, Math.max(0, now - this.last) / 1000)); return;

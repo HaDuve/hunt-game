@@ -104,7 +104,7 @@ describe('persistence', () => {
   it('the focus ring is shown on keyboard or controller and hidden on mouse or touch', () => {
     const g = new Game(memStore(), new FakeClock());
     const calls: string[] = [];
-    g.focusNav = { active: () => false, move: () => {}, down: () => {}, up: () => {}, show: () => calls.push('show'), hide: () => calls.push('hide'), sync: () => {} };
+    g.focusNav = { active: () => false, move: () => {}, down: () => {}, show: () => calls.push('show'), hide: () => calls.push('hide'), sync: () => {} };
     g.noteInput({ kind: 'pad', fresh: true });
     g.noteInput({ kind: 'mouse-down' });
     g.noteInput({ kind: 'key', fresh: true });

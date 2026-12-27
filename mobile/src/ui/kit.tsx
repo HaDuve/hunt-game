@@ -23,20 +23,20 @@ export type Tier = 'primary' | 'secondary' | 'ghost' | 'danger';
 type BtnProps = {
   children?: React.ReactNode; label?: string; icon?: string; tier?: Tier; onPress: () => void; disabled?: boolean; autoFocus?: boolean; level?: number;
   size?: 'lg' | 'md' | 'sm'; style?: StyleProp<ViewStyle>; textStyle?: TextStyle; accessibilityLabel?: string; padPress?: () => void; onFocusPad?: () => void; hitSlop?: number; stretch?: boolean;
-  sound?: PressFeel; tip?: HintBody | null; locked?: HintBody | null; noFocus?: boolean;
+  sound?: PressFeel; tip?: HintBody | null; locked?: HintBody | null; noFocus?: boolean; settle?: boolean;
 };
 
 /**
  * One button, four tiers. Primary: amber, chamfered corners, the one thing to do. Secondary: frosted and
- * hairlined. Ghost: quiet until hovered. Danger: coral outline. All lift on hover, travel down on press,
+ * hairlined. Ghost: quiet until hovered. Danger: coral outline (on the dollhouse key the words stay cream: coral on plum is too faint to read). All lift on hover, travel down on press,
  * go flat when disabled, and take the gold focus ring from a controller or keyboard.
  */
-export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch, sound, tip, locked, noFocus }: BtnProps) {
+export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch, sound, tip, locked, noFocus, settle }: BtnProps) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const h = size === 'lg' ? 56 : size === 'md' ? TOUCH : TOUCH_SM;
   const fs: Fs = size === 'lg' ? 'lg' : size === 'md' ? 'base' : 'md';
   const primary = tier === 'primary';
-  const ink = disabled ? T.muted : primary ? T.amberInk : tier === 'danger' ? T.coral : tier === 'ghost' ? T.ink2 : T.ink;
+  const ink = disabled ? T.muted : primary ? T.amberInk : tier === 'danger' && !DOLL ? T.coral : tier === 'ghost' ? T.ink2 : T.ink;
   const text = label ?? (typeof children === 'string' ? children : null);
   const base: ViewStyle = {
     minHeight: ut(h), paddingHorizontal: u(size === 'sm' ? 12 : 18), borderRadius: u(primary && !DOLL ? 0 : r.sm), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: u(8),
@@ -49,6 +49,7 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
     if (disabled) return [base, { backgroundColor: T.well, borderWidth: 1, borderStyle: 'dashed', borderColor: T.lineHi, borderRadius: u(r.sm), opacity: 0.75 }];
     if (DOLL && primary) return [base, move, clayPlate(T.amber, hov, down), { borderRadius: u(size === 'lg' ? 18 : r.sm) }];
     if (DOLL && tier === 'secondary') return [base, move, keycap({ hovered: hov, pressed: down }), { borderRadius: u(r.sm) }];
+    if (DOLL && tier === 'danger') return [base, move, keycap({ hovered: hov, pressed: down }), { borderColor: T.coral, borderRadius: u(size === 'lg' ? 18 : r.sm) }];
     if (primary) return [base, move, box ? null : { backgroundColor: T.amber, borderRadius: u(r.sm) }];
     if (tier === 'ghost') return [base, move, { backgroundColor: hov || down ? T.well : 'transparent' }];
     if (tier === 'danger') return [base, move, { borderWidth: 1, borderColor: hov ? T.coral : `${T.coral}66`, backgroundColor: down ? `${T.coral}22` : hov ? `${T.coral}14` : 'transparent' }];
@@ -57,7 +58,7 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
   return (
     <Press accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? text ?? undefined} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} noFocus={noFocus}
       autoFocus={autoFocus} level={level} padPress={padPress} onFocusPad={onFocusPad} hitSlop={hitSlop} style={(s) => [look(s as St), locked ? { opacity: 0.6 } : null, style]}
-      sound={sound ?? (primary ? 'confirm' : 'tap')} tip={tip} locked={locked} noScale
+      sound={sound ?? (primary ? 'confirm' : 'tap')} tip={tip} locked={locked} settle={settle} noScale
       onLayout={primary && !DOLL ? (e) => { const { width: w, height: hh } = e.nativeEvent.layout; if (!box || Math.abs(box.w - w) > 0.5 || Math.abs(box.h - hh) > 0.5) setBox({ w, h: hh }); } : undefined}>
       {(s) => (
         <>
