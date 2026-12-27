@@ -5,6 +5,7 @@ import { DOLL_FX, LevelBurst, LevelCoin, MarqueeRim, porthole, stickerText } fro
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { CONTRACTS, RARITY, ROMAN, isUnique, SET_AT, SKILLS, SKILL_KEYS, TAGS, contractText, luck, offerRank, offerText, setTier, skillMax, skillOffer, skillRank, tagCount, type Rarity, type SkillKey, type Tag } from '../../../src/survival/rpg';
+import { PERKS, featText, nextFeats } from '../../../src/survival/meta';
 import { useGame, useGameObj } from './useGame';
 import { foot } from './readouts';
 import { A, DOLL, DP, font, fsz, glass, grad, keycap, mix, panel, shadow, r, RAW, T, tabular, TOUCH, type, u, wellBox, word } from './theme';
@@ -343,6 +344,25 @@ export function Jobs() {
           <Text style={[type.num('sm', '800'), { color: c.done ? T.mint : T.ink2 }]}>{`${c.have}/${c.need}`}</Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** The mods you are closest to earning in this run, and how far you are, on the Today sheet. */
+export function ModGoals() {
+  const f = useGame((x) => (x.s.rpg ? nextFeats(x.s.setup.feats ?? [], x.s.rpg.stats) : null));
+  if (!f?.length) return null;
+  return (
+    <View style={{ gap: u(6) }}>
+      <Section>{t('{0} to earn', CAT.perk.Many)}</Section>
+      {f.map(({ k, have, need }) => { const done = have >= need; return (
+        <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
+          <Icon e={PERKS[k].icon} size="sm" />
+          <Text style={[type.body('md'), { flex: 1 }]}>{featText(k)}<Text style={{ color: T.ink2 }}>{`  ${PERKS[k].name}`}</Text></Text>
+          {done ? <Icon e="check" size="sm" color={T.mint} /> : null}
+          <Text style={[type.num('sm', '800'), { color: done ? T.mint : T.ink2 }]}>{`${have}/${need}`}</Text>
+        </View>
+      ); })}
     </View>
   );
 }

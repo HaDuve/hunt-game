@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BARRIERS, CITY, KINDS, OPPOSITE, ROADS, Side, planCity } from './city';
-import { cleanAlias, typingAlias, ALIAS_MAX, claim, districtCount, finalePending, PERKS, LEAKS, newGamePlus, newMeta, nextStep, parseMeta, planRun, rewards, rivalCrew, settle, rngOf, RunSummary } from './meta';
+import { cleanAlias, typingAlias, ALIAS_MAX, claim, districtCount, FEATS, featBest, featText, finalePending, lockedPerks, nextFeats, PERKS, type PerkKey, LEAKS, newGamePlus, newMeta, nextStep, parseMeta, planRun, rivalCrew, settle, rngOf, RunSummary } from './meta';
 import { debriefData } from './story';
 import { cleanName, LIMITS } from '../../backend/leaderboard/src/board';
 import { districtLight, newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, jokerRunning, JOKER_TIME, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
@@ -170,24 +170,14 @@ describe('meta-progression', () => {
     const c = settle(m, sum({ kind: 'win', cause: null, catcher: null, nemesisInPlay: true }), 3);
     expect(c.nemesis?.kind).toBe('beaten');
     expect(m.nemesis).toBeNull();
-    expect(m.offer?.picks).toBe(1);
   });
-  it('offers one kind at a time: perks led by the one that answers your catch, then districts the next run', () => {
-    const m = newMeta();
-    m.runs = 1;
-    const cards = rewards(m, sum({ cause: 'hacker' }), () => 0.3);
-    expect(cards[0]).toMatchObject({ kind: 'perk', key: 'gobag' });
-    expect(cards.length).toBe(3);
-    expect(cards.every((c) => c.kind === 'perk')).toBe(true);
-    m.runs = 2;
-    const next = rewards(m, sum({ cause: 'hacker' }), () => 0.3);
-    expect(next.length).toBe(3);
-    expect(next.every((c) => c.kind === 'district')).toBe(true);
-    m.runs = 0;
-    settle(m, sum({ cause: 'hacker' }), 4);
+  it('every other run brings three districts to choose from, whatever caught you; the runs between bring nothing by themselves', () => {
+    const m = newMeta(), kinds = () => m.offer?.cards.map((c) => c.kind) ?? null;
+    settle(m, sum({ cause: 'hacker' }), 1); expect(kinds()).toBeNull();
+    settle(m, sum({ cause: 'hacker' }), 2); expect(kinds()).toEqual(['district', 'district', 'district']);
     claim(m, m.offer!.cards[0]);
-    expect(m.perks).toContain('gobag');
-    expect(m.offer).toBeNull();
+    settle(m, sum(), 3); expect(kinds()).toBeNull();
+    expect(m.perks).toEqual([]);
   });
   it('the third perk slot opens by itself from run 3', () => {
     const m = newMeta();
@@ -291,21 +281,65 @@ describe('meta-progression', () => {
   });
 });
 
-describe('perks are earned by ending runs (decision 274)', () => {
-  it('a new save has none; the first ended run offers three, and the one you take is on for the next', () => {
+describe('every perk is earned with a feat (decision 282)', () => {
+  /** Exactly enough for these perks. */
+  const feats = (...ks: PerkKey[]) => Object.fromEntries(ks.map((k) => [FEATS[k].stat, FEATS[k].need]));
+  const cards = (m: ReturnType<typeof newMeta>) => m.offer?.cards.map((c) => c.kind === 'slot' ? 'slot' : c.key) ?? null;
+  it('no feat, no perk and no pick', () => {
     const m = newMeta();
-    expect(m.perks).toEqual([]);
-    expect(planRun(m, 5).perks).toEqual([]);
-    settle(m, sum({ cause: 'ping' }), 1);
-    expect(m.perks).toEqual([]);
-    expect(m.offer!.cards.map((c) => c.kind)).toEqual(['perk', 'perk', 'perk']);
-    claim(m, m.offer!.cards[0]);
-    expect(planRun(m, 5).perks).toEqual(['jammer']);
+    const almost = Object.fromEntries(Object.values(FEATS).map((f) => [f.stat, f.need - 1]));
+    const got = settle(m, sum({ feats: almost }), 1);
+    expect([m.perks, m.offer, got.got]).toEqual([[], null, []]);
   });
-  it('every perk can be earned', () => {
+  it('one feat: the perk is yours and on for the next run, with nothing to pick', () => {
+    const m = newMeta(), done = settle(m, sum({ feats: feats('jammer') }), 1);
+    expect(done.got).toEqual([{ kind: 'perk', key: 'jammer' }]);
+    expect(m.offer).toBeNull();
+    expect(planRun(m, 5).perks).toEqual(['jammer']);
+    expect(settle(m, sum({ feats: feats('jammer') }), 3).got).toEqual([]);
+  });
+  it('several feats: you keep one, and the rest have to be earned again', () => {
+    const m = newMeta(), done = settle(m, sum({ feats: feats('burner', 'hobo', 'gobag') }), 1);
+    expect(done.got).toEqual([]);
+    expect(cards(m)).toEqual(['gobag', 'hobo', 'burner']);
+    claim(m, m.offer!.cards[2]);
+    expect([m.perks, m.offer]).toEqual([['burner'], null]);
+    settle(m, sum(), 3); expect(m.perks).toEqual(['burner']);
+    settle(m, sum({ feats: feats('hobo') }), 5); expect(m.perks).toEqual(['burner', 'hobo']);
+  });
+  it('one perk and new districts come together; a pick between perks pushes the districts back one run', () => {
+    const m = newMeta(); m.runs = 1;
+    expect(settle(m, sum({ feats: feats('hobo') }), 2).got).toHaveLength(1);
+    expect(m.offer!.cards.map((c) => c.kind)).toEqual(['district', 'district', 'district']);
+    const n = newMeta(); n.runs = 1;
+    settle(n, sum({ feats: feats('hobo', 'gobag') }), 2); expect(cards(n)).toEqual(['gobag', 'hobo']);
+    claim(n, n.offer!.cards[0]);
+    settle(n, sum(), 3); expect(n.offer!.cards.map((c) => c.kind)).toEqual(['district', 'district', 'district']);
+    claim(n, n.offer!.cards[0]);
+    settle(n, sum(), 4); settle(n, sum(), 5); expect(n.offer).toBeNull();
+  });
+  it('the last district is simply yours', () => {
+    const m = newMeta(); m.runs = 1; m.unlocked = KINDS.slice(1).map((k) => k.key);
+    expect(settle(m, sum(), 2).got).toEqual([{ kind: 'district', key: KINDS[0].key }]);
+    expect([m.unlocked.length, m.offer]).toEqual([KINDS.length, null]);
+  });
+  it('every perk has its own feat, and a run is told which are still to do, easiest first', () => {
+    expect(Object.keys(FEATS).sort()).toEqual(Object.keys(PERKS).sort());
+    expect(new Set(Object.values(FEATS).map((f) => f.stat)).size).toBe(Object.keys(PERKS).length);
+    expect(planRun({ ...newMeta(), perks: ['gobag', 'burner'] }, 1).feats).toEqual(['lightfeet', 'jammer', 'hobo', 'pockets', 'bottle', 'streetsmarts', 'transit', 'safehouse']);
+  });
+  it('the list remembers your best run at each feat you have not managed yet', () => {
     const m = newMeta();
-    for (let i = 0; i < 40; i++) { settle(m, sum({ cause: null, feats: { searches: 99, jacks: 9, couches: 9 } }), i); if (m.offer) claim(m, m.offer.cards[0]); }
-    expect([...m.perks].sort()).toEqual(Object.keys(PERKS).sort());
+    settle(m, sum({ feats: { chases: 2 } }), 1); settle(m, sum({ feats: { chases: 1, jacks: 1 } }), 3);
+    expect([featText('lightfeet'), featBest(m, 'lightfeet'), featBest(m, 'burner'), featBest(m, 'hobo')]).toEqual(['Shake off 4 chases', 2, 1, 0]);
+    settle(m, sum({ feats: feats('gobag', 'lightfeet') }), 5);
+    // Done, but another perk was kept: a "best" of 4 out of 4 next to a lock would read like a bug.
+    expect(featBest(m, 'lightfeet')).toBe(0);
+  });
+  it('a run counts the three feats you are closest to', () => {
+    expect(nextFeats(lockedPerks(newMeta()), {}).map((f) => f.k)).toEqual(['gobag', 'lightfeet', 'jammer']);
+    expect(nextFeats(['gobag', 'hobo', 'burner', 'safehouse'], { jacks: 2, searches: 20, looks: 1 })).toEqual([
+      { k: 'hobo', need: 8, have: 8 }, { k: 'burner', need: 3, have: 2 }, { k: 'gobag', need: 3, have: 1 }]);
   });
   it('saves keep what they own once a run has ended; an untouched save gives the old starter perks back', () => {
     const had = { ...newMeta(), perks: ['bottle', 'burner', 'safehouse'], loadout: ['bottle', 'burner'] };

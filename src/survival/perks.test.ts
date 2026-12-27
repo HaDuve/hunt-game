@@ -1,13 +1,12 @@
 // What the perks do, by the words on their cards (decision 276).
 import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
-import { type PerkKey, type RunSummary, featText, newMeta, planRun, settle } from './meta';
-import { LOCKDOWN, LOOP, PERK_TUNING, PING, SPRINT, START, dayOf, loopRisk, newSim, pingEvery, queue, setSprint, tick, type SimState } from './sim';
+import { FEATS, type PerkKey } from './meta';
+import { LOCKDOWN, LOOP, PERK_TUNING, PING, SPRINT, START, dayOf, loopRisk, newSim, pingEvery, queue, setSprint, tick, useJoker, type SimState } from './sim';
 import { dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
 const withPerks = (perks: PerkKey[], seed = 3) => newSim(seed, { ...newSim(seed).setup, perks });
-const ended = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: null, start: 'oldtown', catcher: null, nemesisInPlay: false, days: 1, shards: 0, loyal: [], ...o });
 
 /** A hunter two steps off who is sure of you, on an open street. */
 function sureOf(s: SimState) {
@@ -76,25 +75,17 @@ describe('Cloned pass', () => {
   });
 });
 
-describe('the strong perks are earned (Burner deck, Squat keycard)', () => {
-  const keys = (m: ReturnType<typeof newMeta>) => (m.offer?.cards ?? []).map((c) => (c.kind === 'slot' ? 'slot' : c.key));
-  it('the feat alone does it, even in run 1: it leads the pick right after, once', () => {
-    const m = newMeta();
-    settle(m, ended({ feats: { jacks: 3, couches: 2 } }), 1);
-    expect(keys(m).slice(0, 2)).toEqual(['burner', 'safehouse']);
-    expect(featText(m, 'burner')).toBeNull();
-    settle(m, ended({ feats: { jacks: 3 } }), 2); // left on the table and done again: districts have their turn
-    expect(m.offer!.cards.map((c) => c.kind)).toEqual(['district', 'district', 'district']);
-  });
-  it('without the feat they never come up, however many runs you end', () => {
-    const m = newMeta();
-    for (let i = 0; i < 40; i++) { settle(m, ended({ feats: { jacks: 2, couches: 1 } }), i); expect(keys(m)).not.toContain('burner'); expect(keys(m)).not.toContain('safehouse'); }
-    expect(featText(m, 'safehouse')).toBe('Sleep 2 nights on a local’s couch in one run.');
-    expect(featText(newMeta(), 'burner')).toBe('Finish 3 jack-ins at terminals in one run.');
-  });
-  it('a run is told which feats are still to do', () => {
-    expect(planRun(newMeta(), 1).feats).toEqual(['hobo', 'burner', 'safehouse']);
-    expect(planRun({ ...newMeta(), feats: ['hobo'], perks: ['burner'] }, 1).feats).toEqual(['safehouse']);
+describe('what the feats count (decision 282)', () => {
+  it('a hack you used, clothes you changed into and a ping that found you, each with its own word when it is enough', () => {
+    const s = withPerks([]);
+    s.setup.feats = ['jammer', 'pockets'];
+    const said = () => s.toasts.filter((x) => x.text.startsWith('🔓')).map((x) => x.text);
+    for (let i = 0; i < FEATS.pockets.need; i++) { expect(said()).toEqual([]); s.jokers = ['scanner']; s.buffs = {}; expect(useJoker(s, 0)).toBe(true); }
+    expect(said()).toEqual(['🔓 Extra RAM earned: it’s yours after this run.']);
+    s.hunters = [];
+    for (let i = 0; i < FEATS.jammer.need; i++) { s.ping.next = s.t; tick(s, 0.25); }
+    expect(s.rpg!.stats).toMatchObject({ hacks: FEATS.pockets.need, pings: FEATS.jammer.need });
+    expect(said()[1]).toBe('🔓 Signal jammer earned too: you keep one of them after this run.');
   });
 });
 

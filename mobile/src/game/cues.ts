@@ -18,7 +18,7 @@ const hack = (word: string, big = false): Cue => ({ word, tone: 'gold', big });
 /** First match wins, so the narrow lines come before the broad ones. */
 const RULES: Rule[] = localize([
   // ---- A perk unlocked by what you did this run. ----
-  [/^🔓 .+ unlocked/u, good('MOD UNLOCKED', true)],
+  [/^🔓 .+ earned/u, good('MOD EARNED', true)],
 
   // ---- You tried, and it didn't happen: the reason, where you stand. ----
   [/^Can’t get there/u, no('CAN’T REACH')],
