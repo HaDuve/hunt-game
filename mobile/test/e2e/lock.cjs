@@ -28,7 +28,7 @@ const [dir, out, W = 390, H = 844] = process.argv.slice(2);
     s.hunters = []; s.ping.next = 1e9; s.leads = [];
     s.t = Math.floor(s.t / 1440) * 1440 + 21 * 60;
     s.runner.needs.energy = 30;
-    s.jokers = ['safehouse']; g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
+    s.jokers = ['safehouse']; g.openJokers(); g.toggleUpload(0); g.confirmJoker(); g.uploadFrame(5);
   });
   await wait(2500); await G(() => window.__game.endOverview());
   console.log('escort', JSON.stringify(await G(() => window.__game.s.escort)));
