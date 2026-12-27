@@ -98,6 +98,7 @@ const RULES: Rule[] = localize([
 
   // ---- Hacks you ran, and what your implants did for you. ----
   [/loaded on your /u, hack('LOADED')],
+  [/^⚡ Speed hacker/u, hack('NEW HACK', true)],
   [/Cortex RAM compiled/u, hack('COMPILED OVERNIGHT', true)],
   [/Mirror RAM kept a copy/u, hack('KEPT A COPY', true)],
   [/^💉 adrenal/u, hack('NEVER TIRED')],

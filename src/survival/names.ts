@@ -66,6 +66,7 @@ export const PERK_NAME: Record<PerkKey, string> = localize({
   jammer: 'Signal jammer',
   transit: 'Cloned pass',
   hobo: 'Hobo',
+  speedhack: 'Speed hacker',
 });
 /** Implant names (was skill names): chrome in your body. */
 export const SKILL_NAME: Record<SkillKey, string> = localize({
