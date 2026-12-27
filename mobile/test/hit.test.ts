@@ -236,6 +236,8 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     function peeking(hunger = 100): Pt {
       const { pt } = atBin();
       g.s.runner.needs.hunger = 100;
+      // Not hungry any more: the mark turns from Search to Hide, and a fresh mark takes no tap yet.
+      g.mark(); clk.advance(STEP_GUARD_MS + 100, g);
       right(pt); clk.advance(4000, g);
       expect(g.s.runner.hiding).toBe(true);
       g.s.runner.needs.hunger = hunger;
