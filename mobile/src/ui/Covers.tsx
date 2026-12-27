@@ -14,6 +14,7 @@ import { CONTACT_PERK, DISTRICT_LORE, HACKER_LORE, contactHistory, contactLore }
 import { PORTRAIT_PX } from '../../../src/survival/portrait3d';
 import type { CaseCard, Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
+import type { Game } from '../game/game';
 import { useGame, useGameObj } from './useGame';
 import { measure, nav, Press } from './focus';
 import { Info, type HintBody } from './hint';
@@ -750,7 +751,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number; left
   const next = useGame((x) => ({ step: x.resultStep(), ready: x.resultReady(), best: x.spoils?.settled.best ?? {}, leak: x.spoils?.settled.leak ?? 0, crew: x.meta.crew, ng: x.meta.ng }));
   if (!d) return null;
   return (
-    <CoverScroll kind="result" insets={insets} footer={<View style={{ width: u(160), alignSelf: 'center' }}><Cta step={next.step} wait={!next.ready} onPress={() => g.afterResult()} /></View>}
+    <CoverScroll kind="result" insets={insets} footer={<EndButtons step={next.step} wait={!next.ready} />}
       hero={<Freeze kind={d.kind} heading={d.heading} />}>
       {next.leak ? <Animated.View style={binShort(0)}><LeakRow crew={next.crew} ng={next.ng} /></Animated.View> : null}
       <Animated.View style={binShort(next.leak ? 200 : 0)}><LeadCard c={d.card} /></Animated.View>
@@ -976,18 +977,26 @@ export function CountStat({ value, label, icon, i, up }: { value: string; label:
     </View>
   );
 }
-/** The end screens' button is its icon (decision 141): ▸ on to the pick, ▶ the next run. */
-const CTA_ICON = { pick: 'chevR', next: 'chevR', run: 'chevR', finale: 'news' } as const;
-const CTA_LABEL = localize({ pick: 'To the unlocks', next: 'Continue', run: 'Back to the title', finale: 'The corp falls' } as const);
 /** An escape (decision 151): the goal track (decision 182), the new copy popping in its escapee's hoodie colour.
  *  Why three is on its card (hover, tap or the controller ring). */
 function LeakRow({ crew, ng }: { crew: { hood: number }[]; ng: number }) {
   return <GoalTrack crew={crew} ng={ng} size="lg" fresh />;
 }
-/** `wait`: too early to leave the page. It stays under the controller's ring, dim and silent, then lights up. */
-export const Cta = ({ step, onPress, disabled, wait }: { step: keyof typeof CTA_ICON; onPress: () => void; disabled?: boolean; wait?: boolean }) => (
-  <Btn sound={wait ? 'none' : undefined} style={wait ? { opacity: 0.4 } : null} tier="primary" size="lg" disabled={disabled} onPress={onPress} autoFocus icon={CTA_ICON[step]} accessibilityLabel={CTA_LABEL[step]} />
-);
+/** The end screens' buttons (decision 286): on with it at the right, the way out at the left. The last end screen says "Run again";
+ *  one with something new behind it says "Continue". An ending keeps its lone picture button: it doesn't give itself away.
+ *  `disabled`: a pick is still open, and the button says so (the pick waits in the save, so the menu stays free). `wait`: too early to leave the page. The
+ *  buttons stay under the controller's ring, dim and silent, then light up. */
+export function EndButtons({ step, disabled, wait }: { step: ReturnType<Game['resultStep']>; disabled?: boolean; wait?: boolean }) {
+  const g = useGameObj(), dim = wait ? { opacity: 0.4 } : null, quiet = wait ? 'none' as const : undefined;
+  if (step === 'finale') return <View style={{ width: u(160), alignSelf: 'center' }}><Btn tier="primary" size="lg" autoFocus icon="news" accessibilityLabel={t('The corp falls')} onPress={() => g.afterResult()} sound={quiet} style={dim} /></View>;
+  const again = step === 'again';
+  return (
+    <View style={{ flexDirection: 'row', gap: u(10), alignItems: 'stretch' }}>
+      <Btn onPress={() => g.toMenu()} sound={quiet ?? 'back'} style={[{ flex: 2, paddingHorizontal: u(8) }, dim]}>{t('Back to menu')}</Btn>
+      <Btn tier="primary" size="lg" autoFocus disabled={disabled} icon={disabled ? undefined : again ? 'play' : 'chevR'} onPress={() => (again ? g.runAgain() : g.afterResult())} sound={quiet ?? (again ? 'big' : undefined)} style={[{ flex: 3, paddingHorizontal: u(8) }, dim]}>{disabled ? t('Pick one first') : again ? t('Run again') : t('Continue')}</Btn>
+    </View>
+  );
+}
 // ---------- what changed (decision 83) ----------
 export function Spoils({ insets }: { insets: { top: number; bottom: number } }) {
   const goal = useGame((x) => ({ crew: x.meta.crew, ng: x.meta.ng, wins: x.meta.wins }));
@@ -1033,7 +1042,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
     </Animated.View>
   ); });
   return (
-    <CoverScroll kind="spoils" insets={insets} footer={<Cta step="run" onPress={() => g.nextRun()} disabled={sp.hasOffer} />}>
+    <CoverScroll kind="spoils" insets={insets} footer={<EndButtons step="again" disabled={sp.hasOffer} />}>
       {/* The long-term goal stays in view between runs (decision 182). */}
       <Animated.View style={dealIn(0)}><GoalTrack crew={goal.crew} ng={goal.ng} wins={goal.wins} /></Animated.View>
       {sp.slot ? <Animated.View accessible accessibilityLabel={t('New {0} slot: bring {1} {2} into every run.', CAT.perk.one, sp.slots, CAT.perk.many)} style={[dealIn(0), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: DOLL ? DP.tealDark : `${T.mint}12` }]}><Icon e="plus" size="lg" color={T.mint} /><Animated.View style={popChip}><Pips n={sp.slots} of={sp.slots} color={T.mint} size={12} gap={6} pop /></Animated.View>{/* Owner request: the dots alone didn't say what was won. */}<Text style={font('md', '700', { color: T.mint, flex: 1 })}>{t('New {0} slot: bring {1} {2} into every run.', CAT.perk.one, sp.slots, CAT.perk.many)}</Text></Animated.View> : null}
