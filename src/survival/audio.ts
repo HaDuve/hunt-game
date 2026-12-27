@@ -83,7 +83,7 @@ export function unlock() {
   musicBus.connect(musicTone).connect(duck).connect(master);
   sfxBus = c.createGain(); sfxBus.gain.value = soundGain(); sfxBus.connect(master);
   // Save battery: no sound and no scheduling while the tab is hidden.
-  plat.onHidden((hidden) => { if (!ctx) return; if (hidden) void ctx.suspend(); else void ctx.resume(); });
+  plat.onHidden((hidden) => { if (!ctx) return; away = hidden; if (hidden) { void ctx.suspend(); clearInterval(timer); timer = 0; } else { void ctx.resume(); keepTime(); } });
 }
 // ---------- rain on the dumpster lid ----------
 let lidSrc: AudioBufferSourceNode | null = null, lidGain: GainNode | null = null, lidLevel = 0;
@@ -451,6 +451,8 @@ const MOTIF = [74, -1, 72, 69, -1, 70, 69, 65, -1, -1, 67, -1, 69, -1, -1, -1];
 const BRIGHT = [[50, 54, 57, 62], [55, 59, 62, 67], [47, 50, 54, 59], [45, 49, 52, 57]];
 const MOTIF_UP = [69, -1, 74, -1, 78, -1, 76, 74, -1, 76, 78, -1, 81, -1, -1, -1];
 let state: MusicState = 'off', layers: Record<string, GainNode> | null = null, timer = 0, nextT = 0, stepN = 0;
+/** Another window or app is in front: silent, and the score's clock stands still. */
+let away = false;
 let intensity = 0;
 export const musicState = () => state;
 function ensureLayers(c: AudioContext) {
@@ -468,14 +470,19 @@ export function music(next: MusicState, wanted = 0) {
   intensity = wanted;
   if (!ctx) { state = next; return; }
   const c = ctx, L = ensureLayers(c);
-  if (next === state && timer) return;
+  if (next === state && (timer || away)) return;
   const fade = next === 'chase' ? 0.15 : state === 'chase' ? 2.5 : 1.4;
   for (const [k, v] of Object.entries(MIX[next])) L[k].gain.setTargetAtTime(v, c.currentTime, fade / 3);
   // Hidden (a dumpster, indoors) and asleep: the score is muffled.
   musicTone.frequency.setTargetAtTime(next === 'hidden' || next === 'sleep' ? 700 : 18000, c.currentTime, 0.4);
   state = next;
-  if (next !== 'off' && !timer) { nextT = c.currentTime + 0.1; timer = setInterval(schedule, 25) as unknown as number; }
+  keepTime();
   if (next === 'off' && timer) setTimeout(() => { if (state === 'off' && timer) { clearInterval(timer); timer = 0; } }, 3000);
+}
+/** The score's clock: runs while there is music to play and somebody to hear it. */
+function keepTime() {
+  if (!ctx || away || timer || state === 'off') return;
+  nextT = ctx.currentTime + 0.1; timer = setInterval(schedule, 25) as unknown as number;
 }
 export const startDrone = () => music('menu');
 export const stopDrone = () => music('off');

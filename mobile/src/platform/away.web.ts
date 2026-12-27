@@ -13,3 +13,16 @@ export function onAway(cb: (away: boolean) => void) {
   window.addEventListener('pagehide', () => { away = true; cb(true); });
   window.addEventListener('pageshow', check);
 }
+
+let held: Animation[] = [], soon: ReturnType<typeof setTimeout> | undefined;
+/** Endless CSS animations (blinking dots, glows) keep the graphics chip busy in a window nobody is in: they stand still until
+ *  the player is back. What plays once still plays out, so a sheet that opens right now is there. */
+export function holdLoops(away: boolean) {
+  clearTimeout(soon);
+  if (away) {
+    soon = setTimeout(() => {
+      held = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity);
+      held.forEach((a) => a.pause());
+    }, 600);
+  } else { held.forEach((a) => { if (a.playState === 'paused') a.play(); }); held = []; }
+}

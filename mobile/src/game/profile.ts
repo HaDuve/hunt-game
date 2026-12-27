@@ -94,7 +94,7 @@ export class Profile {
   /** Forget the tips shown (replay tips, or a new player in a slot). */
   clearTips() { this.tipsSeen.clear(); this.saveTips(); this.streetTipsSeen.clear(); this.store.set(STREET_TIP_KEY, '[]'); this.swipes = {}; this.store.set(SWIPE_KEY, '{}'); }
 
-  // ---------- arcade or hardcore (decision 295) ----------
+  // ---------- arcade or hardcore (decision 296) ----------
   /** No run played to its end here, and none left open: this save's mode can still be chosen. */
   fresh(): boolean { return this.meta.runs === 0 && this.runHead() === null; }
   /** Arcade or hardcore, for good once the save's first run is under way. False when it is too late. */

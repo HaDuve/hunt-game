@@ -1,4 +1,4 @@
-// Arcade or hardcore (decision 295): the choice on a new save, the start straight on 3, 2, 1, GO, and a screen that shows
+// Arcade or hardcore (decision 296): the choice on a new save, the start straight on 3, 2, 1, GO, and a screen that shows
 // the stats and the time and explains nothing.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement as h, type ReactElement } from 'react';

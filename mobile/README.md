@@ -65,7 +65,7 @@ Measured on this branch. "Original" is PR 2's single-file build at `f360c1b`.
 | Audio | Web Audio, 7-layer adaptive score, all effects | same code on native Web Audio; mixes with other apps on iOS; pauses in background | code |
 | Haptics | Android browsers only | **Android and iOS** | code |
 | Screen stays on during a run | no | **yes** (keep-awake, released on covers) | code |
-| Frame pacing | 60 / 30 / 10 fps | same `targetFps` | tests |
+| Frame pacing | 60 / 30 / 10 fps | same `targetFps`; a paused city is drawn only when something in it changes, and not at all with another window in front (decision 295) | tests |
 | Web main thread (Chromium, 390×844, 10 s of play) | 475–580 ms/s total, 64–102 ms/s script, 4.5 ms/s style+layout | 470–620 ms/s total, 78–105 ms/s script, 11–15 ms/s style+layout | `test/e2e/perf.cjs`; most of the total is software canvas raster in headless Chromium |
 | Native bundles | n/a | Android and iOS Hermes bytecode compile (4 MB each) | `npm run bundle` |
 

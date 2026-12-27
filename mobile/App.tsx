@@ -14,7 +14,7 @@ import { loadFonts } from './src/ui/fonts';
 import { T } from './src/ui/theme';
 import { storage } from './src/platform/storage';
 import { setupSound } from './src/platform/sound';
-import { onAway } from './src/platform/away';
+import { holdLoops, onAway } from './src/platform/away';
 import { onBrowserBack } from './src/platform/browserBack';
 import { finePointerNow } from './src/ui/pointerMode';
 import { No3D } from './src/ui/No3D';
@@ -27,8 +27,8 @@ export default function App() {
       await loadFonts(); // (the store is loaded already: index.ts)
       setupSound();
       const g = new Game(storage, undefined, finePointerNow(), startUi(Dimensions.get('window').width, Dimensions.get('window').height));
-      // Window lost focus or the app went to the background: save and pause the run (its sound stops in setupSound).
-      onAway((away) => { if (away) g.away(); });
+      // Window lost focus or the app went to the background: save and pause the run, and let the picture rest (its sound stops in setupSound).
+      onAway((away) => { if (away) g.away(); else g.awake(); holdLoops(away); });
       onBrowserBack(() => g.back());
       // Test hook for headless checks (same shape as the browser build's window.__game).
       if (Platform.OS === 'web') Object.assign(window, { __game: g, __city: CITY, __roofs: roofs });

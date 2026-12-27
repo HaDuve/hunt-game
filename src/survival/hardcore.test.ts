@@ -1,4 +1,4 @@
-// A hardcore run (decision 295): the same city and hunters, without hacks, level-ups, perks and what they bring.
+// A hardcore run (decision 296): the same city and hunters, without hacks, level-ups, perks and what they bring.
 import { describe, expect, it } from 'vitest';
 import { CITY, KINDS } from './city';
 import { FEATS, hardcore, newMeta, parseMeta, planRun, settle, type RunSummary } from './meta';

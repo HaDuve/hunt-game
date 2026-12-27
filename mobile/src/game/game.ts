@@ -100,6 +100,9 @@ export const CLOSE = { street: 1.55, roof: 0.75, wide: 1, room: 0.6, roomTall: 0
 const WATCH_LEAD = 0.6;
 /** How long the case file ignores the button that leaves it. */
 export const RESULT_GUARD_MS = 1000;
+/** A picture that stands still (paused, or another window in front): drawn this long after the last change in it, then once
+ *  every STILL_EVERY_MS. With another window in front the game itself only ticks ASLEEP_FPS times a second. */
+export const SETTLE_MS = 700, STILL_EVERY_MS = 1000, ASLEEP_FPS = 5;
 /** Cinematic zoom (decision 78). */
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
@@ -299,7 +302,7 @@ export class Game {
   finale: Ending | null = null;
   runSeed: number;
   setup: RunSetup;
-  /** Hardcore (decision 295): no perks, hacks, level-ups or tips, and nothing on screen that explains the run. */
+  /** Hardcore (decision 296): no perks, hacks, level-ups or tips, and nothing on screen that explains the run. */
   get hard(): boolean { return hardcore(this.s); }
   s: SimState;
   screen: Screen = 'title';
@@ -1450,10 +1453,21 @@ export class Game {
    * (settings, map, log, jokers, a level-up) stays as it is. The run is saved first: the app may never come back.
    */
   away() {
-    this.saveRun();
-    if (!this.started || this.s.result || this.paused()) return;
+    this.asleep = true;
+    this.saveRun(); this.holdAway();
+  }
+  /** The player is back in this window: the picture moves again wherever nothing else holds it, and is drawn afresh even there
+   *  (a phone may have thrown it away meanwhile). */
+  awake() { this.asleep = false; this.stillSig = ''; }
+  /** The intro and the crew's opening wait too: nobody is watching them, and the run would start without its player. */
+  private holdAway() {
+    if ((!this.started && !this.opensNow()) || this.s.result || this.paused()) return;
     this.settingsOpen = true; this.emit();
   }
+  /** The intro or the crew's opening is playing (or waits behind a menu). */
+  opensNow() { return this.screen === 'intro' || this.screen === 'breakout' || !!this.breakout; }
+  /** Another window or app is in front. */
+  private asleep = false;
   closeSettings() { if (!this.settingsOpen) return; sfx.sfx('close'); this.settingsOpen = false; this.cues.replayDayCard(this.frameNow); this.emit(); }
   setControls(c: Controls) {
     if (this.settings.controls === c) return;
@@ -2407,6 +2421,7 @@ export class Game {
     sfx.whoosh(1.4);
     if (this.introRoom) { this.introRoom = false; this.breakoutStreet(); return; }
     sfx.glitch();
+    if (this.asleep) this.holdAway(); // it started while another window was in front
     this.emit();
   }
   // ---------- a run's opening as one take (decisions 159, 213) ----------
@@ -2505,6 +2520,7 @@ export class Game {
     }
     resetAnims();
     this.breakout = { t0: placed ? now - BREAKOUT.count : now, walkers, said: placed ? 1 : 0, crew: crew.map((x) => x.id) };
+    if (this.asleep) this.holdAway();
     this.emit();
   }
   /** The street part of the opening, as it plays (decision 154). */
@@ -2831,10 +2847,11 @@ export class Game {
     const f = this.view.film, m = f ? filmMe(f) : { ...runnerLevel(this.s) }, c = tileToCell(m.pos), p = toScreen(this.view, c.x, c.y);
     return lockBox(now - this.catchAt, { x: p.x, y: p.y - m.h * this.view.tw * 0.2 }, this.view.tw, this.view.w, this.view.h, reducedMotion);
   }
-  /** The frame clock the world and its people animate on: it stops at the moment of the catch for the freeze frame. */
+  /** The frame clock the world and its people animate on: it stops at the moment of the catch for the freeze frame, and while
+   *  the game is paused, so a redraw then never makes people twitch. */
   worldClock(now: number, dtMs: number) {
     const frozen = this.catchAt > 0 && now - this.catchAt < CATCH.freeze;
-    return frozen ? { now: this.catchAt, dt: 0 } : { now, dt: dtMs };
+    return frozen ? { now: this.catchAt, dt: 0 } : { now: this.stillAt ?? now, dt: dtMs };
   }
   /** How a run ends (decision 88). */
   private ending(now: number) {
@@ -2883,10 +2900,12 @@ export class Game {
   /**
    * Frame pacing (playtest feedback, replaces decision 74's 30 fps play): never below 60 fps, and up to 120
    * on ProMotion screens whenever anything moves. Only a still screen (paused, an overlay over a paused game,
-   * the end card) drops to 60.
+   * the end card) drops to 60: that is how often it looks for input, the city itself is drawn less (`worldDue`).
+   * With another window in front there is no input to look for either.
    */
   targetFps(now: number) {
     const s = this.s;
+    if (this.asleep && this.stillAt !== null && this.stillSig && now >= this.settleUntil) return ASLEEP_FPS;
     if (this.cine || this.overview || this.departFx || this.arriveFx || (s.result && now < this.endAt)) return 120;
     if (!this.started || s.result) return 60;
     const still = !this.tip && this.onHold();
@@ -2895,9 +2914,36 @@ export class Game {
   /** Screens whose own full-size backdrop hides the city (Covers.tsx CoverScroll and Lineup, DollScene.tsx). */
   private static readonly COVERED: readonly Screen[] = ['slots', 'brief', 'deploy', 'result', 'finale', 'spoils'];
   private worldAt = -Infinity; private worldOf: Screen | null = null;
+  /** The city's clock while the picture stands still (a menu, ❚❚, another window in front); null while it moves. */
+  private stillAt: number | null = null;
+  private stillSig = ''; private settleUntil = 0;
+  /** How long the title's slow camera has stood still in all, so it goes on from where it stopped. */
+  private swayLag = 0;
+  private sway(now: number) { return (this.stillAt ?? now) - this.swayLag; }
+  /** Does the picture stand still? Not while a shot plays by itself: a run's end, the zoom-out, the first seconds after GO. */
+  private resting(now: number): boolean {
+    if (this.overview || this.cine || (this.s.result && this.screen === 'none' && now < this.endAt)) return false;
+    return this.paused() || this.asleep || (this.speed === 0 && this.started && !this.breakout && !this.tip && !this.s.result);
+  }
+  private rest(now: number) {
+    if (this.resting(now)) { if (this.stillAt === null) { this.stillAt = now; this.stillSig = ''; } }
+    else if (this.stillAt !== null) { this.swayLag += now - this.stillAt; this.stillAt = null; }
+  }
+  /** All that can still change in a picture that stands still: the camera, the window, what the mouse is on, the settings. */
+  private stillNow(now: number): string {
+    const v = this.view, at = (n: number) => Math.round(n * 100);
+    return `${at(v.cam.x)},${at(v.cam.y)},${Math.round(v.tw * 10)},${Math.round(v.cy)},${v.w}x${v.h}|${v.top},${v.bottom}|${this.hoverSig}|${this.settings.ui}${this.settings.lang}|${this.s.t}|${this.waypoints.length}|${this.alert && now < this.alert.until ? now : ''}|${this.uiSig}`;
+  }
   /** Should the host draw the city on this frame? Behind a cover nobody sees it: a few times a second is enough to have the next
    *  district built and the picture fresh when the cover goes. The frame a screen changes always draws. */
   worldDue(now: number): boolean {
+    // A picture that stands still is drawn until it has settled, then only when something in it changes, and once a second
+    // for what arrives late (a figure still loading). With another window in front not even that.
+    if (this.stillAt !== null) {
+      const sig = this.stillNow(now);
+      if (sig !== this.stillSig) { this.stillSig = sig; this.settleUntil = now + SETTLE_MS; }
+      if (now >= this.settleUntil && (this.asleep || now - this.worldAt < STILL_EVERY_MS)) return false;
+    }
     // On the metro the ride's own picture moves (Carriage.tsx); the dimmed city behind the sheet can wait.
     const every = Game.COVERED.includes(this.screen) ? 200 : this.s.travel?.loop && !this.arriveFx && !this.departFx ? 100 : 0;
     if (this.screen === this.worldOf && now - this.worldAt < every) return false;
@@ -2910,6 +2956,7 @@ export class Game {
     // Skip only frames that come early for the target (a 120 Hz display at 60 fps shows every other one).
     if (now - this.last < 1000 / this.targetFps(now) - 2) return false;
     this.pollPad(now);
+    this.rest(now);
     this.busy.track(now);
     // A push only lasts while it may (a cover, a trip or the end took over): never walk on by itself.
     if (this.steering && !this.canSteer()) this.letGo();
@@ -3055,9 +3102,9 @@ export class Game {
     const title = this.screen === 'title' && !this.started ? titleFrame(view.w, view.h, b.tw, this.titleLogo) : null;
     if (title) {
       // The title holds your crew still in the open part of the screen; the street only breathes.
-      b.cy = title.y; target.x += Math.sin(now / 9000) * 0.5 - title.dx / b.tw; target.y += Math.cos(now / 11000) * 0.4 + title.dx / b.tw;
+      b.cy = title.y; target.x += Math.sin(this.sway(now) / 9000) * 0.5 - title.dx / b.tw; target.y += Math.cos(this.sway(now) / 11000) * 0.4 + title.dx / b.tw;
     } else if (!this.started) {
-      target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
+      target.x += Math.sin(this.sway(now) / 9000) * 4.5; target.y += Math.cos(this.sway(now) / 11000) * 3.5;
     }
     if (!this.started) {
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);

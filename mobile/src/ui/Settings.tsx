@@ -36,7 +36,7 @@ const ON = DOLL ? T.amber : T.cyan;
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn ? sfx.musicLevel : 0, snd: sfx.soundOn ? sfx.soundLevel : 0, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, pointer: x.lastPointer, tips: !x.tipsOff, hard: x.hard, tipsSeen: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn ? sfx.musicLevel : 0, snd: sfx.soundOn ? sfx.soundLevel : 0, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, pointer: x.lastPointer, tips: !x.tipsOff, hard: x.hard, tipsSeen: x.tipsSeen.size, run: x.started && !x.s.result, film: x.opensNow(), lang: x.settings.lang } : null));
   // The tab whose controls show: the control in use when the sheet opened, then only a press on a tab changes it (decision 212).
   const [picked, setPicked] = useState<ControlMode | null>(null);
   const open = !!st;
@@ -51,7 +51,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
       <Animated.View style={[panel, rise(220), { width: u(Math.min(width - 20, 460)), maxHeight: u(height - insets.top - insets.bottom - 20), overflow: 'hidden' }]}>
         {DOLL ? null : <MicroGrid opacity={0.3} />}
         <View style={{ paddingTop: u(16), paddingHorizontal: u(16), paddingBottom: u(6) }}>
-          <SheetHead title={t('Settings')} icon="gear" paused={st.run} right={<CloseBtn onPress={() => g.closeSettings()} />} />
+          <SheetHead title={t('Settings')} icon="gear" paused={st.run || st.film} right={<CloseBtn onPress={() => g.closeSettings()} />} />
         </View>
         <ScrollView contentContainerStyle={{ padding: u(16), paddingTop: u(8), gap: u(10) }}>
           <Volume icon="music" label={t('Music')} level={st.mus} onSet={(v) => g.setMusicLevel(v)} autoFocus />

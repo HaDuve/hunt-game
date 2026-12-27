@@ -1,4 +1,4 @@
-// Arcade or hardcore (decision 295): the choice on the title and under an empty save slot, a hardcore run from its first
+// Arcade or hardcore (decision 296): the choice on the title and under an empty save slot, a hardcore run from its first
 // frame, the map, a chase, the end, and the title of a hardcore save. node hardcore.cjs <webDir> <outDir> [w] [h] [dpr] [lang]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');

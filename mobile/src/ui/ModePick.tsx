@@ -1,4 +1,4 @@
-// Arcade or hardcore (decision 295): the one choice of a new save, on the title and right under the empty save slot. The two keys
+// Arcade or hardcore (decision 296): the one choice of a new save, on the title and right under the empty save slot. The two keys
 // stand side by side and a press starts the run. The save keeps its mode; hardcore ones wear the badge.
 import { Text, View } from 'react-native';
 import { Icon } from './Icon';
