@@ -19,6 +19,7 @@ const [dir, out, label = 'phone', W = 390, H = 844, WHO = 0, SEED = 7] = process
     const s = window.__game.s, grid = window.__city[s.d].grid, free = (x, y) => grid.walkable({ x, y }); let best = -1, at = s.runner.pos;
     for (let y = 8; y < grid.H - 8; y++) for (let x = 8; x < grid.W - 8; x++) { if (!free(x, y)) continue; let n = 0; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) n += free(x + i, y + j) ? 1 : 0; if (n > best) { best = n; at = { x, y }; } }
     s.runner.pos = { ...at }; s.runner.queue = []; s.runner.current = null;
+    s.hunters.forEach((h) => { h.pos = { x: 2, y: 2 }; h.path = []; h.mode = 'patrol'; h.target = null; h.suspicion = 0; h.blindUntil = 1e9; });
   });
   const set = (look, hour) => G(([look, hour]) => {
     const g = window.__game, s = g.s; s.runner.look = look; s.ping.next = 1e9; s.leads = []; s.t = Math.floor(s.t / 1440) * 1440 + hour * 60; g.setSpeed(0); g.zoom = 2;

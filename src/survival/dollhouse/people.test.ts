@@ -50,6 +50,9 @@ describe('people', () => {
       for (const p of [a.position, a.normal, a.color, a.aGlow]) expect(finite(p)).toBe(true);
     }
   });
+  it('loose strands of hair are whole triangles: one corner of a sleeve marked as hair would be drawn right across the screen', () => {
+    for (const k of Object.keys(FOLK) as FolkKey[]) { const s = scan(k)!; let torn = 0; for (let t = 0; t < s.idx.length; t += 3) { const [a, b, c] = [0, 1, 2].map((j) => s.uv[s.idx[t + j] * 3 + 2]); if (a !== b || b !== c) torn++; } expect(torn, k).toBe(0); }
+  });
   it('you keep your own head in every outfit: same place, same size, same colours, and nothing of the outfit on it', () => {
     const you = (look: Person['look'], hood: string): Person => ({ x: 0, y: 0, look, a: { x: 0, y: 0, phase: 0, face: 1, moving: 0 }, seed: 0.31, o: { hood, big: true, me: true } });
     const slot = (row: Float32Array, i: number) => Array.from(row.slice((BONES * 3 + i) * 4, (BONES * 3 + i) * 4 + 4)), size = (row: Float32Array) => [0, 1, 2].map((r) => Math.hypot(row[B.head * 12 + r], row[B.head * 12 + 4 + r], row[B.head * 12 + 8 + r]));
