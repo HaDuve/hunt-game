@@ -35,14 +35,17 @@ export default function Carriage({ w: dw, h: dh, label, onFail }: CarriageProps)
     r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(w, h, false);
     Object.assign(canvas.style, { width: '100%', height: '100%', display: 'block' });
     box.current!.appendChild(canvas);
-    let raf = 0, last = -1e9, shown = false;
+    let raf = 0, last = -1e9, shown = false, still = false;
     const lost = (e: Event) => { e.preventDefault(); cancelAnimationFrame(raf); host = null; fail('lost'); };
     canvas.addEventListener('webglcontextlost', lost);
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       if (now - last < RIDE_EVERY) return;
       last = now;
-      try { if (stage(sc, g, clock(now, g.onHold()), w, h, calm)) { sc.draw(r); if (!shown) { shown = true; setSeen(true); } } } catch (e) { cancelAnimationFrame(raf); fail(e); }
+      // Paused: the picture stands still, so one frame of it is enough.
+      const held = g.onHold();
+      if (held && still) return;
+      try { if (stage(sc, g, clock(now, held), w, h, calm)) { sc.draw(r); still = held; if (!shown) { shown = true; setSeen(true); } } } catch (e) { cancelAnimationFrame(raf); fail(e); }
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); canvas.removeEventListener('webglcontextlost', lost); canvas.remove(); };

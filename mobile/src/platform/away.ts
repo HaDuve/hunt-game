@@ -7,3 +7,5 @@ export function onAway(cb: (away: boolean) => void) {
   let away = AppState.currentState !== 'active';
   AppState.addEventListener('change', (st) => { const now = st !== 'active'; if (now !== away) { away = now; cb(now); } });
 }
+/** Nothing to do here: a phone doesn't draw an app that isn't in front. */
+export function holdLoops(_away: boolean) {}
