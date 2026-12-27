@@ -9,6 +9,9 @@ import { Clay, PHONE_DETAIL, withDetail } from './clay';
 import { QUARTERS } from './districts';
 import { hideoutParts } from './hideout';
 import { landmark } from './landmarks';
+import { TownBuilder } from './town';
+import { CITY } from '../city';
+import { setLayerFactory, staticScene } from '../render';
 import { chooseLook, dollhouse, hostLook, lookOffered, setDollhouse } from './look';
 import { CAST } from './casting';
 import { BONES, SLOTS } from './people';
@@ -36,6 +39,21 @@ describe('dollhouse city', () => {
   });
   it('gestures stay in range and ease in and out', () => {
     for (let i = 0; i < 400; i++) { const g = gesture((i % 17) / 17, i * 377); expect(g.g).toBeGreaterThanOrEqual(0); expect(g.g).toBeLessThan(6); expect(g.k).toBeGreaterThanOrEqual(0); expect(g.k).toBeLessThanOrEqual(1); }
+  });
+  it('every dumpster lid is its own run of vertices, on its own dumpster (the one you peek out of lifts)', () => {
+    const blank = new Proxy({}, { get: (_t, k) => (k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : () => undefined), set: () => true });
+    setLayerFactory(() => ({ width: 0, height: 0, getContext: () => blank }) as never);
+    setDollhouse(true);
+    const sc = staticScene(CITY[0]), doll = new TownBuilder(sc, sc.town!, () => 0, []), g = { pos: [], nor: [], col: [], alt: [], glow: [], cell: [], mat: [], on: [], idx: [] } as Parameters<TownBuilder['lids']>[0];
+    doll.street();
+    const lids = doll.lids(g);
+    expect(lids.length).toBe(CITY[0].grid.rows.join('').split('b').length - 1);
+    let next = 0;
+    for (const l of lids) {
+      expect(l.v0).toBe(next); expect(l.n).toBeGreaterThan(0); next = l.v0 + l.n;
+      for (let i = l.v0; i < next; i++) { expect(Math.floor(g.pos[i * 3])).toBe(l.x); expect(Math.floor(g.pos[i * 3 + 2])).toBe(l.y); }
+    }
+    expect(next * 3).toBe(g.pos.length);
   });
   it('twelve districts, twelve landmarks', () => {
     expect(QUARTERS).toHaveLength(12); expect(new Set(QUARTERS.map((q) => q.landmark)).size).toBe(12);
