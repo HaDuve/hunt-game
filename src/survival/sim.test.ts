@@ -1,6 +1,6 @@
 import { debriefData } from './story';
 import { describe, expect, it } from 'vitest';
-import { DRAIN, scheduleTarget, serving, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, boothDoor, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, SLEEP_FF, BLACKOUT_SIGHT } from './sim';
+import { parkedCar, DRAIN, scheduleTarget, serving, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, boothDoor, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, SLEEP_FF, BLACKOUT_SIGHT } from './sim';
 import { glide } from './simCore';
 import { SCALE, VIEW, centre, dist } from './world';
 import { PIGEONS, flockState, flocksOf } from './pigeons';
@@ -510,6 +510,16 @@ describe('survival sim', () => {
     expect(dist(s.runner.pos, car)).toBeLessThan(4);
     for (let i = 0; i < 400 && !s.travel; i++) tick(s, 0.25);
     expect(s.travel?.mode).toBe('lift');
+  });
+  it('a friend\'s car is round the corner in every district: one or two blocks off, never the length of the city', () => {
+    const s = newSim(4);
+    for (const c of CITY) {
+      s.d = c.id;
+      for (let i = 0; i < 12; i++) {
+        const from = c.grid.FLOOR[Math.floor((i * c.grid.FLOOR.length) / 12)], car = parkedCar(s, from), way = c.grid.path(from, car).length;
+        if (way) expect((Math.abs(car.x - from.x) + Math.abs(car.y - from.y)) / 24, `${c.name} ${i}`).toBeLessThanOrEqual(2.7);
+      }
+    }
   });
   it('people only share what they have; a couch means walking home together, then a full reset by morning', () => {
     const s = newSim(21);
