@@ -29,7 +29,7 @@ import {
   CLUES, JACK, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
-  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
+  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
@@ -38,7 +38,7 @@ import { pillFull } from './pill';
 import { radarFrame, radarLabels } from './radar';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
-import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
+import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, duckMark, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import * as shots from '../../../src/survival/dollhouse/shots';
@@ -637,7 +637,7 @@ export class Game {
     const body = (q: { x: number; y: number }, pos: Pos, x: { me?: boolean; rival?: number; npc?: Npc }) => { const d = offBody(q, pt, scale), c = tileToCell(pos); if (d <= (x.me ? 0 : pad)) out.push({ ...x, d, depth: c.x + c.y }); };
     for (const q of this.people()) body(q, q.n.pos, { npc: q.n });
     for (const q of drawnRivals) { const b = this.s.rivals?.[q.id]?.body; if (b) body(q, b.pos, { rival: q.id }); }
-    if (this.heroUnder(pt)) body(this.meOnScreen(), this.s.runner.pos, { me: true });
+    if (this.heroUnder(pt)) body(this.bodyOnScreen()!, this.s.runner.pos, { me: true });
     return out.sort((a, b) => a.d - b.d || b.depth - a.depth);
   }
   /** The mark on the usable thing nearest to where the mouse lands on the ground: what is in your reach
@@ -771,10 +771,32 @@ export class Game {
   }
   /** The one mark on screen: the one the mouse chooses, else on what Act would do. */
   shown(now = this.frameNow): GameMark | null { return this.hoverMark(now) ?? this.mark(now); }
+  /** Where you can be pointed at. In a dumpster that is your head over the edge you peek over; under the lid, nowhere. */
+  private bodyOnScreen(): { x: number; y: number } | null {
+    const r = this.s.runner;
+    if (!r.hiding || !r.bin) return this.meOnScreen();
+    if (r.peek == null) return null;
+    const e = binEdge(r.bin, r.peek).o, c = tileToCell({ x: r.bin.x + (e.x - r.bin.x) * 0.85, y: r.bin.y + (e.y - r.bin.y) * 0.85 });
+    return toScreen(this.view, c.x, c.y);
+  }
+  /** The dumpster you are in, or your head over its rim, is what lies under this point. */
+  private onMyBin(pt: { x: number; y: number }, finger: boolean): boolean {
+    const r = this.s.runner;
+    if (!r.hiding || !r.bin) return false;
+    const top = this.touched(pt, finger)[0], a = cellOf(r.bin), b = top?.obj?.spot === 'bin' ? cellOf(top.obj.p) : null;
+    return !!top?.me || (!!b && a.x === b.x && a.y === b.y);
+  }
+  /** Back under the lid. A push still held is spent, or it would lift the lid again at once. */
+  private duck() {
+    peek(this.s, null);
+    if (this.held) { this.pushSpent = true; this.held = null; this.letGo(); }
+    sfx.sfx('tap'); sfx.buzz(12);
+    this.markCache.at = this.hoverCache.at = -1e9; this.look(); this.emit();
+  }
   /** A click on your own hero does what the mark says. */
   private heroUnder(pt: { x: number; y: number }) {
-    const ms = this.meOnScreen(), scale = this.view.tw / 64;
-    return offBody(ms, pt, scale) === 0 && !!this.mark() && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
+    const ms = this.bodyOnScreen(), scale = this.view.tw / 64;
+    return !!ms && offBody(ms, pt, scale) === 0 && !!this.mark() && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
   }
   /** The goal waiting on your GPS (decision 138), if its pin or the friend waiting there is under this point. */
   private goalUnder(pt: { x: number; y: number }, npc: number | null) {
@@ -847,7 +869,7 @@ export class Game {
   togglePause() { this.setSpeed(this.tip ? this.speed || 1 : this.speed ? 0 : 1); }
   /** The fast key is a toggle, like pause: normal speed is when neither is lit. */
   toggleFast() { this.setSpeed(this.speed === 2 && !this.tip ? 1 : 2); }
-  stop() { if (inputLocked(this.s)) return; if (this.s.scout) { this.callDrone(); return; } cancel(this.s, 0); this.emit(); }
+  stop() { if (inputLocked(this.s)) return; if (this.s.scout) { this.callDrone(); return; } const r = this.s.runner; if (r.peek != null && !r.current && !r.queue.length) { this.duck(); return; } cancel(this.s, 0); this.emit(); }
   approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.pointAt(p); if (this.speed === 0) this.speed = 1; }
   private pointAt(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
   /** Live waypoints: under 3 s old, or still where the hero is walking to. */
@@ -1188,6 +1210,8 @@ export class Game {
       if (this.speed === 0) this.speed = 1;
       sfx.sfx('tap'); this.emit(); return;
     }
+    // Peeking out of a dumpster, any click or tap on it (or on your head) puts you back under the lid.
+    if (s.runner.peek != null && this.onMyBin({ x: sx, y: sy }, how === 'tap')) { this.duck(); return; }
     if (how === 'interact' && this.takeShown()) return;
     const g = rgrid(s), view = this.view;
     const scale = view.tw / 64;
@@ -1213,7 +1237,7 @@ export class Game {
     const obj = under.find((q) => q.obj)?.obj ?? null;
     const p = this.tileAt(sx, sy);
     if (!g.inBounds(p) && !obj) return;
-    // In a dumpster (decision 173): tap the dumpster for its next step (search from inside); tap anywhere else to peek over the
+    // In a dumpster (decision 173): with the lid down, tap the dumpster for its next step (search from inside); tap anywhere else to peek over the
     // edge facing it; tap that way again to climb out and go there.
     const rb = s.runner.hiding ? s.runner.bin : null;
     if (rb) {
@@ -1263,7 +1287,8 @@ export class Game {
     const dc = this.s.scout && scoutCell(this.s.scout), ms = dc ? toScreen(this.view, dc.x, dc.y) : this.meOnScreen(), scale = this.view.tw / 64;
     const dx = pt.x - ms.x, dy = pt.y - (ms.y - 14 * scale), d = Math.hypot(dx, dy);
     const near = MOUSE_HOLD.stopTiles * this.view.tw * 0.5, full = MOUSE_HOLD.fullTiles * this.view.tw * 0.5;
-    if (d < near) { this.steer(0, 0, false); return; }
+    // Held on the dumpster you are in, the button is a slow click, not a push over its edge.
+    if (d < near || this.onMyBin(pt, false)) { this.steer(0, 0, false); return; }
     const k = Math.max(0.05, Math.min(1, (d - near) / Math.max(1, full - near)));
     this.steer((dx / d) * k, (dy / d) * k, false);
   }
@@ -1540,7 +1565,7 @@ export class Game {
   }
   /** The mark on one thing: its next step, or the chat that runs on with them, and where that chat stands. */
   private markOn(x: Thing): GameMark | null {
-    const m = helloMark(this.s, x) ?? markOf(this.s, x) ?? talkMark(this.s, x), chat = m && chatNow(this.s, x);
+    const m = duckMark(this.s, x) ?? helloMark(this.s, x) ?? markOf(this.s, x) ?? talkMark(this.s, x), chat = m && chatNow(this.s, x);
     return m && { ...m, on: x, ...(chat ? { chat } : {}) };
   }
   /** The mark on the goal waiting on your GPS: tapped, it spins while you walk there. */
@@ -1604,6 +1629,11 @@ export class Game {
     else if (x.kind === 'rival') at = body(drawnRivals, x.id);
     else if (x.kind === 'walker') at = body(drawnWalkers, x.id);
     else if (x.kind === 'guest') at = body(drawnGuests, x.id);
+    else if (m.step.id === 'duck' && (this.s.runner.peek ?? 0) >= 2) {
+      // Peeking over one of the far edges you look up the screen: the pill hangs under the dumpster, out of your view.
+      const c = cellOf(x.p), p = toScreen(v, c.x + 1, c.y + 1);
+      return { x: p.x, y: p.y, below: true };
+    }
     else {
       const pts = this.shapeOf(x.ref)?.flat();
       if (pts?.length) at = { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) };
@@ -1624,7 +1654,7 @@ export class Game {
       return ok;
     }
     const up = this.mark();
-    if (up?.on && up.on.kind !== 'goal' && (up.step.id === 'up' || up.step.id === 'flee') && thingKey(up.on) === thingKey(x)) { this.act(); return true; }
+    if (up?.on && up.on.kind !== 'goal' && (up.step.id === 'up' || up.step.id === 'flee' || up.step.id === 'duck') && thingKey(up.on) === thingKey(x)) { this.act(); return true; }
     // Already on it (or in the chat): the mark shows that, so another tap is not a mistake.
     if (this.markOn(x)?.progress != null) { sfx.buzz(8); return false; }
     const st = takeStep(s, x);
@@ -1699,6 +1729,7 @@ export class Game {
     const m = this.look();
     if (m?.step.id === 'flee' && !m.going) { this.leaveRoom(m.step); return; }
     if (m?.step.id === 'up' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.getUp(); return; }
+    if (m?.step.id === 'duck' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.duck(); return; }
     if (!m || !m.on) { if (!busyNow(s)) sfx.sfx('locked'); return; }
     // Under way, or the next step only just came up: a double tap never takes two.
     if (m.progress !== null || this.frameNow - this.stepSince < STEP_GUARD_MS) { sfx.buzz(8); return; }
