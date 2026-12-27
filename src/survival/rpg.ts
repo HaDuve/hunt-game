@@ -312,9 +312,14 @@ export function settleLevel(s: SimState) {
   rp.level++; rp.picks++; rp.leveledAt = s.t;
   fx(s, { kind: 'level', v: rp.level });
 }
+/** Do hacks you run always come back (Burner deck perk, Self-compiling deck implant)? */
+export const hacksRecharge = (s: SimState) => s.perks.includes('burner') || implant(s, 'compiler');
+/** Implants that would do nothing in this run: once your hacks never burn, the ones that stop them burning. */
+const pointless = (s: SimState, k: SkillKey) => (k === 'mirror' || k === 'compiler') && hacksRecharge(s);
 /** The three implants on offer for the next banked level-up (rolled once, kept until you pick). Each card rolls a tier
  *  first (on `OFFER_WEIGHT`); from Rare up it is often a one-of-a-kind implant of that tier you don't hold yet, else a
- *  stat implant at that tier's strength. No implant shows twice in one offer, nor more than one epic-or-better card. */
+ *  stat implant at that tier's strength. No implant shows twice in one offer, nor more than one epic-or-better card,
+ *  and none that would do nothing in this run. */
 export function skillOffer(s: SimState): Offer[] | null {
   const rp = s.rpg;
   if (!rp || rp.picks <= 0) return null;
@@ -322,7 +327,7 @@ export function skillOffer(s: SimState): Offer[] | null {
   const out: Offer[] = [];
   const floor: Rarity = rp.boost ? 2 : 0;
   const draw = <K extends SkillKey>(pool: K[]): K | null => (pool.length ? pool[Math.floor(rpgRand(rp) * pool.length)] : null);
-  const free = (k: SkillKey) => !out.some((o) => o.key === k);
+  const free = (k: SkillKey) => !out.some((o) => o.key === k) && !pointless(s, k);
   while (out.length < 3) {
     let rarity = rollRarity(s, floor, OFFER_WEIGHT);
     // At most one epic-or-better card per ordinary offer: a second one comes down to rare.
