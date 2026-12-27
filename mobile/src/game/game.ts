@@ -29,7 +29,7 @@ import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
-  CLUES, JACK, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
+  CLUES, JACK, MOVE_VERBS, inDanger, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, loopPace, liftable, liftHolds, outOfCharacter,
@@ -190,8 +190,9 @@ export const HIT_PAD = { tap: 12, hover: 3 };
 const FINGER = 22;
 /** The mouse chooses by distance (owner, Dec 2026): of what you can use, the thing nearest to where the cursor lands on the
  *  ground. `around`: things out of your own reach count too when they are this close to it (tiles). `floor`: how far off a
- *  spot that is the ground itself counts while the cursor is on it, so a thing standing right there comes first. */
-export const MOUSE_PICK = { around: 8, floor: 1.5 };
+ *  spot that is the ground itself counts while the cursor is on it, so a thing standing right there comes first.
+ *  `rest`: a mouse that moved less than this (px) since you used something is not pointing at it again. */
+export const MOUSE_PICK = { around: 8, floor: 1.5, rest: 8 };
 /** How fast the right stick, pushed all the way, scrolls a menu (points a second); a light push is slower. */
 const SCROLL_PX_S = 1500;
 /** What a press on the city means: a finger's tap moves or uses (whatever is under it); a mouse's left click only moves,
@@ -227,6 +228,9 @@ const PART_REACH = 4;
 const WALKER_REACH = 6;
 /** Which of two things equally near comes first. Your part is last: a sidewalk is everywhere, and a door on it is not. */
 const ACT_RANK: Record<string, number> = { clue: 0, hunter: 0, bin: 1, npc: 2, rival: 9, part: 10, walker: 11 };
+/** Grass is only the ground: any object in reach comes before lying down on it (owner, Dec 2026). */
+const isGrass = (x: Thing) => x.kind === 'spot' && x.spot === 'park';
+const isObject = (x: Thing) => x.kind === 'spot' && OBJECT_SPOTS.has(x.spot);
 /** To keep the mark from hopping with every step, a thing takes it over only once it is this many tiles nearer. */
 export const ACT_HOLD = 2;
 /** The next step on the same thing ignores taps for this long, so a double tap never takes two. */
@@ -672,8 +676,11 @@ export class Game {
     for (const o of objs) { const d = groundGap(o, c) * SCALE; if (d <= MOUSE_PICK.around) add(this.spotThing({ p: o.p, spot: o.spot, obj: o }), d); }
     const floor = this.floorThing(tile);
     if (floor && this.floorInReach(floor)) { out.delete(thingKey(floor)); add(floor, MOUSE_PICK.floor, true); }
+    // Grass gives way to any object by the cursor, and what you just used to everything else.
+    const byObject = [...out.values()].some((q) => q.d <= MOUSE_PICK.around && isObject(q.x) && !this.justUsed(q.x) && markOf(s, q.x));
+    const late = (x: Thing) => (this.justUsed(x) ? 2 : byObject && isGrass(x) ? 1 : 0);
     const goal = gpsGoal(s), gd = goal && !goal.live ? gap(goal.at) : Infinity;
-    for (const q of [...out.values()].sort((a, b) => a.d - b.d)) {
+    for (const q of [...out.values()].sort((a, b) => late(a.x) - late(b.x) || a.d - b.d)) {
       if (gd < q.d) break;
       const m = this.markOn(q.x);
       if (m) return { ...m, ...(q.floor ? { hover: true } : { near: true }) };
@@ -774,7 +781,10 @@ export class Game {
     if (goal) return (c.m = { ...this.goalMark(goal.at), hover: true });
     if (h?.kind === 'walker' || h?.kind === 'guest') { const m = this.markOn({ kind: h.kind, id: h.id }); if (m) return (c.m = { ...m, hover: true }); }
     if (h?.kind !== 'hunter') for (const q of this.drawnAt(pt)) {
-      const m = this.markOn(q.npc ? { kind: 'npc', id: q.npc.id } : this.spotThing({ p: q.obj!.p, spot: q.obj!.spot, obj: q.obj }));
+      const x: Thing = q.npc ? { kind: 'npc', id: q.npc.id } : this.spotThing({ p: q.obj!.p, spot: q.obj!.spot, obj: q.obj });
+      // The mouse still rests where you clicked the ladder: that is not pointing at it again.
+      if (this.justUsed(x) && this.used?.pt && Math.hypot(pt.x - this.used.pt.x, pt.y - this.used.pt.y) < MOUSE_PICK.rest) continue;
+      const m = this.markOn(x);
       if (m) return (c.m = { ...m, hover: true });
     }
     const r = s.runner, doing = r.current?.action ?? r.queue[0];
@@ -1570,12 +1580,37 @@ export class Game {
     }
     const rank = (x: ActTarget) => ACT_RANK[x.kind === 'spot' ? x.spot : x.kind] ?? 5;
     const order = orderNearby(can.map((x) => ({ x, key: thingKey(x), d: x.d, rank: rank(x) })), prev);
-    // A shout to the crew, your part and a passer-by only when there is nothing else here.
-    const ts = [...order.filter((q) => rank(q.x) < 9), ...order.filter((q) => rank(q.x) >= 9)];
+    // What you just used comes after what you haven't, then the grass; a shout to the crew, your part and a passer-by only
+    // when there is nothing else here.
+    const late = (x: ActTarget) => (rank(x) >= 9 ? 3 : isGrass(x) ? 2 : this.justUsed(x) ? 1 : 0);
+    const ts = [...order].sort((a, b) => late(a.x) - late(b.x));
     const i = pal ? ts.findIndex((q) => q.x === pal) : -1;
     if (i > 0) ts.unshift(...ts.splice(i, 1));
     this.actPrev = { at: { ...r.pos }, keys: ts.map((q) => q.key) };
     return ts.map((q) => q.x);
+  }
+  /** The place you used last, where you stood and where the mouse was; forgotten once you are out of its reach. */
+  private used: { key: string; d: number; at: Pos; pt: { x: number; y: number } | null } | null = null;
+  /** After every tick: remembers the place you are using. */
+  private noteUse() {
+    const s = this.s, r = s.runner, a = r.current?.action, move = a?.kind === 'spot' && MOVE_VERBS.has(a.verb);
+    const key = move ? `${a.spot}:${a.dest}` : a?.kind === 'spot' || r.idle || r.sleep || r.hiding ? s.flow?.key : undefined;
+    if (key) this.used = { key, d: s.d, at: { ...r.pos }, pt: this.hoverPt };
+    else if (this.used && (this.used.d !== s.d || dist(this.used.at, r.pos) > ACT_REACH)) this.used = null;
+  }
+  /** Used already, so other things come first (owner, Dec 2026). With hunters after you a hiding place keeps its turn;
+   *  a ladder never leads straight back. A room counts as one place, and inside it what you need decides. */
+  private justUsed(x: Thing): boolean {
+    const u = this.used;
+    if (!u || x.kind !== 'spot' || this.roomHere() || thingKey(x).split('/')[0] !== u.key.split('/')[0]) return false;
+    return x.spot === 'ladder' || !inDanger(this.s);
+  }
+  /** Done with the thing whose flow you are in: it only offers the same again, or the ladder back. */
+  private flowOver(x: Thing): boolean {
+    const s = this.s;
+    if (busyNow(s) || !this.justUsed(x)) return false;
+    const m = markOf(s, x);
+    return !!m && ((x.kind === 'spot' && x.spot === 'ladder') || !!s.flow?.done.includes(m.step.id));
   }
   private tie(x: ActTarget) { return x.kind === 'npc' ? bond(this.s, this.s.npcs[x.id]) : 0; }
 
@@ -1630,7 +1665,7 @@ export class Game {
     const on = (x: Thing): GameMark | null => { const m = this.markOn(x); return !stay ? m : m && m.on === this.flowThing ? { ...m, stay } : { ...stay, on: this.flowThing ?? x }; };
     // The flow you are in keeps the mark, whoever steps closer: even when it has nothing left to offer.
     const at = this.flowThing && thingPos(s, this.flowThing);
-    if (this.flowThing && s.flow?.key === thingKey(this.flowThing) && (busyNow(s) || (at && dist(at, r.pos) <= ACT_REACH))) {
+    if (this.flowThing && s.flow?.key === thingKey(this.flowThing) && (busyNow(s) || (at && dist(at, r.pos) <= ACT_REACH)) && !this.flowOver(this.flowThing)) {
       const m = on(this.flowThing);
       if (m || busyNow(s)) return m;
     }
@@ -1912,7 +1947,7 @@ export class Game {
   /** A run's state takes the stage, new or saved: everything the last one left behind goes. */
   private startOn(s: SimState) {
     this.breakout = null; this.controlsOpen = false; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
-    this.s = s; this.speed = 0; this.leaveAsk = false; this.logOpen = false; this.jOpen = false; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.picked = null; this.flowThing = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
+    this.s = s; this.speed = 0; this.leaveAsk = false; this.logOpen = false; this.jOpen = false; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.picked = null; this.flowThing = null; this.used = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = []; this.trade = null;
@@ -2789,6 +2824,7 @@ export class Game {
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);
         tick(s, slice);
+        this.noteUse();
         minutes -= slice;
       }
       // An upload takes real seconds whatever the speed. It waits while the game stands still.

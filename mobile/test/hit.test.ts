@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Game, HIT_PAD, MOUSE_PICK, STEP_GUARD_MS, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { CITY } from '../../src/survival/city';
-import { SCALE, cellOf } from '../../src/survival/world';
+import { SCALE, cellOf, dist } from '../../src/survival/world';
 import { type Npc, district, grid, roofs, spotsNear } from '../../src/survival/sim';
 import { drawnNpcs, drawnRivals, drawnWalkers, propBoxes, setLayerFactory, staticScene, toScreen } from '../../src/survival/render';
 import { PROP_SPOT, type HitObj, cellTile, findObject, groundGap, objectAt, objectsFor, project, silhouette, staticObjects } from '../../src/survival/hit';
@@ -368,6 +368,84 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     g.stop();
     g.tap(at.pt.x, at.pt.y, 'move');
     expect(g.s.runner.queue[0]?.kind).toBe('walk');
+  });
+
+  /** On a lawn, thirsty, with a fountain in reach but the grass nearer. */
+  const atLawn = () => {
+    atLadder(); g.s.npcs = []; g.s.clues = []; drawnNpcs.length = 0;
+    for (let d = 0; d < CITY.length; d++) {
+      g.s.d = d;
+      for (const f of grid(g.s).cells('F')) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (grid(g.s).rows[f.y + dy]?.[f.x + dx] !== 'P') continue;
+        Object.assign(g.s.runner, { pos: grid(g.s).nearestWalkable(cellTile(f.x + dx, f.y + dy)), path: [], queue: [], current: null, z: 0, needs: { hunger: 100, thirst: 30, energy: 30 } });
+        g.s.flow = null; g.s.hunters = [];
+        clk.advance(1500, g);
+        return { fountain: f, lawn: { x: f.x + dx, y: f.y + dy } };
+      }
+    }
+    throw new Error('no fountain beside a lawn');
+  };
+
+  it('a fountain in reach comes before lying down on the grass, for Act and for the mouse (owner, Dec 2026)', () => {
+    const { fountain, lawn } = atLawn();
+    g.hover(null);
+    const ts = g.actTargets().map((x) => (x.kind === 'spot' ? x.spot : x.kind));
+    expect(ts).toContain('park'); expect(ts).toContain('fountain');
+    expect(g.actTargets().find((x) => x.kind === 'spot' && x.spot === 'park')!.d).toBeLessThan(g.actTargets().find((x) => x.kind === 'spot' && x.spot === 'fountain')!.d);
+    expect(ts.indexOf('fountain')).toBeLessThan(ts.indexOf('park'));
+    expect(g.shown()?.on).not.toMatchObject({ spot: 'park' });
+    // The cursor on the grass, a little way from the fountain.
+    const pt = toScreen(g.view, lawn.x + 0.5 + (fountain.x - lawn.x) * 0.2, lawn.y + 0.5 + (fountain.y - lawn.y) * 0.2);
+    g.hover(pt); expect(g.shown()?.on).not.toMatchObject({ spot: 'park' });
+    // Nothing to drink for: the grass is what is left.
+    g.s.runner.needs.thirst = 100; clk.advance(150, g);
+    expect(g.actTargets().some((x) => x.kind === 'spot' && x.spot === 'fountain')).toBe(false);
+  });
+
+  /** Up a ladder that has a cable by its top, taken with Act (`mouse`: it rests on the ladder meanwhile). */
+  const upBesideCable = (mouse: boolean) => {
+    atLadder(); g.s.npcs = []; g.s.clues = []; drawnNpcs.length = 0;
+    for (let d = 0; d < CITY.length; d++) {
+      const R = roofsOf(CITY[d]), l = R.ladders.find((q) => R.cables.some((c) => c.island === q.island && dist(c.from, q.top) > 2 && dist(c.from, q.top) < 14));
+      if (!l) continue;
+      g.s.d = d; g.s.hunters = []; g.s.flow = null;
+      Object.assign(g.s.runner, { pos: { ...l.foot }, path: [], queue: [], current: null, z: 0 });
+      clk.advance(1500, g);
+      const x = { kind: 'spot' as const, spot: 'ladder', p: l.foot, ref: { spot: 'ladder', p: l.foot, dest: l.id } };
+      if (mouse) g.hover(toScreen(g.view, l.foot.x / SCALE, l.foot.y / SCALE));
+      expect((g as unknown as { take(x: unknown): boolean }).take(x)).toBe(true);
+      for (let i = 0; i < 400 && !g.s.runner.z; i++) { g.s.hunters = []; clk.advance(50, g); }
+      expect(g.s.runner.z).toBe(1);
+      clk.advance(300, g);
+      return l;
+    }
+    throw new Error('no ladder with a cable by it');
+  };
+
+  it('up on the roof the cable comes before the ladder you just climbed (owner, Dec 2026)', () => {
+    for (const mouse of [false, true]) {
+      const l = upBesideCable(mouse);
+      expect(g.shown()?.step.id).toBe('ride');
+      // The way down is still there: one press on, or by pointing at the ladder.
+      const down = g.actTargets().find((x) => x.kind === 'spot' && x.spot === 'ladder' && x.ref?.dest === l.id);
+      expect(down).toBeTruthy();
+      g.hover(null);
+      for (let i = 0; i < g.actTargets().length && g.mark()?.step.id !== 'down'; i++) g.next();
+      expect(g.mark()?.step.id).toBe('down');
+    }
+  });
+
+  it('a bench you got up from gives way to the next thing, and has its turn back once you walked off', () => {
+    atLadder(); g.s.npcs = []; g.s.clues = []; g.s.hunters = [];
+    const R = roofs(g.s), u = g as unknown as { used: unknown };
+    const pos = R.ladders.map((l) => l.foot).find((p) => { g.s.runner.pos = { ...p }; return g.actTargets().length > 1; })!;
+    expect(pos).toBeTruthy();
+    u.used = null;
+    const first = g.actTargets()[0], second = g.actTargets()[1];
+    u.used = { key: thingKey(first), d: g.s.d, at: { ...pos }, pt: null };
+    expect(thingKey(g.actTargets()[0])).toBe(thingKey(second));
+    g.s.runner.pos = { x: pos.x < 60 ? 100 : 20, y: pos.y }; clk.advance(200, g);
+    expect(u.used).toBeNull();
   });
 
   it('of two people the mouse has the one nearest to it, friend or not; a finger finds the friend', () => {
