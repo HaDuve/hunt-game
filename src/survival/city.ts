@@ -376,11 +376,26 @@ export const CITY: District[] = [];
 /** Walking links, each once. */
 export const ROADS: [number, number][] = [];
 export const SUBWAY: number[] = [];
+let ring: number[] = [];
+/** The metro line: every district with a station, in the order the trains pass them. They run clockwise round the middle
+ *  of the stations and from the last back to the first (with two stations, there and back). */
+export const metroRing = (): readonly number[] => ring;
 /** Neighbours on the street map with no road between them, and what's in the way. */
 export const BARRIERS: { a: number; b: number; kind: Barrier }[] = [];
 /** How many columns and rows of squares the map spans (the classic city counts as 3×3). */
 export const CITY_SHAPE = { cols: 3, rows: 3 };
 const grids = new Map<string, { grid: Grid; looks: Uint8Array; places: Map<number, PlaceKind> }>();
+/** `ids` sorted clockwise round the middle of their stations, as they lie on the city map. `pitch`: how far apart two
+ *  neighbouring districts are there, in plans. */
+function ringOf(ids: readonly number[]): number[] {
+  const pitch = 1.3, at = ids.map((id) => {
+    const d = CITY[id], s = d.grid.cells('S')[0];
+    return { id, x: d.map.x * CITY_SHAPE.cols * pitch + s.x / CW, y: d.map.y * CITY_SHAPE.rows * pitch + s.y / CH };
+  });
+  const mx = at.reduce((n, p) => n + p.x, 0) / at.length, my = at.reduce((n, p) => n + p.y, 0) / at.length;
+  const angle = (p: { x: number; y: number }) => Math.atan2(p.y - my, p.x - mx);
+  return at.sort((a, b) => angle(a) - angle(b) || a.id - b.id).map((p) => p.id);
+}
 /** Lay out this run's city: the districts in order, on `layout`'s squares (or the classic four spots), optionally
  *  mirrored left to right. */
 export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayout) {
@@ -420,6 +435,7 @@ export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayo
   });
   for (const d of CITY) for (const to of Object.values(d.gates)) if (to! > d.id) ROADS.push([d.id, to!]);
   for (const d of CITY) if (d.hasSubway) SUBWAY.push(d.id);
+  ring = ringOf(SUBWAY);
   if (layout) for (const a of CITY) for (const b of CITY) {
     if (b.id <= a.id || Math.abs(a.cell!.x - b.cell!.x) + Math.abs(a.cell!.y - b.cell!.y) !== 1) continue;
     if (!Object.values(a.gates).includes(b.id)) BARRIERS.push({ a: a.id, b: b.id, kind: barrierFor(a.key, b.key) });

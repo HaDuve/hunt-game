@@ -1,6 +1,6 @@
 // The city map's geometry, without any drawing: where each district plan, gate, road and metro station sits on a
 // W×H map, and the exact route a trip takes from where you set off to where you step out.
-import { CITY, CITY_SHAPE, GATE_CELL, Side } from '../../../src/survival/city';
+import { CITY, CITY_SHAPE, GATE_CELL, Side, metroRing } from '../../../src/survival/city';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
 
@@ -41,7 +41,7 @@ export const stationAt = (id: number, W: number, H: number) => {
 };
 
 /** Every metro station on the map, in line order. */
-export const metroStations = (W: number, H: number) => CITY.filter((c) => c.hasSubway).map((c) => stationAt(c.id, W, H));
+export const metroStations = (W: number, H: number) => metroRing().map((id) => ({ id, ...stationAt(id, W, H) }));
 export const sideTo = (from: number, to: number) => (Object.entries(CITY[from].gates).find(([, v]) => v === to)?.[0] as Side | undefined);
 
 /** The curvy road from one district's gate to its neighbour's, as a cubic Bézier (null if no road joins them). */
@@ -67,19 +67,60 @@ export const exitOnPlan = (id: number, at: Pos, W: number, H: number): Pt => {
   return { x: ((at.x + 0.5) / g.W - 0.5) * b.w, y: ((at.y + 0.5) / g.H - 0.5) * b.h };
 };
 
-/** The metro line's corners between two stations (the same straight runs and 45° bends as `metroPath`). */
-function metroLeg(W: number, H: number, from: number, to: number): Pt[] {
-  const ids = CITY.filter((c) => c.hasSubway).map((c) => c.id), st = metroStations(W, H);
-  const i = ids.indexOf(from), j = ids.indexOf(to);
-  if (i < 0 || j < 0) return [stationAt(from, W, H), stationAt(to, W, H)];
-  // The line as drawn: station, bend, station, bend, ...
-  const line: Pt[] = [st[0]];
-  for (let k = 1; k < st.length; k++) {
-    const p = st[k - 1], q = st[k], dx = q.x - p.x, dy = q.y - p.y, d = Math.min(Math.abs(dx), Math.abs(dy));
-    line.push({ x: q.x - Math.sign(dx) * d, y: q.y - Math.sign(dy) * d }, q);
+/** How near a leg may pass a station it doesn't stop at (map pixels: the "M" sign and a little air). */
+const LEG_CLEAR = 14;
+const offLeg = (p: Pt, a: Pt, b: Pt) => {
+  const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy, k = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0;
+  return Math.hypot(p.x - a.x - k * dx, p.y - a.y - k * dy);
+};
+const side = (a: Pt, b: Pt, p: Pt) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+const cross = (a: Pt, b: Pt, c: Pt, d: Pt) => side(a, b, c) * side(a, b, d) < -1e-6 && side(c, d, a) * side(c, d, b) < -1e-6;
+const some2 = (p: Pt[], q: Pt[], f: (a: Pt, b: Pt, c: Pt, d: Pt) => boolean) => p.some((_, i) => i > 0 && q.some((_, j) => j > 0 && f(p[i - 1], p[i], q[j - 1], q[j])));
+/** The ways to draw a leg like a transit map, straight runs and 45° bends only: the bend at the end, at the start, or a
+ *  slant between two straight runs. */
+function bends(p: Pt, q: Pt): Pt[][] {
+  const dx = q.x - p.x, dy = q.y - p.y, d = Math.min(Math.abs(dx), Math.abs(dy)), sx = Math.sign(dx) * d, sy = Math.sign(dy) * d, ex = (dx - sx) / 2, ey = (dy - sy) / 2;
+  return [[{ x: q.x - sx, y: q.y - sy }], [{ x: p.x + sx, y: p.y + sy }], [{ x: p.x + ex, y: p.y + ey }, { x: q.x - ex, y: q.y - ey }]]
+    .map((mid) => [p, ...mid, q].filter((c, i, l) => !i || Math.hypot(c.x - l[i - 1].x, c.y - l[i - 1].y) > 0.01));
+}
+let drawn: { key: string; legs: Pt[][] } = { key: '', legs: [] };
+/** The metro line as drawn, a leg from each station to the next and from the last back to the first. The bends are the
+ *  ones with which no leg passes another station, crosses another leg or leaves a station on the track it came in on. */
+export function metroLegs(W: number, H: number): Pt[][] {
+  const st = metroStations(W, H).map(({ x, y }) => ({ x, y })), n = st.length;
+  if (n < 2) return [];
+  const key = st.map((p) => `${p.x},${p.y}`).join(' ');
+  if (key === drawn.key) return drawn.legs;
+  const ways = st.map((p, i) => bends(p, st[(i + 1) % n]));
+  let legs: Pt[][];
+  if (n === 2) legs = [ways[0][0], [...ways[0][0]].reverse()];
+  else {
+    const own = ways.map((w, i) => w.map((leg, k) => k * 0.01 + st.filter((p, j) => j !== i && j !== (i + 1) % n && leg.some((q, m) => m > 0 && offLeg(p, leg[m - 1], q) < LEG_CLEAR)).length));
+    /** What legs i and j cost together: a crossing, or the same track out of a station they share. */
+    const pair = (i: number, a: Pt[], j: number, b: Pt[]) => {
+      const back = (p: Pt[], q: Pt[]) => { const u = p[p.length - 2], s = q[0], v = q[1]; return Math.abs(side(s, u, v)) < 1e-6 && (u.x - s.x) * (v.x - s.x) + (u.y - s.y) * (v.y - s.y) > 0; };
+      return (some2(a, b, cross) ? 1 : 0) + ((i + 1) % n === j && back(a, b) ? 1 : 0) + ((j + 1) % n === i && back(b, a) ? 1 : 0);
+    };
+    const cost = ways.map((w, i) => ways.map((v, j) => (j < i ? w.map((a) => v.map((b) => pair(i, a, j, b))) : [])));
+    let best = Infinity, pick: number[] = [];
+    const at: number[] = [];
+    // Leg by leg, giving up on a line as soon as it is no better than the best so far.
+    const go = (i: number, sum: number) => {
+      if (sum >= best) return;
+      if (i === n) { best = sum; pick = [...at]; return; }
+      for (let k = 0; k < ways[i].length; k++) { at[i] = k; go(i + 1, at.slice(0, i).reduce((c, m, j) => c + cost[i][j][k][m], sum + own[i][k])); }
+    };
+    go(0, 0);
+    legs = ways.map((w, i) => w[pick[i]]);
   }
-  const a = i * 2, b = j * 2;
-  return a <= b ? line.slice(a, b + 1) : line.slice(b, a + 1).reverse();
+  drawn = { key, legs };
+  return legs;
+}
+/** The metro line between two stations, the way the trains run. */
+function metroLeg(W: number, H: number, from: number, to: number): Pt[] {
+  const ids = metroRing(), legs = metroLegs(W, H), i = ids.indexOf(from), j = ids.indexOf(to), n = ids.length;
+  if (i < 0 || j < 0) return [stationAt(from, W, H), stationAt(to, W, H)];
+  return Array.from({ length: (j - i + n) % n }, (_, k) => legs[(i + k) % n]).flat();
 }
 
 /** The districts a van passes, by road (fewest legs); just the two ends if no road joins them. */
