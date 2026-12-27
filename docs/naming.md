@@ -38,15 +38,16 @@ Display names only. Every id, save key and code name stays the same (`joker`, `p
 
 | Id | Was | Now | Why |
 |---|---|---|---|
-| `bottle` | Packed lunch | **Nutri-stims** | The drug: needs full, nothing drains for 2 h. |
-| `burner` | Burner phone | **Burner deck** | An extra hack that recompiles 6 h after you run it. |
-| `safehouse` | Safehouse key | **Squat keycard** | Opens a squat: starts you with safehouse.exe loaded. |
+| `bottle` | Packed lunch | **Nutri-stims** | The drug: you never get hungry. |
+| `burner` | Burner phone | **Burner deck** | One more hack, and none is used up: ready again after 6 h. Earned. |
+| `safehouse` | Safehouse key | **Squat keycard** | Opens a squat: starts you with safehouse.exe. Earned. |
 | `gobag` | Go-bag | **Civvies kit** | Start in a local's clothes. |
 | `pockets` | Deep pockets | **Extra RAM** | Hold 4 hacks instead of 3: more memory. New RAM-stick icon. |
-| `streetsmarts` | Street smarts | **Alibi chip** | Odd things you do are forgotten sooner. Keeps the chip icon. |
-| `lightfeet` | Light feet | **Spring soles** | 6% faster. |
+| `streetsmarts` | Street smarts | **Alibi chip** | Once a day a hunter believes your story. Keeps the chip icon. |
+| `lightfeet` | Light feet | **Spring soles** | Sprint twice as long, no snag on fences. |
 | `jammer` | Signal jammer | **Signal jammer** | Already cyberpunk, so it stays. |
-| `transit` | Transit pass | **Cloned pass** | Metro and vans leave no trace. |
+| `transit` | Transit pass | **Cloned pass** | Valid on metro and vans: no alarm, no ticket check. |
+| `hobo` | (new) | **Hobo** | Sleep in dumpsters. Owner's name; unlocked by searching bins. |
 
 ## Implants (was skills)
 

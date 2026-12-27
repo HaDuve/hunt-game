@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { BARRIERS, CITY, KINDS, OPPOSITE, ROADS, Side, planCity } from './city';
-import { cleanAlias, typingAlias, ALIAS_MAX, claim, districtCount, finalePending, LEAKS, newGamePlus, newMeta, nextStep, parseMeta, planRun, rewards, rivalCrew, settle, rngOf, RunSummary } from './meta';
+import { cleanAlias, typingAlias, ALIAS_MAX, claim, districtCount, finalePending, PERKS, LEAKS, newGamePlus, newMeta, nextStep, parseMeta, planRun, rewards, rivalCrew, settle, rngOf, RunSummary } from './meta';
 import { debriefData } from './story';
 import { cleanName, LIMITS } from '../../backend/leaderboard/src/board';
-import { districtLight, newSim, pingEvery, PING, JAMMER, handSize, tick, useJoker, jokerWait, jokerRunning, JOKER_TIME, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
+import { districtLight, newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, jokerRunning, JOKER_TIME, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
 import { doorOf } from './simCore';
 import { dist } from './world';
 
@@ -208,22 +208,22 @@ describe('meta-progression', () => {
   it('applies perks at the start of a run', () => {
     const base = newSim(3);
     const s = newSim(3, { ...base.setup, perks: ['bottle', 'burner', 'gobag', 'jammer', 'pockets'] });
-    expect(s.runner.needs).toEqual({ thirst: 100, hunger: 100, energy: 100 });
+    expect(s.runner.needs.hunger).toBe(100);
     expect(s.jokers.length).toBe(base.jokers.length + 1);
     expect(s.runner.look).not.toBe('hacker');
-    expect(pingEvery(s)).toBe(PING.every + JAMMER + RIVALS.split * rivalsLeft(s).length);
+    expect(pingEvery(s)).toBe(PING.every + RIVALS.split * rivalsLeft(s).length);
     expect(handSize(s)).toBe(4);
   });
-  it('Packed lunch holds needs for 2h; Burner jokers recharge instead of running out; Safehouse key adds a safehouse', () => {
+  it('Nutri-stims: never hungry; Burner jokers recharge instead of running out; Safehouse key adds a safehouse', () => {
     const base = newSim(3);
     const s = newSim(3, { ...base.setup, perks: ['bottle', 'burner', 'safehouse'] });
     expect(s.jokers[0]).toBe('safehouse');
     expect(base.jokers).not.toContain('safehouse');
     for (const h of s.hunters) h.district = (s.d + 1) % 4; // nobody about: this is about the perks, not a chase
-    for (let i = 0; i < 4 * 110; i++) tick(s, 0.25); // 110 min
-    expect(s.runner.needs.thirst).toBe(100);
-    for (let i = 0; i < 4 * 60; i++) tick(s, 0.25); // past 2h
-    expect(s.runner.needs.thirst).toBeLessThan(100);
+    const thirst = s.runner.needs.thirst;
+    for (let i = 0; i < 4 * 170; i++) tick(s, 0.25);
+    expect(s.runner.needs.hunger).toBe(100);
+    expect(s.runner.needs.thirst).toBeLessThan(thirst);
     s.jokers[1] = 'rations'; // an instant hack: its recharge starts right away
     const n = s.jokers.length, j = s.jokers[1];
     useJoker(s, 1);
@@ -291,14 +291,30 @@ describe('meta-progression', () => {
   });
 });
 
-describe('starter perks (decision 94)', () => {
-  it('own three, two equipped, safehouse not on by default; old saves get the new one and one pick', () => {
+describe('perks are earned by ending runs (decision 274)', () => {
+  it('a new save has none; the first ended run offers three, and the one you take is on for the next', () => {
     const m = newMeta();
-    expect(m.perks).toEqual(['bottle', 'burner', 'safehouse']);
-    expect(m.loadout).toEqual(['bottle', 'burner']);
-    const old = parseMeta(JSON.stringify({ ...newMeta(), perks: ['bottle', 'burner'], offer: { cards: [], picks: 2 } }));
-    expect(old.perks).toContain('safehouse');
-    expect(old.offer?.picks).toBe(1);
+    expect(m.perks).toEqual([]);
+    expect(planRun(m, 5).perks).toEqual([]);
+    settle(m, sum({ cause: 'ping' }), 1);
+    expect(m.perks).toEqual([]);
+    expect(m.offer!.cards.map((c) => c.kind)).toEqual(['perk', 'perk', 'perk']);
+    claim(m, m.offer!.cards[0]);
+    expect(planRun(m, 5).perks).toEqual(['jammer']);
+  });
+  it('every perk can be earned', () => {
+    const m = newMeta();
+    for (let i = 0; i < 40; i++) { settle(m, sum({ cause: null, feats: { searches: 99, jacks: 9, couches: 9 } }), i); if (m.offer) claim(m, m.offer.cards[0]); }
+    expect([...m.perks].sort()).toEqual(Object.keys(PERKS).sort());
+  });
+  it('saves keep what they own once a run has ended; an untouched save gives the old starter perks back', () => {
+    const had = { ...newMeta(), perks: ['bottle', 'burner', 'safehouse'], loadout: ['bottle', 'burner'] };
+    expect(parseMeta(JSON.stringify(had))).toMatchObject({ perks: [], loadout: [] });
+    expect(parseMeta(JSON.stringify({ ...had, runs: 1 }))).toMatchObject({ perks: had.perks, loadout: had.loadout });
+    expect(parseMeta(JSON.stringify({ ...newMeta(), runs: 1, perks: ['jammer'] })).perks).toEqual(['jammer']);
+  });
+  it('an old save that was owed two picks gets one', () => {
+    expect(parseMeta(JSON.stringify({ ...newMeta(), offer: { cards: [], picks: 2 } })).offer?.picks).toBe(1);
   });
   it('saves from before decision 131 get an empty handle and the classic hoodie', () => {
     const { you: _, ...pre } = newMeta();

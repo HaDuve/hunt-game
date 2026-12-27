@@ -364,7 +364,7 @@ The room: a wire cart with shirts on its rail, a folded stack and a box of powde
 
 ## 24. The metro ride
 
-`carriage.ts` (decision 274) is a small scene of its own, on its own canvas: `survival/carriage.ts` says who is where, this file draws it with the game's own people, light and camera angle.
+`carriage.ts` (decision 277) is a small scene of its own, on its own canvas: `survival/carriage.ts` says who is where, this file draws it with the game's own people, light and camera angle.
 
 - **One red thing.** The inspector has the red contour and the red light on the floor. Nobody else on the train wears a cap or a uniform colour near it (most riders are `GUESTS`), the seats are teal and the adverts quiet.
 - **You** carry the mint marker, as in the street. The end of the bench is yours, so nobody hides the space between you and the inspector.

@@ -28,6 +28,10 @@ describe('the inspector', () => {
     expect(inspectorStage(on(9, 0))).toBe(LOOP.risk.length - 1);
   });
   it('stands still before the train has gone anywhere', () => { for (const u of [0, 0.3, 1]) expect(ride(0, u).inspector.x).toBe(INSPECTOR_AT[0]); });
+  it('keeps away while a ticket or a pass covers you', () => {
+    const held = on(4, 0.8), pass = on(4, 0.8); held.ticket = true; pass.perks = ['transit'];
+    for (const s of [held, pass]) expect(rideNow(s)!.inspector.x).toBe(INSPECTOR_AT[0]);
+  });
   it('comes for you when you are caught, from any step, and you leave together without hiding each other', () => {
     for (let passed = 0; passed < 6; passed++) {
       const held = ride(passed, 0.5, { caught: true }), out = ride(passed, 1, { caught: true });

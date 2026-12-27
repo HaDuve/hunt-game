@@ -380,11 +380,12 @@ export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView |
   let want: string | null = null, u = -1;
   if (booth && (!cur || (cur.action.kind === 'spot' && cur.action.spot === 'phone'))) want = booth.busy >= 0 ? clipFor(booth.verb, 'phone') : null;
   else if (deskJack(s)) { want = 'jack:phone'; faceTo(a, r.pos, pieceSpot(s, deskJack(s)!.piece)); }
+  else if (r.hiding && cur?.action.kind === 'spot' && cur.action.verb === 'sleep') want = 'hidden';
   else if (cur && cur.action.kind !== 'walk') {
     want = clipFor(cur.action.verb, cur.action.kind === 'spot' && cur.action.spot !== 'phone' ? cur.action.spot : undefined);
     u = Math.max(0, Math.min(1, 1 - cur.left / ((s.street && cur.of) || DURATION[cur.action.verb] || 1)));
     faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.kind === 'spot' && cur.action.piece ? pieceSpot(s, cur.action.piece) : cur.action.at);
-  } else if (r.sleep) want = seat?.bench ? 'sleep:bench' : r.sleep.until !== undefined ? 'nap' : 'sleep';
+  } else if (r.sleep && !r.hiding) want = seat?.bench ? 'sleep:bench' : r.sleep.until !== undefined ? 'nap' : 'sleep';
   else if (r.hiding) want = 'hidden';
   else if (s.scout) want = 'sit:scout';
   else if (r.idle) { want = clipFor(r.idle.verb, r.idle.act ?? r.idle.spot); if (r.idle.piece) faceTo(a, r.pos, pieceSpot(s, r.idle.piece)); }

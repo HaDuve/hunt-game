@@ -502,6 +502,7 @@ describe('the level-up screen shows ranks and your build as paths (decision 179)
   it('your build is one quiet row: tag icons with two stars, the implants held, Luck; no bonus text', async () => {
     const { Build } = await import('../src/ui/Rewards');
     pick();
+    g.s.perks = ['bottle', 'burner']; // a runner and a tech perk count toward the stars
     const html = render(h(Build, {}));
     const t = text(html);
     expect(t).toContain('Your build');
