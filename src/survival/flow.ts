@@ -74,14 +74,19 @@ const crimeLoss = (s: SimState) => { const w = crimeWitness(s); return w ? t('{0
 const hunterLabel = (h: Hunter) => (rankOf(h) === BOSS ? t('Boss {0}', h.name) : rankOf(h) === ELITE_RANK ? t('Elite {0}', h.name) : h.name);
 /** How close the inspectors are when you get on again too soon, by stage of LOOP.risk. */
 const inspectors = (stage: number) => (stage < 2 ? t('Inspectors on this line') : stage < 4 ? t('Inspector in the next carriage') : t('Inspector in your carriage'));
+/** A hunter this close (tiles) may see you get on even if a wall is between you now. */
+const CLOSE_BY = 14;
 /** What getting on the metro or into a van gives away right here: the worst of it as the loss, read off the traces leaving
  *  really leaves (sim.ts `tracesOf`). Riding again soon after the last ride also means an inspector: beside a trace that is a plain note. */
 function rideCost(s: SimState, mode: 'subway' | 'van'): { loss: string; notes?: Note[] } {
   const tr = tracesOf(s, mode), has = (k: Trace['kind']) => tr.find((x) => x.kind === k), by = has('seen')?.by;
+  // Out of sight round a corner isn't safe yet: getting in takes a moment, and they walk.
+  const near = huntersHere(s).filter((h) => s.t >= h.blindUntil && (h.mode === 'chase' || dist(h.pos, s.runner.pos) <= CLOSE_BY)).sort((a, b) => dist(a.pos, s.runner.pos) - dist(b.pos, s.runner.pos))[0];
   const trace = by ? t('{0} sees you: hunters follow', hunterLabel(by))
     : (!s.perks.includes('transit') && crimeLoss(s)) || (has('crime') ? t('A witness tells hunters')
       : has('cameras') ? t('Cameras flag you: hunters follow')
-      : mode === 'subway' && s.ticket ? t('Your ticket tells hunters where you go') : '');
+      : mode === 'subway' && s.ticket ? t('Your ticket tells hunters where you go')
+      : near ? t('{0} may see you get on', hunterLabel(near)) : '');
   const stage = mode === 'subway' ? boardStage(s) : null, check = stage === null ? '' : inspectors(stage);
   return trace && check ? { loss: trace, notes: [{ icon: 'ticket', text: check }] } : { loss: trace || check };
 }

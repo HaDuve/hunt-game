@@ -6,6 +6,7 @@ export const DE: Record<string, string> = {
   "{0} calls hunters": "{0} ruft Jäger",
   "Nobody sees you": "Niemand sieht dich",
   "{0} sees you: hunters follow": "{0} sieht dich: Jäger folgen",
+  "{0} may see you get on": "{0} sieht dich vielleicht einsteigen",
   "A witness tells hunters": "Ein Zeuge verrät dich den Jägern",
   "Cameras flag you: hunters follow": "Kameras melden dich: Jäger folgen",
   "Your ticket tells hunters where you go": "Dein Ticket verrät Jägern dein Ziel",

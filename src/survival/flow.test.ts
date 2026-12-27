@@ -240,6 +240,18 @@ describe('the metro mark is honest about who follows (metro audit, 2)', () => {
     expect(board(s, x).loss).toBe('Boss Holt sees you: hunters follow');
     expect(board(s, x).notes).toBeUndefined();
   });
+  it('a hunter behind a corner close by, or still after you, may see you; far off and calm says nothing', () => {
+    const { s, x } = entrance(9), h = newSim(9).hunters[0], g = CITY[s.d].grid, me = s.runner.pos;
+    const hid = CITY[s.d].streets.filter((p) => !g.lineOfSight(p, me)).sort((a, b) => dist(a, me) - dist(b, me));
+    Object.assign(h, { district: s.d, mode: 'patrol', rank: BOSS, name: 'Holt', pos: hid[0], blindUntil: 0 });
+    s.hunters = [h];
+    expect(dist(hid[0], me)).toBeLessThan(14);
+    expect(board(s, x).loss).toBe('Boss Holt may see you get on');
+    h.pos = hid[hid.length - 1];
+    expect(board(s, x).loss).toBe('');
+    h.mode = 'chase';
+    expect(board(s, x).loss).toBe('Boss Holt may see you get on');
+  });
   it('whenever leaving would leave a trace, the pill has a loss', () => {
     const { s, x } = entrance(9);
     s.wanted = 2;
