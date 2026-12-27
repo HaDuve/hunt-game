@@ -9,6 +9,7 @@ import { grid, pieceMid, roomIn, DURATION, Npc, SimState, inChase } from './sim'
 import { strideAt } from './gait';
 import { hash } from './props';
 import { type BoothView, deskJack, resetBooth } from './booth';
+import { type Perch, type SeatView, benchFace, resetSeats } from './seat';
 import { HAIR, ROLE_COLOR, SHARD, SKIN, roundRect, shade } from './paint';
 import type { View } from './render';
 import { NEON } from './neon';
@@ -362,7 +363,7 @@ export function actingPose(key: string, act: string | null, a: Anim, now: number
   if (!P && !act) ACTING.delete(key);
   return P;
 }
-export const resetPoses = () => { ACTING.clear(); Object.assign(RPS, poseState()); Object.assign(NPS, poseState()); partnerN = null; partnerP = null; ARC.on = false; chaseWas = false; resetBooth(); };
+export const resetPoses = () => { ACTING.clear(); Object.assign(RPS, poseState()); Object.assign(NPS, poseState()); partnerN = null; partnerP = null; ARC.on = false; chaseWas = false; resetBooth(); resetSeats(); };
 /** Turn `a` to face from `p` towards `q` (screen x is x - y in tiles). */
 export function faceTo(a: Anim, p: Pos, q: Pos) {
   const sdx = (q.x - p.x) - (q.y - p.y);
@@ -370,8 +371,9 @@ export function faceTo(a: Anim, p: Pos, q: Pos) {
 }
 /** The piece of the room you are in that you turn to. */
 export const pieceSpot = (s: SimState, id: PieceId): Pos => { const c = roomIn(s); return c ? pieceMid(grid(s), c, id) : s.runner.pos; };
-/** `booth`: you are using a phone booth (booth.ts), which says when your hands are at the phone. */
-export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView | null = null, film?: string | null): Float32Array | null {
+/** `booth`: you are using a phone booth (booth.ts), which says when your hands are at the phone. `seat`: the bench or
+ *  the ground you sit down on (seat.ts), once you have walked round to it. */
+export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView | null = null, film?: string | null, seat: SeatView | null = null): Float32Array | null {
   // An ending's film has its own say, whatever you were doing.
   if (film !== undefined) { chaseWas = false; ARC.on = false; return drive(RPS, film, -1, now, a.moving > 0.3); }
   const r = s.runner, cur = r.current;
@@ -382,10 +384,12 @@ export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView |
     want = clipFor(cur.action.verb, cur.action.kind === 'spot' && cur.action.spot !== 'phone' ? cur.action.spot : undefined);
     u = Math.max(0, Math.min(1, 1 - cur.left / ((s.street && cur.of) || DURATION[cur.action.verb] || 1)));
     faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.kind === 'spot' && cur.action.piece ? pieceSpot(s, cur.action.piece) : cur.action.at);
-  } else if (r.sleep) want = 'sleep';
+  } else if (r.sleep) want = seat?.bench ? 'sleep:bench' : r.sleep.until !== undefined ? 'nap' : 'sleep';
   else if (r.hiding) want = 'hidden';
   else if (s.scout) want = 'sit:scout';
   else if (r.idle) { want = clipFor(r.idle.verb, r.idle.act ?? r.idle.spot); if (r.idle.piece) faceTo(a, r.pos, pieceSpot(s, r.idle.piece)); }
+  if (seat && !seat.ready) want = null;
+  a.face = benchFace(s) ?? a.face;
   // Spotted: a start before you bolt.
   const chase = inChase(s);
   if (chase && !chaseWas && !r.sleep && !r.hiding) trigger(RPS, 'flinch', now);
@@ -459,7 +463,7 @@ export function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y
   ctx.restore();
 }
 
-type FigOpts = { /** In a bed under a blanket (dollhouse/actors.ts). */ abed?: boolean; /** You: the dollhouse look shows your outline through whatever covers you. */ me?: boolean; /** The 3D renderer draws this person's head itself (headPlacement): leave the sprite's own head out. */ noHead?: boolean; lying?: boolean; /** Lying: which way the modelled body points (radians, dollhouse look only). */ yaw?: number; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string; /** Channels from pose.ts `drive`. */ pose?: Float32Array | null; /** Units above the feet below which nothing shows (a dumpster's rim). */ rim?: number;
+type FigOpts = { /** Dollhouse look only: what they sit or lie on (seat.ts). */ perch?: Perch; /** In a bed under a blanket (dollhouse/actors.ts). */ abed?: boolean; /** You: the dollhouse look shows your outline through whatever covers you. */ me?: boolean; /** The 3D renderer draws this person's head itself (headPlacement): leave the sprite's own head out. */ noHead?: boolean; lying?: boolean; /** Lying: which way the modelled body points (radians, dollhouse look only). */ yaw?: number; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string; /** Channels from pose.ts `drive`. */ pose?: Float32Array | null; /** Units above the feet below which nothing shows (a dumpster's rim). */ rim?: number;
   /** Dollhouse look only (dollhouse/actors.ts): drawn as a projection in this colour, or with a lit contour. */ holo?: { c: string; x?: boolean }; pick?: { c: string; k: number } };
 /** Two-bone IK: from a root towards a target, joint bent forward (`bend` 1, knees) or back (-1, elbows). Writes IKJ. */
 const IKJ = { jx: 0, jy: 0, x: 0, y: 0 };

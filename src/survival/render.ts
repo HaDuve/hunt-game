@@ -4,10 +4,10 @@
 import { ALARM_PANEL, FITS, type Facing, PLACES, type PieceId, type PlaceKind, turn, turnBox } from './places';
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt, roomDoorCell } from './world';
-import { guestsOf } from './guests';
+import { guestPos, guestsOf } from './guests';
 import { easeSight, dimBox, roomBox, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
-import { BOOTH, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
+import { BENCH, BOOTH, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance, stranger, rngOf } from './meta';
 import { drive, ease, playing, poseState, type PoseState, N as PN, WU as PWU, WL as PWL, LIFT as PLIFT, DROP as PDROP, SQ as PSQ, LEAN as PLEAN, LIE as PLIE, FX as PFX, FY as PFY, BX as PBX, BY as PBY, HX as PHX, HY as PHY } from './pose';
 import { BOOTH_ANIM, boothStep, deskJack, type BoothView } from './booth';
@@ -37,7 +37,7 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, type Onboard } from './sim';
+import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
 import { glide, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -53,6 +53,7 @@ import type { Town } from './dollhouse/town';
 import { hackToys } from './dollhouse/hacks';
 import * as sig from './dollhouse/signals';
 import { npcPart } from './street';
+import { npcSeat, onSeat, seatStep, yourRest, type SeatView } from './seat';
 import { drawStreetSign, streetSign } from './streetSign';
 import { type FxList, STOREY } from './dollhouse/marks';
 import { yourBed } from './dollhouse/rooms';
@@ -401,12 +402,16 @@ export const drawnHunters: { id: number; x: number; y: number; /** Their sign, h
 /** The biggest a hunter's sign gets (interface points), however close the camera is. */
 export const SIGN_MAX = 36;
 export const drawnRivals: { id: number; x: number; y: number }[] = [];
+/** The guests of the room you are in. */
+export const drawnGuests: { id: number; x: number; y: number }[] = [];
+/** The passers-by on screen; never the hunters who walk off among them. */
+export const drawnWalkers: { id: number; x: number; y: number }[] = [];
 /** What glows this frame (interactability pass, Dec 2026): a thin rim around a person's drawn body, or a lit outline on
  *  the ground around a spot. White for what Ⓐ would act on, red on a hovered hunter, a hacker's own colour on the crew.
  *  `k` 0..1 is its strength (a thing out of reach only outlines faintly). */
-export type Glow = ({ kind: 'npc' | 'hunter' | 'rival'; id: number } | { kind: 'spot'; p: Pos; shape?: { x: number; y: number }[][] }) & { col: string; k: number };
+export type Glow = ({ kind: 'npc' | 'hunter' | 'rival' | 'walker' | 'guest'; id: number } | { kind: 'spot'; p: Pos; shape?: { x: number; y: number }[][] }) & { col: string; k: number };
 export function setGlows(g: Glow[]) { RS.glows = g; }
-const glowFor = (kind: 'npc' | 'hunter' | 'rival', id: number) => RS.glows.find((g) => g.kind === kind && g.id === id) ?? null;
+const glowFor = (kind: 'npc' | 'hunter' | 'rival' | 'walker' | 'guest', id: number) => RS.glows.find((g) => g.kind === kind && g.id === id) ?? null;
 /** A rim light around a figure: the figure drawn off screen, grown by a pixel or two all round, the figure cut out of it,
  *  and what's left (the outline) laid over the scene with a soft bloom. */
 function rimFigure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, o: Parameters<typeof figure>[6], g: Glow, now: number) {
@@ -1258,7 +1263,7 @@ export const bubbleScale = (scale: number) => Math.min(BUBBLE_SCALE.max, Math.ma
 export const BUBBLE_FADE = 400;
 /** `catch`: the hunter's radio call when they grab you, louder than their other calls. `at`: when it was said (ms, the
  *  radio crackles in from then). A hunter's 📻 line and every `catch` are drawn as a radio card, not a chat bubble. */
-export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival' | 'runner'; id: number }; say: string; until: number; tone?: 'catch'; at?: number };
+export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival' | 'walker' | 'guest' | 'runner'; id: number }; say: string; until: number; tone?: 'catch'; at?: number };
 
 // ---------- frame ----------
 /** An offscreen 2D layer: a canvas in the browser, a recorded Skia picture in the React Native port. */
@@ -1879,7 +1884,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       if (!known) overlays.push(() => badge(ctx, gp.x, gp.y - 38 * scale, WORLD_SIGN.look, 6 * scale, NEON.danger));
     } else overlays.push(() => pingGhost(ctx, v, gp, known, gf, now));
   }
-  drawnNpcs.length = 0; drawnHunters.length = 0; drawnRivals.length = 0;
+  drawnNpcs.length = 0; drawnHunters.length = 0; drawnRivals.length = 0; drawnWalkers.length = 0; drawnGuests.length = 0;
   for (const gl of RS.glows) if (gl.kind === 'spot' && inLid(gl.p)) { if (L) { const c = cellOf(gl.p); if (gl.shape) overlays.push(() => sig.rimOutline(ctx, gl.shape!, gl.col, gl.k, v.tw / 64, now)); else L.floor('plate', c.x + 0.5, c.y + 0.5, me.h * STOREY, 0.48, gl.col, gl.k, gl.col === NEON.rim ? 0.6 : 2.4, 0.16); } else overlays.push(() => (gl.shape?.length ? rimShape(ctx, v, gl.shape, gl, now) : rimCell(ctx, v, gl.p, gl, now))); }
   const stillInView = new Set<string>();
   // A friend's car, waiting at the curb where you're both walking to (lift): a real car in the traffic (sim.ts liftCar),
@@ -1914,13 +1919,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const vk = `${s.d}:${n.id}`;
     stillInView.add(vk);
     if (!RS.inViewSince.has(vk)) RS.inViewSince.set(vk, now);
-    const staged = filmFolk(film, `n${n.id}`), a = animate(`n${s.d}:${n.id}`, staged?.pos ?? glide(n), dtMs);
-    const cc = tileToCell(a);
+    const staged = filmFolk(film, `n${n.id}`), nk = `n${s.d}:${n.id}`, part = npcPart(s, n), rest = L && part?.act === 'sit' && !staged ? npcSeat(s, n.id) : null;
+    const seat = staged || !L ? null : seatStep(nk, rest, glide(n), dtMs, n.path.length > 0), a = animate(nk, staged?.pos ?? seat?.stand ?? glide(n), dtMs);
     // The one you're talking to turns to you and listens.
     // Whoever is calling you in holds the receiver to their ear, and faces you.
     const calls = s.callWarn?.npc === n.id && s.callWarn.d === s.d;
     if (calls) faceTo(a, n.pos, r.pos);
-    const part = npcPart(s, n), acts = actingPose(vk, calls ? 'phone' : part?.act ?? null, a, now), np = acts ?? partnerFor(n);
+    // Whoever sits does so on the bench or the grass (seat.ts), once they are there.
+    const acts = actingPose(vk, calls ? 'phone' : L && part?.act === 'sit' && !(rest && seat?.ready) ? null : part?.act ?? null, a, now), np = acts ?? partnerFor(n);
+    const sat = onSeat(nk, acts, tileToCell(a), seat), cc = sat ?? tileToCell(a);
     // A friend pointing out a hunter turns that way; else the person you talk to faces you.
     const aim = np && !acts && s.talk?.npc === n.id ? pointing(s) : null;
     if (np && !acts) faceTo(a, n.pos, aim ?? r.pos);
@@ -1931,7 +1938,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
         const gl = glowFor('npc', n.id), pick = !L ? undefined : gl ? { c: gl.col, k: gl.k } : outlined.has(n.id) ? { c: CROWD_OUTLINE.color, k: 0.2 } : undefined;
-        people.push({ x: cc.x, y: cc.y, look: n.role, a, seed: hash(n.id, s.d, 1), o: { app: n.app, alpha: fa, pose: np, pick, yaw: aim ? Math.atan2(aim.y - n.pos.y, aim.x - n.pos.x) : staged?.yaw } });
+        people.push({ x: cc.x, y: cc.y, look: n.role, a, seed: hash(n.id, s.d, 1), o: { app: n.app, alpha: fa, pose: np, pick, perch: sat?.perch, yaw: sat?.yaw !== undefined ? sat.yaw : aim ? Math.atan2(aim.y - n.pos.y, aim.x - n.pos.x) : staged?.yaw } });
         if (fa > 0.5) drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, pose: np }, { ...gl, k: gl.k * fa }, now));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; float.over(`npc${n.id}`, p); f(); float.done(); ctx.restore(); });
@@ -1943,16 +1950,18 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     });
   }
   // The guests of a room (guests.ts): they show like the people in a room do, once its roof is off.
-  if (L && !lid && !s.travel) guestsOf(g, hour(s.t)).forEach((q, i) => {
-    const p = { x: q.x * SCALE - 0.5, y: q.y * SCALE - 0.5 };
+  if (L && !lid && !s.travel) guestsOf(g, hour(s.t)).forEach((q) => {
+    const p = guestPos(q), i = q.id;
     if (!inView(Math.floor(q.x), Math.floor(q.y)) || underRoof(d, p)) return;
     const key = `g${s.d}:${i}`, fa = fadeOf(key, seen({ x: Math.round(p.x), y: Math.round(p.y) }), now, dtMs), seed = hash(i, s.d, 3);
     if (fa <= 0) return;
     const a = animate(key, p, dtMs);
     a.face = q.act !== 'dance' ? q.face : seed < 0.5 ? -1 : 1;
+    const gl = glowFor('guest', i);
     // Nobody dances quite in step.
     const pose = actingPose(key, q.act, a, v.calm ? 0 : now + seed * 5000);
-    people.push({ x: q.x, y: q.y, look: GUEST_LOOKS[Math.floor(hash(i, s.d, 4) * GUEST_LOOKS.length)], a, seed, o: { app: { ...stranger(rngOf(i * 7919 + s.d)), work: 'guest' }, alpha: fa, pose } });
+    people.push({ x: q.x, y: q.y, look: GUEST_LOOKS[Math.floor(hash(i, s.d, 4) * GUEST_LOOKS.length)], a, seed, o: { app: { ...stranger(rngOf(i * 7919 + s.d)), work: 'guest' }, alpha: fa, pose, pick: gl ? { c: gl.col, k: gl.k } : undefined, yaw: turnedToYou(s, q) ? Math.atan2(r.pos.y - p.y, r.pos.x - p.x) : undefined } });
+    if (fa > 0.5 && guestHere(s, i)) { const at = toScreen(v, q.x, q.y); drawnGuests.push({ id: i, x: at.x, y: at.y }); }
   });
   for (const k of [...RS.inViewSince.keys()]) if (!stillInView.has(k)) RS.inViewSince.delete(k);
   sweepFades(now);
@@ -2079,7 +2088,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const o = { app: w.app, nemesis: !!w.nemesis, alpha: fa }, sink = walkerSink(w);
     sprites.push({
       depth: cc.x + cc.y,
-      draw: () => { people.push({ x: cc.x, y: cc.y, z: sink, look: w.look, a, seed, o }); },
+      draw: () => {
+        const gl = w.kind === 'npc' ? glowFor('walker', w.id) : null;
+        people.push({ x: cc.x, y: cc.y, z: sink, look: w.look, a, seed, o: { ...o, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
+        if (w.kind !== 'npc') return;
+        const p = toScreen(v, cc.x, cc.y);
+        if (fa > 0.5) drawnWalkers.push({ id: w.id, x: p.x, y: p.y });
+        if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, w.look, a, seed, { app: w.app }, { ...gl, k: gl.k * fa }, now));
+      },
     });
   }
   // Traffic (decision 188): cars, taxis, vans and bikes on the streets, with their lights on at night.
@@ -2111,8 +2127,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Using a phone booth you are drawn going in and standing inside it (booth.ts).
     const at0 = filmed ? filmed.pos : me.pos === r.pos ? glide(r) : me.pos, high = filmed ? filmed.h : me.h;
     booth = L && !v.scene && !filmed ? boothStep(s, at0, now, dtMs) : null;
-    const a = animate('runner', booth?.pos ?? at0, dtMs, filmed ? filmed.run : runnerRuns(s));
-    const rp = runnerPose(s, a, now, booth, filmed && film!.ms >= FILM.act ? filmed.act : undefined), bk = booth?.inside ?? 0, bz = (bk * BOOTH.floor) / STOREY;
+    // Sitting or lying down you are drawn on the bench, or on the ground (seat.ts).
+    const rest = L && !v.scene && !filmed && !booth ? yourRest(s) : null, seat: SeatView | null = L && !v.scene && !filmed && !booth ? seatStep('runner', rest && { bench: rest.bench, u: BENCH.seats[0] }, at0, dtMs, r.path.length > 0 || !!r.drive || inChase(s)) : null;
+    const a = animate('runner', booth?.pos ?? seat?.stand ?? at0, dtMs, filmed ? filmed.run : runnerRuns(s));
+    const rp = runnerPose(s, a, now, booth, filmed && film!.ms >= FILM.act ? filmed.act : undefined, seat), sat = onSeat('runner', rp, tileToCell(a), seat), bk = booth?.inside ?? 0, bz = (bk * BOOTH.floor) / STOREY;
     // At the phone you face it; once the call is on you turn round to look out.
     const byaw = booth && booth.busy >= 0 ? (booth.verb === 'jack' || booth.busy < BOOTH_ANIM.lift ? -Math.PI / 2 : 0.75) : undefined;
     if (L && booth && booth.busy >= 0 && booth.verb === 'jack') sig.boothHack(L, booth, BOOTH.floor, now, !!v.calm, booth.step);
@@ -2128,7 +2146,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // In a dumpster (decision 173) you are drawn in it: your marker over it, and your head over the edge you peek over.
     const inBin = !filmed && r.hiding && r.bin && clip !== 'hideIn' ? r.bin : null;
     const peekK = inBin ? ease(0, RS.peekA.k) : 0, pe = inBin ? binEdge(inBin, RS.peekA.side) : null;
-    const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : tileToCell(a);
+    const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : sat ?? tileToCell(a);
     // Climbing into a bin you're already hidden, but we still see you sink in; popping out fades you back in.
     const hidden = runnerHidden(s) && clip !== 'hideIn' && !(filmed && film!.ms >= FILM.act);
     if (inBin && pe && peekK > 0.01) {
@@ -2160,11 +2178,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill();
           if (left > 0) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
           }
-          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && film?.kind !== 'win', yaw: byaw ?? dyaw ?? filmed?.yaw, lying: !!r.sleep && !filmed, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && film?.kind !== 'win', yaw: byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw, perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         // Feet to marker, as the canvas has it: 33 units over you, 20 lying down, over the rim in a dumpster.
         // Indoors the ring under you is enough (indoor audit): the arrow would be the first thing you see in every room.
-        if (L && !s.stay && !v.scene && !v.over && !(inside && !me.h)) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep ? 0.36 : inBin ? 0.56 + 0.1 * peekK : 0.72), danger, now, !!v.calm);
+        if (L && !s.stay && !v.scene && !v.over && !(inside && !me.h)) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep && r.sleep.until === undefined ? 0.36 + (sat?.perch.h ?? 0) : inBin ? 0.56 + 0.1 * peekK : 0.72), danger, now, !!v.calm);
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
           if (!s.stay && !L) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, danger === 'hunted' ? NEON.danger : danger === 'safe' ? '#3ddc84' : '#ffb02e', now);
@@ -2281,9 +2299,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   for (const b of bubbles) {
     if (now > b.until) continue;
     const rv = b.who.kind === 'rival' ? s.rivals?.[b.who.id] : undefined;
-    const who = b.who.kind === 'runner' ? r : b.who.kind === 'npc' ? s.npcs[b.who.id] : b.who.kind === 'rival' ? (rv?.d === s.d ? rv.body : null) : s.hunters.find((h) => h.id === b.who.id && h.district === s.d);
+    const sat = b.who.kind === 'guest' ? guestHere(s, b.who.id) : null;
+    const who = sat ? { pos: guestPos(sat) } : b.who.kind === 'guest' ? null : b.who.kind === 'runner' ? r : b.who.kind === 'npc' ? s.npcs[b.who.id] : b.who.kind === 'rival' ? (rv?.d === s.d ? rv.body : null) : b.who.kind === 'walker' ? passerBy(s, b.who.id) : s.hunters.find((h) => h.id === b.who.id && h.district === s.d);
     if (!who || (b.who.kind !== 'runner' && !seen(who.pos)) || !inLid(who.pos)) continue;
-    const a = anims.get(b.who.kind === 'runner' ? 'runner' : b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : `h${b.who.id}`) ?? who.pos;
+    const a = anims.get(b.who.kind === 'runner' ? 'runner' : b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : b.who.kind === 'walker' ? `p${b.who.id}` : b.who.kind === 'guest' ? `g${s.d}:${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
     // Sized like the interface, not the camera: the catch call under the end zoom and every line on a desktop window.
     const sc = bubbleScale(scale), fade = Math.min(1, (b.until - now) / BUBBLE_FADE);
