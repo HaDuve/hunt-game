@@ -392,7 +392,7 @@ const crowdOn = (s: SimState, x: Rival) => Math.min(RIVALS.crowd[1], Math.max(RI
  *  is after them (`known`); if not, you see your own (speedHunt.ts). */
 export function speedPing(s: SimState, x: Rival, n: number, known: boolean) {
   const at = pingSpot(s, x, PING.minRadius);
-  if (known) s.ping.speed = { d: x.d, at, r: PING.minRadius, t: s.t };
+  if (known) s.ping.speed = { d: x.d, at, r: PING.minRadius, t: s.t, rival: x.id };
   if (rrand(s) < SPEED_CATCH * crowdOn(s, x)) x.doomAt = s.t + RIVALS.found;
   if (x.d === s.d && !s.travel) hunted(s, x, at, N_('a speedhunt ping'), n);
 }
@@ -408,5 +408,5 @@ function hunted(s: SimState, x: Rival, from: Pos, lead: string, n = RIVALS.hunte
     if (ga) { b.exit = grid(s).nearestWalkable(centre(GATES[ga.side][ga.lane])); b.path = grid(s).path(b.pos, b.exit); }
   }
   for (const h of hs) { h.mode = 'investigate'; h.target = b ? { ...b.pos } : grid(s).nearestWalkable({ x: from.x + (rrand(s) - 0.5) * PING.radius, y: from.y + (rrand(s) - 0.5) * PING.radius }); h.repathAt = 0; h.giveUpAt = s.t + RIVALS.search; h.lead = lead; if (b) { h.prey = x.id; b.chaser = h.id; } }
-  if (b) toast(s, '', b.pos, { kind: 'rival', id: x.id }, rline(s, x.crew ? CHATTER.crew : lead === 'a hacker on the run' || lead === 'a speedhunt ping' ? CHATTER.flushed : CHATTER.pinged));
+  if (b) toast(s, '', b.pos, { kind: 'rival', id: x.id }, rline(s, x.crew ? CHATTER.crew : lead === N_('another hacker\'s ping') ? CHATTER.pinged : CHATTER.flushed));
 }

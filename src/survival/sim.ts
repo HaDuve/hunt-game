@@ -534,7 +534,7 @@ export type SimState = {
   /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
   ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean; /** It hit a decoy: where that stood. */ decoy?: Pos; /** Your Signal jammer did it. */ jammed?: boolean } | null;
     /** The last speedhunt ping, whoever it was after: the street shows it like any other. */
-    speed?: PingMark & { decoy?: Pos };
+    speed?: PingMark & { decoy?: Pos; /** On this other hacker, and you know it. */ rival?: number };
     /** The last pings on you, oldest first (trail.ts). */
     trail?: PingMark[];
     decoy: { d: number; at: Pos } | null; skipped?: number; /** Minutes the sweep has waited for a speedhunt to end. */ held?: number };

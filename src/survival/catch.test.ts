@@ -18,7 +18,7 @@ describe('the ping ring', () => {
   it('is an outline with no fill, in cream (red is a hunter who has you), with a soft wider edge under the line', () => {
     const r = pingRing(120, 60, 0.8, 1000);
     expect(r.fill).toBeNull();
-    expect(r.stroke).toBe(PAL.cream);
+    expect(r.stroke).toBe(PAL.ping);
     expect(r.edge.lineWidth).toBeGreaterThan(r.lineWidth);
     expect(r.edge.alpha).toBeLessThan(r.alpha);
     expect(pingRing(1, 1, -1, 0).alpha).toBe(0);
