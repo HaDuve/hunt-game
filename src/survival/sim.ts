@@ -3714,7 +3714,12 @@ export const noticeRange = (s: SimState) => dark(s) * crowdCover(s) * (s.escort 
 export const pingReach = (s: SimState) => { const p = s.ping.last; return p ? p.r + Math.min(TAIL.grow, SPEED.runner * Math.max(0, s.t - p.t)) : 0; };
 /** Something a hunter tailing you takes as proof (decision 174): sprinting, your hacker look, or anything out of character. */
 export const actsOdd = (s: SimState) => sprinting(s) || outOfCharacter(s);
-/** A tailing hunter lets you go: back to sweeping the widened ping area for a while. */
+/** ⚡ Speed hacker: a hack you don't hold yet lands on your deck, if there is room. */
+function quickHack(s: SimState) {
+  if (deckFull(s)) return;
+  const j = drawJokers(JOKERS.filter((x) => !s.jokers.includes(x)), 1, Math.pow(LUCK_STEP, luck(s)), () => rand(s))[0];
+  if (j) { s.jokers.push(j); toast(s, t('⚡ Speed hacker: {0} {1} is on your deck.', JOKER_INFO[j].icon, JOKER_INFO[j].name)); }
+}
 /** Alibi chip: once a day the hunter who is about to chase you believes your story, and walks on. */
 function believe(s: SimState, h: Hunter) {
   s.alibiDay = dayOf(s.t);
@@ -3723,6 +3728,7 @@ function believe(s: SimState, h: Hunter) {
   goTo(grid(s), h, patrolGoal(s, h, STREET.off));
   toast(s, t('🧠 Your alibi holds. The hunter walks on.'), h.pos, { kind: 'hunter', id: h.id }, t('Oh. Sorry to bother you.'));
 }
+/** A tailing hunter lets you go: back to sweeping the widened ping area for a while. */
 function dropTail(s: SimState, h: Hunter, say: string) {
   const p = s.ping.last, g = grid(s);
   h.suspicion = Math.min(h.suspicion, 30);
@@ -3840,6 +3846,8 @@ function runHunters(s: SimState, dt: number) {
         toast(s, t('🚨 You\'ve been spotted! Wanted {0}', '★'.repeat(s.wanted)), h.pos, { kind: 'hunter', id: h.id }, t('There you are!'));
         // The radio hears it too, for whoever listens in.
         toast(s, '', h.pos, { kind: 'hunter', id: h.id }, tailed ? t('📻 It\'s them! In pursuit!') : rankOf(h) === ROOKIE ? rankLine(s, h, LINES.spot[0]) : r.look === 'hacker' ? t('📻 Hacker spotted!') : t('📻 Eyes on target!'));
+        countFeat(s, 'spots');
+        if (s.perks.includes('speedhack')) quickHack(s);
         // Whatever you were doing is over: chats end, you're on the run.
         if (s.talk) endTalk(s);
         loseGoal(s, 'spotted');

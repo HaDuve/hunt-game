@@ -55,7 +55,7 @@ export const cleanAlias = (x: unknown): string | null => {
 export const typingAlias = (x: string) => x.normalize('NFKC').replace(ALIAS_BAD, '').replace(/\s+/g, ' ').replace(/^ /, '').slice(0, ALIAS_MAX);
 
 // ---------- perks ----------
-export type PerkKey = 'bottle' | 'burner' | 'safehouse' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit' | 'hobo';
+export type PerkKey = 'bottle' | 'burner' | 'safehouse' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit' | 'hobo' | 'speedhack';
 export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }> = localize({
   bottle: { icon: '🧴', name: PERK_NAME.bottle, text: 'You never get hungry. Only water and sleep matter.' },
   burner: { icon: '📱', name: PERK_NAME.burner, text: `Start with one more ${CAT.joker.one}. ${CAT.joker.Many} never run out: each is ready again after 6 h.` },
@@ -67,21 +67,23 @@ export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }
   jammer: { icon: 'jammer', name: PERK_NAME.jammer, text: 'The first ping each day sends hunters to the wrong street.' },
   transit: { icon: '🎫', name: PERK_NAME.transit, text: 'A valid pass for metro and vans: nobody calls hunters, and no ticket check gets you.' },
   hobo: { icon: '🗑️', name: PERK_NAME.hobo, text: 'Sleep in dumpsters, where hunters can’t see you.' },
+  speedhack: { icon: '⚡', name: PERK_NAME.speedhack, text: `Every time a hunter spots you, a random ${CAT.joker.one} lands on your deck, if there is room.` },
 });
 /** Every perk is earned with a feat in a single run (decision 282), easiest first: the stronger the perk, the harder the
  *  feat. `stat`: what the run counts for it (sim.ts countFeat). */
-export type FeatStat = 'looks' | 'chases' | 'pings' | 'searches' | 'hacks' | 'meals' | 'friends' | 'rides' | 'jacks' | 'couches';
+export type FeatStat = 'looks' | 'chases' | 'pings' | 'searches' | 'hacks' | 'meals' | 'friends' | 'rides' | 'jacks' | 'couches' | 'spots';
 export const FEATS: Record<PerkKey, { stat: FeatStat; need: number }> = {
   gobag: { stat: 'looks', need: 3 }, lightfeet: { stat: 'chases', need: 4 },
   jammer: { stat: 'pings', need: 8 }, hobo: { stat: 'searches', need: 8 }, pockets: { stat: 'hacks', need: 5 },
   bottle: { stat: 'meals', need: 4 }, streetsmarts: { stat: 'friends', need: 4 }, transit: { stat: 'rides', need: 4 },
-  burner: { stat: 'jacks', need: 3 }, safehouse: { stat: 'couches', need: 2 },
+  burner: { stat: 'jacks', need: 3 }, safehouse: { stat: 'couches', need: 2 }, speedhack: { stat: 'spots', need: 20 },
 };
 const FEAT_TEXT: Record<FeatStat, (n: number) => string> = {
   looks: (n) => t('Change clothes {0} times', n), chases: (n) => t('Shake off {0} chases', n), pings: (n) => t('Get pinged {0} times', n),
   searches: (n) => t('Search bins {0} times', n), hacks: (n) => t('Use {0} hacks', n), meals: (n) => t('Eat {0} meals, not from bins', n),
   friends: (n) => t('Make {0} friends', n), rides: (n) => t('Change districts {0} times by metro or van', n),
   jacks: (n) => t('Finish {0} jack-ins at terminals', n), couches: (n) => t('Sleep {0} nights on a local’s couch', n),
+  spots: (n) => t('Get spotted and chased {0} times', n),
 };
 /** The perks you don't own yet, easiest feat first. */
 export const lockedPerks = (m: Meta) => (Object.keys(FEATS) as PerkKey[]).filter((k) => !m.perks.includes(k));

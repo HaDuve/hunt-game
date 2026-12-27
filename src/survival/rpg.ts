@@ -128,7 +128,7 @@ export const STAT_KEYS = SKILL_KEYS.filter((k) => !SKILLS[k].tier) as StatKey[];
 export const UNIQUE_KEYS = SKILL_KEYS.filter((k) => SKILLS[k].tier) as UniqueKey[];
 export const isUnique = (k: SkillKey): k is UniqueKey => !!SKILLS[k].tier;
 /** What tag each perk and joker counts toward. */
-export const PERK_TAG: Partial<Record<PerkKey, Tag>> = { bottle: 'runner', burner: 'tech', safehouse: 'talker', gobag: 'ghost', pockets: 'tech', streetsmarts: 'talker', lightfeet: 'runner', jammer: 'tech', transit: 'ghost', hobo: 'ghost' };
+export const PERK_TAG: Partial<Record<PerkKey, Tag>> = { bottle: 'runner', burner: 'tech', safehouse: 'talker', gobag: 'ghost', pockets: 'tech', streetsmarts: 'talker', lightfeet: 'runner', jammer: 'tech', transit: 'ghost', hobo: 'ghost', speedhack: 'tech' };
 export const JOKER_TAG = Object.fromEntries(Object.entries(JOKER_DEFS).map(([j, d]) => [j, d.tag])) as Record<Joker, Tag>;
 
 export type Offer = { key: SkillKey; rarity: Rarity };
