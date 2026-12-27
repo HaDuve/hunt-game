@@ -2438,11 +2438,8 @@ export class Game {
     this.emit();
   }
   private newSeed() { return Math.floor(this.clk.seed ? this.clk.seed() : Date.now() + Math.random() * 1e6) % 1e9; }
-  /** Where the case file's button leads: the ending if this escape broke the story, else the unlocks. */
-  resultStep(): 'finale' | 'pick' | 'next' {
-    if (finalePending(this.meta)) return 'finale';
-    return this.meta.offer?.cards.length && this.meta.offer.picks ? 'pick' : 'next';
-  }
+  /** Where the case file's button leads: the ending if this escape broke the story, what changed if anything did, else the next run. */
+  resultStep(): 'finale' | 'next' | 'again' { return finalePending(this.meta) ? 'finale' : this.anyNews() ? 'next' : 'again'; }
   /** A beat first: a press still meant for the street (E, Enter, Ⓐ, Ⓑ, a tap) never throws the case file away unread. */
   resultReady() { return this.clk.now() > this.endAt + RESULT_GUARD_MS; }
   afterResult() { if (!this.resultReady()) return; if (finalePending(this.meta)) this.toFinale(); else this.toSpoils(); }
@@ -2506,13 +2503,26 @@ export class Game {
     this.loadRun(this.runSeed, this.setup);
     setRunnerHood(HOODS[this.meta.you.hood]?.c);
   }
-  nextRun() {
+  /** "Run again" on the last end screen: past the title, into the next briefing. A pick still open comes first. */
+  runAgain() {
+    if (this.screen === 'result' ? !this.resultReady() || this.resultStep() !== 'again' : this.screen !== 'spoils' || !!this.meta.offer) return;
+    this.freshRun();
+    sfx.boom(1); sfx.buzz(40);
+    this.toBrief(); this.emit();
+  }
+  /** "Back to menu" on the end screens. A pick still open is kept in the save: ▶ on the title leads to it. */
+  toMenu() { if (this.screen === 'spoils' || (this.screen === 'result' && this.resultReady())) this.nextRun(); }
+  /** The next run, planned and loaded: its city stands behind the title and the briefing. */
+  private freshRun() {
     this.spoils = null; this.started = false;
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
     sfx.startDrone();
-    // Back to the title after every run (owner request, decision 152): ▶ there goes on to the briefing (or the ending, or a pick still open).
+  }
+  nextRun() {
+    this.freshRun();
+    // Back to the title (decision 152): ▶ there goes on to the briefing (or the ending, or a pick still open).
     this.screen = 'title';
     this.emit();
   }

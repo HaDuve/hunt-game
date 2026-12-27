@@ -76,6 +76,8 @@ const meta = (o) => JSON.stringify({
       await G(() => { const g = window.__game; g.s.result = { kind: 'caught', by: g.s.hunters.find((h) => h.district === g.s.d)?.id ?? 0 }; });
       await p.waitForFunction(() => window.__game.screen === 'result'); await shot('15-caught', 2600);
       await G(() => window.__game.afterResult()); await shot('16-spoils', 2200);
+      await G(() => { const g = window.__game; while (g.meta.offer) g.claimCard(g.spoils.cards.findIndex((c) => g.meta.offer.cards.includes(c))); });
+      await p.getByRole('button', { name: lang === 'de' ? 'Nochmal' : 'Run again' }).click(); await p.waitForFunction(() => window.__game.screen === 'brief'); await shot('16b-again', 1500);
       await p.context().close();
     },
     c: async () => {
