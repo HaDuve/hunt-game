@@ -17,6 +17,9 @@ const hack = (word: string, big = false): Cue => ({ word, tone: 'gold', big });
 
 /** First match wins, so the narrow lines come before the broad ones. */
 const RULES: Rule[] = localize([
+  // ---- A perk unlocked by what you did this run. ----
+  [/^🔓 .+ unlocked/u, good('MOD UNLOCKED', true)],
+
   // ---- You tried, and it didn't happen: the reason, where you stand. ----
   [/^Can’t get there/u, no('CAN’T REACH')],
   [/Beds open at (\d\d:\d\d)/u, (m) => no(t('OPENS {0}', m[1]))],
@@ -86,6 +89,8 @@ const RULES: Rule[] = localize([
   [/Lazarus loop/u, hack('LAZARUS', true)],
   [/ping sweeps the city and finds nothing|Battery out\. Off the grid/u, good('OFF THE GRID', true)],
   [/PING! It hits your 🎭 decoy/u, good('DECOY HIT', true)],
+  [/PING! Your jammer/u, good('WRONG STREET', true)],
+  [/^🧠 Your alibi holds/u, good('ALIBI HOLDS', true)],
   [/hunter heads off the other way/u, good('HUNTER SENT AWAY', true)],
   [/You are in\. The good stuff/u, hack('YOU ARE IN')],
   [/In and out\. No trace/u, good('NO TRACE')],
