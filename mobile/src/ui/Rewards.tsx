@@ -46,7 +46,7 @@ export function Pops() {
  *  join in only while they run: the two hacks that end first, then how many more. */
 export function RewardStrip() {
   const g = useGameObj(), x = useGame(foot), tap = () => g.openSigns();
-  if (!x || g.hard) return null;
+  if (!x || g.quick) return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(14) }}>
       <Info hint={x.level} label={x.level.label} onTap={tap} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>

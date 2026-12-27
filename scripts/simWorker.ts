@@ -17,9 +17,9 @@ for (const [env, value] of Object.entries(workerData.knobs as Record<string, obj
 }
 
 /** MIX: random four of all the districts, random start and wiring (decision 79), with `perks` brought along. */
-function setupOf({ mix, hard, seed }: RunTask) {
-  if (!mix) return hard && { ...sim.defaultSetup(), hard };
-  const meta = { ...newMeta(hard && 'hardcore'), unlocked: KINDS.map((k) => k.key), perks: mix.perks as PerkKey[] };
+function setupOf({ mix, quick, seed }: RunTask) {
+  if (!mix) return quick && { ...sim.defaultSetup(), hard: true };
+  const meta = { ...newMeta(quick && 'hardcore'), unlocked: KINDS.map((k) => k.key), perks: mix.perks as PerkKey[] };
   meta.loadout = meta.perks;
   meta.slots = 3;
   return planRun(meta, seed);

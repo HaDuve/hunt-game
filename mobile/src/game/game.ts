@@ -20,7 +20,7 @@ import { escapePlan } from '../../../src/survival/escapePlan';
 import { pocketEnd } from '../../../src/survival/transit';
 import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
-import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, hardcore, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
+import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, quickPlay, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist, doorFacing } from '../../../src/survival/world';
 import { roomBox, type RoomBox } from '../../../src/survival/sight';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
@@ -302,8 +302,8 @@ export class Game {
   finale: Ending | null = null;
   runSeed: number;
   setup: RunSetup;
-  /** Hardcore (decision 296): no perks, hacks, level-ups or tips, and nothing on screen that explains the run. */
-  get hard(): boolean { return hardcore(this.s); }
+  /** Quick play (decisions 296 and 302): no perks, hacks, level-ups or tips, and only the action pill explains anything. */
+  get quick(): boolean { return quickPlay(this.s); }
   s: SimState;
   screen: Screen = 'title';
   spoils: { settled: Settled; cards: Reward[]; got: Reward[]; result: string } | null = null;
@@ -948,7 +948,7 @@ export class Game {
     return this.waypoints.map((w) => w.pos);
   }
   openJokers() {
-    if (bare(this.s) || this.hard) return;
+    if (bare(this.s) || this.quick) return;
     sfx.sfx('cards');
     if (this.jOpen || this.lvl || this.trade || inputLocked(this.s) || this.s.result) return;
     this.jOpen = true;
@@ -1189,9 +1189,9 @@ export class Game {
     sfx.whoosh(0.8);
     this.emit();
   }
-  toggleLog() { if (this.lvl || this.trade || this.hard) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.logView = 'log'; this.mapOpen = false; this.emit(); }
+  toggleLog() { if (this.lvl || this.trade || this.quick) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.logView = 'log'; this.mapOpen = false; this.emit(); }
   /** A tap on the console, or the button in the log: the card that names every sign up there. */
-  openSigns() { if (this.lvl || this.trade || this.s.setup.street || this.hard) return; sfx.sfx('paper'); this.logOpen = true; this.logView = 'signs'; this.mapOpen = false; this.emit(); }
+  openSigns() { if (this.lvl || this.trade || this.s.setup.street || this.quick) return; sfx.sfx('paper'); this.logOpen = true; this.logView = 'signs'; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
   toggleMap() { if (this.lvl || this.trade || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
@@ -2211,10 +2211,10 @@ export class Game {
   }
   /** A new save asks how it is played before its first run. */
   get pickMode(): boolean { return this.profile.fresh(); }
-  /** Arcade or hardcore on a new save, then straight in. */
-  startAs(hard: boolean) {
-    if (!this.profile.setMode(hard ? 'hardcore' : undefined)) return;
-    if (hard !== this.hard) { this.setup = planRun(this.meta, this.runSeed); this.loadRun(this.runSeed, this.setup); }
+  /** Quick play or story on a new save, then straight in. */
+  startAs(quick: boolean) {
+    if (!this.profile.setMode(quick ? 'hardcore' : undefined)) return;
+    if (quick !== this.quick) { this.setup = planRun(this.meta, this.runSeed); this.loadRun(this.runSeed, this.setup); }
     this.enter();
   }
   /** The first tap on the title: sound on, then back into the run you left, the intro (first time) or the briefing. */
@@ -2223,7 +2223,7 @@ export class Game {
     sfx.boom(1); sfx.glitch(); sfx.buzz(40);
     if (this.profile.hasRun() && this.resumeRun()) return;
     this.runLost = false;
-    if (!this.introSeen && !this.hard) return this.intro();
+    if (!this.introSeen && !this.quick) return this.intro();
     sfx.startDrone();
     this.toBrief(); this.emit();
   }
@@ -2343,7 +2343,7 @@ export class Game {
     if (finalePending(this.meta)) { this.toFinale(); return; }
     if (this.meta.offer) { this.screen = 'spoils'; return; }
     this.ensureAlias();
-    if (this.hard) { this.countIn(); return; }
+    if (this.quick) { this.countIn(); return; }
     if (!this.hasLoadout()) { this.deploy(); return; }
     this.screen = 'brief';
   }
@@ -2382,7 +2382,7 @@ export class Game {
     this.saveMeta(); sfx.tick(0.8); this.emit();
     return true;
   }
-  /** Hardcore: no briefing and no opening. You stand on the street and the count is at 3. */
+  /** Quick play: no briefing and no opening. You stand on the street and the count is at 3. */
   private countIn() {
     this.loadRun(this.runSeed, this.setup);
     sfx.stopDrone(); sfx.lidRain(0);
@@ -2507,7 +2507,7 @@ export class Game {
   }
   /** Out of the server room and onto the street (decision 154): you and the crew walk out of the door together, one of them
    *  counts you in, the count runs down, and on GO everyone scatters. The clock holds till then.
-   *  `placed` (hardcore): everyone stands there already, at the normal zoom, and the count starts at once. */
+   *  `placed` (quick play): everyone stands there already, at the normal zoom, and the count starts at once. */
   breakoutStreet(placed = false) {
     if (this.screen !== 'breakout') return;
     const now = this.clk.now(), s = this.s, g = grid(s), h = s.hideout;
@@ -2563,7 +2563,7 @@ export class Game {
     if (!b) return;
     for (const w of b.walkers) if (w.path.length) w.set({ ...w.path[w.path.length - 1] });
     // A new player's first run holds here for the controls (decision 203): nothing has moved yet, and GO comes on Continue.
-    if (this.meta.runs === 0 && !this.hard && !this.tipsSeen.has(CONTROLS_SEEN)) {
+    if (this.meta.runs === 0 && !this.quick && !this.tipsSeen.has(CONTROLS_SEEN)) {
       this.controlsOpen = true; this.controlsSkipped = skipped;
       sfx.sfx('open'); this.emit();
       return;
@@ -2594,7 +2594,7 @@ export class Game {
     this.started = true; this.speed = 1;
     this.cine = null; this.relax = { from: this.cineVal, t0: now };
     this.deployAt = 0;
-    if (this.hard) { this.emit(); return; }
+    if (this.quick) { this.emit(); return; }
     this.flags.deploying = true;
     const d = district(this.s);
     this.loccard = { id: this.uid++, small: clock(this.s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: t('{0} hunters here · {1}', huntersHere(this.s).length, d.edge) };
@@ -2620,8 +2620,8 @@ export class Game {
     this.saveMeta();
     this.spoils = { settled, cards: [...settled.got, ...(this.meta.offer?.cards ?? [])], got: [...settled.got], result: res.kind };
     const sum = runSummary(s), tally = runTally(s);
-    // The shared board is a list of arcade scores: hardcore has no XP to score with.
-    if (this.hard) { this.standing = null; return; }
+    // The shared board is a list of story scores: quick play has no XP to score with.
+    if (this.quick) { this.standing = null; return; }
     this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: Math.min(SURVIVE_DAYS, tally.days), shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => this.emit());
   }
   /** The board sheet: the shared boards as they load (rows stay null when offline or the backend did not answer). */
@@ -2634,7 +2634,7 @@ export class Game {
   closeBoard() { if (!this.boardOpen) return; this.boardOpen = null; sfx.sfx('close'); this.emit(); }
   debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }
   /** Did this run change anything the unlocks screen shows? */
-  private anyNews() { if (this.hard) return false; const x = this.spoils?.settled; return !!this.meta.offer || !!x && !!(x.got.length || x.slot || x.nemesis || x.corpSkill || x.speedKit || x.contacts.length); }
+  private anyNews() { if (this.quick) return false; const x = this.spoils?.settled; return !!this.meta.offer || !!x && !!(x.got.length || x.slot || x.nemesis || x.corpSkill || x.speedKit || x.contacts.length); }
   /** What the run changed; nothing did: straight on. */
   toSpoils() {
     if (!this.anyNews()) { this.nextRun(); return; }
@@ -2763,8 +2763,8 @@ export class Game {
   private talkEndAt = -1e9;
   private checkTips(now: number) {
     const s = this.s, r = s.runner;
-    // No card over the drone's few seconds, and none at all in hardcore.
-    if (s.scout || this.hard) return;
+    // No card over the drone's few seconds, and none at all in quick play.
+    if (s.scout || this.quick) return;
     if (s.street) { if (this.checkStreetTips(now) || bare(s)) return; }
     if (this.started && !s.result) this.noteUsed();
     // Whatever you are doing or about to do counts as known.
@@ -2987,7 +2987,7 @@ export class Game {
       this.spottedThisRun = true;
       // Danger never comes at fast forward: the city drops back to normal speed (decision 199).
       if (this.speed > 1) this.speed = 1;
-      const stop = first && !this.hard;
+      const stop = first && !this.quick;
       if (stop) this.spotFreezeUntil = now + SPOT_FREEZE_MS;
       this.alert = { hunter: s.spotted.hunter, until: now + (stop ? SPOT_FREEZE_MS : 1000), seen: s.spotted, ms: stop ? SPOT_FREEZE_MS : 1000 };
       this.cues.spotted();
@@ -3015,7 +3015,7 @@ export class Game {
       // Picking up a walk from your GPS (decision 138) is no news: no second pull-back.
       const prev = this.escortShown as typeof s.escort, again = !!prev && prev.at.x === s.escort.at.x && prev.at.y === s.escort.at.y;
       this.escortShown = s.escort;
-      if (!again && !this.hard && !this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; sfx.whoosh(1.2); this.emit(); }
+      if (!again && !this.quick && !this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; sfx.whoosh(1.2); this.emit(); }
     }
     // Setting off for another district: hold the clock while the camera pulls back and drifts that way.
     if (s.travel && s.travel !== this.departSeen) {
@@ -3279,7 +3279,7 @@ export class Game {
     ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
   }
   private ringLabel(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, label: string, color: string, a: number) {
-    if (this.hard) return;
+    if (this.quick) return;
     ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     if (dollhouse()) { shots.ringName(ctx, p.x, p.y, label, color); return; }
     ctx.font = '800 11px system-ui, -apple-system, sans-serif';
@@ -3309,7 +3309,7 @@ export class Game {
     if (now - this.yawAt >= 100 || now < this.yawAt) { this.yawAt = now; this.view.meYaw = this.lookAt(); }
     this.view.over = !!this.s.result;
     this.view.held = now < this.spotFreezeUntil;
-    this.view.plain = this.hard;
+    this.view.plain = this.quick;
     this.view.spotter = this.alert && now < this.alert.until ? this.alert.hunter : null;
     this.view.stage = this.stageNow();
     this.view.scene = sceneFor(this.screen, this.started);
@@ -3379,7 +3379,7 @@ export class Game {
     if (sunk > 0) { ctx.save(); ctx.globalAlpha = Math.min(1, sunk); ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, this.view.w, this.view.h); ctx.restore(); }
     if (!d) return;
     const k = Math.min(1, (now - d.t0) / DEPART_MS), view = this.view;
-    const show = this.hard ? 0 : Math.min(1, Math.max(0, (k - 0.25) / 0.2)) * (1 - Math.max(0, (k - 0.85) / 0.15));
+    const show = this.quick ? 0 : Math.min(1, Math.max(0, (k - 0.25) / 0.2)) * (1 - Math.max(0, (k - 0.85) / 0.15));
     const cx = view.w / 2, cy = (view.top + view.bottom) / 2, R = 34;
     ctx.save();
     // Where you set off from, and the shard signals here, stay marked until the fade (playtest feedback).
@@ -3387,7 +3387,7 @@ export class Game {
     if (marks > 0) {
       for (const q of this.signalRings(ctx, marks)) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), NEON.cyan, marks);
       const at = this.s.travel ? tileToCell(this.s.travel.at) : tileToCell(this.s.runner.pos);
-      this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', this.hard ? '' : t('YOU'), 99, now, marks);
+      this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', this.quick ? '' : t('YOU'), 99, now, marks);
       ctx.globalAlpha = 1;
     }
     if (show > 0 && dollhouse()) {
@@ -3442,7 +3442,7 @@ export class Game {
   }
   private spotlight(ctx: CanvasRenderingContext2D, now: number) {
     const view = this.view, s = this.s, alert = this.alert;
-    if (alert && now < alert.until && !this.hard) {
+    if (alert && now < alert.until && !this.quick) {
       const h = s.hunters.find((x) => x.id === alert.hunter && x.district === s.d);
       if (h) {
         const c = tileToCell(h.pos), p = toScreen(view, c.x, c.y);

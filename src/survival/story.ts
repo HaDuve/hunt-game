@@ -5,7 +5,7 @@ import { CLUES, CatchScene, exitAt, LogEntry, SURVIVE_DAYS, SimState, clock, day
 import { doingText, foundYou, isOdd, sawYou } from './casefile';
 import { t, localize, num } from './i18n';
 import { runSummary } from './rpg';
-import { hardcore } from './meta';
+import { quickPlay } from './meta';
 import { lineAt, type Beat, type Line, type Script } from './cinescript';
 
 const HACKER = '#d42bb8';
@@ -527,15 +527,15 @@ export function debriefData(s: SimState): Debrief {
     return { day: d, spotted: es.filter((e) => e.kind === 'spotted').length, clues: es.filter((e) => e.kind === 'clue').length, entries: es.map((e) => ({ time: time(e.t), icon: ICON[e.kind], text: plain(e.text), where: where(e) })) };
   });
   const rt = runTally(s), sum = runSummary(s);
-  const hard = hardcore(s), daysOf = `${rt.days}/${SURVIVE_DAYS}`, shardsOf = `${rt.shards}/${CLUES}`;
+  const quick = quickPlay(s), daysOf = `${rt.days}/${SURVIVE_DAYS}`, shardsOf = `${rt.shards}/${CLUES}`;
   const stats = [
-    // Hardcore has no score line that says these two, and no levels.
-    ...(hard ? [{ value: daysOf, label: t('Days survived'), icon: 'calendar' }, { value: shardsOf, label: t('Shards'), icon: 'shard' }] : []),
+    // Quick play has no score line that says these two, and no levels.
+    ...(quick ? [{ value: daysOf, label: t('Days survived'), icon: 'calendar' }, { value: shardsOf, label: t('Shards'), icon: 'shard' }] : []),
     { value: String(spots.length), label: t('Times spotted'), icon: 'eye' },
     { value: `${num(chaseMin / 60, 1)} h`, label: t('Time on the run'), icon: 'hourglass' },
     { value: String(sum.close), label: t('Close calls'), icon: 'alert' },
     ...(sum.best ? [{ value: sum.best, label: t('Best chase'), icon: 'steps' }] : []),
-    ...(hard ? [] : [{ value: String(sum.level), label: t('Level'), icon: 'star' }]),
+    ...(quick ? [] : [{ value: String(sum.level), label: t('Level'), icon: 'star' }]),
   ];
   return { kind: res.kind, heading: endWord(res.kind), card, days: daysOf, shards: shardsOf, stats, more, log: days };
 }

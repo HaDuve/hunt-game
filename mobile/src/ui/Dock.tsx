@@ -27,19 +27,19 @@ import { bare } from '../../../src/survival/street';
 export type DockFrame = { stage: number; row: number };
 export function Dock({ frame }: { frame: DockFrame | null }) {
   const g = useGameObj();
-  const test = useGame((x) => bare(x.s)), hard = useGame((x) => x.hard);
+  const test = useGame((x) => bare(x.s)), quick = useGame((x) => x.quick);
   const mode = useGame((x) => (x.tip ? 'tip' : 'tools'));
   // No "doing" line (owner, Dec 2026: the space matters more): the dock shows a tip or just its tools.
   const body = mode === 'tip' ? <TipCard /> : null;
   const tools = (
     <View style={{ flexDirection: 'row', gap: u(6), alignItems: 'center', justifyContent: 'space-between' }}>
       <View style={{ flexDirection: 'row', gap: u(6) }}>
-        {hard ? null : <LogTool />}
+        {quick ? null : <LogTool />}
         <IconBtn noFocus icon="map" label={t('City map')} tip={withKey(t('City map'), 'map')} onPress={() => g.toggleMap()} size={TOUCH} pad="map" sound="none" />
       </View>
       <Speeds />
       <IconBtn noFocus icon="gear" label={t('Settings')} tip={withKey(t('Settings'), 'select')} onPress={() => g.openSettings()} size={TOUCH} pad="select" />
-      {test || hard ? null : <JokerButton />}
+      {test || quick ? null : <JokerButton />}
     </View>
   );
   const low = useViewport().height < PILL_BESIDE;

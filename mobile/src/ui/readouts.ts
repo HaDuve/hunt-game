@@ -49,7 +49,7 @@ const NEED_HINT: Record<string, string> = localize({
 });
 export type NeedOut = Readout & { v: number; /** Time left until you collapse, when it is empty. */ left: string | null; /** Where the step on the mark would fill it to. */ to?: number };
 export function needs(g: Game): NeedOut[] {
-  const s = g.s, r = s.runner, mk = g.shown(), pv = mk && !g.hard && mk.progress === null ? mk.step.preview : undefined;
+  const s = g.s, r = s.runner, mk = g.shown(), pv = mk && mk.progress === null ? mk.step.preview : undefined;
   const one = (k: Need, icon: string, name: string, to?: number): NeedOut => {
     const v = Math.round(Math.max(0, r.needs[k])), since = r.emptySince[k], left = since === null ? null : fmtLeft(lethalFor(s, k) - (s.t - since));
     return { v, left, to, icon, tone: left ? T.danger : needTone(v), title: name, sub: left ? t('Empty · {0} left', left) : `${v}%`, text: NEED_HINT[icon], label: `${name} ${left ? t('empty, {0} left', left) : t('{0} percent', v)}` };
@@ -105,7 +105,7 @@ export function ping(s: Game['s']): Readout & { state: 'fired' | 'soon' | 'calm'
 }
 
 /** A speedhunt: the ping it is on, how long the roads stay shut, and who it is after once you know. Null while none is on. */
-export function speedhunt(s: Game['s']): (Readout & { ping: number; /** "2/4", for hardcore's console. */ count: string; value: string; who: string | null }) | null {
+export function speedhunt(s: Game['s']): (Readout & { ping: number; /** "2/4", for quick play's console. */ count: string; value: string; who: string | null }) | null {
   const h = speedSeen(s);
   if (!h) return null;
   const you = h.target === 'you', who = you ? t('After you') : h.name ? t('After {0}', h.name) : null, title = t('Speedhunt: ping {0}/{1}', h.ping, h.of);

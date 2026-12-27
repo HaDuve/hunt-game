@@ -1,5 +1,5 @@
-// Arcade or hardcore (decision 296): the choice on the title and under an empty save slot, a hardcore run from its first
-// frame, the map, a chase, the end, and the title of a hardcore save. node hardcore.cjs <webDir> <outDir> [w] [h] [dpr] [lang]
+// Quick play or story (decisions 296, 302): the choice on the title and under an empty save slot, a quick play run from its first
+// frame, the mark's pill, the map, a chase, the end, and the title of a quick play save. node quick-play.cjs <webDir> <outDir> [w] [h] [dpr] [lang]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
 const [dir, out, W = 390, H = 844, DPR = 1, LANG = 'en'] = process.argv.slice(2);
@@ -12,11 +12,18 @@ const [dir, out, W = 390, H = 844, DPR = 1, LANG = 'en'] = process.argv.slice(2)
   await p.goto(srv.url); await p.waitForFunction(() => window.__game, null, { timeout: 30000 }); await wait(2000);
   await shot('1-title');
   await G(() => { const g = window.__game; g.meta.you = { alias: 'Moth', hood: 2 }; g.meta.runs = 5; g.saveMeta(); g.openSlots(); g.useSlot(1); g.openSlots(); }); await wait(900); await shot('2-slots');
-  const t0 = Date.now(), key = p.getByRole('button', { name: /^Hardcore/ });
+  const t0 = Date.now(), key = p.getByRole('button', { name: /^(Quick play|Schnelles Spiel)/ });
   await key.click(); await p.waitForFunction(() => window.__game.breakout, null, { timeout: 5000 }); console.log('press to count, ms:', Date.now() - t0);
   await wait(250); await shot('3-count');
   await p.waitForFunction(() => !window.__game.breakout, null, { timeout: 15000 }); await wait(120); await shot('4-go');
   await wait(3500); await shot('5-street');
+  // The mark's pill (decision 302), of a chat and of a drink: what the step brings and costs, and where it would fill the gauge.
+  const home = await G(() => ({ ...window.__game.s.runner.pos }));
+  const stand = (at) => G((at) => { const s = window.__game.s, r = s.runner; s.flow = null; s.hunters.forEach((h) => { h.mode = 'patrol'; h.suspicion = 0; h.pos = { x: 2, y: 2 }; h.path = []; }); Object.assign(r, { queue: [], path: [], current: null, idle: null, pos: window.__city[s.d].grid.nearestWalkable(at) }); r.needs.thirst = 35; }, at);
+  await stand(home); await G(() => { const s = window.__game.s, at = s.runner.pos, n = s.npcs.find((x) => !x.staff); Object.assign(n, { affinity: 1, path: [], idleUntil: 1e9, pos: { x: at.x + 2, y: at.y } }); });
+  await wait(900); await shot('5b-chat');
+  const well = await G(() => { const f = window.__city[window.__game.s.d].grid.cells('F')[0]; return f && { x: f.x * 8 + 4, y: f.y * 8 + 10 }; });
+  if (well) { await stand(well); await wait(2000); await shot('5c-drink'); await stand(home); await wait(600); } else console.log('no fountain here');
   await G(() => window.__game.toggleMap()); await wait(800); await shot('6-map'); await G(() => window.__game.closeMap());
   // The street's pings: a regular one on you and one on another hacker, then the second of a speedhunt.
   await G(() => { const g = window.__game, s = g.s, at = s.runner.pos, x = s.rivals[0]; s.ping.last = { d: s.d, at: { ...at }, r: 8, t: s.t }; x.last = { d: s.d, at: { x: at.x - 14, y: at.y + 10 }, r: 8, t: s.t }; });
@@ -29,7 +36,7 @@ const [dir, out, W = 390, H = 844, DPR = 1, LANG = 'en'] = process.argv.slice(2)
   await wait(700); await shot('7-chase');
   await G(() => { const g = window.__game; g.s.result = { kind: 'caught', by: g.s.hunters.find((h) => h.district === g.s.d).id, text: '' }; });
   await p.waitForFunction(() => window.__game.screen === 'result', null, { timeout: 30000 }); await wait(1500); await shot('8-end');
-  await G(() => window.__game.toMenu()); await wait(2200); await shot('9-title-hardcore');
+  await G(() => window.__game.toMenu()); await wait(2200); await shot('9-title-used');
   await G(() => window.__game.openSlots()); await wait(900); await shot('10-slots-used');
   console.log(errs.length ? errs.slice(0, 5) : 'no errors');
   await b.close(); srv.close?.();

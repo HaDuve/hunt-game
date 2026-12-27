@@ -174,7 +174,7 @@ export function guide(): Guide {
         ],
       },
       {
-        id: 'gear', icon: CAT.joker.glyph, title: t('{0}, {1}, {2}', CAT.joker.Many, CAT.perk.Many, CAT.skill.Many), gist: t('Tricks that bend the rules for you.'),
+        id: 'gear', icon: CAT.joker.glyph, title: t('{0}, {1}, {2}', CAT.joker.Many, CAT.perk.Many, CAT.skill.Many), gist: t('Tricks that bend the rules for you. Only in Story.'),
         rows: (['joker', 'perk', 'skill'] satisfies ItemCat[]).map(gearRow),
         more: [
           t('Your deck holds {0} hacks.', num(HAND)),
@@ -188,7 +188,7 @@ export function guide(): Guide {
           t('Each escape gets one copy of the evidence out of the city.'),
           t('Caught? The run is over, but you keep your mods, districts and contacts.'),
           t('The hunter who caught you comes back in the next runs, with a new trick.'),
-          t('Hardcore is the same game without hacks, mods, implants and hints. You choose it with a new save.'),
+          t('Quick play starts at once and leaves out hacks, mods, implants and hints. Story has them all. You choose with a new save.'),
         ],
       },
     ],

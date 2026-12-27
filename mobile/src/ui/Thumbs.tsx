@@ -45,9 +45,9 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
     // The scout drone is up: the thumb lands it, and only the ways that still do something else are drawn.
     if (x.s.scout) return { flying: true, known: WAYS.filter((w) => w === 'sprint' || w === 'back' || x.profile.knowsSwipe(w)), step: { icon: JOKER_DEFS.scout.icon, word: t('Land'), seen: 'cover' as Seen, going: false, says: true } };
     const m = x.mark();
-    return { flying: false, known: WAYS.filter((w) => x.hard || x.profile.knowsSwipe(w)), step: m && (m.progress === null || m.going || m.step.id === 'up' || m.step.id === 'flee') ? { icon: m.step.icon, word: m.step.word, seen: x.hard ? 'neutral' : m.step.seen, going: !!m.going } : null };
+    return { flying: false, known: WAYS.filter((w) => x.quick || x.profile.knowsSwipe(w)), step: m && (m.progress === null || m.going || m.step.id === 'up' || m.step.id === 'flee') ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen, going: !!m.going } : null };
   });
-  const hard = useGame((x) => x.hard);
+  const quick = useGame((x) => x.quick);
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
   /** What the right thumb is doing, for the picture: down, or the swipe it became. */
   const [thumb, setThumb] = useState<Swipe | 'down' | null>(null);
@@ -145,7 +145,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
           </Animated.View>
         )}
       </View>
-      <SwipeArea style={area} step={ui.step} thumb={thumb} known={recall ? ui.flying ? ['sprint', 'back'] : [] : ui.known} noHacks={hard} onAct={() => g.act()} />
+      <SwipeArea style={area} step={ui.step} thumb={thumb} known={recall ? ui.flying ? ['sprint', 'back'] : [] : ui.known} noHacks={quick} onAct={() => g.act()} />
     </View>
   );
 }
@@ -154,7 +154,7 @@ const NO_SCROLL = (Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'n
 
 /** The right thumb's area: what a tap does in the middle, and faintly, what lies each way you don't know yet. The way you
  *  swiped lights up. With every way `known` only the circle is left, with no frame round it. */
-export function SwipeArea({ style, step, thumb, known, noHacks, onAct }: { style: object; step: { icon: string; word: string; seen: Seen; /** Taken: you are walking up to it. */ going: boolean; /** Its word stands under the icon. */ says?: boolean } | null; thumb: Swipe | 'down' | null; known: readonly Swipe[]; /** Hardcore has none: that way is never drawn. */ noHacks?: boolean; onAct: () => void }) {
+export function SwipeArea({ style, step, thumb, known, noHacks, onAct }: { style: object; step: { icon: string; word: string; seen: Seen; /** Taken: you are walking up to it. */ going: boolean; /** Its word stands under the icon. */ says?: boolean } | null; thumb: Swipe | 'down' | null; known: readonly Swipe[]; /** Quick play has none: that way is never drawn. */ noHacks?: boolean; onAct: () => void }) {
   const way = (s: Swipe, icon: string, arrow: string, at: ViewStyle, row: boolean) => {
     const lit = thumb === s;
     if ((!lit && known.includes(s)) || (noHacks && s === 'hacks')) return null;
