@@ -398,6 +398,19 @@ describe('loop', () => {
     for (let i = 0; i < 10; i++) { clk.advance(50, g); expect(g.timeScale).toBeGreaterThan(0.95); }
   });
 
+  it('spotted again within the cooldown: the red flash comes, the sign does not (decision 292)', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    clk.advance(CINE.ms + 300, g);
+    const spot = () => { g.s.spotted = { hunter: g.s.hunters[0].id, t: g.s.t }; clk.advance(50, g); };
+    spot();
+    const sign = g.alertbar, flash = g.alert;
+    expect(g.signUp()).toBe(true);
+    clk.advance(4000, g); spot();
+    expect(g.alert).not.toBe(flash); expect(g.alert!.until).toBeGreaterThan(clk.t);
+    expect(g.alertbar).toBe(sign); expect(g.signUp()).toBe(false);
+  });
+
   it('a catch clears chatter and leaves only the hunter\'s corp radio call', () => {
     deployed();
     g.skipTips(); g.tip = null;
