@@ -1,7 +1,7 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { roadToward } from '../../src/survival/gpsRoute';
-import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { DAY, MIN_PER_SEC, START, UPLOAD_SEC, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
@@ -748,6 +748,25 @@ describe('jokers', () => {
     expect(g.view.tw).toBeCloseTo(twBefore, 0);
     expect(g.s.t).toBeGreaterThan(t0); // running again
     expect(g.s.t < g.s.revealUntil).toBe(true); // hunters still shown
+  });
+
+  it('a couch or a lift starts by itself: the pull-back flies in and you both walk, with nothing pressed', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    const s = g.s, n = s.npcs.find((x) => !x.staff && !x.fixer)!;
+    s.hunters = [];
+    n.pos = grid(s).nearestWalkable({ x: s.runner.pos.x + 2, y: s.runner.pos.y }); n.path = [];
+    s.escort = { npc: n.id, at: grid(s).nearestWalkable({ x: s.runner.pos.x + 40, y: s.runner.pos.y + 30 }), since: s.t };
+    const you = { ...s.runner.pos }, host = { ...n.pos };
+    clk.advance(50, g);
+    expect(g.overview?.kind).toBe('bed');
+    clk.advance(OVERVIEW_MS * 2 + BED_LOOK_MS + 200, g);
+    expect(g.overview).toBeNull();
+    clk.advance(3000, g);
+    expect(s.escort).not.toBeNull();
+    expect(s.runner.pos).not.toEqual(you);
+    expect(n.pos).not.toEqual(host);
   });
 
   it('🏠 the Safehouse key perk starts you with a safehouse; it walks you there and you sleep like on a couch', () => {
