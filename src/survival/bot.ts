@@ -6,7 +6,7 @@ import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   boothDoor, serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
   bagReady, cupComing, roomOffers, getOff, inChase, loopOrder, loopRisk, NEED_OK,
-  setSprint,
+  setSprint, blackoutWorks,
 } from './sim';
 import { markOf, takeStep } from './flow';
 import { bagSpots } from './laundry';
@@ -169,7 +169,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   const chasers = huntersHere(s).filter((h) => h.mode === 'chase');
   // Sprint for as long as anyone is after you, like a player holding the button down.
   setSprint(s, chasers.length > 0);
-  if (chasers.some((h) => dist(h.pos, r.pos) < 12)) { if (!use('smoke') && !use('flashbang') && !use('adrenaline') && !use('caltrops')) use('blackout'); }
+  if (chasers.some((h) => dist(h.pos, r.pos) < 12)) { if (!use('smoke') && !use('flashbang') && !use('adrenaline') && !use('caltrops') && blackoutWorks(s)) use('blackout'); }
   // The owner's QA-round jokers (jokers.ts), played the way a player who reads the card would.
   const nd = r.needs;
   if (Math.min(nd.thirst, nd.hunger) < 30) use('rations');
