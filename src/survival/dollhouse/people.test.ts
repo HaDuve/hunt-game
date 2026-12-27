@@ -8,7 +8,7 @@ import { defaultSetup, newSim } from '../sim';
 import { modelOf, posed, type Person } from './actors';
 import { AT_WORK, CAST, FOLKS, castOf, cut, faceOf, unmasked, type Folk } from './casting';
 import { PHONE_DETAIL } from './clay';
-import { load, type FolkKey, type Scan } from './folk';
+import { load, scan, type FolkKey, type Scan } from './folk';
 import { FOLK } from './folk/index';
 import { CLIPS, N, sample } from '../pose';
 import { B, BONES, ITEM, SLOT, SLOTS } from './people';
@@ -65,6 +65,8 @@ describe('people', () => {
         const body = cut({ a, index }, 'body'); let hats = 0; for (let t = 0; t < body.length; t += 3) if ([0, 1, 2].every((j) => a.aBone[body[t + j]] === B.head)) hats++; expect(hats, name).toBe(0);
       }
     }
+    // Bare arms are skin as well, not only the hands (scripts/folk/arms.py), or a T-shirt would come with arms in another tone.
+    for (const k of ['longF', 'teeM'] as const) { const s = scan(k)!, fore = Array.from(s.bone.keys()).filter((i) => (s.bone[i] === B.foreL || s.bone[i] === B.foreR) && s.pos[i * 3 + 1] > 14 /* above the bracelet */); expect(fore.filter((i) => s.slot[i] === SLOT.skin).length / fore.length, k).toBeGreaterThan(0.9); }
     // Everybody else's head still comes with their clothes, other hackers' and hunters' too.
     expect(posed({ ...you('local', HACKERS[0].c), o: { app: app() } }).own).toBeNull(); expect(posed({ ...you('hunter', HACKERS[0].c) }).own).toBeNull(); expect(posed({ ...you('local', HACKERS[0].c), o: {} }).own).toBeNull();
   });
