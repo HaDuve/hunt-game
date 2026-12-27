@@ -22,7 +22,7 @@ const [dir, out, W = 390, H = 844, lang = 'en'] = process.argv.slice(2);
   await p.goto(srv.url); await p.waitForFunction(() => window.__game);
   const G = (f, a) => p.evaluate(f, a), shot = async (n, ms = 900) => { await p.waitForTimeout(ms); await p.screenshot({ path: `${out}/${n}.png` }); };
   const me = () => G(() => { const g = window.__game, r = g.s.runner; return { mark: g.shown()?.step.id ?? null, doing: g.doing().label, hiding: r.hiding, asleep: !!r.sleep, energy: Math.round(r.needs.energy) }; });
-  await G(() => { const g = window.__game; g.tipsOff = true; g.enter(); if (g.screen === 'brief') g.deploy(); g.skipLineup(); }); await p.waitForTimeout(600);
+  await G(() => { const g = window.__game; g.skipTips(); g.enter(); if (g.screen === 'brief') g.deploy(); g.skipLineup(); }); await p.waitForTimeout(600);
   await p.waitForFunction(() => { const g = window.__game; if (g.breakout || g.screen === 'breakout') g.breakoutSkip(); return g.screen === 'none' && !g.breakout && g.started; }, null, { polling: 300 });
   await G(() => {
     const g = window.__game, s = g.s, rows = window.__city[s.d].grid.rows, r = s.runner;

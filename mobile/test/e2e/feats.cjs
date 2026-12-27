@@ -26,7 +26,7 @@ const [dir, out, W = 390, H = 844, lang = 'en'] = process.argv.slice(2);
   const say = async (n) => console.log(n.padEnd(12), JSON.stringify(await G(() => { const g = window.__game, m = g.meta; return { screen: g.screen, runs: m.runs, own: m.perks, on: g.s.perks, offer: m.offer?.cards.map((c) => c.key) ?? null }; })));
   /** Into the street, then caught (by a hunter, or collapsed: nothing else to tell) with these feats done; up to the screen after the case file. */
   const play = async (stats, kind = 'caught', live) => {
-    await G(() => { const g = window.__game; g.tipsOff = true; if (g.screen === 'title') g.enter(); if (g.screen === 'brief') g.deploy(); g.skipLineup(); }); await p.waitForTimeout(600);
+    await G(() => { const g = window.__game; g.skipTips(); if (g.screen === 'title') g.enter(); if (g.screen === 'brief') g.deploy(); g.skipLineup(); }); await p.waitForTimeout(600);
     await p.waitForFunction(() => { const g = window.__game; if (g.breakout || g.screen === 'breakout') g.breakoutSkip(); return g.screen === 'none' && !g.breakout && g.started; }, null, { polling: 300 });
     if (live) await live();
     await G(([stats, kind]) => { const g = window.__game; Object.assign(g.s.rpg.stats, stats); g.s.result = kind === 'caught' ? { kind, by: g.s.hunters.find((h) => h.district === g.s.d)?.id ?? 0 } : { kind }; }, [stats, kind]);
