@@ -63,6 +63,16 @@ export const host3D = {
     return x.getImageData(0, 0, w, h).data;
   },
 };
+/** Give back the graphics memory of one part of a district. The picture on it goes too where it is its own (`userData.ownMap`): a
+ *  phone never collects a texture nobody uses any more (expo-gl), and the ground's alone is about 35 MB. */
+export function freePart(o: THREE.Mesh | THREE.Points | THREE.Sprite) {
+  const mat = o.material as THREE.Material & { map?: THREE.Texture | null; uniforms?: Record<string, THREE.IUniform> };
+  // Sprites share one geometry, and their pictures are kept (`texCache`).
+  if (!(o instanceof THREE.Sprite)) o.geometry.dispose();
+  // The ground's shader has its picture in a uniform, not in `map`.
+  if (o.userData.ownMap) (mat.map ?? mat.uniforms?.map?.value as THREE.Texture | null | undefined)?.dispose();
+  mat.dispose();
+}
 export function setHost3D(h: Partial<typeof host3D>) { Object.assign(host3D, h); }
 /** What a host can change about the renderer. The native host passes its own GL context and turns MSAA and HDR off for a start. */
 export type Opts3D = {
@@ -798,9 +808,7 @@ export class Renderer3D {
     this.cutters = [];
     for (const o of [...this.district.children]) {
       this.district.remove(o);
-      const m = o as THREE.Mesh, mat = m.material as THREE.Material & { map?: THREE.Texture | null };
-      if (!(o instanceof THREE.Sprite)) { m.geometry.dispose(); if (mat.map && o.userData.ownMap) mat.map.dispose(); }
-      mat.dispose();
+      freePart(o as THREE.Mesh);
     }
     this.signs = []; this.tiles = []; this.fogKey = ''; this.facSet.clear(); this.neonAt = 0; this.near = [];
     const { CW, CH } = sc, signs = [...sc.signs];
