@@ -3,6 +3,7 @@
 // stay on the 2D canvas above it. The camera is an orthographic one that matches render.ts `toScreen`
 // exactly, so taps, overlays and the HUD line up without any change.
 import * as THREE from 'three';
+import { STAIR } from './stairs';
 import { Post3D } from './post3d';
 import { DAY_LIGHT } from './grade';
 import { NIGHT_LOOK, dressDistrict, dressLights, nearestNeons, pickNeons, signGlow, type DressLight, type NeonCand } from './dressing';
@@ -308,6 +309,20 @@ function meetsSign(p: { x: number; y: number; z?: number }, at: { x: number; y: 
   const half = (size * 1.35) / KX / 2, foot = (p.z ?? 0) * SH;
   const up = (x: number, y: number, z: number) => y * 0.866 - (x + z) * 0.35355, sy = up(at.x, at.y, at.z);
   return Math.abs((p.x - p.y - at.x + at.z) * KX) < half + 0.12 && sy > up(p.x, foot, p.y) - half && sy < up(p.x, foot + 0.55, p.y) + half + 0.04;
+}
+/** Cut a hole from (x0, z0) to (x1, z1) into the flat ground, which has one quad a cell: the one it lies in becomes a ring of four
+ *  round it. The outer corners stay the grid's own, so no seam opens. A hole across two cells is left out: the ground stays whole. */
+export function openGround(g: THREE.BufferGeometry, CW: number, CH: number, x0: number, z0: number, x1: number, z1: number): boolean {
+  const nx = CW, i = Math.floor(x0), j = Math.floor(z0);
+  if (Math.floor(x1) !== i || Math.floor(z1) !== j) return false;
+  const P = [...g.getAttribute('position').array], N = [...g.getAttribute('normal').array], T = [...g.getAttribute('uv').array], n = P.length / 3, at = (a: number, b: number) => b * (nx + 1) + a;
+  const outer = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], own = new Set(outer), I = [...g.index!.array], idx: number[] = [];
+  for (let q = 0; q < I.length; q += 3) if (!(own.has(I[q]) && own.has(I[q + 1]) && own.has(I[q + 2]))) idx.push(I[q], I[q + 1], I[q + 2]);
+  if (I.length - idx.length !== 6) return false;
+  for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { P.push(x, 0, z); N.push(0, 1, 0); T.push(x / CW, 1 - z / CH); }
+  for (let q = 0; q < 4; q++) { const r = (q + 1) % 4; idx.push(outer[q], n + q, outer[r], outer[r], n + q, n + r); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(idx);
+  return true;
 }
 export class Renderer3D {
   /** Public so post-processing and effect modules can attach to them. */
@@ -793,7 +808,9 @@ export class Renderer3D {
     // Ground: the 2D renderer's own ground tiles, painted top-down into a texture. One vertex per cell, so cloud shadows cost nothing per pixel.
     const gt = host3D.texture(sc.ground);
     gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy());
-    const plane = new THREE.PlaneGeometry(CW, CH, Math.ceil(CW / 2), Math.ceil(CH / 2)); plane.rotateX(-Math.PI / 2); plane.translate(CW / 2, 0, CH / 2);
+    const plane = new THREE.PlaneGeometry(CW, CH, CW, CH); plane.rotateX(-Math.PI / 2); plane.translate(CW / 2, 0, CH / 2);
+    // The metro's steps go down through it (dollhouse/kerbside.ts).
+    sc.town?.rows.forEach((row, y) => { for (let x = row.indexOf('S'); x >= 0; x = row.indexOf('S', x + 1)) openGround(plane, CW, CH, x + STAIR.x0, y + STAIR.back + 0.01, x + STAIR.x1, y + STAIR.top); });
     const ground = new THREE.Mesh(plane, this.world('ground', gt));
     ground.receiveShadow = true; ground.userData.ownMap = true; ground.frustumCulled = false;
     // Drawn after everything that stands on it, so what is hidden is never shaded (DRAW). `Less`: where a floor lies exactly on it, the floor stays.

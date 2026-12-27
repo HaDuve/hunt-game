@@ -371,3 +371,13 @@ The room: a wire cart with shirts on its rail, a folded stack and a box of powde
 - **The picture closes in** from three carriages to one as the inspector comes. Distance is the message, so it must read with all text hidden.
 - **No signs behind the windows:** they sat on people's heads.
 - Cost: 23 draw calls, about 185,000 triangles; 134,000 with the phone set.
+
+## 25. The metro's entrance
+
+`metro()` in `kerbside.ts` (decision 283) is a real stairwell: `stairs.ts` holds its shape and who stands how deep, `openGround` cuts the street open over it.
+
+- **Steps first.** They read by their amber edges. The wall beside them is one quiet tile; no pattern, no blue checker, or it wins over the steps.
+- **Warm at the bottom.** The street is cool, so the lit passage is where the eye goes, day and night.
+- **Nothing in front.** The M stands on a mast behind the house, not at the corner, where its pole hid whoever walked down.
+- **Shallow outside, steep inside.** The camera sees a point at depth d only 1.22 d away from the front and right edge. Deeper steps outside would show only the wall.
+- **The shot:** 2.4 s down, 1.9 s up, whatever the speed key says. It ends when the house hides you, then a short dark, then the carriage. Reduced motion keeps the shot still.

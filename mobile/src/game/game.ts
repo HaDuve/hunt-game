@@ -7,6 +7,8 @@ import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
 import { FILM, endFilm, filmFocus, filmMe } from '../../../src/survival/endfilm';
 import { artOn, drawGlyph, drawLabel, labelWidth } from '../../../src/survival/icons';
+import { STAIR_SECS, stairCell, stairShot, stairWalk } from '../../../src/survival/stairs';
+import { RIDE } from '../../../src/survival/traffic';
 import { dollhouse } from '../../../src/survival/dollhouse/look';
 import { nightK } from '../../../src/survival/night';
 import * as float from '../../../src/survival/dollhouse/bubbles';
@@ -31,6 +33,7 @@ import {
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, loopPace, liftable, liftHolds, outOfCharacter,
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
+  onboardK,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { jackedIn } from '../../../src/survival/booth';
@@ -120,8 +123,8 @@ export const BED_LOOK_MS = 2200;
 /** Leaving a district (playtest feedback): pause, pull back, drift toward where you're going, fade to the map.
  *  Owner feedback: the whole trip at 66% of its old length (2.2 s pull-back + 3 s map). */
 export const DEPART_MS = 1450;
-/** Setting off underground: you are down the stairs already, so the picture only goes dark. */
-export const UNDER_MS = 500;
+/** Setting off underground: you have just gone down the stairs, where the picture went dark, so the carriage follows almost at once. */
+export const UNDER_MS = 240;
 /** Real time the transit map shows a trip, whatever its game minutes. */
 export const TRANSIT_MS = 1980;
 /** Arriving: the departure shot in reverse, out of the dark, in from the side you came from, onto you. */
@@ -2773,7 +2776,7 @@ export class Game {
       // The scout drone's 30 seconds are real ones: normal speed whatever the speed key says.
       const mult = held ? 0 : this.timeMult();
       s.pin = this.gpsPin?.d ?? null;
-      let minutes = (held ? 0 : s.travel && !s.travel.loop ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * (s.travel?.loop ? loopPace(s.travel.loop) : MIN_PER_SEC * mult)) * this.timeScale;
+      let minutes = (held ? 0 : s.travel && !s.travel.loop ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * (s.travel?.loop ? loopPace(s.travel.loop) : s.onboard?.mode === 'subway' ? (s.onboard.phase === 'in' ? RIDE.board / STAIR_SECS.down : RIDE.alight / STAIR_SECS.up) : MIN_PER_SEC * mult)) * this.timeScale;
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);
         tick(s, slice);
@@ -2871,6 +2874,14 @@ export class Game {
       view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
       return;
     }
+    // On the metro's steps: a close-up from above (stairs.ts).
+    const cell = s.travel || !dollhouse() ? null : stairCell(s.onboard), walk = cell && stairWalk(s, s.onboard!, cell);
+    if (walk) {
+      const q = stairShot(walk, cell, this.reducedMotion), H = view.bottom - view.top, w0 = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length], fill = Math.min(3.6 * w0, Math.max(1.2 * w0, Math.min(view.w * 0.76, H * 0.6)));
+      view.tw = Math.exp(Math.log(b.tw) + (Math.log(fill * q.zoom) - Math.log(b.tw)) * q.k);
+      view.cam = { x: b.cam.x + (q.x - b.cam.x) * q.k, y: b.cam.y + (q.y - b.cam.y) * q.k }; view.cy = b.cy + ((view.top + view.bottom) / 2 + H * 0.05 - b.cy) * q.k;
+      if (!this.arriveFx) return;
+    }
     const d = this.departFx;
     if (d?.under) { view.tw = d.tw; view.cam = { ...d.cam }; view.cy = d.cy; return; }
     if (d) {
@@ -2889,17 +2900,18 @@ export class Game {
     }
     const a = this.arriveFx;
     if (a) {
-      // The departure shot played backwards: q runs 1 → 0, from pulled back on the side you came in by to on you.
+      // The departure shot played backwards: q runs 1 → 0, from pulled back on the side you came in by to on you, or on the metro's steps you are about to come up.
+      const to = walk ? { cam: view.cam, tw: view.tw, cy: view.cy } : b;
       const q = 1 - Math.min(1, (now - a.t0) / ARRIVE_MS), g = grid(s);
       const z = ease(Math.min(1, q / 0.45)), p = ease(Math.min(1, Math.max(0, (q - 0.3) / 0.7)));
       const span = (g.CW + g.CH) / 2;
-      const fitTw = Math.min(b.tw, (view.w * 0.9) / span, ((view.bottom - view.top) * 0.9) / (span / 2 + 0.6)) * 0.85;
+      const fitTw = Math.min(to.tw, (view.w * 0.9) / span, ((view.bottom - view.top) * 0.9) / (span / 2 + 0.6)) * 0.85;
       const mid = { x: g.CW / 2, y: g.CH / 2 };
       const lerp = (u: number, c: number, f: number) => u + (c - u) * f;
-      view.tw = Math.exp(lerp(Math.log(b.tw), Math.log(fitTw), z));
-      const c0 = { x: lerp(b.cam.x, mid.x, z), y: lerp(b.cam.y, mid.y, z) };
+      view.tw = Math.exp(lerp(Math.log(to.tw), Math.log(fitTw), z));
+      const c0 = { x: lerp(to.cam.x, mid.x, z), y: lerp(to.cam.y, mid.y, z) };
       view.cam = { x: c0.x - a.dir.x * span * 0.55 * p, y: c0.y - a.dir.y * span * 0.55 * p };
-      view.cy = lerp(b.cy, (view.top + view.bottom) / 2, z);
+      view.cy = lerp(to.cy, (view.top + view.bottom) / 2, z);
       return;
     }
     // 📡 overview: the whole district, from one screen edge to the other, between the top of the screen and the card at the bottom.
@@ -3086,9 +3098,12 @@ export class Game {
     const d = this.departFx;
     // Underground there is no street to see: dark from the last stair until you come up again.
     if (this.s.travel?.loop && (!d || d.under)) {
-      ctx.save(); ctx.globalAlpha = d ? Math.min(1, (now - d.t0) / (UNDER_MS * 0.8)) : 1; ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, this.view.w, this.view.h); ctx.restore();
+      ctx.save(); ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, this.view.w, this.view.h); ctx.restore();
       return;
     }
+    // The last step down: dark before the street behind you is put away.
+    const o = this.s.onboard, sunk = o?.mode === 'subway' && o.phase === 'in' ? (onboardK(this.s, o) - 0.9) / 0.09 : 0;
+    if (sunk > 0) { ctx.save(); ctx.globalAlpha = Math.min(1, sunk); ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, this.view.w, this.view.h); ctx.restore(); }
     if (!d) return;
     const k = Math.min(1, (now - d.t0) / DEPART_MS), view = this.view;
     const show = Math.min(1, Math.max(0, (k - 0.25) / 0.2)) * (1 - Math.max(0, (k - 0.85) / 0.15));

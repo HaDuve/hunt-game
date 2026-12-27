@@ -26,7 +26,7 @@ import type { Appearance } from '../meta';
 import type { Perch } from '../seat';
 
 /** One person this frame, as render.ts places them (the same options the 2D figure takes). */
-export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; lying?: boolean; /** Sitting or lying on something (seat.ts): `x`, `y` are where the hips go. */ perch?: Perch; /** Tucked in: only the head shows, the blanket (`Extras.blanket`) stands for the rest. */ abed?: boolean; /** Lying: which way the body points. */ yaw?: number; pose?: Float32Array | null; rim?: number;
+export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; /** Stays solid in front of where you stand (only you do otherwise). */ solid?: boolean; lying?: boolean; /** Sitting or lying on something (seat.ts): `x`, `y` are where the hips go. */ perch?: Perch; /** Tucked in: only the head shows, the blanket (`Extras.blanket`) stands for the rest. */ abed?: boolean; /** Lying: which way the body points. */ yaw?: number; pose?: Float32Array | null; rim?: number;
   /** A projection of them in this colour, not the person: scan lines, no shadow (the decoy, the ping's suspect, tapped radios). `x`: shows through walls. */ holo?: { c: string; x?: boolean };
   /** A lit contour in this colour: whatever the action button would talk to, or who counts as your crowd. */ pick?: { c: string; k: number } } };
 /** One vehicle: centre and heading in cells, its paint, how solid it is and its lamps. A bike's rider brings a coat and a skin tone. */
@@ -344,7 +344,7 @@ export class Actors {
     if (p.o.holo) { for (const i of [SLOT.skin, SLOT.hair, SLOT.top, SLOT.legs, SLOT.trim, SLOT.glow, SLOT.boots]) s(i, i === SLOT.skin ? PAL.cream : i === SLOT.top || i === SLOT.trim ? '#a99fc4' : PAL.plum); s(SLOT.rim, p.o.holo.c, 1.2); }
     else if (p.o.pick) s(SLOT.rim, p.o.pick.c, 0.35 + 0.85 * p.o.pick.k);
     const P = p.o.pose, y = (p.z ?? 0) * SH;
-    this.misc(row, p.o.alpha ?? 1, HUNT(k) ? 0.75 : 1, P && p.o.rim ? y + p.o.rim * U : y - 0.004, p.x, y, p.y, p.o.me ? 1 : HUNT(k) ? 0.5 : 0.65, p.o.holo ? 1 : 0);
+    this.misc(row, p.o.alpha ?? 1, HUNT(k) ? 0.75 : 1, P && p.o.rim ? y + p.o.rim * U : y - 0.004, p.x, y, p.y, p.o.me || p.o.solid ? 1 : HUNT(k) ? 0.5 : 0.65, p.o.holo ? 1 : 0);
   }
 
   /** Two-bone reach from a root to a target in the body's side plane (x forward, y up); `bend` 1 for knees, -1 for elbows. */

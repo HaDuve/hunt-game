@@ -53,6 +53,7 @@ import { hackToys } from './dollhouse/hacks';
 import * as sig from './dollhouse/signals';
 import { npcPart } from './street';
 import { npcSeat, onSeat, seatStep, yourRest, type SeatView } from './seat';
+import { METRO_SIGN, stairCell, stairWalk, stairsUnder } from './stairs';
 import { drawStreetSign, streetSign } from './streetSign';
 import { type FxList, STOREY } from './dollhouse/marks';
 import { yourBed } from './dollhouse/rooms';
@@ -85,6 +86,8 @@ const freshState = () => ({
   sleepAlpha: 0,
   sleepAt: 0,
   /** How far the lid is up (0..1) and over which edge; eased per frame. One dumpster at a time: yours. */
+  /** The way down or up the metro steps you are drawn on. */
+  onSteps: null as Onboard | null,
   peekA: { k: 0, side: 0 as BinSide, at: 0 },
   peekAnim: { x: 0, y: 0, phase: 0, face: 1, moving: 0 } as Anim,
   /** The dumpster you're peeking out of this frame (cell, how far its lid is up, over which edge), else null. */
@@ -2117,7 +2120,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   let booth: BoothView | null = null, held: { x: number; y: number; h: number } | null = null;
   if (!s.travel) {
     // Using a phone booth you are drawn going in and standing inside it (booth.ts).
-    const at0 = filmed ? filmed.pos : me.pos === r.pos ? glide(r) : me.pos, high = filmed ? filmed.h : me.h;
+    // Down the metro steps, or up them (stairs.ts): from the pavement to inside the passage, wherever on them you stood when you set off.
+    const steps = L && !filmed && s.onboard && stairCell(s.onboard) ? stairWalk(s, s.onboard, stairCell(s.onboard)!) : null, stepAt = steps && { x: steps.x * SCALE - 0.5, y: steps.z * SCALE - 0.5 };
+    if (stepAt && RS.onSteps !== s.onboard) { const q = anims.get('runner'); if (q) { q.x = stepAt.x; q.y = stepAt.y; } }
+    RS.onSteps = stepAt ? s.onboard! : null;
+    const at0 = filmed ? filmed.pos : stepAt ?? (me.pos === r.pos ? glide(r) : me.pos), high = filmed ? filmed.h : me.h;
     booth = L && !v.scene && !filmed ? boothStep(s, at0, now, dtMs) : null;
     // Sitting or lying down you are drawn on the bench, or on the ground (seat.ts).
     const rest = L && !v.scene && !filmed && !booth ? yourRest(s) : null, seat: SeatView | null = L && !v.scene && !filmed && !booth ? seatStep('runner', rest && { bench: rest.bench, u: BENCH.seats[0] }, at0, dtMs, r.path.length > 0 || !!r.drive || inChase(s)) : null;
@@ -2151,8 +2158,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       });
     }
     // Getting in or out of your ride (owner QA, Dec 2026): you fade into the door, or down the metro stairs.
-    const ob = s.onboard, sink = ob ? stairsSink(s, ob) : 0;
-    const ra = (clip === 'hideIn' ? 1 - RPS.u : clip === 'emerge' ? Math.min(1, RPS.u / 0.15) : 1) * (ob ? boardAlpha(s, ob) : 1) * (filmed?.alpha ?? 1);
+    const ob = s.onboard, sink = steps ? steps.y / STOREY : ob ? stairsSink(s, ob) : L && !filmed && !high ? stairsUnder(d.grid.rows, cc.x, cc.y) / STOREY : 0;
+    const ra = (clip === 'hideIn' ? 1 - RPS.u : clip === 'emerge' ? Math.min(1, RPS.u / 0.15) : 1) * (steps ? steps.alpha : ob ? boardAlpha(s, ob) : 1) * (filmed?.alpha ?? 1);
     sprites.push({
       depth: liftDepth(cc, high),
       draw: () => {
@@ -2161,7 +2168,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const breath = Math.min(1, (r.breath ?? breathMax(s)) / breathMax(s)), gauge = inChase(s) || sprinting(s) || breath < 1;
         if (!hidden) {
           // In a booth its floor is under you, not the pavement.
-          if (v.scene || v.over) { /* no ring under you on the title or in an ending */ } else if (L) { if (bk < 0.5) { if (gauge) sig.breathRing(L, cc, me.h + sink, breath, !!r.winded, now, !!v.calm); else sig.youDisc(L, cc, me.h + sink, danger, now, !!v.calm); } }
+          if (v.scene || v.over || steps) { /* no ring under you on the title or in an ending */ } else if (L) { if (bk < 0.5) { if (gauge) sig.breathRing(L, cc, me.h + sink, breath, !!r.winded, now, !!v.calm); else sig.youDisc(L, cc, me.h + sink, danger, now, !!v.calm); } }
           else {
           // Selection disc under you, coloured like the plumbob but never red; while you run it is your breath, in cyan.
           const col = gauge ? '46,230,255' : danger === 'safe' ? '61,220,132' : '255,176,46';
@@ -2170,11 +2177,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill();
           if (left > 0) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
           }
-          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && film?.kind !== 'win', yaw: byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw, perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && film?.kind !== 'win' && !steps, solid: !!steps, yaw: steps ? (steps.down ? -Math.PI / 2 : Math.PI / 2) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw, perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         // Feet to marker, as the canvas has it: 33 units over you, 20 lying down, over the rim in a dumpster.
         // Indoors the ring under you is enough (indoor audit): the arrow would be the first thing you see in every room.
-        if (L && !s.stay && !v.scene && !v.over && !(inside && !me.h)) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep && r.sleep.until === undefined ? 0.36 + (sat?.perch.h ?? 0) : inBin ? 0.56 + 0.1 * peekK : 0.72), danger, now, !!v.calm);
+        if (L && !s.stay && !v.scene && !v.over && !steps && !(inside && !me.h)) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep && r.sleep.until === undefined ? 0.36 + (sat?.perch.h ?? 0) : inBin ? 0.56 + 0.1 * peekK : 0.72), danger, now, !!v.calm);
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
           if (!s.stay && !L) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, danger === 'hunted' ? NEON.danger : danger === 'safe' ? '#3ddc84' : '#ffb02e', now);
@@ -2194,6 +2201,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (smoke.length && !RS.R3!.fxOn) smokeSprites(ctx, (x, y) => toScreen(v, x, y), v.tw, smoke, now, nightK, !!v.calm, sprites);
   sprites.sort((a, b) => a.depth - b.depth);
   for (const sp of sprites) sp.draw();
+  // Whoever crosses the metro's entrance is on its steps, not in the air over them.
+  if (L && !s.travel) for (const p of people) if ((p.z ?? 0) <= 0) { const y = stairsUnder(d.grid.rows, p.x, p.y); if (y < 0) p.z = y / STOREY; }
 
   // Night: darkness everywhere except under the lights and in flashlight beams (decisions 99, 100).
   const beams = nightK > 0 ? huntersHere(s).filter((h) => torchOn(s, h) && !filmFolk(film, `h${h.id}`) && (seen(h.pos) || Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y) < 70)).map((h) => ({ h, fan: beamFan(s, h) })) : [];
@@ -2471,7 +2480,7 @@ const inFrame = (v: View, all: Fig[]): Person[] => all.filter((f) => { const p =
 function shadows3(v: View, all: Fig[]) {
   if (!RS.atlas) { RS.atlas = RS.makeLayer(); RS.atlas.width = RS.atlas.height = 2; }
   RS.atlasWho = '';
-  return { canvas: RS.atlas, cols: 1, rows: 1, at: inFrame(v, all).filter((f) => (f.o.alpha ?? 1) > 0.5 && !f.o.holo).map((f) => ({ x: f.x, y: f.y, z: f.z ?? 0 })), fresh: false, hidden: true };
+  return { canvas: RS.atlas, cols: 1, rows: 1, at: inFrame(v, all).filter((f) => (f.o.alpha ?? 1) > 0.5 && !f.o.holo && (f.z ?? 0) > -0.15).map((f) => ({ x: f.x, y: f.y, z: f.z ?? 0 })), fresh: false, hidden: true };
 }
 /** Draw every visible person with the 2D `figure` into one sheet; the 3D renderer shows each cell as a lit, camera-facing sprite. */
 function atlas3(v: View, all: Fig[]) {
@@ -2545,8 +2554,8 @@ function useProps(fake: CanvasRenderingContext2D, rv: View, x: number, y: number
   }
   if (tm === 'S') {
     subway(fake, rv, x, y);
-    boxes.push({ x0: x + 0.2, y0: y + 0.27, x1: x + 0.8, y1: y + 0.8, b: 0, h: 0.04, top: '#2c3440', left: '#2c3440' }, { x0: x + 0.84, y0: y + 0.84, x1: x + 0.87, y1: y + 0.87, b: 0, h: 2.2, top: '#666677', left: '#666677' });
-    signs.push({ x: x + 0.855, y: y + 0.855, z: 2.4 * SHW, text: 'M', size: 0.17, disc: '#1f6fff' });
+    boxes.push({ x0: x + 0.2, y0: y + 0.27, x1: x + 0.8, y1: y + 0.8, b: 0, h: 0.04, top: '#2c3440', left: '#2c3440' }, { x0: x + 0.84, y0: y + 0.84, x1: x + 0.87, y1: y + 0.87, b: 0, h: 0.5, top: '#666677', left: '#666677' }, { x0: x + 0.485, y0: y + 0.185, x1: x + 0.515, y1: y + 0.215, b: 0.6, h: 2.2, top: '#666677', left: '#666677' });
+    signs.push({ x: x + METRO_SIGN.x, y: y + METRO_SIGN.y, z: METRO_SIGN.z * SHW, text: 'M', size: METRO_SIGN.r, disc: '#1f6fff' });
   }
   if (tm === 'V') {
     const vx = x + 0.15, vy = y + 0.3;
@@ -2639,7 +2648,7 @@ function scene3D(d: District): Scene3D {
         if (tm === 'K') signs.push({ x: x + 0.57, y: y + 0.55, z: 1.85 * SHW, text: WORLD_SIGN.clothes, size: 0.13 });
       } else if (town) {
         // Everything else has a model that reads the same cells (dollhouse/town.ts grow).
-        if (tm === 'S') signs.push({ x: x + 0.855, y: y + 0.855, z: 2.4 * SHW, text: 'M', size: 0.17, disc: '#1f6fff' });
+        if (tm === 'S') signs.push({ x: x + METRO_SIGN.x, y: y + METRO_SIGN.y, z: METRO_SIGN.z * SHW, text: 'M', size: METRO_SIGN.r, disc: '#1f6fff' });
       } else useProps(fake, rv, x, y, tm, boxes, balls, signs);
       const bush = (px: number, py: number) => { planter(fake, rv, px, py); balls.push({ x: px + 0.11, y: py + 0.11, z: 0.45 * SHW, rx: 0.06 / KX, ry: 0.06 / KX, color: '#4c9a4a', sway: 0.25 }); };
       if (town) { if (tm === '.' && lampAt(x, y, d.lamps)) lamps.push({ x: x + 0.15, y: y + 0.15 }); continue; }
