@@ -6,7 +6,7 @@
 import React, { memo } from 'react';
 import { Circle, Defs, G, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { BARRIERS, Barrier, CITY, EDGE, ROADS, districtTags } from '../../../src/survival/city';
-import { CELL, labelScale, mapCentre, mapScale, metroLegs, metroStations, planAt, planBox, plateText, roadCurve } from './mapGeom';
+import { CELL, labelScale, mapCentre, mapScale, metroLegs, metroStations, planAt, planBox, plateText, roadCurve, roadMid } from './mapGeom';
 
 export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, spotAt, stationAt } from './mapGeom';
 import { IconG } from './Icon';
@@ -245,6 +245,23 @@ export function DistrictLabel({ id, W, H, tone, ink, scale = 1 }: { id: number; 
     </G>
   );
 }
+
+/** A speedhunt on the map: a striped barrier across every road, and a bar over every metro sign. */
+export const ShutArt = memo(function ShutArt({ W, H }: { W: number; H: number }) {
+  const k = Math.max(1.1, 1.4 * Math.min(1, mapScale(W, H)));
+  return (
+    <G>
+      {ROADS.map(([a, b]) => { const m = roadMid(a, b, W, H); return m ? (
+        <G key={`${a}-${b}`} transform={`translate(${m.x},${m.y}) rotate(${m.deg}) scale(${k})`}>
+          <Rect x={-3.6} y={-10} width={7.2} height={20} rx={2} fill={K.shadow} />
+          <Rect x={-2.4} y={-8.8} width={4.8} height={17.6} rx={1} fill={T.ink} />
+          {[-6.6, -2.2, 2.2, 6.6].map((y) => <Path key={y} d={`M-2.4,${y + 1.1}V${y - 1.1}L2.4,${y - 2.2}V${y}Z`} fill={T.danger} />)}
+        </G>
+      ) : null; })}
+      {metroStations(W, H).map((p, i) => <G key={'x' + i}><Path d={`M${p.x - 6},${p.y + 6}L${p.x + 6},${p.y - 6}`} stroke={K.shadow} strokeWidth={5} strokeLinecap="round" /><Path d={`M${p.x - 6},${p.y + 6}L${p.x + 6},${p.y - 6}`} stroke={T.danger} strokeWidth={2.6} strokeLinecap="round" /></G>)}
+    </G>
+  );
+});
 
 /** How strongly the metro line is drawn. */
 const METRO_QUIET = 0.45;

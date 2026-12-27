@@ -64,6 +64,13 @@ export function roadCurve(a: number, b: number, W: number, H: number) {
   return { p, c1: { x: p.x + oa.x, y: p.y + oa.y }, c2: { x: q.x + ob.x, y: q.y + ob.y }, q };
 }
 
+/** The middle of the road between two neighbours, and which way it runs there (degrees): where a speedhunt shuts it. */
+export function roadMid(a: number, b: number, W: number, H: number): Pt & { deg: number } | null {
+  const c = roadCurve(a, b, W, H);
+  if (!c) return null;
+  return { x: (c.p.x + 3 * c.c1.x + 3 * c.c2.x + c.q.x) / 8, y: (c.p.y + 3 * c.c1.y + 3 * c.c2.y + c.q.y) / 8, deg: Math.atan2(c.c2.y + c.q.y - c.p.y - c.c1.y, c.c2.x + c.q.x - c.p.x - c.c1.x) * 180 / Math.PI };
+}
+
 /** A spot in a district (in its grid's tile units) on the map. */
 export const spotAt = (id: number, at: Pos, W: number, H: number): Pt => {
   const o = planAt(id, W, H), b = planBox(id, W, H), g = CITY[id].grid;

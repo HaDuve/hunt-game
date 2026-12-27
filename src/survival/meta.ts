@@ -55,7 +55,7 @@ export const cleanAlias = (x: unknown): string | null => {
 export const typingAlias = (x: string) => x.normalize('NFKC').replace(ALIAS_BAD, '').replace(/\s+/g, ' ').replace(/^ /, '').slice(0, ALIAS_MAX);
 
 // ---------- perks ----------
-export type PerkKey = 'bottle' | 'burner' | 'safehouse' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit' | 'hobo' | 'speedhack';
+export type PerkKey = 'bottle' | 'burner' | 'safehouse' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit' | 'hobo' | 'speedhack' | 'bosstap';
 export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }> = localize({
   bottle: { icon: '🧴', name: PERK_NAME.bottle, text: 'You never get hungry. Only water and sleep matter.' },
   burner: { icon: '📱', name: PERK_NAME.burner, text: `Start with one more ${CAT.joker.one}. ${CAT.joker.Many} never run out: each is ready again after 6 h.` },
@@ -68,15 +68,17 @@ export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }
   transit: { icon: '🎫', name: PERK_NAME.transit, text: 'A valid pass for metro and vans: nobody calls hunters, and no ticket check gets you.' },
   hobo: { icon: '🗑️', name: PERK_NAME.hobo, text: 'Sleep in dumpsters, where hunters can’t see you.' },
   speedhack: { icon: '⚡', name: PERK_NAME.speedhack, text: `Every time a hunter spots you, a random ${CAT.joker.one} lands on your deck, if there is room.` },
+  bosstap: { icon: '🎧', name: PERK_NAME.bosstap, text: 'You hear the boss: who a speedhunt is after, before the roads shut.' },
 });
 /** Every perk is earned with a feat in a single run (decision 282), easiest first: the stronger the perk, the harder the
  *  feat. `stat`: what the run counts for it (sim.ts countFeat). */
-export type FeatStat = 'looks' | 'chases' | 'pings' | 'searches' | 'hacks' | 'meals' | 'friends' | 'rides' | 'jacks' | 'couches' | 'spots';
+export type FeatStat = 'looks' | 'chases' | 'pings' | 'searches' | 'hacks' | 'meals' | 'friends' | 'rides' | 'jacks' | 'couches' | 'spots' | 'speedhunts';
 export const FEATS: Record<PerkKey, { stat: FeatStat; need: number }> = {
   gobag: { stat: 'looks', need: 3 }, lightfeet: { stat: 'chases', need: 4 },
   jammer: { stat: 'pings', need: 8 }, hobo: { stat: 'searches', need: 8 }, pockets: { stat: 'hacks', need: 5 },
   bottle: { stat: 'meals', need: 4 }, streetsmarts: { stat: 'friends', need: 4 }, transit: { stat: 'rides', need: 4 },
   burner: { stat: 'jacks', need: 3 }, safehouse: { stat: 'couches', need: 2 }, speedhack: { stat: 'spots', need: 20 },
+  bosstap: { stat: 'speedhunts', need: 1 },
 };
 const FEAT_TEXT: Record<FeatStat, (n: number) => string> = {
   looks: (n) => t('Change clothes {0} times', n), chases: (n) => t('Shake off {0} chases', n), pings: (n) => t('Get pinged {0} times', n),
@@ -84,6 +86,7 @@ const FEAT_TEXT: Record<FeatStat, (n: number) => string> = {
   friends: (n) => t('Make {0} friends', n), rides: (n) => t('Change districts {0} times by metro or van', n),
   jacks: (n) => t('Finish {0} jack-ins at terminals', n), couches: (n) => t('Sleep {0} nights on a local’s couch', n),
   spots: (n) => t('Get spotted and chased {0} times', n),
+  speedhunts: () => t('Get caught in a speedhunt that is after you'),
 };
 /** The perks you don't own yet, easiest feat first. */
 export const lockedPerks = (m: Meta) => (Object.keys(FEATS) as PerkKey[]).filter((k) => !m.perks.includes(k));
@@ -109,7 +112,7 @@ export const TRAITS: Record<Trait, { icon: string; name: string; text: string }>
 export const LEARNS: Record<string, Trait> = {
   hacker: 'eagle', redhanded: 'eagle', dumpster: 'eagle', luck: 'eagle', asleep: 'nightowl',
   ping: 'bloodhound', ratted: 'bloodhound', traced: 'bloodhound', wanted: 'bloodhound',
-  outrun: 'sprinter', slow: 'sprinter', surrounded: 'sprinter', zapped: 'climber', roof: 'climber',
+  speedhunt: 'bloodhound', outrun: 'sprinter', slow: 'sprinter', surrounded: 'sprinter', zapped: 'climber', roof: 'climber',
 };
 /** The ranks (owner QA, Dec 2026): Rookie, Elite, Boss. A nemesis holds one of them like any hunter (ranks.ts). */
 export { RANKS } from './ranks';
@@ -182,6 +185,8 @@ export type Meta = {
   last?: 'win' | 'caught' | 'collapsed';
   /** The most of each feat you managed in one run (FEATS). */
   tries?: Partial<Record<FeatStat, number>>;
+  /** A speedhunt has got you once: the hacks and implants against it turn up from now on. */
+  speedKit?: boolean;
   /** A pick between perks took the place of new districts: they come after the next run. */
   turfDue?: boolean;
   /** New Game+ cycle: 0 on the first playthrough, +1 each time the story breaks. */
@@ -252,6 +257,8 @@ export type RunSetup = {
   street?: boolean;
   /** Per-run settings, the usual ones when absent: shards needed, and the game minutes the exit opens and the run ends at. */
   shards?: number; exitFrom?: number; endsAt?: number;
+  /** The hacks and implants against a speedhunt can turn up. */
+  speedKit?: boolean;
   /** Perks whose feat is still to do: the run tells you the moment you have done it. */
   feats?: PerkKey[];
 };
@@ -283,7 +290,7 @@ export function planRun(m: Meta, seed: number): RunSetup {
     // Playtest feedback: after the first run, you drop in at a random time of day (in quarter hours).
     startAt: m.runs >= 1 ? Math.floor(r() * 96) * 15 : 8 * 60,
     ng: m.ng, crew: m.ng ? rivalCrew(m) : undefined,
-    feats: lockedPerks(m),
+    feats: lockedPerks(m), speedKit: m.speedKit,
   };
 }
 /** New Game+ (decision 151): the old crew as the other hackers, one per handle, never the handle you run as now. */
@@ -322,6 +329,8 @@ export type Settled = {
   got: Reward[];
   /** The third perk slot opened this run. */
   slot?: boolean;
+  /** The hacks and implants against a speedhunt just joined your runs. */
+  speedKit?: boolean;
   /** Records beaten this run, by how much (none on the first run: nothing to beat yet). */
   best: { days?: number; shards?: number };
   /** An escape: how many copies of the evidence are out now (decision 151). */
@@ -403,7 +412,9 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   // From run 3 the third perk slot is yours, free (it used to take a pick).
   const slot = m.slots < 3 && m.runs >= 3;
   if (slot) m.slots = 3;
-  return { nemesis: nem, contacts: fresh, got, slot, best, ...(leak ? { leak, finale: leak >= LEAKS } : {}), ...(corpSkill ? { corpSkill } : {}) };
+  const speedKit = !m.speedKit && !!sum.feats?.speedhunts;
+  if (speedKit) m.speedKit = true;
+  return { nemesis: nem, contacts: fresh, got, slot, best, ...(speedKit ? { speedKit } : {}), ...(leak ? { leak, finale: leak >= LEAKS } : {}), ...(corpSkill ? { corpSkill } : {}) };
 }
 
 // ---------- the end (decision 151) ----------

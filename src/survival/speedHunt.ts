@@ -1,0 +1,245 @@
+// The speedhunt (owner, Dec 2026): the boss picks one hacker, the corp shuts every way out of every district, and for the
+// next hours the hunters may ping that hacker four times, whenever it helps them most. Twice a day at most.
+//
+//   Who may:  only the boss. Any other hunter radios who they have found and asks for one; the boss says yes or no.
+//   When:     somebody has just been seen or cleanly pinged, and enough hunters are close. Too few: the boss calls more over
+//             from the other districts first (a plan), and gives it up if they come too late.
+//   Pings:    not while a hunter still sees the target. After that as soon as the last search came up empty.
+//   You see:  that one is on, "ping 2/4" and how long the roads stay shut. Not who it is after.
+//
+// sim.ts runs it once a tick and lends it what only the sim can do (`SpeedHooks`). Its decisions roll hashed dice, never the
+// game's, so a run without a speedhunt plays out as it always did. Cycles back to sim.ts are `import type` only.
+import type { Hunter, SimState } from './sim';
+import { PING, bossOf, dayOf, grid, hhmm, huntersHere, hz, note, toast } from './simCore';
+import { backupSlots, assignBackup } from './pursuit';
+import { rivalsLeft, speedPing, turnBack, type Rival } from './rivals';
+import { earn, implant } from './rpg';
+import { hash } from './props';
+import { Pos, dist } from './world';
+import { t, N_, localize } from './i18n';
+
+export const SPEED_HUNT = {
+  perDay: 2, pings: 4, lasts: 480,
+  /** Game minutes: none this soon after the run starts, none this soon after the last one. */
+  grace: 480, gap: 240,
+  /** What makes the boss sure (minutes old at most): a sighting, a clean ping. */
+  fresh: { seen: 20, ping: 60 },
+  /** Hunters in the district before the boss calls it (a hacker in sight needs fewer), and how many they like to have. */
+  crew: { seen: 3, ping: 4, want: 5 },
+  /** How often the boss says yes to a chance like that: on you, on another hacker. */
+  yes: { you: 0.35, rival: 0.35 },
+  /** The boss answers after `answer` minutes and calls it after `call`; hunters from elsewhere get `wait` minutes. */
+  answer: 6, call: 18, wait: 45,
+  /** First ping, the gap between pings (a range), and how long after losing sight of you the next may come. */
+  first: 20, every: [45, 90] as const, lost: 15,
+  /** The search after the last ping, then the roads open again. */
+  last: 60,
+  /** Ping circle in tiles, before cover, stars and gear. A regular ping's is PING.radius. */
+  radius: 8,
+};
+
+/** Who it is after: you, or another hacker by id. */
+export type SpeedTarget = 'you' | number;
+/** What the hunters know that made somebody ask. */
+type Chance = { target: SpeedTarget; d: number; at: Pos; seen: boolean; key: number; by: Hunter | null };
+/** `heard`: you know who it is after. */
+export type SpeedPlan = { target: SpeedTarget; d: number; at: Pos; since: number; need: number; answered?: boolean; heard?: boolean };
+/** `used`: pings so far, `hits`: those that found you, `next`: the next ping at the earliest. */
+export type SpeedHunt = { target: SpeedTarget; since: number; until: number; used: number; hits: number; next: number; heard?: boolean };
+export type Speed = {
+  /** The day `calls` counts for, and the earliest the boss may call the next one. */
+  day: number; calls: number; ready: number;
+  plan: SpeedPlan | null; hunt: SpeedHunt | null;
+  /** The last chance the boss has judged, per target. */
+  judged: Record<string, number>;
+  /** You were told why you can't leave: not again before then. */
+  saidShut?: number;
+};
+
+/** A scan's answer: the spot it gives the hunters. `fooled`: your decoy or your jammer sent it there. */
+export type Fix = { d: number; at: Pos; r: number; fooled?: 'decoy' | 'jammer' };
+/** What sim.ts does for the speedhunt. */
+export type SpeedHooks = {
+  /** Scan for you with a circle of `radius` tiles. Null: off the grid. */
+  locate: (s: SimState, radius: number) => Fix | null;
+  /** Call `n` hunters over from other districts, to stay until `until`. How many come. */
+  callOver: (s: SimState, d: number, at: Pos, n: number, until: number) => number;
+  /** Can you hear the hunters' radio? */
+  hears: (s: SimState) => boolean;
+  /** A lift you were walking to is off. */
+  stopLift: (s: SimState) => void;
+};
+
+/** The hunters' radio, by who speaks: `{who}` is the hacker, `{n}` how many hunters come over. */
+const RADIO = localize({
+  ask: ['📻 Boss, I have {who} here. Speedhunt?', '📻 Boss, {who} is close. Can we speedhunt?', '📻 Found {who}. Boss, shut the roads?'],
+  own: ['📻 Boss here. I have {who}. Speedhunt.', '📻 This is the boss: {who} is mine. Speedhunt.'],
+  no: ['📻 Boss: No speedhunt. Get closer first.', '📻 Boss: Not sure enough. Keep looking.'],
+  yes: ['📻 Boss: Yes. Shutting the roads now.', '📻 Boss: Do it. Close every road.'],
+  gather: ['📻 Boss: Yes, but not alone. {n} more are coming.', '📻 Boss: Wait for {n} more, then we shut the roads.'],
+  off: ['📻 Boss: Too late. Speedhunt is off.', '📻 Boss: They slipped away. Forget the speedhunt.'],
+  fix: ['📻 Got a fix. Surround them!', '📻 New ping. Close in from all sides!'],
+  copy: ['📻 Taking this side.', '📻 I hold the corner.'],
+});
+
+/** A die of its own per minute and question `i`. */
+const die = (s: SimState, i: number) => hash(s.rng0 % 100003, Math.floor(s.t), 700 + i);
+const line = (s: SimState, h: Hunter, lines: readonly string[]) => lines[(h.id + Math.floor(s.t)) % lines.length];
+const rival = (s: SimState, x: SpeedTarget): Rival | undefined => (x === 'you' ? undefined : s.rivals?.[x]);
+const crewIn = (s: SimState, d: number) => s.hunters.filter((h) => h.district === d);
+/** A hacker in the hunters' mouths: another hacker's handle, or you, their main target. */
+const nameOf = (s: SimState, x: SpeedTarget) => (x === 'you' ? t('the target') : rival(s, x)!.name);
+function say(s: SimState, h: Hunter | null, lines: readonly string[], who: SpeedTarget | null = null, n = 0) {
+  if (h) toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, lines).replace('{who}', who === null ? '' : nameOf(s, who)).replace('{n}', String(n)));
+}
+
+/** The best chance on the table that the boss has not judged yet, the freshest first. */
+function chance(s: SimState, judged: Speed['judged']): Chance | null {
+  const out: (Chance & { t: number })[] = [], f = SPEED_HUNT.fresh;
+  const nearest = (d: number, at: Pos) => crewIn(s, d).sort((a, b) => dist(a.pos, at) - dist(b.pos, at))[0] ?? null;
+  const tk = s.track, p = s.ping.last;
+  if (s.spotted && tk && s.t - tk.t <= f.seen) out.push({ target: 'you', d: tk.d, at: tk.at, seen: true, key: s.spotted.t, t: tk.t, by: s.hunters[s.spotted.hunter] ?? null });
+  // A ping blurred by walls or a lid is no clean one.
+  else if (p && !p.decoy && p.r <= PING.radius && s.t - p.t <= f.ping) out.push({ target: 'you', d: p.d, at: p.at, seen: false, key: p.t, t: p.t, by: nearest(p.d, p.at) });
+  for (const x of rivalsLeft(s)) {
+    if (!x.last || x.doomAt !== null || s.t - x.last.t > f.ping) continue;
+    const seen = !!x.body && x.body.chaser !== null;
+    out.push({ target: x.id, d: x.d, at: seen ? x.body!.pos : x.last.at, seen, key: x.last.t, t: x.last.t, by: seen ? s.hunters[x.body!.chaser!] : nearest(x.d, x.last.at) });
+  }
+  return out.filter((c) => (judged[c.target] ?? -1) < c.key).sort((a, b) => b.t - a.t)[0] ?? null;
+}
+
+/** One tick of it: a chance to judge, a crew to wait for, or a hunt under way. */
+export function runSpeedHunt(s: SimState, k: SpeedHooks) {
+  if (s.speed?.hunt) { runHunt(s, s.speed, s.speed.hunt, k); return; }
+  const boss = bossOf(s);
+  if (!boss || !s.rivals) return;
+  const sp = (s.speed ??= { day: 0, calls: 0, ready: s.t + SPEED_HUNT.grace, plan: null, hunt: null, judged: {} });
+  if (sp.day !== dayOf(s.t)) { sp.day = dayOf(s.t); sp.calls = 0; }
+  if (sp.plan) { runPlan(s, sp, sp.plan, boss, k); return; }
+  // Once the backdoor is open the lockdown takes over (sim.ts runRewards).
+  if (sp.calls >= SPEED_HUNT.perDay || s.t < sp.ready || s.rpg?.lockdown) return;
+  const c = chance(s, sp.judged);
+  if (c) judge(s, sp, c, boss, k);
+}
+
+/** Somebody has found a hacker: they ask, the boss decides. */
+function judge(s: SimState, sp: Speed, c: Chance, boss: Hunter, k: SpeedHooks) {
+  sp.judged[c.target] = c.key;
+  const own = c.by === boss, yes = die(s, c.target === 'you' ? 9 : c.target) < SPEED_HUNT.yes[c.target === 'you' ? 'you' : 'rival'];
+  if (own && !yes) return;
+  say(s, c.by, own ? RADIO.own : RADIO.ask, c.target);
+  if (!yes) { say(s, boss, RADIO.no); return; }
+  sp.plan = { target: c.target, d: c.d, at: { ...c.at }, since: s.t, need: c.seen ? SPEED_HUNT.crew.seen : SPEED_HUNT.crew.ping, heard: knows(s, k) };
+  if (s.perks.includes('bosstap')) toast(s, c.target === 'you' ? t('🎧 Boss channel: a speedhunt is coming, and it is after you. Pick your spot now.') : t('🎧 Boss channel: a speedhunt is coming. It is after {0}.', nameOf(s, c.target)));
+}
+const knows = (s: SimState, k: SpeedHooks) => s.perks.includes('bosstap') || k.hears(s);
+
+/** The boss has said yes: call more hunters over, wait for them, then shut the roads. */
+function runPlan(s: SimState, sp: Speed, p: SpeedPlan, boss: Hunter, k: SpeedHooks) {
+  const age = s.t - p.since, x = rival(s, p.target);
+  if (!p.answered && age >= SPEED_HUNT.answer) {
+    p.answered = true;
+    const here = crewIn(s, p.d).length, until = p.since + SPEED_HUNT.wait + SPEED_HUNT.lasts;
+    const come = here < p.need ? k.callOver(s, p.d, p.at, SPEED_HUNT.crew.want - here, until) : 0;
+    say(s, boss, come ? RADIO.gather : RADIO.yes, null, come);
+  }
+  // Seen somewhere else by now, caught, or the crew never came together: nothing is shut and nothing is used up.
+  const tk = s.track, gone = p.target === 'you' ? !!tk && tk.t > p.since && tk.d !== p.d : !x || x.caught !== null || x.doomAt !== null || x.d !== p.d;
+  const ready = crewIn(s, p.d).length >= p.need;
+  if (gone || (!ready && age >= SPEED_HUNT.wait)) { sp.plan = null; sp.ready = s.t + SPEED_HUNT.every[0]; if (s.mob?.d === p.d) s.mob.until = s.t; say(s, boss, RADIO.off); return; }
+  // Nobody's trip is cut in half: the roads shut once you have arrived.
+  if (age < SPEED_HUNT.call || !ready || s.travel || s.onboard) return;
+  sp.plan = null; sp.calls++;
+  sp.hunt = { target: p.target, since: s.t, until: s.t + SPEED_HUNT.lasts, used: 0, hits: 0, next: s.t + SPEED_HUNT.first, heard: p.heard || knows(s, k) };
+  if (s.mob?.d === p.d) s.mob.until = sp.hunt.until;
+  turnBack(s);
+  k.stopLift(s);
+  note(s, 'speed', t('Speedhunt: every way out was shut'));
+  toast(s, t('🚧 Speedhunt! Every road, metro and van is shut till {0}.', hhmm(sp.hunt.until)));
+}
+
+function runHunt(s: SimState, sp: Speed, h: SpeedHunt, k: SpeedHooks) {
+  const x = rival(s, h.target), left = SPEED_HUNT.pings - h.used;
+  if (k.hears(s)) h.heard = true;
+  if (h.target !== 'you' && (!x || x.caught !== null)) { over(s, sp, h); return; }
+  if (s.t >= h.until) { over(s, sp, h); return; }
+  if (!left || x?.doomAt != null) return;
+  // Somebody has you in sight: a ping would tell them nothing new.
+  if (h.target === 'you' && s.track && s.track.t > h.since && s.t - s.track.t < SPEED_HUNT.lost) h.next = Math.max(h.next, s.track.t + SPEED_HUNT.lost);
+  if (s.t < h.next) return;
+  h.used++;
+  const [a, b] = SPEED_HUNT.every;
+  if (left > 1) h.next = s.t + Math.min(a + die(s, 1) * (b - a), (h.until - s.t) / left);
+  else h.until = Math.min(h.until, s.t + SPEED_HUNT.last);
+  const count = t('📡 Speedhunt: ping {0}/{1}.', h.used, SPEED_HUNT.pings);
+  if (h.target === 'you') pingYou(s, h, count, k); else { toast(s, h.heard ? t('📡 Speedhunt: ping {0}/{1}, on {2}.', h.used, SPEED_HUNT.pings, x!.name) : count); speedPing(s, x!, SPEED_HUNT.crew.want - 2); }
+}
+
+/** A ping on you. Everything that fools a regular ping fools this one, and then you hear about it. */
+function pingYou(s: SimState, h: SpeedHunt, count: string, k: SpeedHooks) {
+  const skin = implant(s, 'faraday') && h.used % 2 === 0, f = skin ? null : k.locate(s, SPEED_HUNT.radius);
+  note(s, 'ping', f && !f.fooled ? t('Speedhunt ping {0} found you', h.used) : t('Speedhunt ping {0} missed you', h.used));
+  toast(s, skin ? t('{0} Your Faraday skin blanks it.', count) : !f ? t('{0} It finds nothing: you’re off the grid.', count)
+    : f.fooled === 'decoy' ? t('{0} It hits your 🎭 decoy.', count) : f.fooled ? t('{0} Your jammer sends it to the wrong street.', count) : count);
+  if (!f) return;
+  if (!f.fooled) h.hits++;
+  surround(s, f, h.until);
+  // The crew stands in the wrong district: enough of them drive over, the roadblocks let hunters through.
+  const n = crewIn(s, f.d).length;
+  if (n < SPEED_HUNT.crew.want) k.callOver(s, f.d, f.at, SPEED_HUNT.crew.want - n, h.until);
+}
+
+/** Everyone in the district closes in on the spot: the nearest walks straight in, the others hold a ring round it, then all
+ *  of them search (sim.ts runRole). */
+function surround(s: SimState, f: Fix, until: number) {
+  if (f.d !== s.d) return;
+  const g = grid(s), at = g.nearestWalkable(f.at);
+  const crew = huntersHere(s).filter((h) => h.mode !== 'chase' && h.prey === undefined && !hz(h) && !h.climb).sort((a, b) => dist(a.pos, at) - dist(b.pos, at));
+  s.hunt = { seen: at, at, eta: s.t, ux: 0, uy: 0, v: 0, d: f.d, since: s.t, phase: 'search', searchSince: s.t, until, cut: null };
+  const [first, ...rest] = crew, slots = assignBackup(backupSlots(g, s.hunt, []), rest);
+  for (const h of crew) {
+    h.mode = 'investigate'; h.role = slots.has(h.id) ? 'block' : 'search'; h.target = slots.get(h.id)?.at ?? at;
+    h.tz = 0; h.tail = undefined; h.repathAt = 0; h.path = []; h.giveUpAt = until; h.lead = f.fooled ? null : N_('a speedhunt ping');
+  }
+  if (first) say(s, first, RADIO.fix);
+  if (rest[0]) say(s, rest[0], RADIO.copy);
+}
+
+/** The target is caught or the time is up: the roads open, the crew goes home, and now you hear who it was after. */
+function over(s: SimState, sp: Speed, h: SpeedHunt) {
+  const x = rival(s, h.target);
+  sp.hunt = null; sp.ready = s.t + SPEED_HUNT.gap;
+  if (s.mob) s.mob.until = Math.min(s.mob.until, s.t);
+  if (h.target === 'you') { if (s.hunt) s.hunt.until = Math.min(s.hunt.until, s.t); earn(s, 'speedhunt'); }
+  note(s, 'speed', h.target === 'you' ? t('You outlasted a speedhunt') : t('The speedhunt ended'));
+  toast(s, h.target === 'you' ? t('🚧 Speedhunt over. It was after you, and you got through. The roads are open.')
+    : x && x.caught !== null ? t('🚧 Speedhunt over. They got {0}. The roads are open.', x.name) : t('🚧 Speedhunt over. It was after {0}. The roads are open.', x?.name ?? ''));
+}
+
+/** The hackers scapegoat.exe can point it at. */
+export const blameable = (s: SimState) => rivalsLeft(s).filter((x) => x.doomAt === null);
+/** Point the hunt at another hacker (scapegoat.exe). Who it hunts now, and whether it was after you before. */
+export function blameSomeone(s: SimState): { name: string; wasYou: boolean } | null {
+  const h = s.speed?.hunt, left = blameable(s);
+  if (!h) return null;
+  h.heard = true;
+  if (h.target !== 'you') return { name: nameOf(s, h.target), wasYou: false };
+  const x = left[Math.floor(die(s, 5) * left.length)];
+  if (!x) return null;
+  h.target = x.id;
+  if (s.hunt) s.hunt.until = Math.min(s.hunt.until, s.t);
+  return { name: x.name, wasYou: true };
+}
+
+/** The speedhunt as you see it: the ping it is on, when the roads open, and who it is after if you know. */
+export type SpeedSeen = { ping: number; of: number; until: number; target: SpeedTarget | null; name: string | null };
+export function speedSeen(s: SimState): SpeedSeen | null {
+  const h = s.speed?.hunt;
+  return h ? { ping: h.used, of: SPEED_HUNT.pings, until: h.until, target: h.heard ? h.target : null, name: h.heard && h.target !== 'you' ? nameOf(s, h.target) : null } : null;
+}
+/** Caught by it: it was after you, and one of its pings had found you. */
+export const speedCaught = (s: SimState): { ping: number; of: number } | undefined => {
+  const h = s.speed?.hunt;
+  return h?.target === 'you' && h.hits ? { ping: h.used, of: SPEED_HUNT.pings } : undefined;
+};
