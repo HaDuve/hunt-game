@@ -128,7 +128,7 @@ export const STAT_KEYS = SKILL_KEYS.filter((k) => !SKILLS[k].tier) as StatKey[];
 export const UNIQUE_KEYS = SKILL_KEYS.filter((k) => SKILLS[k].tier) as UniqueKey[];
 export const isUnique = (k: SkillKey): k is UniqueKey => !!SKILLS[k].tier;
 /** What tag each perk and joker counts toward. */
-export const PERK_TAG: Partial<Record<PerkKey, Tag>> = { bottle: 'runner', burner: 'tech', safehouse: 'talker', gobag: 'ghost', pockets: 'tech', streetsmarts: 'talker', lightfeet: 'runner', jammer: 'tech', transit: 'ghost' };
+export const PERK_TAG: Partial<Record<PerkKey, Tag>> = { bottle: 'runner', burner: 'tech', safehouse: 'talker', gobag: 'ghost', pockets: 'tech', streetsmarts: 'talker', lightfeet: 'runner', jammer: 'tech', transit: 'ghost', hobo: 'ghost' };
 export const JOKER_TAG = Object.fromEntries(Object.entries(JOKER_DEFS).map(([j, d]) => [j, d.tag])) as Record<Joker, Tag>;
 
 export type Offer = { key: SkillKey; rarity: Rarity };
@@ -179,7 +179,7 @@ export type Rpg = {
   /** Today's crew contracts, the day they are for, and whether the all-three bonus was paid. */
   contracts: Contract[]; contractDay: number; bonusPaid?: boolean;
   /** Tallies for the debrief and the board. */
-  stats: { close: number; nearest: number; grades: string[]; loot: number[]; jacks: number; contracts: number; deals: number; vaults: number };
+  stats: { close: number; nearest: number; grades: string[]; loot: number[]; jacks: number; contracts: number; deals: number; vaults: number; /** Bins searched; absent in runs saved before it was counted. */ searches?: number };
   fx: RpgFx[]; fxN: number;
   /** When the last level-up or bonus pick landed (game minutes), and mundane deeds repeated lately (count, last time). */
   leveledAt?: number; wear?: Partial<Record<XpSrc, { n: number; t: number }>>;

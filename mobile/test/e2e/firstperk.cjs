@@ -35,6 +35,8 @@ const [dir, out, W = 390, H = 844, lang = 'en'] = process.argv.slice(2);
   await G(() => { const g = window.__game; g.nextRun(); if (g.screen === 'title') g.enter(); }); await shot('3-loadout', 1800);
   console.log('next run ', JSON.stringify(await perks()));
   await G(() => window.__game.showLocks(true)); await shot('4-locked');
+  // The feat that unlocks Hobo is at the end of the list.
+  await p.getByText('Hobo', { exact: true }).last().scrollIntoViewIfNeeded(); await shot('5-feat');
   console.log('errors', JSON.stringify(errs.slice(0, 10)));
   await b.close(); srv.close();
 })();

@@ -304,7 +304,7 @@ describe('perks are earned by ending runs (decision 271)', () => {
   });
   it('every perk can be earned', () => {
     const m = newMeta();
-    for (let i = 0; i < 40; i++) { settle(m, sum({ cause: null }), i); if (m.offer) claim(m, m.offer.cards[0]); }
+    for (let i = 0; i < 40; i++) { settle(m, sum({ cause: null, searches: 99 }), i); if (m.offer) claim(m, m.offer.cards[0]); }
     expect([...m.perks].sort()).toEqual(Object.keys(PERKS).sort());
   });
   it('saves keep what they own once a run has ended; an untouched save gives the old starter perks back', () => {

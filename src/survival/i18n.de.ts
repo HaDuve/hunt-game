@@ -1,8 +1,13 @@
 // German translations, keyed by the English source text. Checked by mobile/test/i18n.test.ts.
 export const DE: Record<string, string> = {
+  "Asleep in a dumpster": "Schläfst in einem Müllcontainer",
   "Breath": "Atem",
   "Day {0} of {1}": "Tag {0} von {1}",
   "Get a new outfit": "Du bekommst ein neues Outfit",
+  "Hobo": "Hobo",
+  "MOD UNLOCKED": "MOD FREIGESCHALTET",
+  "Search bins {0} times in one run.": "Durchsuche in einem Run {0}-mal Tonnen.",
+  "Sleep in dumpsters, where hunters can’t see you.": "Schlaf in Müllcontainern, wo Jäger dich nicht sehen.",
   "{0} calls hunters": "{0} ruft Jäger",
   "Nobody sees you": "Niemand sieht dich",
   "Get epic loot": "Du bekommst epische Beute",
@@ -67,6 +72,8 @@ export const DE: Record<string, string> = {
   "the waiter": "der Kellner",
   "{0} hears you": "{0} hört dich",
   "{0} saw a crime: {1}": "{0} hat eine Straftat gesehen: {1}",
+  "💤 You pull the lid shut and doze off.": "💤 Du ziehst den Deckel zu und döst weg.",
+  "🔓 {0} unlocked: it waits for you after this run.": "🔓 {0} freigeschaltet: wartet nach diesem Run auf dich.",
   "😱 Did they just rob a hunter?!": "😱 Wurde da gerade ein Jäger bestohlen?!",
   "😳 I saw that hand!": "😳 Die Hand hab ich gesehen!",
   "🚨 {0} saw that and reaches for the phone. Get out of sight!": "🚨 {0} hat das gesehen und greift zum Handy. Raus aus dem Blick!",

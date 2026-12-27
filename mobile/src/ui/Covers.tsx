@@ -7,7 +7,7 @@ import { Platform, Pressable, ScrollView, type ScrollViewInstance, Text, TextInp
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
-import { ALIAS_MAX, Appearance, ContactRec, HOODS, LEAKS, PERKS, PerkKey, RANKS, SCAR, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
+import { ALIAS_MAX, Appearance, ContactRec, HOODS, LEAKS, PERKS, PerkKey, RANKS, SCAR, TRAITS, Trait, featText, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import { HACKERS } from '../../../src/survival/cast';
 import { HABITS, SKILLS, topHabit, type CorpSkill, type Reads } from '../../../src/survival/ranks';
 import { CONTACT_PERK, DISTRICT_LORE, HACKER_LORE, contactHistory, contactLore } from '../../../src/survival/lore';
@@ -367,7 +367,9 @@ const SCAR_WHY: Record<string, string> = localize({
   outrun: 'run down in a chase', slow: 'caught too slow', surrounded: 'surrounded', asleep: 'caught asleep', ratted: 'ratted out by a local', traced: 'followed across districts',
   luck: 'caught by bad luck', collapsed: 'found collapsed on the street',
 });
-function unlockHint(k: PerkKey) {
+function unlockHint(k: PerkKey, done: boolean) {
+  const feat = featText(k);
+  if (feat) return done ? null : feat;
   const why = Object.entries(SCAR).filter(([, p]) => p === k).map(([c]) => SCAR_WHY[c] ?? c);
   return why.length ? t('Comes up after being {0}.', why.slice(0, 2).join(t(' or '))) : null;
 }
@@ -550,6 +552,7 @@ function LockedMods({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
   const { height } = useViewport();
   const locked = useGame((x) => (x.locksOpen ? (Object.keys(PERKS) as PerkKey[]).filter((k) => !x.meta.perks.includes(k)) : null));
+  const feats = useGame((x) => x.meta.feats);
   if (!locked) return null;
   return (
     <SheetBackdrop onClose={() => g.showLocks(false)} maxWidth={maxWidth}>
@@ -563,7 +566,7 @@ function LockedMods({ maxWidth }: { maxWidth: number }) {
               <View style={{ flex: 1, gap: u(2) }}>
                 <Text style={type.label('base')}>{PERKS[k].name}</Text>
                 <IconText style={type.body('md') as never}>{PERKS[k].text}</IconText>
-                {unlockHint(k) ? <Text style={font('sm', '600', { color: T.amber })}>{unlockHint(k)}</Text> : null}
+                {unlockHint(k, !!feats?.includes(k)) ? <Text style={font('sm', '600', { color: T.amber })}>{unlockHint(k, !!feats?.includes(k))}</Text> : null}
               </View>
             </View>
           ))}

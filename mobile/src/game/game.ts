@@ -1145,13 +1145,13 @@ export class Game {
     const s = this.s, r = s.runner, a = r.queue[0], gl = gpsGoal(s);
     const label = s.travel ? s.travel.loop ? t('Riding the metro') : t('Travelling to {0}', CITY[s.travel.to].name)
       : s.escort && !a ? (s.escort.lift !== undefined ? t('Following them to the car') : s.escort.npc === null ? t('Heading to the safehouse') : t('Following them home'))
-        : r.hiding && !a ? (r.peek != null ? t('Peeking out of a dumpster') : t('Hiding in a dumpster'))
+        : r.hiding && !a ? (r.sleep ? t('Asleep in a dumpster') : r.peek != null ? t('Peeking out of a dumpster') : t('Hiding in a dumpster'))
           : r.idle && !a ? VERB_LABEL[r.idle.verb] ?? t('Resting')
           : r.sleep ? (r.sleep.quality === 'couch' ? t('Sleeping on a couch') : t('Sleeping rough'))
             : !a && gl && !gl.live ? (gl.npc === null ? t('Safehouse on your GPS') : (gl.lift !== undefined ? t('{0}\'s car is waiting', s.npcs[gl.npc].name) : t('{0} is waiting', s.npcs[gl.npc].name)))
             : !a ? this.hint()
               : a.kind === 'walk' ? t('Walking') : a.kind === 'lift' ? VERB_LABEL.pick : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc] ? LOOK[s.npcs[a.npc].role][1].replace(/ \(.*\)/, '') : ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
-    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.idle && !a ? VERB_ICON[r.idle.verb] : r.sleep ? '💤' : !a && gl && !gl.live ? '📍' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
+    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? (r.sleep ? '💤' : '🫣') : r.idle && !a ? VERB_ICON[r.idle.verb] : r.sleep ? '💤' : !a && gl && !gl.live ? '📍' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
     return { icon, label, idle: !a && !r.sleep && !r.hiding && !r.idle && !s.travel, stoppable: !!(a || r.sleep || r.hiding || r.idle) && !inputLocked(s) };
   }
 
@@ -2317,7 +2317,7 @@ export class Game {
     const settled = settle(this.meta, {
       kind, cause: kind === 'caught' ? mainCause(s) : null, start: CITY[this.setup.start].key,
       catcher: h ? { name: h.name, app: h.app, nemesis: !!h.nemesis, rank: h.rank ?? 0 } : null, habits: s.habits,
-      nemesisInPlay: !!this.setup.nemesis, ...runTally(s),
+      nemesisInPlay: !!this.setup.nemesis, ...runTally(s), searches: s.rpg?.stats.searches,
       loyal: s.people.flat().filter((n) => n.loyal && !n.contact).map((n) => ({ name: n.name, role: n.role, app: n.app, key: CITY[n.district].key, since: this.meta.runs + 1, help: addHelp(undefined, n.favours) })),
       met: s.people.flat().filter((n) => n.contact).map((n) => ({ name: n.name, key: CITY[n.district].key, favours: n.favours })),
     }, this.runSeed);

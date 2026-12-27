@@ -1,7 +1,7 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { HUNTER_KITS } from './cast';
-import { Appearance, type Favours, PerkKey, RunSetup, Trait, hunterName, newCorps, newPerson, randomLook, rngOf, stranger } from './meta';
+import { Appearance, type Favours, FEATS, PERKS, PerkKey, RunSetup, Trait, hunterName, newCorps, newPerson, randomLook, rngOf, stranger } from './meta';
 import { ALLOWED, BOSS, ELITE_RANK, HABITS, LINES, ROOKIE, SKILLS, SKILL_K, type CorpSkill, rankName, type Habit, type Rank, type Reads, bossOrder, fill, kitFor, topHabit } from './ranks';
 import { NIGHT, faceOf, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { type District, STARTER, buildCity } from './city';
@@ -675,6 +675,7 @@ export function peekSees(s: SimState, p: Pos, reach: number = PEEK.reach): boole
 export function peek(s: SimState, side: BinSide | null) {
   const r = s.runner;
   if (!r.hiding || s.result || inputLocked(s)) return;
+  if (r.sleep && side != null) wake(s, t('You got up.'));
   r.peek = side;
 }
 /** Climb out over edge `side` (or the one you're peeking over) and stand just outside it. */
@@ -697,7 +698,7 @@ export function streetSide(s: SimState, bin: Pos): BinSide {
 }
 function unhide(s: SimState) {
   const r = s.runner;
-  r.hiding = false; r.bin = null; r.peek = null;
+  r.hiding = false; r.bin = null; r.peek = null; r.sleep = null;
   // A search you started from inside stops when you get out.
   if (r.current?.action.kind === 'spot' && r.current.action.verb === 'search') { r.current = null; r.queue = []; }
   toast(s, t('You climb out of the dumpster.'));
@@ -1164,7 +1165,8 @@ export function queue(s: SimState, a: Action) {
   if (onRoof(s) ? a.kind === 'npc' || a.kind === 'lift' || (a.kind === 'spot' && !ROOF_VERBS.has(a.verb)) : a.kind === 'spot' && ROOF_VERBS.has(a.verb)) return;
   leaveFlow(s);
   // From inside the dumpster you can dig through it without climbing out (decision 173).
-  if (r.hiding && a.kind === 'spot' && a.verb === 'search' && r.bin && eq(cellOf(a.at), cellOf(r.bin))) { r.queue = [a]; r.current = null; r.path = []; return; }
+  // With the Hobo perk you sleep in it too (decision 272).
+  if (r.hiding && !r.sleep && a.kind === 'spot' && (a.verb === 'search' || a.verb === 'sleep') && r.bin && eq(cellOf(a.at), cellOf(r.bin))) { r.queue = [a]; r.current = null; r.path = []; return; }
   if (r.hiding && a.kind === 'spot' && a.verb === 'hide' && r.bin && eq(cellOf(a.at), cellOf(r.bin))) return;
   if (r.sleep) wake(s, t('You got up.'));
   if (r.hiding) unhide(s);
@@ -1291,6 +1293,7 @@ export function cancel(s: SimState, i: number) {
   // In a dumpster, stop backs out one step at a time (decision 173): a search, then the peek, then the lid.
   if (i === 0 && r.hiding) {
     if (r.current || r.queue.length) { r.current = null; r.queue = []; }
+    else if (r.sleep) wake(s, t('You got up.'));
     else if (r.peek != null) r.peek = null;
     else climbOut(s);
     return;
@@ -1643,7 +1646,10 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   // so a tap near a wall must not end the walk outside it.
   const at = centre(cellOf(p));
   if (c === 'F') out.push({ at, spot: 'fountain', verb: 'drink' });
-  if (c === 'b') { out.push({ at, spot: 'bin', verb: 'search' }); out.push({ at, spot: 'bin', verb: 'hide' }); }
+  if (c === 'b') {
+    out.push({ at, spot: 'bin', verb: 'search' }); out.push({ at, spot: 'bin', verb: 'hide' });
+    if (s.perks.includes('hobo') && s.runner.hiding) out.push({ at, spot: 'bin', verb: 'sleep' });
+  }
   if (c === 'T') { const door = boothDoor(g, p); out.push({ at: door, spot: 'phone', verb: 'tip' }); out.push({ at: door, spot: 'phone', verb: 'jack', label: t('📟 Jack in') }); }
   if (c === 'N') out.push({ at, spot: 'board', verb: 'read' });
   if (c === 'K') out.push({ at, spot: 'clothes', verb: 'swap' });
@@ -1736,7 +1742,7 @@ function spottedWhy(s: SimState): string[] {
 function doingNow(s: SimState): string {
   const r = s.runner, a = r.current?.action ?? r.queue[0];
   if (s.escort) return s.escort.lift !== undefined ? 'toCar' : 'toCouch';
-  if (r.sleep) return r.sleep.quality === 'couch' ? 'indoors' : 'rough';
+  if (r.sleep && !r.hiding) return r.sleep.quality === 'couch' ? 'indoors' : 'rough';
   if (r.hiding) return 'dumpster';
   if (r.idle) return `idle.${r.idle.spot}`;
   if (r.current && a && a.kind !== 'walk') return `do.${a.verb}`;
@@ -1748,7 +1754,7 @@ function catchScene(s: SimState): CatchScene {
   const quads = new Set(close.map((h) => Math.floor(((Math.atan2(h.pos.y - r.pos.y, h.pos.x - r.pos.x) + Math.PI) / (Math.PI / 2)) % 4)));
   return {
     hunters: close.length, sides: quads.size, doing: s.chase?.doing, chaseMin: s.chase ? Math.round(s.t - s.chase.since) : 0,
-    asleep: !!r.sleep, hiding: r.hiding, indoors: !onRoof(s) && INDOOR.has(grid(s).cellAt(r.pos)), roof: onRoof(s) || undefined, drone: s.runner.stun || undefined,
+    asleep: !!r.sleep && !r.hiding, hiding: r.hiding, indoors: !onRoof(s) && INDOOR.has(grid(s).cellAt(r.pos)), roof: onRoof(s) || undefined, drone: s.runner.stun || undefined,
     empty: (Object.keys(r.needs) as Need[]).filter((k) => r.needs[k] <= 0), wanted: s.wanted, look: r.look, lead: s.chase?.lead, why: s.chase?.why ?? [],
   };
 }
@@ -2548,7 +2554,7 @@ function finishInner(s: SimState, a: Action) {
       // Under the lid nobody sees you dig (decision 173).
       if (!r.hiding) witnessOOC(s, 30, N_('digging through a bin'));
       const scav = buffOn(s, 'binmap') || implant(s, 'forager') ? 0 : 1 - skill(s, 'scav'), roll = rand(s);
-      bump(s, 'bin');
+      bump(s, 'bin'); countSearch(s);
       if (roll < LIMIT.bin.empty * scav) toast(s, t('🗑️ Nothing but wet cardboard.'));
       else if (roll < (LIMIT.bin.empty + LIMIT.bin.spoiled) * scav) {
         r.needs.hunger = Math.min(100, r.needs.hunger + 10);
@@ -2923,10 +2929,18 @@ function cupOf(s: SimState, spot: SpotKind, at: Pos): boolean {
 }
 /** What a cup at a café is worth. */
 export const CUP = 50;
-/** Asleep: rough in the open, a nap indoors, or a bed at the shelter (if one is free). */
+/** One more bin searched. Enough of them unlock a perk (FEATS), and you hear it right away. */
+function countSearch(s: SimState) {
+  if (!s.rpg) return;
+  const n = s.rpg.stats.searches = (s.rpg.stats.searches ?? 0) + 1;
+  if (n === FEATS.hobo!.need && s.setup.feats?.includes('hobo')) toast(s, t('🔓 {0} unlocked: it waits for you after this run.', PERKS.hobo.name));
+}
+/** Asleep: rough in the open, in a dumpster with the lid down, a nap indoors, or a bed at the shelter (if one is free). */
 function bedDown(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
   const r = s.runner;
   if (inChase(s)) return;
+  // Under the lid nobody sees you sleep, and a hunter who walks past doesn't wake you.
+  if (r.hiding) { r.peek = null; r.sleep = { quality: 'rough' }; toast(s, t('💤 You pull the lid shut and doze off.')); return; }
   if (a.verb === 'sleep') { r.sleep = { quality: 'rough' }; witnessOOC(s, 30, N_('sleeping rough')); toast(s, t('💤 You bed down in the open.')); return; }
   r.sleep = { quality: a.verb === 'bed' ? 'couch' : 'rough', until: a.verb === 'nap' ? s.t + LIMIT.napMax : undefined };
   toast(s, a.verb === 'bed' ? t('🛏️ A bed in the shelter. Out of sight till morning.') : t('💤 You doze off indoors, out of sight.'));

@@ -47,6 +47,7 @@ Display names only. Every id, save key and code name stays the same (`joker`, `p
 | `lightfeet` | Light feet | **Spring soles** | 6% faster. |
 | `jammer` | Signal jammer | **Signal jammer** | Already cyberpunk, so it stays. |
 | `transit` | Transit pass | **Cloned pass** | Metro and vans leave no trace. |
+| `hobo` | (new) | **Hobo** | Sleep in dumpsters. Owner's name; unlocked by searching bins. |
 
 ## Implants (was skills)
 
