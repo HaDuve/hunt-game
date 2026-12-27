@@ -630,7 +630,7 @@ function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: numb
     const k = Math.min(1, (s.t - st.since) / 4), go = (tx: number, ty: number) => ({ x: st.door.x / SCALE + (tx - st.door.x / SCALE) * k, y: st.door.y / SCALE + (ty - st.door.y / SCALE) * k }), walk = k < 1;
     const put = (a: Anim, at: { x: number; y: number }, z: number, look: Look, seed: number, o: Fig['o']) => { Object.assign(a, { x: at.x, y: at.y, phase: walk ? now / 120 : 0, moving: walk ? 1 : 0, face: 1 }); people.push({ x: at.x, y: at.y, z, look, a, seed, o }); };
     if (host) put(HOME_ANIM.host, go(x + 0.9, y + 0.3), 0.04, host.role, hash(host.id, s.d, 1), { app: host.app });
-    put(HOME_ANIM.me, go(x + 0.8, y + 0.57), walk ? 0.04 : 0.42, s.runner.look, 0.31, { lying: !walk, yaw: walk ? undefined : 0, me: true });
+    put(HOME_ANIM.me, go(x + 0.8, y + 0.57), walk ? 0.04 : 0.42, s.runner.look, 0.31, { lying: !walk, yaw: walk ? undefined : 0, me: true, hood: RS.runnerHood });
     if (!walk) snore(ctx, toScreen(v, x + 0.42, y + 0.57), sh * 1.2, scale, now, !!v.calm);
     return;
   }
@@ -661,7 +661,7 @@ function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: numb
   const walking: Anim = { ...still, phase: now / 120, moving: 1 };
   if (host) figure(ctx, v, k < 1 ? lerp(door, stand, k) : stand, host.role, k < 1 ? walking : still, hash(host.id, s.d, 1), { app: host.app });
   const me = k < 1 ? lerp(door, seat, k) : { x: seat.x, y: seat.y - sh * 0.45 };
-  figure(ctx, v, me, s.runner.look, k < 1 ? walking : still, 0.31, { lying: k >= 1, big: true });
+  figure(ctx, v, me, s.runner.look, k < 1 ? walking : still, 0.31, { lying: k >= 1, big: true, hood: RS.runnerHood });
   if (k >= 1) snore(ctx, me, 0, scale, now, !!v.calm);
 }
 const HOME_ANIM: Record<'me' | 'host', Anim> = { me: { x: 0, y: 0, phase: 0, face: 1, moving: 0 }, host: { x: 0, y: 0, phase: 0, face: 1, moving: 0 } };
@@ -1058,7 +1058,7 @@ function deadDrop(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, sc
 function ghostLayer(v: View, dpr: number, look: Look | null) {
   const K = 1.7; // larger than life, so it reads as a projection, not a person
   const w = v.tw * 0.5 * K, h = v.tw * 0.62 * K;
-  const key = `${v.tw.toFixed(2)}|${dpr}|${look ?? '?'}`;
+  const hood = look ? RS.runnerHood : undefined, key = `${v.tw.toFixed(2)}|${dpr}|${look ?? '?'}|${hood ?? ''}`;
   if (RS.ghostCache?.key === key) return RS.ghostCache;
   const L = RS.ghostCache?.L ?? RS.makeLayer();
   (L as { isolate?: boolean }).isolate = true;
@@ -1067,7 +1067,7 @@ function ghostLayer(v: View, dpr: number, look: Look | null) {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, w, h);
   const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
-  figure(c, { ...v, tw: v.tw * K }, { x: w / 2, y: h * 0.97 }, look ?? 'local', still, 0.31, { big: true });
+  figure(c, { ...v, tw: v.tw * K }, { x: w / 2, y: h * 0.97 }, look ?? 'local', still, 0.31, { big: true, hood });
   c.globalCompositeOperation = 'source-atop';
   c.fillStyle = look ? `rgba(${dangerRGB},0.45)` : 'rgba(18,10,16,0.92)';
   c.fillRect(0, 0, w, h);
@@ -1872,7 +1872,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const known = s.runner.look === 'hacker' ? 'hacker' : s.knownLook ?? null;
     if (L) {
       // The suspect stands in the ring as a red projection: you as they know you, or a dark stranger under a "?".
-      people.push({ x: cc.x, y: cc.y, look: known ?? 'local', a: PING_POSE, seed: 0.31, o: { big: true, alpha: Math.min(0.97, 0.35 + gf), hood: RS.runnerHood, holo: { c: known ? NEON.danger : NEON.dangerDeep } } });
+      people.push({ x: cc.x, y: cc.y, look: known ?? 'local', a: PING_POSE, seed: 0.31, o: { big: true, alpha: Math.min(0.97, 0.35 + gf), hood: known ? RS.runnerHood : undefined, holo: { c: known ? NEON.danger : NEON.dangerDeep } } });
       if (!known) overlays.push(() => badge(ctx, gp.x, gp.y - 38 * scale, WORLD_SIGN.look, 6 * scale, NEON.danger));
     } else overlays.push(() => pingGhost(ctx, v, gp, known, gf, now));
   }

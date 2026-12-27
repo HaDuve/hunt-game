@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { Appearance } from '../meta';
 import { modelOf, posed, type Person } from './actors';
-import { CAST, faceOf, unmasked } from './casting';
+import { CAST, cut, faceOf, unmasked } from './casting';
 import { withDetail } from './clay';
 import { COMIC } from './comic';
 import { DYE_FRAG, DYE_VERT, dressed, dyeUniforms, scan, type Scan } from './folk';
@@ -16,10 +16,11 @@ const FULL = 0.36, HEAD = 0.5, HEAD_AT = -0.3, FACE = 24.3;
 const HATCH = 0.085;
 export function buildBust(m: PortraitModel, dir: THREE.Vector3): { group: THREE.Group; dispose(): void } {
   const p: Person = { x: 0, y: 0, look: m.look, a: { x: 0, y: 0, phase: 0, face: 1, moving: 0 }, seed: 0.3, o: { app: m.app, hood: m.hood, nemesis: m.nemesis } };
-  const { kind, row, unit } = posed(p), face = m.unmasked && m.app ? faceOf(m.app) : null, made = face ? null : modelOf(kind, 1.6), body = face ? scan(CAST[kind].who) : null, head = face ? scan(face) : null;
-  if (!made && !(body && head)) throw new Error('still on their way');
-  // One model, or an officer with the helmet off: their body, and their own head on it in the colours of their skin and hair.
-  const parts: Part[] = made ? [{ ...made, row }] : withDetail(1.6, () => { const u = unmasked(body!, head!); return [{ who: body, all: u.body, row }, { who: head, all: u.head, row: ownColours(row, m.app!) }]; });
+  const { kind, row, unit, own } = posed(p), face = m.unmasked && m.app ? faceOf(m.app) : null, made = face ? null : modelOf(kind, 1.6), body = face ? scan(CAST[kind].who) : null, head = face ? scan(face) : null, mine = own && modelOf(own.kind, 1.6);
+  if ((!made && !(body && head)) || (own && !mine)) throw new Error('still on their way');
+  // One model; you in an outfit, with your own head on it; or an officer with the helmet off: their body, and their own head on it in the colours of their skin and hair.
+  const half = (m: NonNullable<typeof made>, part: 'head' | 'body') => ({ who: m.who, all: { ...m.all, index: cut(m.all, part) } });
+  const parts: Part[] = made && own && mine ? [{ ...half(made, 'body'), row }, { ...half(mine, 'head'), row: own.row }] : made ? [{ ...made, row }] : withDetail(1.6, () => { const u = unmasked(body!, head!); return [{ who: body, all: u.body, row }, { who: head, all: u.head, row: ownColours(row, m.app!) }]; });
   // Measure the posed figure: hunters stand a head taller and lean in, and hats and antennas step back so they stay in the picture.
   let tall = 0; { const { all: { a: k, n }, row } = parts[parts.length - 1], move = mover(k, row); for (let i = 0; i < n; i++) { const b = k.aBone[i]; if (b === B.head || b === B.hatA || b === B.hatB) tall = Math.max(tall, move(i, k.position, 1)[1]); } }
   const h = B.head * 12 + 4, eyes = row[h + 1] * FACE + row[h + 3], crown = tall - eyes;

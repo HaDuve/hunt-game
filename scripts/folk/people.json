@@ -21,13 +21,13 @@
   "workM": {"src": "Construction_Male_02", "bald": true},
   "vestF": {"src": "Construction_Female_01", "slots": [[0.29, 0, 0.71, 0.74, "trim"]]},
   "pressF": {"src": "Female_Adult_14"},
-  "pressM": {"src": "Male_Adult_08"},
+  "pressM": {"src": "Male_Adult_08", "bare": ["hand", "neck", "arm"]},
   "hoodM": {"src": "Male_Adult_18"},
   "dressF": {"src": "Female_Adult_11"},
   "skirtF": {"src": "Business_Female_03"},
   "blackM": {"src": "Business_Male_01"},
   "teeF": {"src": "Female_Adult_17"},
-  "teeM": {"src": "Male_Adult_16"},
+  "teeM": {"src": "Male_Adult_16", "bare": ["hand", "neck", "arm"]},
   "robeM": {"src": "Male_Adult_15", "head": "Business_Male_04"},
   "sleevesM": {"src": "Male_Adult_20"},
   "tankF": {"src": "Sports_Female_02"},
@@ -46,5 +46,5 @@
   "robeF": {"src": "Male_Adult_15", "head": "Business_Female_03", "girth": 0.88},
   "tunicM": {"src": "Medical_Male_01"},
   "vestM": {"src": "Construction_Male_08", "slots": [[0.29, 0, 0.71, 0.74, "trim"]]},
-  "longF": {"src": "Female_Adult_08", "erase": {"body": [[0.41, 0.47, 0.59, 0.62]]}}
+  "longF": {"src": "Female_Adult_08", "bare": ["hand", "neck", "arm"], "erase": {"body": [[0.41, 0.47, 0.59, 0.62]]}}
 }
