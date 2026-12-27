@@ -23,9 +23,10 @@ import { type Foot, dutyAt, footAt, hipsAt, strideAt } from '../gait';
 import { SCALE } from '../world';
 import type { Anim, Look } from '../figure';
 import type { Appearance } from '../meta';
+import type { Perch } from '../seat';
 
 /** One person this frame, as render.ts places them (the same options the 2D figure takes). */
-export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; lying?: boolean; /** Tucked in: only the head shows, the blanket (`Extras.blanket`) stands for the rest. */ abed?: boolean; /** Lying: which way the body points. */ yaw?: number; pose?: Float32Array | null; rim?: number;
+export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; lying?: boolean; /** Sitting or lying on something (seat.ts): `x`, `y` are where the hips go. */ perch?: Perch; /** Tucked in: only the head shows, the blanket (`Extras.blanket`) stands for the rest. */ abed?: boolean; /** Lying: which way the body points. */ yaw?: number; pose?: Float32Array | null; rim?: number;
   /** A projection of them in this colour, not the person: scan lines, no shadow (the decoy, the ping's suspect, tapped radios). `x`: shows through walls. */ holo?: { c: string; x?: boolean };
   /** A lit contour in this colour: whatever the action button would talk to, or who counts as your crowd. */ pick?: { c: string; k: number } } };
 /** One vehicle: centre and heading in cells, its paint, how solid it is and its lamps. A bike's rider brings a coat and a skin tone. */
@@ -36,6 +37,8 @@ export type Fowl = { x: number; y: number; z: number; dir: number; flap: boolean
 /** Everything else that moves this frame. `home`: the cell of the room you sleep in. */
 export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells. */ blanket?: { x: number; y: number } | null; /** No red ring under the hunters (the run is over). */ plain?: boolean; /** The way out of the city: how far it is open (0..1), and whether it would let you through yet. */ door?: Backdoor & { open: number; way: boolean } };
 
+/** From the surface somebody sits or lies on up to their hip joints, figure units. */
+const SEAT_PAD = 1.9;
 /** World size of one figure unit (render3d.ts heads(): 0.0135 / KY), and of one storey. */
 const U = 0.0135 / 0.61237, SH = 0.2 / 0.61237;
 const THINGS = ['van', 'car', 'taxi', 'bike', 'bird', 'home', 'blanket', 'backdoor'] as const;
@@ -392,12 +395,15 @@ export class Actors {
     // Forward (cos, 0, sin), up, right (-sin, 0, cos).
     this.root.set(cy * u, 0, -sy * u, p.x, 0, h, 0, (p.z ?? 0) * SH, sy * u, 0, cy * u, p.y, 0, 0, 0, 1);
     if (P && P[LIFT]) this.root.multiply(this.t.makeTranslation(0, P[LIFT], 0));
-    if (lie > 0) this.root.multiply(this.t.makeTranslation(11 * lie, 2.4 * lie, 0)).multiply(this.t.makeRotationZ((Math.PI / 2) * lie));
+    // On a bench the body turns about its hips instead, which rest on it (seat.ts, below).
+    const on = o.perch ?? null;
+    if (lie > 0 && !on) this.root.multiply(this.t.makeTranslation(11 * lie, 2.4 * lie, 0)).multiply(this.t.makeRotationZ((Math.PI / 2) * lie));
     if (sq) this.root.multiply(this.t.makeScale(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5));
     const ph = a.phase, sw = Math.sin(ph) * mv, breath = calm ? 0 : Math.sin(now / 620 + p.seed * 40) * (1 - mv) * (1 - lie), sway = calm ? 0 : Math.sin(now / 1700 + p.seed * 17) * (1 - mv) * (1 - lie);
     // The walk and run cycle (gait.ts), its strides measured on the ground: a broad body's units are bigger, so its reach is fewer.
     const stride = a.stride ?? strideAt(5, run), duty = dutyAt(stride, run), under = (stride * duty) / (SCALE * u), l1 = JOINT.hipY - JOINT.kneeY, l2 = JOINT.kneeY - JOINT.ankleY;
     const hipX = (P ? P[HIPX] * REACH.leg : 0) * wl + sway * 0.12; let hipY = JOINT.hipY + hipsAt(ph, run) * mv * (1 - wl) - (P ? P[DROP] * REACH.leg : 0) * wl;
+    if (on) { hipY += (on.h / h + SEAT_PAD - hipY) * on.k; this.root.multiply(this.t.makeTranslation(-hipX * on.k, 0, 0)); if (lie > 0) this.root.multiply(this.t.makeTranslation(hipX, hipY, 0)).multiply(this.t.makeRotationZ((Math.PI / 2) * lie)).multiply(this.t.makeTranslation(-hipX, -hipY, 0)); }
     for (const side of [-1, 1] as const) {
       const L = side < 0, f = footAt(ph + (L ? Math.PI : 0), under, duty, run, L ? this.fl : this.fr), sx = side * 0.35;
       f.x = sx + (f.x - sx) * mv; f.y = JOINT.ankleY + (f.y - JOINT.ankleY) * mv; f.p *= mv;
@@ -417,6 +423,8 @@ export class Actors {
       let fx = f.x + hipX * mv, fy = f.y;
       if (mv === 0 && idle && side === (p.seed < 0.5 ? -1 : 1)) fx += 1.1;
       if (P && wl > 0) { const px = side * 0.7 + P[FF] * REACH.leg * (L ? 0.85 : 1); fx += (px - fx) * wl; fy += (JOINT.ankleY - fy) * wl; }
+      // On the ground the feet go out in front; along a bench the knees hook over its armrest and the shins hang.
+      if (on) { if (!on.h) fx += 2.6 * on.k; fx += (hipX - 1 - fx) * lie; fy += (hipY - 5.6 - fy) * lie; }
       this.reach(hipX, hipY, fx, fy, l1, l2, 1);
       this.joint(L ? B.legL : B.legR, this.root, hipX, hipY, z, JOINT.hipY, J.a1); this.joint(L ? B.shinL : B.shinR, this.root, J.jx, J.jy, z, JOINT.kneeY, J.a2);
       // The foot rolls from heel to ball while it is down (or stays flat in a pose), and hangs from the shin in the air.
