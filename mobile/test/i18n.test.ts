@@ -47,6 +47,10 @@ import '../../src/survival/story';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 
+describe('one name for one thing (metro audit, 14)', () => {
+  it('it is the metro, and you jump its barrier', () => { expect(Object.keys(DE).filter((k) => /subway|slip through the barrier/i.test(k))).toEqual([]); });
+});
+
 const ROOT = join(__dirname, '..', '..');
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
   const p = join(dir, f);

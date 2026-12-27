@@ -1,7 +1,7 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { roadToward } from '../../src/survival/gpsRoute';
-import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, UNDER_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { DAY, MIN_PER_SEC, START, UPLOAD_SEC, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
@@ -1263,7 +1263,7 @@ describe('district transfer (owner feedback: precise map, 66% of the time, arriv
 
   it('the departure drifts out along the diagonal street grid toward the side you leave by', () => {
     settle();
-    const s = g.s, from = s.d, to = board();
+    const s = g.s, from = s.d, to = board('walk');
     void to;
     clk.advance(1000 / 60, g); // the shot starts the frame after you set off
     expect(g.departFx).not.toBeNull();
@@ -1962,15 +1962,20 @@ describe('one-tap metro and rides (QA round 7)', () => {
     g['take']({ kind: 'spot', spot: 'subway', p: st });
     for (let i = 0; i < 400 && !s.travel; i++) { g.tip = null; clk.advance(1000 / 60, g); }
     expect(s.travel?.loop).toBeTruthy();
-    clk.advance(DEPART_MS + 200, g);
+    // Down there is no view of the city: the camera holds and it goes dark, no compass, no pull-back.
+    const cam = { ...g.view.cam }, tw = g.view.tw;
+    clk.advance(UNDER_MS / 2, g); expect(g.departFx?.under).toBe(true); expect(g.view.cam).toEqual(cam); expect(g.view.tw).toBe(tw);
+    clk.advance(UNDER_MS, g); expect(g.departFx).toBeNull();
     expect(g.mark()).toMatchObject({ on: null, step: { id: 'off' } });
-    expect(g.mark()!.step.loss).toContain('5%');
+    expect(g.mark()!.step.loss).toBe('Stay on: inspectors on this line');
     // A stop takes 6 real seconds.
     const first = s.travel!.to, frame = () => { g.tip = null; clk.advance(1000 / 60, g); };
     let ms = 0;
     for (const from = s.t; s.t < from + 6; ms += 1000 / 60) frame();
     expect(ms).toBeGreaterThan(2800); expect(ms).toBeLessThan(3200);
-    g.act();
+    // Pause to think: nothing moves. Get off is the decision, so the clock runs again.
+    g.setSpeed(0); const t0 = s.t; clk.advance(1000, g); expect(s.t).toBe(t0);
+    g.act(); expect(g.speed).toBe(1); expect(s.travel!.loop!.off).toBe(true);
     expect(g.mark()).toMatchObject({ on: null, going: true, step: { id: 'leaving' } });
     // The train speeds up to the doors, but never jumps.
     const share = () => (s.travel ? (s.t - s.travel.depart) / (s.travel.arrive - s.travel.depart) : 1);

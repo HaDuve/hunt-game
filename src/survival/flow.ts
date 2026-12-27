@@ -12,7 +12,7 @@ import { BOSS, ELITE_RANK } from './ranks';
 import { hasSet } from './rpg';
 import { bare } from './street';
 import {
-  type Action, type Hunter, type Trace, CALL, boardStage, rankOf, tracesOf, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canHail, canTrade, chatChance, crimeWitness, cupComing,
+  type Action, type Hunter, type Trace, CALL, boardStage, checkStage, rankOf, tracesOf, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canHail, canTrade, chatChance, crimeWitness, cupComing,
   dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, canTrail, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, guestHere, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
   queue, shareable, spotsNear, waiterAt,
 } from './sim';
@@ -350,7 +350,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', oddLoss(s), 'odd', a), !outfitGood(s)); break;
     case 'bags': add(o('take'), stealStep(s), !outfitGood(s)); break;
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
-    case 'subway': { const cost = rideCost(s, 'subway'); add(o('go'), (a) => step('board', 'metro', t('Board'), t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), cost.loss, free ? 'neutral' : 'crime', a, { runs: true, big: true, notes: cost.notes })); break; }
+    case 'subway': { const cost = rideCost(s, 'subway'); add(o('go'), (a) => step('board', 'metro', t('Get on'), t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), cost.loss, free ? 'neutral' : 'crime', a, { runs: true, big: true, notes: cost.notes })); break; }
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Escape the district'), rideCost(s, 'van').loss, free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
     case 'traffic': add(o('alarm'), (a) => step('alarm', 'car', t('Set off alarm'), t('People look at the car'), t('Hunters come to look'), 'neutral', a)); break;
     case 'ladder': {
@@ -398,11 +398,14 @@ export function fleeMark(s: SimState): (Mark & { npc: number }) | null {
   return { npc: w.npc, step: step('flee', 'door', t('Leave'), t('Out of {0}’s sight', whoIs(n, true)), t('They describe you'), 'odd', { kind: 'walk', to: out }), left: 0, progress: Math.max(0, Math.min(1, (w.until - s.t) / CALL.warn)), ...(going ? { going } : {}) };
 }
 
-/** On the metro's loop the mark offers the way out: the station coming up, and what staying on would risk. */
+/** How close the inspector is, in the city's words: on the line, in the next carriage, in yours. */
+const inspectorAt = (stage: number) => (stage < 2 ? t('Stay on: inspectors on this line') : stage < 4 ? t('Stay on: inspector in the next carriage') : t('Stay on: inspector in your carriage'));
+/** On the metro's loop the mark offers the way out: what the district up there is good for, and what staying on would risk.
+ *  The stop list names the stop. A ticket from the machine or the cloned pass covers you, and the mark says so in green. */
 export function loopStep(s: SimState): Step | null {
   const tr = s.travel, k = loopRisk(s);
   if (!tr?.loop || tr.loop.off || tr.loop.caught || k === null) return null;
-  return step('off', 'steps', t('Get off'), CITY[tr.to].name, k ? t('Stay on: {0}% get caught', Math.round(k * 100)) : '', 'neutral', null);
+  return step('off', 'steps', t('Get off'), CITY[tr.to].edge, k ? inspectorAt(checkStage(s)) : '', 'neutral', null, k ? {} : { notes: [{ icon: 'ticket', text: s.perks.includes('transit') ? t('Your pass holds for every check') : t('Your ticket holds for this check') }] });
 }
 /** An inspector got you: what happens at the next station. It stands where "Get off" stood and can't be pressed. */
 export function caughtStep(s: SimState): Step | null {

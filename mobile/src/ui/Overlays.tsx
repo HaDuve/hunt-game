@@ -332,8 +332,9 @@ export const cityMapData = (x: Game) => {
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 },
       tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, at: tr.at, start: tr.loop && tr.loop.passed ? stationAt(tr.from) : s.runner.pos, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
       // Other hackers' last pings (QA feedback): where the corp last placed them; old pings fade.
-      rivals: (s.rivals ?? []).filter((x) => x.caught === null && x.last).map((x) => ({ name: x.name, c: rivalColour(x), d: x.last!.d, x: Math.round(x.last!.at.x / CITY[x.last!.d].grid.W * 200) / 200, y: Math.round(x.last!.at.y / CITY[x.last!.d].grid.H * 200) / 200, fade: Math.round(Math.max(0.35, 1 - (s.t - x.last!.t) / (RIVALS.shown * 2)) * 10) / 10 })),
-      crew: (s.rivals ?? []).map((x) => ({ name: x.name, c: rivalColour(x), out: x.caught !== null })),
+      // A trip map leaves the crew out: they change nothing about where you get off (metro audit, 11).
+      rivals: tr ? [] : (s.rivals ?? []).filter((x) => x.caught === null && x.last).map((x) => ({ name: x.name, c: rivalColour(x), d: x.last!.d, x: Math.round(x.last!.at.x / CITY[x.last!.d].grid.W * 200) / 200, y: Math.round(x.last!.at.y / CITY[x.last!.d].grid.H * 200) / 200, fade: Math.round(Math.max(0.35, 1 - (s.t - x.last!.t) / (RIVALS.shown * 2)) * 10) / 10 })),
+      crew: tr ? [] : (s.rivals ?? []).map((x) => ({ name: x.name, c: rivalColour(x), out: x.caught !== null })),
       // Each known signal's search area, in the district's plan (0..1 of its width and height).
       signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, x: Math.round(c.hint.x / CITY[c.d].grid.W * 400) / 400, y: Math.round(c.hint.y / CITY[c.d].grid.H * 400) / 400, r: Math.round(c.r / CITY[c.d].grid.W * 400) / 400 })),
       // The backdoor: its search area until you have seen it, and how long until it opens.
@@ -359,9 +360,11 @@ const MAP_HEAD = 58, STRIP = { row: 44, facts: 18, edge: 32 } as const, MAP_REST
 /** The widest the drawing gets on a big screen. */
 const MAP_W = 720;
 /** The ride's picture on the metro: as wide as the map, unless the screen is low. Wider than this only shows more tunnel. */
-export const rideFrame = (maxWidth: number, maxHeight: number) => { const w = Math.min(MAP_W, maxWidth - 16), h = Math.round(Math.min(w * 0.66, maxHeight - MAP_REST)); return { w: Math.min(w, Math.round(h * 1.8)), h }; };
+export const rideFrame = (maxWidth: number, maxHeight: number) => { const low = beside(maxWidth, maxHeight), w = Math.min(MAP_W, maxWidth - 16 - (low ? SIDE_W : 0)), h = Math.round(Math.min(w * 0.66, maxHeight - (low ? MAP_HEAD + 10 : MAP_REST))); return { w: Math.min(w, Math.round(h * 1.8)), h }; };
 /** The drawing's size in a sheet of at most maxWidth×maxHeight design points. */
-export const mapFrame = (maxWidth: number, maxHeight: number) => cityFrame(Math.min(MAP_W, maxWidth - 16), maxHeight - MAP_REST);
+export const mapFrame = (maxWidth: number, maxHeight: number) => (beside(maxWidth, maxHeight) ? cityFrame(Math.min(MAP_W, maxWidth - 16 - SIDE_W), maxHeight - MAP_HEAD - 10) : cityFrame(Math.min(MAP_W, maxWidth - 16), maxHeight - MAP_REST));
+/** A low, wide screen (a phone on its side): the drawing stands on the left at full height, what goes under it on the right. */
+const beside = (maxWidth: number, maxHeight: number) => maxHeight < SHORT && maxWidth > 640, SIDE_W = 320;
 /** The city map: roads, metro, the shard signals you've heard of (their search area to scale), the exit; during a trip a
  *  vehicle runs along its route. The drawing is cropped to the districts of this run, and the strip under it, always the same
  *  height, says what's in the district you point at: nothing floats over the map and nothing moves when you mark a spot. */
@@ -379,6 +382,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
   const F = mapFrame(maxWidth, maxHeight), { W, H } = F, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
   const tr = m.tr, ride = m.ride && !flat && rideShown() ? rideFrame(maxWidth, maxHeight) : null;
+  const side = beside(maxWidth, maxHeight);
   // On the metro the list of stops names the next one.
   const title = m.stops.length ? t('Metro') : tr ? t('To {0}', CITY[tr.to].name) : t('City map');
   const titleIcon = tr ? RIDE_ICON[tr.mode] : 'map';
@@ -389,9 +393,10 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
   // Your pin and tag go over everything else on the map, so no district, icon or name can hide you.
   const home = P(m.d), plan = planBox(m.d, W, H), you = { x: home.x + (m.you.x - 0.5) * plan.w, y: home.y + (m.you.y - 0.5) * plan.h };
   return (
-    <SheetBackdrop onClose={() => g.closeMap()} maxWidth={Math.max(Math.min(360, maxWidth), (ride ?? F).w + 16)}>
+    <SheetBackdrop onClose={() => g.closeMap()} maxWidth={side ? (ride ?? F).w + SIDE_W + 16 : Math.max(Math.min(360, maxWidth), (ride ?? F).w + 16)}>
       <View style={[panel, { overflow: 'hidden' }]}>
-        <Head title={title} icon={titleIcon} note={tr ? t('{0} min', tr.eta) : m.door ? t('Backdoor · {0}', m.door.left) : undefined} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} />} />
+        <Head title={title} icon={titleIcon} note={!tr ? m.door ? t('Backdoor · {0}', m.door.left) : undefined : tr.mode === 'subway' ? t('Stop in {0} min', tr.eta) : t('{0} min', tr.eta)} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} />} />
+        <View style={side ? { flexDirection: 'row', alignItems: 'center', paddingLeft: u(8), paddingBottom: u(8) } : null}>
         {ride ? <View style={[{ alignSelf: 'center', width: u(ride.w), height: u(ride.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line, backgroundColor: PAL.ink }, DOLL ? FRAME : null]}><Carriage w={ride.w} h={ride.h} label={m.ride!} onFail={noRide} /></View> :
         <View style={[{ alignSelf: 'center', width: u(F.w), height: u(F.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%">
@@ -401,7 +406,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
               const p = P(c.id), here = !tr && c.id === m.d;
               return (
                 <G key={c.id} transform={`translate(${p.x},${p.y})`}>
-                  <DistrictLabel id={c.id} W={W} H={H} tone={here ? T.mint : undefined} />
+                  <DistrictLabel id={c.id} W={W} H={H} scale={F.w / W} tone={here ? T.mint : undefined} />
                   {[...m.signals.map((x) => ({ ...x, e: 'shard', col: T.cyan })), ...(m.door?.area ? [{ ...m.door.area, d: m.door.d, e: 'door', col: T.mint }] : [])].filter((x) => x.d === c.id).map((x) => {
                     const w = planBox(c.id, W, H).w, h = planBox(c.id, W, H).h, R = Math.max(3, x.r * w);
                     const cx = (x.x - 0.5) * w, cy = (x.y - 0.5) * h;
@@ -456,10 +461,11 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
           {/* Every icon explains itself: hover, long-press or the ring. A press on one still sets a waypoint there. */}
           <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} />
         </View>}
+        <View style={side ? { flex: 1, minWidth: 0 } : null}>
         {m.stops.length ? <View style={{ paddingTop: u(12) }}><StopList stops={m.stops} /></View> : null}
         {/* As tall as the pill with all its lines, so nothing moves when you press it. */}
-        {m.caught ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(82), paddingVertical: u(10) }}><MarkPill m={m.caught} /></View>
-          : m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(82), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
+        {m.caught ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(82), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.caught} /></View>
+          : m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(82), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
           : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? m.pin?.d ?? m.d} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
         {m.crew.length ? (
@@ -473,6 +479,8 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
             ))}
           </ScrollView>
         ) : <View style={{ height: u(8) }} />}
+        </View>
+        </View>
       </View>
     </SheetBackdrop>
   );

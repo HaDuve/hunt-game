@@ -9,7 +9,7 @@ import {
 } from './sim';
 import { districtLight } from './night';
 import { solidAt } from './simCore';
-import { inFront } from './render3d';
+import { inFront, signCovers } from './render3d';
 import { type Pos, SCALE, cellOf, centre, dist, doorFacing, eq, roomDoorCell } from './world';
 
 const run = (s: SimState, min: number) => { for (let i = 0; i < min * 5; i++) tick(s, 0.2); };
@@ -81,6 +81,12 @@ describe('places (decision 223)', () => {
     const pull = 0.61237 * 0.35, at = { x: 5.02 + pull, y: 0.52 + 0.175, z: 4.5 + pull };
     expect(inFront({ x: 5.3, y: 4.5 }, at, 0.16)).toBe(true); expect(inFront({ x: 5.1, y: 4.45 }, at, 0.16)).toBe(true);
     expect(inFront({ x: 5.3, y: 6 }, at, 0.16)).toBe(false); expect(inFront({ x: 7, y: 6.2 }, at, 0.16)).toBe(false); expect(inFront({ x: 3.5, y: 3.5 }, at, 0.16)).toBe(false);
+  });
+  it('the metro sign turns to glass while it hangs over you, not while you stand before or beside it', () => {
+    // The M on its pole at the near corner of cell (4, 4), pulled toward the camera; the stairs are inside the cell.
+    const pull = 0.61237 * 0.35, at = { x: 4.855 + pull, y: 2.4 * 0.2 / 0.61237 + 0.175, z: 4.855 + pull };
+    expect(signCovers({ x: 4.5, y: 4.5 }, at, 0.17)).toBe(true);
+    expect(signCovers({ x: 5.6, y: 5.6 }, at, 0.17)).toBe(false); expect(signCovers({ x: 6, y: 4 }, at, 0.17)).toBe(false);
   });
   it('fills the dance floor and the lecture with people, but only while they are open', () => {
     for (const [kind, on, off] of [['club', 23, 12], ['lectureHall', 11, 20]] as const) {

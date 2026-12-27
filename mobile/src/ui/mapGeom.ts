@@ -18,6 +18,16 @@ export const mapScale = (W: number, H: number) => {
 };
 /** Labels shrink with the plans but stay readable. */
 export const labelScale = (W: number, H: number) => Math.max(0.78, Math.min(1, mapScale(W, H)));
+/** A name plate's writing (label units, the plate is 104 wide): the icon stays only while name and icon both fit; without
+ *  it the name has the plate to itself, and shrinks only if it is still too long. `px`: pixels a label unit covers on
+ *  screen; where the map is drawn small, names grow within their plates toward 10 px. */
+export function plateText(name: string, px = 1): { icon: boolean; x: number; size: number } {
+  const w = nameWidth(name), least = Math.min(18, 10 / px), size = Math.max(name.length > 13 ? 10.5 : 11.5, least);
+  if (w * size <= 72) return { icon: true, x: 6, size };
+  return { icon: false, x: 0, size: Math.min(Math.max(11.5, least), Math.floor((94 / w) * 10) / 10) };
+}
+/** About how wide a name is in the plates' extra bold type, at size 1; on the wide side, so real text always fits. */
+const nameWidth = (name: string) => [...name].reduce((n, c) => n + (/[iljtfrI.,' ]/.test(c) ? 0.42 : /[mwMW]/.test(c) ? 0.98 : /[A-ZÄÖÜ]/.test(c) ? 0.76 : 0.64), 0);
 /** Size of a district plan in map pixels. */
 export const planSize = (id: number) => ({ w: CITY[id].grid.rows[0].length * CELL, h: CITY[id].grid.rows.length * CELL });
 /** Size of a district plan as drawn on a W×H map. */

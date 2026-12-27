@@ -51,6 +51,16 @@ describe('headline beats the game raises carry their meaning (#51)', () => {
     p.openDayCard(at(300));
     expect(p.dayCard?.title).toBe(`DAY ${Math.floor(s.t / DAY) + 1}/${SURVIVE_DAYS}`);
   });
+  it('every metro stop sounds, the train rolls in between, and your own stop is its two notes', () => {
+    const { s, p, snd, at, pause } = running(), heard = () => snd.calls.filter((c) => c.name === 'sfx').map((c) => c.args[0]).filter((x) => ['subway', 'rails', 'station'].includes(x as string));
+    s.travel = { mode: 'subway', from: s.d, to: 1, depart: s.t, arrive: s.t + 24, at: { x: 1, y: 1 }, loop: { order: [1, 2, s.d], i: 0, passed: 0, start: s.d } };
+    p.director(at(200)); expect(heard()).toEqual(['subway']);
+    p.director(at(1000)); expect(heard()).toEqual(['subway']);
+    pause(true); p.director(at(2600)); expect(heard()).toEqual(['subway']); pause(false);
+    p.director(at(2700)); expect(heard()).toEqual(['subway', 'rails']);
+    s.travel.loop!.passed = 1; p.director(at(3000)); expect(heard()).toEqual(['subway', 'rails', 'subway']);
+    s.travel = null; p.director(at(3300)); expect(heard()).toEqual(['subway', 'rails', 'subway', 'station']);
+  });
   it('a shard pickup is info, with a chime and a hit-stop', () => {
     const { s, p, snd, at } = running();
     s.runner.clues += 1;
