@@ -1192,6 +1192,8 @@ describe('quiet moments (QA feedback: calm between the peaks)', () => {
     expect(s.toasts.some((t) => t.text.includes('Ping in'))).toBe(false);
     expect(s.toasts.some((t) => t.text.includes('finds nothing'))).toBe(true);
     expect(s.hunters.every((h) => h.lead !== 'a ping')).toBe(true);
+    // A speedhunt would hold the next ping back.
+    s.speed = { ...s.speed!, plan: null, hunt: null, ready: 1e9 };
     run(s, JOKER_TIME.regen);
     expect(s.ping.last).not.toBeNull();
   });

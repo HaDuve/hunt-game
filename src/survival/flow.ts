@@ -15,8 +15,9 @@ import { fmtTrip } from './timeLeft';
 import {
   type Action, type Hunter, type Trace, CALL, boardStage, checkStage, barrierOpen, forgedLeft, grabOnSteps, rankOf, tracesOf, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canHail, canTrade, chatChance, crimeWitness, cupComing,
   dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, canTrail, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, guestHere, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
-  queue, shareable, spotsNear, waiterAt,
+  queue, shareable, shutIn, spotsNear, waiterAt,
 } from './sim';
+import { hhmm } from './simCore';
 import { type Pos, cellOf, dist } from './world';
 
 /** Something you can use. A place is named by a tile in its cell, and by its object where the cell holds several. */
@@ -287,6 +288,8 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     out.push(step('picklock', 'lock', t('Pick the lock'), t('No witnesses inside'), crimeLoss(s) || t('Alarm in 1 hour'), 'crime', { ...c, kind: 'spot' }, { big: true, notes: [{ text: t('Closed till {0}', at) }] }));
     return out;
   }
+  // A speedhunt has shut the metro and the vans: the mark only says so.
+  if ((x.spot === 'subway' || x.spot === 'van') && !running && o('go') && shutIn(s)) return [step('shut', 'lock', t('Closed'), '', '', 'neutral', null, { notes: [{ text: t('Opens at {0}', hhmm(s.speed!.hunt!.until)) }] })];
   // The transit pass: nobody looks twice at you there.
   const free = s.perks.includes('transit');
   switch (x.spot) {

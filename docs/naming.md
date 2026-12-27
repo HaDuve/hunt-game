@@ -33,6 +33,8 @@ Display names only. Every id, save key and code name stays the same (`joker`, `p
 | `scan` | Signal tracer | **trace.exe** | Traces the nearest dead drop. |
 | `regen` | Regeneration | **offgrid.exe** | What it does: off the grid, no ping finds you. |
 | `safehouse` | Safehouse | **safehouse.exe** | Books a hacked safe flat nearby. |
+| `gatecrash` | (new) | **gatecrash.exe** | Goes through the roadblocks of a speedhunt uninvited. |
+| `scapegoat` | (new) | **scapegoat.exe** | Somebody else takes the blame: the speedhunt turns on them. |
 
 ## Mods (was perks)
 
@@ -48,6 +50,7 @@ Display names only. Every id, save key and code name stays the same (`joker`, `p
 | `jammer` | Signal jammer | **Signal jammer** | Already cyberpunk, so it stays. |
 | `transit` | Transit pass | **Cloned pass** | Valid on metro and vans: no alarm, no ticket check. |
 | `hobo` | (new) | **Hobo** | Sleep in dumpsters. Owner's name; unlocked by searching bins. |
+| `bosstap` | (new) | **Boss channel** | You listen in on the boss, who alone calls speedhunts. |
 | `speedhack` | (new) | **Speed hacker** | A random hack every time a hunter spots you. Owner's name. |
 
 ## Implants (was skills)

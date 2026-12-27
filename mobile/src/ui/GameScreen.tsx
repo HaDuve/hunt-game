@@ -10,7 +10,7 @@ import { EASE_SNAP, edgeRamp, motion } from './anim';
 import { PILL_BESIDE } from '../game/pill';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import GameCanvas from './GameCanvas';
-import { Clock, CorpBoard, Hud, Needs } from './Hud';
+import { Clock, CorpBoard, Hud, Needs, SpeedRow } from './Hud';
 import { Dock, DockFrame } from './Dock';
 import { CityMap, Jokers, LeaveAsk, Log, Overview, ShotPause } from './Overlays';
 import { Effects } from './Effects';
@@ -125,7 +125,7 @@ export function GameScreen() {
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
         {wide ? <>
           <Pressable accessible={false} onPress={() => g.openSigns()} style={[plate(), consolePad(), { width: u(PLATE_W) }]}><View style={ROW()}><Clock /></View><Needs /></Pressable>
-          <Pressable accessible={false} onPress={() => g.openSigns()} style={[plate(), consolePad(), { width: u(PLATE_W) }]}><View style={[ROW(), { justifyContent: 'flex-end' }]}><CorpBoard /></View><RewardStrip /></Pressable>
+          <Pressable accessible={false} onPress={() => g.openSigns()} style={[plate(), consolePad(), { width: u(PLATE_W) }]}><View style={[ROW(), { justifyContent: 'flex-end' }]}><CorpBoard /></View><SpeedRow /><RewardStrip /></Pressable>
         </> : DOLL
           ? <Pressable disabled={ui.test} accessible={false} onPress={() => g.openSigns()} style={[plate(), consolePad()]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}</Pressable>
           : ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}

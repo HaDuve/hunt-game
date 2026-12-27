@@ -53,8 +53,18 @@ const RULES: Rule[] = localize([
   [/alarm panel calls it in/u, warn('ALARM')],
   [/^🎫 Thrown out at/u, warn('THROWN OUT')],
   [/^👣 Followed!/u, warn('FOLLOWED')],
+  [/^📡 Speedhunt: ping.*Faraday/u, good('PING BLANKED', true)],
+  [/^📡 Speedhunt: ping.*off the grid/u, good('OFF THE GRID', true)],
+  [/^📡 Speedhunt: ping.*decoy/u, good('DECOY HIT', true)],
+  [/^📡 Speedhunt: ping.*wrong street/u, good('WRONG STREET', true)],
+  // The console has the count.
+  [/^📡 Speedhunt: ping.*, on /u, good('PING, NOT ON YOU')],
+  [/^📡 Speedhunt: ping/u, warn('PING! MOVE')],
+  [/^🚧 No way out/u, no('ROADS SHUT')],
+  [/^🎧 Boss channel/u, warn('SPEEDHUNT COMING')],
   [/^📡 Ping in|trips an alarm\. The ping|traced the hack\. Ping in/u, warn('PING SOON')],
   [/^🛡️ .*arrives from next door/u, warn('BACKUP')],
+  [/^🛡️ The whole crew/u, warn('WHOLE CREW COMING')],
   [/^🛡️ A hunter tracked you/u, warn('TRACKED')],
   [/^👀 .*A hunter comes to check/u, warn('COMING TO LOOK')],
   [/hunter questioned someone you met/u, warn('WITNESS TALKED')],
@@ -99,6 +109,11 @@ const RULES: Rule[] = localize([
   [/False trail laid/u, hack('FALSE TRAIL SET', true)],
   [/You are in\. The good stuff/u, hack('YOU ARE IN')],
   [/In and out\. No trace/u, good('NO TRACE')],
+
+  [/^🚧 Speedhunt over/u, good('ROADS OPEN', true)],
+  [/^🎯 It was after you/u, hack('BLAMED SOMEONE ELSE', true)],
+  [/^🎯 It was never after you/u, good('NOT AFTER YOU', true)],
+  [/^🛂 gatecrash/u, hack('ROADS OPEN FOR YOU', true)],
 
   // ---- Hacks you ran, and what your implants did for you. ----
   [/loaded on your /u, hack('LOADED')],

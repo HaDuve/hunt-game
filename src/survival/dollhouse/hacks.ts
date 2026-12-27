@@ -32,7 +32,7 @@ export const HOLD: readonly [number, number][] = [[0.4, 0.46], [-0.4, 0.46], [0.
 /** Cells a held toy is pulled toward the camera. */
 const NEAR = 2.6;
 /** Which shoulder each toy likes; with several hacks on, whoever comes second takes the first free place. */
-const LIKES: Partial<Record<Toy, 0 | 1>> = { lens: 1, shard: 0, heart: 0, radio: 1, pill: 1, coin: 1, bubble: 0, card: 1, ticket: 0, cup: 0, shirt: 1, mask: 1, nodrone: 0, glove: 0, bin: 0, gift: 1, can: 0, bulb: 0, house: 1, sack: 0, tape: 0 };
+const LIKES: Partial<Record<Toy, 0 | 1>> = { lens: 1, shard: 0, heart: 0, radio: 1, pill: 1, coin: 1, bubble: 0, card: 1, ticket: 0, cup: 0, shirt: 1, mask: 1, nodrone: 0, glove: 0, bin: 0, gift: 1, can: 0, bulb: 0, house: 1, sack: 0, tape: 0, barrier: 0 };
 
 /** Fill the list with every running hack. Returns how dark the city should go (0..1, the blackout) and the white-out (flashbang). */
 export function hackToys(L: FxList, v: HackStage, s: SimState): { dim: number; white: number } {
@@ -206,6 +206,17 @@ export function hackToys(L: FxList, v: HackStage, s: SimState): { dim: number; w
         break;
       case 'datatape': { // A cassette, green ones and zeroes raining out of it.
         const [px, py, z] = hold('tape', c, k, 1.3); for (let i = 0; i < 9; i++) { const u = loop(1000 + 160 * rnd(i, 3), rnd(i, 7)), q = ((i % 4) - 1.5) * 0.07; L.bit((i * 7 + Math.floor(now / 300)) % 3 ? 'one' : 'zero', px + RX * q, py + RY * q, z - 0.13 - u * 0.3, 0.05, c, k * Math.min(1, 5 * u, 3 * (1 - u)), 0, 0.8, 0.8); }
+        break;
+      }
+      case 'gatecrash': { // A small roadblock of your own, its two lamps blinking police blue in turn.
+        const [px, py, z] = hold('barrier', c, k, 1.15, 0, -0.07);
+        for (const d of [-1, 1]) L.bit('glow', px + RX * d * 0.12, py + RY * d * 0.12, z + 0.19, 0.17, c, k * (loop(700, d > 0 ? 0.5 : 0) < 0.5 ? 1 : 0.12), 0, 1, 1);
+        break;
+      }
+      case 'scapegoat': { // The target on you comes off and flies away to somebody else.
+        const u = Math.max(0, (burst - 0.4) / 0.6), [px, py] = side(0.4 + 2.6 * u * u, 0.3);
+        L.toy('target', px, py, g0 + 0.5 + 0.5 * Math.sin(u * 2.4), c, meK * Math.min(1, k / meK), u * 9, 1.9 * (1 - 0.6 * u), 0.1);
+        for (let i = 1; i < 5; i++) { const w = u - i * 0.07; if (w <= 0) break; const [qx, qy] = side(0.4 + 2.6 * w * w, 0.3); L.bit('crumb', qx, qy, g0 + 0.5 + 0.5 * Math.sin(w * 2.4), 0.03, c, k * (1 - i / 5), i, 1, 0.8); }
         break;
       }
       case 'implant': { // A cyan chip spins down into your chest.

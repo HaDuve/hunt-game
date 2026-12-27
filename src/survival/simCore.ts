@@ -5,6 +5,7 @@ import type { Hunter, LogEntry, LogKind, Mover, Npc, SimState, Toast } from './s
 import { CITY, District, EDGE } from './city';
 import { guestAt } from './guests';
 import { DIRS8, Grid, Pos, SCALE, dist, stepLength } from './world';
+import { BOSS, ROOKIE, type Rank } from './ranks';
 import { ROOF, roofsOf, seesAcross, type Roofs } from './roofs';
 import { vehicleAt, vehicleHides } from './traffic';
 import { within } from './places';
@@ -37,6 +38,8 @@ export const pick = <T>(s: SimState, a: T[]) => a[Math.floor(rand(s) * a.length)
 export const shuffled = <T>(s: SimState, xs: readonly T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export const hour = (tm: number) => Math.floor(tm / 60) % 24;
 export const dayOf = (tm: number) => Math.floor(tm / DAY) + 1;
+/** "06:40". */
+export const hhmm = (tm: number) => `${String(hour(tm)).padStart(2, '0')}:${String(Math.floor(tm % 60)).padStart(2, '0')}`;
 export const clock = (tm: number) => t('Day {0} · {1}:{2}', dayOf(tm), String(hour(tm)).padStart(2, '0'), String(Math.floor(tm % 60)).padStart(2, '0'));
 export const toast = (s: SimState, text: string, at?: Pos, who?: Toast['who'], say?: string) => {
   s.toasts.push({ t: s.t, text, at: at && { ...at }, who, say });
@@ -52,6 +55,11 @@ export const onRoof = (s: SimState) => (s.runner.z ?? 0) === 1;
 /** The grid you walk on now: the roofs while you're up there. */
 export const rgrid = (s: SimState): Grid => (onRoof(s) ? roofs(s).grid : grid(s));
 export const hz = (h: Hunter): 0 | 1 => h.z ?? 0;
+export const rankOf = (h: Hunter): Rank => h.rank ?? ROOKIE;
+/** The boss, wherever they are. */
+export const bossOf = (s: SimState) => s.hunters.find((h) => rankOf(h) === BOSS) ?? null;
+/** A speedhunt is on (speedHunt.ts): no road, metro or van leaves any district. Hunters still pass. */
+export const roadsShut = (s: SimState) => !!s.speed?.hunt;
 /** Whether someone at `p` (on level `pz`) has you in sight within `range` (from a roof a little further). */
 export function eyesOn(s: SimState, p: Pos, pz: 0 | 1 = 0, range = Infinity): boolean {
   const r = s.runner, rz = r.z ?? 0;

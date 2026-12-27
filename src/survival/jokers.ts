@@ -31,7 +31,9 @@ export type Joker =
   // Parkour.
   | 'gloves' | 'dronejam' | 'springs'
   // Level-ups.
-  | 'datatape' | 'focus' | 'coin' | 'implant';
+  | 'datatape' | 'focus' | 'coin' | 'implant'
+  // Speedhunts.
+  | 'gatecrash' | 'scapegoat';
 
 /** `short`: the card's one-liner. `mins`: how long a timed joker lasts (game minutes); timed ones show in the HUD. */
 export type JokerDef = { icon: string; name: string; short: string; text: string; group: JokerGroup; tag: Tag; rarity: Rarity; mins?: number };
@@ -74,13 +76,19 @@ export const JOKER_DEFS: Record<Joker, JokerDef> = localize({
   datatape: { icon: '📼', name: JOKER_NAME.datatape, short: 'XP, right now', text: 'Street XP worth most of a level, right now.', group: 'level', tag: 'tech', rarity: 0 },
   focus: { icon: '🧠', name: JOKER_NAME.focus, short: 'Double XP for 2 h', text: 'For 2 h every XP gain counts double.', group: 'level', tag: 'tech', rarity: 1, mins: 120 },
   coin: { icon: '🍀', name: JOKER_NAME.coin, short: '+3 Luck for 4 h', text: 'For 4 h you have 3 more Luck: rarer finds and rarer implants.', group: 'level', tag: 'tech', rarity: 1, mins: 240 },
+  gatecrash: { icon: '🛂', name: JOKER_NAME.gatecrash, short: 'Pass every roadblock', text: 'In a speedhunt: for 1 h roadblocks, metro and vans let you through. The next ping still finds you, and all hunters follow.', group: 'chase', tag: 'runner', rarity: 1, mins: 60 },
+  scapegoat: { icon: '🎯', name: JOKER_NAME.scapegoat, short: 'They hunt someone else', text: 'In a speedhunt: tells you who it is after. If it is you, it hunts another hacker instead.', group: 'hide', tag: 'ghost', rarity: 2 },
   implant: { icon: '💠', name: JOKER_NAME.implant, short: 'An implant pick, epic+', text: 'An implant pick right now, epic or better.', group: 'level', tag: 'tech', rarity: 3 },
 });
 
 /** Every joker, in table order (names live in names.ts, decision 178). */
 export const ALL_JOKERS = Object.keys(JOKER_DEFS) as Joker[];
+/** The hacks against a speedhunt: in the pool once one has got you (meta.ts `speedKit`). */
+export const SPEED_JOKERS: Joker[] = ['gatecrash', 'scapegoat'];
 /** The random pool for the starting joker, drafts and finds. The safehouse only comes with its perk. */
-export const JOKERS: Joker[] = ALL_JOKERS.filter((j) => j !== 'safehouse');
+export const JOKERS: Joker[] = ALL_JOKERS.filter((j) => j !== 'safehouse' && !SPEED_JOKERS.includes(j));
+/** The hacks this run can turn up. */
+export const hackPool = (setup: { speedKit?: boolean }): Joker[] => (setup.speedKit ? [...JOKERS, ...SPEED_JOKERS] : JOKERS);
 /** The starting joker comes from the first seven only: a fresh run opens the way it always has. */
 export const START_JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan', 'regen'];
 export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = JOKER_DEFS;

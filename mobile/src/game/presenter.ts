@@ -3,7 +3,7 @@
 // that goes with them. Game runs it each frame and reads its state for the screen; it never changes a rule. Sound comes
 // in through `SoundPort` (the audio module in the game, a fake in tests), so all of it is unit-tested on a bare sim.
 import { CAT } from '../../../src/survival/names';
-import { beatMeaning, type Meaning } from '../ui/slamPlan';
+import { beatMeaning, twoLines, type Meaning } from '../ui/slamPlan';
 import { RADIO_EARSHOT, RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { callsign } from '../../../src/survival/radioLook';
 import { toastCue } from './cues';
@@ -18,6 +18,7 @@ import { nearFlock } from '../../../src/survival/pigeons';
 import { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, type DayCard } from './dayGoal';
 import { anims } from '../../../src/survival/figure';
 import { BUBBLE_FADE, Bubble, View, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
+import { hhmm } from '../../../src/survival/simCore';
 import { N_, t, untranslate } from '../../../src/survival/i18n';
 
 /** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. Your own scanner switching on is no hunter's word. */
@@ -29,8 +30,9 @@ export const POP_MS = 1100;
 /** Gains inside this many ms of each other climb the chime's ladder. */
 export const LADDER_MS = 2600;
 export const HIT_STOP_MS = 200, CLOSE_SLOW_MS = 650;
-/** How long a headline holds the slot under the status bar (ms): one line, the escape with its second line, or the big plate. */
+/** How long a headline holds the slot under the status bar (ms): one line, one with a second line, or the big plate. */
 export const HEAD_MS = { line: 1600, lost: 2500, big: 2400 } as const;
+export const headMs = (b: { kind: string; big: boolean }) => (b.big ? HEAD_MS.big : twoLines(b.kind) ? HEAD_MS.lost : HEAD_MS.line);
 /** `pips`: progress drawn as marks (n of `of` done, the newest one lit) instead of spelt out. `big`: the large plate, for the
  *  few moments that turn the run (every shard found, the lockdown, an ending); all others are one line in the slot. */
 export type Beat = { id: number; kind: string; big: boolean; meaning: Meaning; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
@@ -69,7 +71,7 @@ export interface PresenterHost {
   levelUp(level: number, bonus: boolean, now: number): boolean;
 }
 
-type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number };
+type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number; /** The speedhunt's pings so far; null while none is on. */ hunt: number | null };
 
 /** How long the metro's rolling sound lasts (audio.ts `rails`). */
 const RAILS_MS = 1800;
@@ -224,7 +226,7 @@ export class Presenter {
     if (s.result) return 'off';
     if (here.some((h) => h.mode === 'chase')) return 'chase';
     if (r.sleep) return 'sleep';
-    if (here.some((h) => h.mode === 'investigate' || h.suspicion >= 40) || s.ping.warned) return 'tension';
+    if (here.some((h) => h.mode === 'investigate' || h.suspicion >= 40) || s.ping.warned || s.speed?.hunt) return 'tension';
     // Quiet moments sound quiet (QA feedback): sitting, relaxing or waiting on a wash softens the score.
     if (r.hiding || r.idle || ['i', 'c', 'l', 'y', 'z'].includes(grid(s).cellAt(r.pos) as string)) return 'hidden';
     const h = hour(s.t);
@@ -304,7 +306,7 @@ export class Presenter {
   private endBeat() { this.beat = null; this.beatUntil = 0; this.host.emit(); }
   private showBeat(b: Beat) {
     this.beat = b;
-    this.beatUntil = this.host.s.result ? 0 : this.now + (b.big ? HEAD_MS.big : b.kind === 'lost' ? HEAD_MS.lost : HEAD_MS.line);
+    this.beatUntil = this.host.s.result ? 0 : this.now + headMs(b);
     this.host.emit();
   }
 
@@ -341,7 +343,7 @@ export class Presenter {
     const s = this.host.s;
     this.now = now;
     const day = dayOf(s.t), chasing = huntersHere(s).some((h) => h.mode === 'chase') && !s.result;
-    const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0 };
+    const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0, hunt: s.speed?.hunt?.used ?? null };
     this.movementSound(now);
     this.snd.lidRain(s.runner.hiding && !s.travel && !s.result && !this.host.paused() ? weatherAt(s.t).rain : 0);
     if (!this.host.cine && !s.result) this.snd.music(this.musicFor(), s.wanted);
@@ -366,6 +368,11 @@ export class Presenter {
     // A ping that hit your decoy is good news: no red (hacking audit, 5).
     if (p.ping !== o.ping && p.ping && s.ping.last?.decoy) { this.pulseFx('good'); this.snd.radar(); this.snd.chime([784, 1175]); this.snd.buzz([15, 30, 15]); }
     else if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
+    // A speedhunt: everybody hears it start, and hears each of its pings, whoever it is after.
+    if (p.hunt !== null && o.hunt === null) {
+      this.beatCard('speedhunt', '', t('SPEEDHUNT'), t('Every way out is shut till {0}', hhmm(s.speed!.hunt!.until)));
+      this.pulseFx('spot'); this.snd.alarm(); this.snd.boom(0.6); this.snd.buzz([60, 40, 60, 40, 60]);
+    } else if (p.hunt !== null && p.hunt > o.hunt!) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
     for (const e of s.log.slice(o.log)) {
       if (e.kind === 'escaped') { const gr = e.grade === undefined ? '' : ['C', 'B', 'A', 'S'][e.grade]; const xp = s.rpg?.fx.filter((x) => x.n > this.fxSeen && x.kind === 'grade').pop()?.v; this.beatCard('lost', gr ? (xp ? t('Grade {0} +{1}', gr, xp) : t('Grade {0}', gr)) : t('Out of sight'), t('LOST THEM'), e.mins ? t('{0} min on the run', e.mins) : ''); this.lostUntil = now + HEAD_MS.lost; this.snd.chase(false); this.snd.relief(); if ((e.grade ?? 0) >= 2) this.snd.chime([659, 784, 988, 1319]); }
       if (e.kind === 'rival') {

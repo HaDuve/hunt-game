@@ -10,6 +10,7 @@ import {
 } from './sim';
 import { markOf, takeStep } from './flow';
 import { bagSpots } from './laundry';
+import { roadsShut } from './simCore';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
 import { Pos, centre, dist } from './world';
@@ -249,8 +250,11 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     return;
   }
   // Pings: plant a decoy and move off when warned; steer clear of the red circle after.
-  if (s.ping.warned && m.pingSeen !== s.ping.next) {
-    m.pingSeen = s.ping.next;
+  // A speedhunt's pings give no warning: they move off after each.
+  const sh = s.speed?.hunt, pinged = sh && sh.used ? -sh.since - sh.used / 10 : s.ping.warned ? s.ping.next : null;
+  if (sh) use('scapegoat');
+  if (pinged !== null && m.pingSeen !== pinged) {
+    m.pingSeen = pinged;
     use('decoy');
     // Move off, away from hunters we know about.
     const hs = [...m.lastSeen.values()].map((h) => h.pos);
@@ -355,7 +359,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   }
   // Travel: to the exit district once we have the clues, or to where clues are rumoured.
   // No rumour yet (decision 129): after reading the board and some time here, try a neighbouring district.
-  if (want !== d && !night && s.t - m.arrivedAt > 20) {
+  // Not in a speedhunt: every way out is shut.
+  if (want !== d && !night && !roadsShut(s) && s.t - m.arrivedAt > 20) {
     if (busyWith('travel')) return;
     const here = CITY[d];
     const lifter = nearest(r.pos, people.filter((p) => p.affinity >= 2 && (p.bigAt ?? 0) <= s.t && p.role !== 'cleaner' && !p.staff && !p.fixer && willing(s, p) && dist(p.pos, r.pos) < 25));

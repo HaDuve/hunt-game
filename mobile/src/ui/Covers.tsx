@@ -7,6 +7,8 @@ import { Platform, Pressable, ScrollView, type ScrollViewInstance, Text, TextInp
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
+import { JOKER_DEFS, SPEED_JOKERS } from '../../../src/survival/jokers';
+import { SKILLS as IMPLANTS, SPEED_IMPLANTS } from '../../../src/survival/rpg';
 import { ALIAS_MAX, Appearance, ContactRec, HOODS, LEAKS, PERKS, PerkKey, RANKS, TRAITS, Trait, featBest, featText, lockedPerks, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import { HACKERS } from '../../../src/survival/cast';
 import { HABITS, SKILLS, topHabit, type CorpSkill, type Reads } from '../../../src/survival/ranks';
@@ -1005,7 +1007,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
     const s = x.spoils, m = x.meta, cards = s ? s.cards : m.offer?.cards ?? [];
     return {
       slot: !!s?.settled.slot, slots: m.slots, all: !lockedPerks(m).length && m.unlocked.length >= KINDS.length, free: s?.settled.got.length ?? 0, hasOffer: !!m.offer, picks: m.offer?.picks ?? 0,
-      nem: s?.settled.nemesis ?? null, contacts: s?.settled.contacts ?? [], corpSkill: s?.settled.corpSkill ?? null,
+      nem: s?.settled.nemesis ?? null, contacts: s?.settled.contacts ?? [], corpSkill: s?.settled.corpSkill ?? null, speedKit: !!s?.settled.speedKit,
       cards: cards.map((c) => ({ c, info: rewardInfo(c), got: !!s?.got.includes(c), gone: !s?.got.includes(c) && (!m.offer || !m.offer.cards.includes(c)) })),
     };
   });
@@ -1052,6 +1054,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
           {/* What is yours without a pick comes first. */}
           {sp.free ? <Animated.Text accessibilityRole="header" style={[type.title('xl'), fadeIn(250)]}>{sp.cards[0].c.kind === 'perk' ? t('New {0}', CAT.perk.one) : t('New turf')}</Animated.Text> : null}
           {tiles.slice(0, sp.free)}
+          {sp.speedKit ? <SpeedKit /> : null}
           {pick ? (
             <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(10) }, DOLL ? { alignSelf: 'flex-start', paddingVertical: u(7), paddingLeft: u(8), paddingRight: u(16), borderRadius: u(r.pill), backgroundColor: DP.plum, borderWidth: 2, borderColor: DP.ink } : null, fadeIn(250)]}>
               {/* Owner request (decision 152): make it plain that this is your turn to take a bonus. */}
@@ -1064,7 +1067,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
           {pick?.sub ? <Animated.Text style={[type.body('md'), fadeIn(250)]}>{pick.sub}</Animated.Text> : null}
           {tiles.slice(sp.free)}
         </View>
-      ) : sp.all ? (
+      ) : sp.speedKit ? <SpeedKit /> : sp.all ? (
         <View accessible accessibilityLabel={t('Every district and {0} unlocked', CAT.perk.one)} style={{ gap: u(8) }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}><Icon e="map" size="sm" color={T.amber} /><Pips n={KINDS.length} of={KINDS.length} color={T.amber} size={7} gap={3} square /></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}><Icon e="star" size="sm" color={T.amber} /><Pips n={Object.keys(PERKS).length} of={Object.keys(PERKS).length} color={T.amber} size={7} gap={3} square /></View>
@@ -1089,6 +1092,24 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
         </View>
       ) : null}
     </CoverScroll>
+  );
+}
+/** A speedhunt got you: the hacks and implants against one, on offer from your next run on. */
+function SpeedKit() {
+  const kit = [...SPEED_JOKERS.map((j) => ({ key: j as string, icon: JOKER_DEFS[j].icon, name: JOKER_DEFS[j].name, text: JOKER_DEFS[j].short })), ...SPEED_IMPLANTS.map((k) => ({ key: k as string, icon: IMPLANTS[k].icon, name: IMPLANTS[k].name, text: IMPLANTS[k].text(1) }))];
+  return (
+    <Animated.View style={[fadeIn(400), { gap: u(9), padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.amber}55`, backgroundColor: A.sheet(0.9) }]}>
+      <View style={{ gap: u(2) }}>
+        <Text accessibilityRole="header" style={type.title('lg')}>{t('Next time you are ready')}</Text>
+        <Text style={type.body('sm')}>{t('From now on you can find these against a speedhunt.')}</Text>
+      </View>
+      {kit.map((x) => (
+        <View key={x.key} accessible accessibilityLabel={`${x.name}. ${x.text}`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
+          <View style={{ width: u(34), height: u(34), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.amber}18` }}><Icon e={x.icon} size="lg" color={T.amber} /></View>
+          <View style={{ flex: 1 }}><Text style={font('md', '800')}>{x.name}</Text><Text style={type.body('sm')}>{x.text}</Text></View>
+        </View>
+      ))}
+    </Animated.View>
   );
 }
 export { shake };

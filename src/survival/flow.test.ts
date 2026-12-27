@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { setLang } from './i18n';
 import { caughtStep, chatNow, flowOf, leaveMark, loopStep, markOf, takeStep, talkMark, type Thing } from './flow';
 import { CITY } from './city';
-import { boardStage, checkStage, hackPool, useJoker, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
+import { boardStage, checkStage, hacksOnOffer, useJoker, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
 import { BOSS } from './ranks';
 import { type Pos, dist } from './world';
 
@@ -265,8 +265,8 @@ describe('the metro runs in a circle', () => {
       expect(s.travel).toBeNull(); expect(s.leads).toEqual([]); expect(s.ticket).toBe(true); expect(stopsCarried(s)).toBe(0);
     });
     it('is never handed to somebody with a pass, and never wasted by them', () => {
-      const s = calm(9); expect(hackPool(s)).toContain('ticket');
-      s.perks = ['transit']; expect(hackPool(s)).not.toContain('ticket');
+      const s = calm(9); expect(hacksOnOffer(s)).toContain('ticket');
+      s.perks = ['transit']; expect(hacksOnOffer(s)).not.toContain('ticket');
       forge(s); expect(s.jokers).toEqual(['ticket']); expect(s.buffs?.ticket).toBeUndefined();
     });
   });

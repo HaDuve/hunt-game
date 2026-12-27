@@ -9,9 +9,9 @@ import { Icon } from './Icon';
 import { beat as beatAnim, binShort, dayIn, goalsIn, headIn, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted, spottedStill } from './anim';
 import Portrait from './Portrait';
 import { Slam } from './Slam';
-import { beatMeaning, MEANING_TOKEN } from './slamPlan';
+import { beatMeaning, MEANING_TOKEN, twoLines } from './slamPlan';
 import type { Appearance } from '../../../src/survival/meta';
-import { DAY_GOALS_MS, DAY_HEAD_MS, HEAD_MS, type Beat, type DayCard } from '../game/game';
+import { DAY_GOALS_MS, DAY_HEAD_MS, headMs, type Beat, type DayCard } from '../game/game';
 import type { LaneLine } from '../game/lane';
 import { POP_TONE } from './Rewards';
 import { readable } from './readable';
@@ -213,16 +213,16 @@ function LaneLines({ lines, top, reduced }: { lines: LaneLine[]; top: number; re
   );
 }
 /** A headline in the same slot: one line, no taller than a thumb. Its second line stands beside it where the screen is wide;
- *  only an escape, when you have time to read, keeps it under the title. */
+ *  an escape and a speedhunt (slamPlan.ts twoLines) stay longer and keep it under the title. */
 function Headline({ b, top }: { b: Beat; top: number }) {
-  const slot = useSlot(top), wide = useViewport().width >= 700, color = T[MEANING_TOKEN[b.meaning]], under = b.kind === 'lost';
+  const slot = useSlot(top), wide = useViewport().width >= 700, color = T[MEANING_TOKEN[b.meaning]], under = twoLines(b.kind);
   // An escape says its grade and XP too: nothing repeats them beside it (chase audit).
   const words = under ? [b.kicker, b.sub].filter(Boolean).join(' · ') : b.sub;
   const sub = words ? <Text numberOfLines={1} style={font('md', '700', { color: T.ink, flexShrink: 1 })}>{words}</Text> : null;
   // Set for the English word; a longer one shrinks so it stays on one line at 360 points.
   const size = Math.min(28, Math.round(28 * 15 / Math.max(15, b.title.length + (b.pips ? 7 : 0))));
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top, alignItems: 'center', opacity: 0 }, headIn(b.kind === 'lost' ? HEAD_MS.lost : HEAD_MS.line)]}>
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top, alignItems: 'center', opacity: 0 }, headIn(headMs(b))]}>
       <View onLayout={slot} accessibilityLabel={words ? `${b.title}. ${words}` : b.title} style={[{ minHeight: u(under ? 64 : HEAD_H - 8), maxWidth: '96%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(18), borderRadius: u(16), backgroundColor: A.bg(0.93), borderWidth: 2, borderColor: color, boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12) }}>
           <Slam text={b.title} meaning={b.meaning} size={size} spacing={0.5} />

@@ -54,6 +54,9 @@ export const JOKER_NAME: Record<Joker, string> = {
   focus: 'focus.exe',
   coin: 'rng.exe',
   implant: 'proto.exe',
+  // Against the speedhunt (speedHunt.ts): in the pool once one has got you.
+  gatecrash: 'gatecrash.exe',
+  scapegoat: 'scapegoat.exe',
 };
 /** Mod names (was perk names): hardware and stims. */
 export const PERK_NAME: Record<PerkKey, string> = localize({
@@ -68,6 +71,7 @@ export const PERK_NAME: Record<PerkKey, string> = localize({
   transit: 'Cloned pass',
   hobo: 'Hobo',
   speedhack: 'Speed hacker',
+  bosstap: 'Boss channel',
 });
 /** Implant names (was skill names): chrome in your body. */
 export const SKILL_NAME: Record<SkillKey, string> = localize({
@@ -104,6 +108,7 @@ export const SKILL_NAME: Record<SkillKey, string> = localize({
   synthgut: 'Synth-gut',
   mirrorn: 'Mirror neurons',
   policeband: 'Police-band ear',
+  secondheart: 'Second heart',
   // Epic:
   camo: 'Optic camo',
   reflex: 'Reflex booster',
@@ -112,6 +117,7 @@ export const SKILL_NAME: Record<SkillKey, string> = localize({
   chameleon: 'Chameleon weave',
   kingpin: 'Street-king aura',
   echo: 'Ghost echo',
+  faraday: 'Faraday skin',
   // Legendary:
   nullsig: 'Null signal',
   phantom: 'Phantom skin',
