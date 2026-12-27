@@ -221,6 +221,8 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
   it('a right click never climbs out of a dumpster for you', () => {
     const { pt } = atBin();
     g.s.runner.needs.hunger = 100;
+    // The mark goes from search to hide: past the guard on a step that just changed.
+    clk.advance(200, g); g.hover(pt); clk.advance(STEP_GUARD_MS + 100, g);
     right(pt); clk.advance(4000, g);
     expect(g.s.runner.hiding).toBeTruthy();
     g.s.runner.needs.hunger = 100;

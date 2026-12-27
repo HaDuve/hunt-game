@@ -361,7 +361,7 @@ function NameSign({ name, x, y, max, left }: { name: string; x: number; y: numbe
     </G>
   );
 }
-/** How a locked perk is earned: each comes from surviving (or not) a kind of catch (SCAR). */
+/** What brings a locked perk up for sure: the catch it answers (SCAR). The rest are dealt by chance: no hint. */
 const SCAR_WHY: Record<string, string> = localize({
   hacker: 'caught in your hoodie', redhanded: 'caught doing something odd', dumpster: 'caught in a dumpster', ping: 'caught off a ping', wanted: 'caught while wanted',
   outrun: 'run down in a chase', slow: 'caught too slow', surrounded: 'surrounded', asleep: 'caught asleep', ratted: 'ratted out by a local', traced: 'followed across districts',
@@ -369,7 +369,7 @@ const SCAR_WHY: Record<string, string> = localize({
 });
 function unlockHint(k: PerkKey) {
   const why = Object.entries(SCAR).filter(([, p]) => p === k).map(([c]) => SCAR_WHY[c] ?? c);
-  return why.length ? t('Learned the hard way: after being {0}.', why.slice(0, 2).join(t(' or '))) : t('Earned in a later run.');
+  return why.length ? t('Comes up after being {0}.', why.slice(0, 2).join(t(' or '))) : null;
 }
 /** A new alias deciphers itself: random glyphs settle into the name, left to right (~300 ms). */
 function Scramble({ text }: { text: string }) {
@@ -556,13 +556,14 @@ function LockedMods({ maxWidth }: { maxWidth: number }) {
       <Animated.View style={[panel, slideIn, { maxHeight: u(height - 40), overflow: 'hidden' }]}>
         <View style={{ padding: u(16), paddingBottom: u(8) }}><SheetHead title={t('{0} locked', locked.length)} icon="lock" right={<CloseBtn onPress={() => g.showLocks(false)} />} /></View>
         <ScrollView contentContainerStyle={{ padding: u(16), paddingTop: u(4), gap: u(12) }}>
+          <Text style={type.body('md')}>{t('You earn {0} by ending runs, caught or not.', CAT.perk.many)}</Text>
           {locked.map((k) => (
             <View key={k} accessible style={{ flexDirection: 'row', gap: u(12), alignItems: 'center' }}>
               <Icon e={PERKS[k].icon} size="xxl" color={T.ink2} />
               <View style={{ flex: 1, gap: u(2) }}>
                 <Text style={type.label('base')}>{PERKS[k].name}</Text>
                 <IconText style={type.body('md') as never}>{PERKS[k].text}</IconText>
-                <Text style={font('sm', '600', { color: T.amber })}>{unlockHint(k)}</Text>
+                {unlockHint(k) ? <Text style={font('sm', '600', { color: T.amber })}>{unlockHint(k)}</Text> : null}
               </View>
             </View>
           ))}
