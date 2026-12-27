@@ -4,7 +4,7 @@
 // Cycles back to sim.ts are `import type` only.
 import type { Hunter, SimState } from './sim';
 import { GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, dayOf, district, grid, huntersHere, inChase, note, roadsShut, roofs, step, toast, walk } from './simCore';
-import { HOODS } from './meta';
+import { HOODS, hardcore } from './meta';
 import { CITY, GATES, SUBWAY, Side, gateArrival, gateAt } from './city';
 import { pocketEnd, wayIn } from './transit';
 import { Pos, SCALE, centre, dist, eq } from './world';
@@ -31,7 +31,9 @@ const SPEED_CATCH = 0.08;
 /** What the other hackers and the hunters after them say on your streets (decision 154). Picks never roll the game's dice. */
 export const CHATTER = localize({
   /** On GO, one each as the crew pulls apart. */
-  part: ['Split!', "Don't look back.", 'See you outside.', 'Make them chase me.', 'Go, go!', 'Stay off the main roads.', 'Ditch the hoodie, first chance.', 'Ask for water. People share.', "Don't call me. Ever.", 'Prove the forecast wrong!', 'Phones off. Now.', 'See you on the other side.'],
+  part: ['Split!', "Don't look back.", 'See you outside.', 'Make them chase me.', 'Go, go!', "Don't call me. Ever.", 'Prove the forecast wrong!', 'Phones off. Now.', 'See you on the other side.'],
+  /** Parting lines that tell you how to play: not in a hardcore run, which gives no hints. */
+  partTips: ['Stay off the main roads.', 'Ditch the hoodie, first chance.', 'Ask for water. People share.'],
   partCrew: ['Like old times. Go!', 'Same plan. Split!', 'See you outside.', 'Same corners as last time?', 'They never learn. Go!', 'Try not to get caught this time.'],
   /** A hacker the ping just lit up, bolting with hunters after them. */
   pinged: ['This way, suits!', 'Catch me if you can!', 'Not today!', 'Keep up!', 'They pinged me!', 'Scanner found me. Gotta go!', "Can't catch what you can't keep up with!", "Don't believe the forecast!"],
@@ -236,7 +238,7 @@ export function runBodies(s: SimState, dt: number) {
       b.hold = false; b.path = g.path(b.pos, b.exit); b.sayAt = s.t + x.id * BODY.say;
     }
     if (b.sayAt !== undefined && s.t >= b.sayAt) {
-      const ls = x.crew ? CHATTER.partCrew : CHATTER.part;
+      const ls = x.crew ? CHATTER.partCrew : hardcore(s) ? CHATTER.part : [...CHATTER.part, ...CHATTER.partTips];
       toast(s, '', b.pos, { kind: 'rival', id: x.id }, ls[(s.rng0 + x.id) % ls.length]);
       b.sayAt = undefined;
     }
