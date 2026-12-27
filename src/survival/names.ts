@@ -13,7 +13,7 @@ import { localize } from './i18n';
 export type ItemCat = 'joker' | 'perk' | 'skill';
 /** Each system's words: singular, plural, and the drawn glyph and lead emoji that mark it (icons.ts). */
 export const CAT: Record<ItemCat, { one: string; many: string; One: string; Many: string; emoji: string; glyph: string; blurb: string }> = localize({
-  joker: { one: 'hack', many: 'hacks', One: 'Hack', Many: 'Hacks', emoji: '💽', glyph: 'hack', blurb: 'One-shot exploits on your deck, burned when you run them. Every shard loads a new one.' },
+  joker: { one: 'hack', many: 'hacks', One: 'Hack', Many: 'Hacks', emoji: '💽', glyph: 'hack', blurb: 'One-shot exploits on your deck. Each takes 5 seconds to upload, runs once and burns. Every shard loads a new one.' },
   perk: { one: 'mod', many: 'mods', One: 'Mod', Many: 'Mods', emoji: '🔩', glyph: 'mod', blurb: 'Gear, stims and chips you slot before a run. Swap them between runs.' },
   skill: { one: 'implant', many: 'implants', One: 'Implant', Many: 'Implants', emoji: '🦾', glyph: 'implant', blurb: 'Chrome installed at each level-up. Yours for the rest of the run.' },
 });

@@ -16,7 +16,7 @@ Display names only. Every id, save key and code name stays the same (`joker`, `p
 |---|---|
 | Jokers / joker | Hacks / hack |
 | hand ("Your hand 2/3") | deck ("Your deck 2/3") |
-| Play X / Take X | Run X / Load X |
+| Play X / Take X | Upload X hacks (each runs once it has landed) / Load X |
 | "added to your hand" | "loaded on your deck" |
 | Perks / perk slot | Mods / mod slot |
 | skill / "pick a skill" / SKILL PICK | implant / "pick an implant" / IMPLANT PICK |

@@ -8,9 +8,9 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-
 import { CITY } from '../../../src/survival/city';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
-import { JOKER_INFO, dayOf, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, inkOn, rivalColour } from '../../../src/survival/sim';
+import { JOKER_INFO, dayOf, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
 import { type Game } from '../game/game';
-import { JOKER_DEFS, JOKER_GROUPS, type Joker } from '../../../src/survival/jokers';
+import { JOKER_DEFS, JOKER_GROUPS } from '../../../src/survival/jokers';
 import { RARITY } from '../../../src/survival/rpg';
 /** A hack card's rarity line: common, rare, epic, legendary (same tones as the level-up cards). */
 const HACK_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
@@ -56,11 +56,11 @@ const RoundX = ({ onPress, label = t('Close') }: { onPress: () => void; label?: 
 
 /** A phone on its side: the new hacks and your deck sit side by side, and the buttons share a row. */
 const SHORT = 560;
-/** Joker overlay (decision 71): pauses the game and lays out your hand; tap a card to read it, confirm to play. The cards
- *  scroll if they must; the buttons under them always show. */
+/** Joker overlay (decision 71): pauses the game and lays out your hand; tap the hacks to upload in the order
+ *  they should run, tap one again to take it out (decision 272). The cards scroll if they must; the buttons always show. */
 export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: number; height: number }) {
   const g = useGameObj();
-  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, skip: x.canSkip(), burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)), live: x.s.jokers.map((k) => jokerRunning(x.s, k)) } : null);
+  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, up: x.jUp, now: x.s.upload ? { i: x.s.jokers.indexOf(x.s.upload.queue[0]), sec: Math.ceil(x.s.upload.left) } : null, skip: x.canSkip(), burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)), live: x.s.jokers.map((k) => jokerRunning(x.s, k)) } : null);
   // A full deck asks which hack the new one replaces (decision 215): the ring goes down to your deck, and stays there until
   // you pick one or go back to the new hacks.
   const swap = j?.sel?.swap, open = !!j;
@@ -70,13 +70,17 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
   if (!j) return null;
   const sel = j.sel && (j.sel.kind === 'draft' ? j.draft?.[j.sel.i] : j.hand[j.sel.i]);
   const pk = peek && (peek.kind === 'draft' ? j.draft?.[peek.i] : j.hand[peek.i]);
-  const info = pk ? JOKER_INFO[pk] : sel ? JOKER_INFO[sel] : null;
+  const shown = pk || sel || null, info = shown ? JOKER_INFO[shown] : null;
+  // Loading or replacing a hack is one pick; everything else on this sheet is about what to upload.
+  const loading = swap !== undefined || j.sel?.kind === 'draft', n = j.up.length;
   const card = (k: (typeof j.hand)[number], kind: 'hand' | 'draft', i: number) => {
     const picked = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k], wait = kind === 'hand' && swap === undefined ? j.wait[i] : 0;
     // While you replace one: the new hack stays lit, the old one that goes is red.
-    const goes = picked && swap !== undefined, on = picked || (kind === 'draft' && swap === i), tone = goes ? T.danger : T.amber;
+    const pick = kind === 'hand' && swap === undefined, nth = pick ? j.up.indexOf(i) + 1 : 0;
+    const goes = picked && swap !== undefined, on = pick ? nth > 0 : picked || (kind === 'draft' && swap === i), tone = goes ? T.danger : T.amber;
+    const press = () => (pick ? g.toggleUpload(i) : g.selectJoker(kind, i));
     return (
-      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={`${inf.name}, ${RARITY[JOKER_DEFS[k].rarity].name}`} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={picked} noFocus={kind === 'draft' && swap !== undefined} onFocusPad={() => { if (!picked) g.selectJoker(kind, i); }} padLocked={!!wait} padPress={() => { g.selectJoker(kind, i); g.confirmJoker(); }} sound="none"
+      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={`${inf.name}, ${RARITY[JOKER_DEFS[k].rarity].name}${nth ? `, ${t('number {0} to upload', nth)}` : ''}`} accessibilityState={{ selected: on }} onPress={press} autoFocus={picked || (!j.sel && i === 0)} noFocus={kind === 'draft' && swap !== undefined} onFocusPad={() => { setPeek(null); if (!picked) g.selectJoker(kind, i); }} padLocked={!!wait} padPress={() => { press(); if (!pick) g.confirmJoker(); }} sound="none"
         onHoverIn={() => setPeek({ kind, i })} onHoverOut={() => setPeek((p) => (p && p.kind === kind && p.i === i ? null : p))}
         style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(100), borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
           on ? { backgroundColor: `${tone}14`, borderColor: tone, transform: [{ translateY: u(-4) }], boxShadow: `0 10px 24px ${A.black(0.45)}, 0 0 0 1px ${tone}33` }
@@ -85,7 +89,8 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
         <View pointerEvents="none" style={{ position: 'absolute', left: u(14), right: u(14), top: 0, height: u(4), borderBottomLeftRadius: u(4), borderBottomRightRadius: u(4), backgroundColor: HACK_TONE[JOKER_DEFS[k].rarity] }} />
         <View style={DOLL ? token(46, on ? tone : undefined) : { width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${tone}26` : `${tone}12`, borderWidth: 1, borderColor: `${tone}${on ? '99' : '44'}` }}><Icon e={inf.icon} size="xl" color={tone} /></View>
         <Text style={word('sm', '800', { textAlign: 'center', lineHeight: u(13.5) })}>{inf.name}</Text>
-        <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{JOKER_DEFS[k].short}</Text>
+        <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{nth && j.now?.i === i ? t('Uploading · {0} s', j.now.sec) : JOKER_DEFS[k].short}</Text>
+        {nth ? <Order n={nth} /> : null}
         {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? t('RUNNING') : fmtLeft(wait)}</Text></View> : null}
       </Press>
     );
@@ -97,12 +102,13 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
   const mini = (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(8) }}>
       {j.hand.map((k, i) => {
-        const on = j.sel?.kind === 'hand' && j.sel.i === i;
+        const nth = j.up.indexOf(i) + 1, on = nth > 0;
         return (
-          <Press key={i} accessibilityRole="button" accessibilityLabel={JOKER_INFO[k].name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker('hand', i)} onFocusPad={() => { if (!on) g.selectJoker('hand', i); }} sound="none"
+          <Press key={i} accessibilityRole="button" accessibilityLabel={nth ? `${JOKER_INFO[k].name}, ${t('number {0} to upload', nth)}` : JOKER_INFO[k].name} accessibilityState={{ selected: on }} onPress={() => g.toggleUpload(i)} onFocusPad={() => setPeek({ kind: 'hand', i })} sound="none"
             onHoverIn={() => setPeek({ kind: 'hand', i })} onHoverOut={() => setPeek((p) => (p && p.kind === 'hand' && p.i === i ? null : p))}
             style={[{ cursor: 'pointer' } as never, { width: ut(TOUCH), height: ut(TOUCH), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: on ? T.amber : HACK_TONE[JOKER_DEFS[k].rarity], backgroundColor: on ? `${T.amber}22` : T.well, opacity: j.wait[i] ? 0.5 : 1 }]}>
             <Icon e={JOKER_INFO[k].icon} size="lg" color={on ? T.amber : T.ink} />
+            {nth ? <Order n={nth} /> : null}
           </Press>
         );
       })}
@@ -136,22 +142,22 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
         {empty.length && !j.draft ? <Text style={font('sm', '600', { color: T.muted })}>{t('Shards load a {0}', CAT.joker.one)}</Text> : null}
         </View>
         </View>
-        {info && sel ? (
-            <View style={{ flexDirection: 'row', gap: u(12), alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12), ...(DOLL ? { ...well(HR.key), borderWidth: 0 } : null) }}>
+        {info && shown ? (
+            <View style={[{ flexDirection: 'row', gap: u(12), alignItems: 'center', minHeight: u(INFO_H), backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12) }, DOLL ? { ...well(HR.key), borderWidth: 0 } : null]}>
               <Icon e={info.icon} size="xxl" color={T.amber} />
-              <View style={{ flex: 1 }}><Text style={font('sm', '700', { color: HACK_TONE[JOKER_DEFS[(pk || sel) as Joker].rarity] })}>{`${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name} · ${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{swap !== undefined && !pk ? t('{0} takes its place.', JOKER_INFO[j.draft![swap]].name) : j.burner ? t('Recompiles 6 h after its effect ends.') : t('Burned when you run it.')}</Text></Text></View>
+              <View style={{ flex: 1 }}><Text style={font('sm', '700', { color: HACK_TONE[JOKER_DEFS[shown].rarity] })}><Text style={{ color: T.ink }}>{info.name}</Text>{` · ${RARITY[JOKER_DEFS[shown].rarity].name} · ${JOKER_GROUPS[JOKER_DEFS[shown].group].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{swap !== undefined && !pk ? t('{0} takes its place.', JOKER_INFO[j.draft![swap]].name) : j.burner ? t('Recompiles 6 h after its effect ends.') : t('Burned when you run it.')}</Text></Text></View>
             </View>
+        ) : j.hand.length ? (
+            // Nothing read yet: the room its text will need is already there, so the cards never move under your finger.
+            <View style={{ minHeight: u(INFO_H), justifyContent: 'center', alignItems: 'center' }}><Text style={[type.body('md'), { color: T.ink2, textAlign: 'center' }]}>{t('One after another, {0} s each.', UPLOAD_SEC)}</Text></View>
         ) : null}
         </ScrollView>
-        {(info && sel) || j.skip ? (
+        {loading || j.hand.length || j.skip ? (
           <View style={{ flexDirection: side ? 'row' : 'column', gap: u(10), alignItems: side ? 'center' : 'stretch' }}>
-            {!sel ? null : j.sel!.kind === 'hand' && swap === undefined && j.wait[j.sel!.i] ? (
-              j.live[j.sel!.i]
-                ? <Btn style={grow} tier="primary" size="lg" locked={t('Still running: the burner recharges once it ends')} onPress={() => {}}>{t('Running · recharges after it ends')}</Btn>
-                : <Btn style={grow} tier="primary" size="lg" locked={t('The burner recharges: ready in {0}', fmtLeft(j.wait[j.sel!.i]))} onPress={() => {}}>{t('Recharging · ready in {0}', fmtLeft(j.wait[j.sel!.i]))}</Btn>
-            ) : (
-              <Btn style={grow} tier="primary" size="lg" sound="none" onPress={() => g.confirmJoker()}>{swap !== undefined ? t('Replace {0}', JOKER_INFO[sel].name) : j.sel!.kind === 'draft' ? t('Load {0}', JOKER_INFO[sel].name) : t('Run {0}', JOKER_INFO[sel].name)}</Btn>
-            )}
+            {loading ? (sel ? <Btn style={grow} tier="primary" size="lg" sound="none" onPress={() => g.confirmJoker()}>{swap !== undefined ? t('Replace {0}', JOKER_INFO[sel].name) : t('Load {0}', JOKER_INFO[sel].name)}</Btn> : null)
+              : n ? <Btn style={grow} tier="primary" size="lg" sound="none" onPress={() => g.confirmJoker()}>{n === 1 ? t('Upload 1 hack') : t('Upload {0} hacks', n)}</Btn>
+              : j.now ? <Btn style={grow} size="lg" sound="none" onPress={() => g.confirmJoker()}>{t('Stop the upload')}</Btn>
+              : j.hand.length ? <Btn style={grow} tier="primary" size="lg" disabled onPress={() => {}}>{t('Pick hacks to upload')}</Btn> : null}
             {j.skip ? (
               <Btn sound="none" onPress={() => g.skipDraft()}>{t('Skip: keep your {0}', DECK.one)}</Btn>
             ) : null}
@@ -162,6 +168,14 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
     </Animated.View>
   );
 }
+/** The text of a hack takes about this much room (design points). */
+const INFO_H = 84;
+/** When this hack's turn comes in the upload: 1 goes first. */
+const Order = ({ n }: { n: number }) => (
+  <View pointerEvents="none" style={{ position: 'absolute', top: u(-5), right: u(-5), minWidth: u(22), height: u(22), borderRadius: u(11), alignItems: 'center', justifyContent: 'center', backgroundColor: T.amber, borderWidth: 1.5, borderColor: T.bg }}>
+    <Text style={[type.num('sm', '900'), { color: T.amberInk }]}>{n}</Text>
+  </View>
+);
 const H4 = ({ children, flush }: { children: string; flush?: boolean }) => <Section flush={flush}>{children}</Section>;
 
 /** What the run is about right now (overlay audit, 8): today's goals, the crew's jobs, the people you can count on and the
@@ -530,7 +544,8 @@ function TransitMarker({ pts, icon }: { pts: { x: number; y: number }[]; icon: s
     </G>
   );
 }
-/** The 📡 overview card: who's out there, then Continue to fly back in and resume (decision 91). */
+/** The 📡 overview card: who's out there, then Continue to fly back in and resume (decision 91). A couch, safehouse or
+ *  car is only a look (`look`): no button, it flies back in by itself, or at once on a tap. */
 export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: number }) {
   const g = useGameObj();
   const o = useGame((x) => {
@@ -539,15 +554,15 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
     if (x.overview.kind === 'bed' && e) {
       const blocks = Math.max(1, Math.round((Math.abs(e.at.x - s.runner.pos.x) + Math.abs(e.at.y - s.runner.pos.y)) / 24));
       const host = e.npc === null ? null : s.npcs[e.npc];
-      if (e.lift !== undefined) return { icon: '🚗', title: t('{0}\'s car, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Ride to {0} {1}. Get spotted on the way and it\'s off.', CITY[e.lift].icon, CITY[e.lift].name) };
+      if (e.lift !== undefined) return { look: true, icon: '🚗', title: t('{0}\'s car, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Ride to {0} {1}. Get spotted on the way and it\'s off.', CITY[e.lift].icon, CITY[e.lift].name) };
       return e.npc === null
-        ? { icon: '🏠', title: t('Safehouse, {0} block{1} away', blocks, blocks === 1 ? '' : 's'), sub: t('Get there unseen. Spotted, it\'s burned.') }
-        : { icon: '🛋️', title: t('{0}\'s place, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Stay with them. Get spotted and the offer\'s off.') };
+        ? { look: true, icon: '🏠', title: t('Safehouse, {0} block{1} away', blocks, blocks === 1 ? '' : 's'), sub: t('Get there unseen. Spotted, it\'s burned.') }
+        : { look: true, icon: '🛋️', title: t('{0}\'s place, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Stay with them. Get spotted and the offer\'s off.') };
     }
     const hs = huntersHere(s);
     const chasing = hs.filter((h) => h.mode === 'chase').length, searching = hs.filter((h) => h.mode === 'investigate').length;
     return {
-      icon: '📡', title: t('{0} hunter{1} in {2}', hs.length, hs.length === 1 ? '' : 's', CITY[s.d].name),
+      look: false, icon: '📡', title: t('{0} hunter{1} in {2}', hs.length, hs.length === 1 ? '' : 's', CITY[s.d].name),
       sub: [chasing ? t('{0} chasing you', chasing) : '', searching ? t('{0} searching', searching) : '', t('tracked for {0} min', Math.max(0, Math.round(s.revealUntil - s.t)))].filter(Boolean).join(' · '),
     };
   });
@@ -560,11 +575,11 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
             <Icon e={o.icon} size="lg" color={DOLL ? T.amber : T.cyan} />
             <Text accessibilityRole="header" style={[type.title('xl'), { flex: 1 }]}>{o.title}</Text>
-            <View accessible accessibilityLabel={t('Game paused')}><Icon e="pause" size="md" color={T.ink2} /></View>
+            {!o.look && <View accessible accessibilityLabel={t('Game paused')}><Icon e="pause" size="md" color={T.ink2} /></View>}
           </View>
           <Text style={type.meta('md')}>{o.sub}</Text>
         </View>
-        <Btn tier="primary" size="lg" icon="play" onPress={() => g.endOverview()} autoFocus level={2} accessibilityLabel={t('Continue')}>{t('Continue')}</Btn>
+        {!o.look && <Btn tier="primary" size="lg" icon="play" onPress={() => g.endOverview()} autoFocus level={2} accessibilityLabel={t('Continue')}>{t('Continue')}</Btn>}
       </View>
     </Animated.View>
   );

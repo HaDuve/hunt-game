@@ -230,6 +230,79 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     expect(g.s.runner.hiding).toBeTruthy();
   });
 
+  describe('peeking out of a dumpster, the way back under the lid', () => {
+    type Pt = { x: number; y: number };
+    /** In the dumpster, peeking over the edge a tap below it faces; `pt` is on its body. */
+    function peeking(hunger = 100): Pt {
+      const { pt } = atBin();
+      g.s.runner.needs.hunger = 100;
+      right(pt); clk.advance(4000, g);
+      expect(g.s.runner.hiding).toBe(true);
+      g.s.runner.needs.hunger = hunger;
+      g.hover(null);
+      const { bin } = g.s.runner, c = cellOf(bin!), q = toScreen(g.view, c.x + 0.5, c.y + 0.5);
+      g.tap(q.x, q.y + 2.5 * g.view.tw);
+      // The pill on screen reads the mark every frame; here nothing draws it.
+      g.mark(); clk.advance(STEP_GUARD_MS + 100, g);
+      expect(g.s.runner.peek).not.toBeNull();
+      return pt;
+    }
+    const under = () => { expect(g.s.runner.hiding).toBe(true); expect(g.s.runner.peek).toBeNull(); };
+
+    it.each(['tap', 'move', 'interact'] as const)('a %s on the dumpster ducks, hungry or not, and a double one does not start a search', (how) => {
+      for (const hunger of [100, 30]) {
+        const pt = peeking(hunger);
+        if (how !== 'tap') g.hover(pt);
+        g.tap(pt.x, pt.y, how); under();
+        clk.advance(150, g); g.tap(pt.x, pt.y, how); clk.advance(100, g); under();
+        expect(g.s.runner.queue).toEqual([]); expect(g.s.runner.current).toBeNull();
+        g.stop();
+      }
+    });
+
+    it('a slow click on the dumpster does not lift the lid again', () => {
+      const pt = peeking();
+      g.tap(pt.x, pt.y, 'move');
+      for (const dx of [0, 10, -10]) { g.holdSteer({ x: pt.x + dx, y: pt.y }); clk.advance(300, g); under(); }
+      g.holdSteer(null); under();
+    });
+
+    it('a click on your head over the rim ducks too', () => {
+      peeking();
+      const head = (g as unknown as { bodyOnScreen(): Pt }).bodyOnScreen();
+      g.tap(head.x, head.y - 20 * g.view.tw / 64, 'move'); under();
+    });
+
+    it('the mark says Duck, and Act does it; with the lid down Act searches as before', () => {
+      peeking(30);
+      expect(g.mark()?.step).toMatchObject({ id: 'duck', word: 'Duck' });
+      g.act(); under();
+      clk.advance(STEP_GUARD_MS + 100, g);
+      expect(g.mark()?.step.id).toBe('dig');
+      g.act();
+      expect(g.s.runner.queue[0] ?? g.s.runner.current?.action).toMatchObject({ verb: 'search' });
+    });
+
+    it('the pill keeps out of the view: over the dumpster when you look down the screen, under it when you look up', () => {
+      const pt = peeking();
+      expect(g.markAt(g.mark()!)!.y).toBeLessThan(pt.y);
+      g.steer(0, -1, false); g.steer(0, 0); clk.advance(200, g);
+      expect(g.s.runner.peek).toBe(3);
+      expect(g.markAt(g.mark()!)).toMatchObject({ below: true });
+      expect(g.markAt(g.mark()!)!.y).toBeGreaterThan(pt.y);
+    });
+
+    it.each(['act', 'stop'] as const)('%s with the stick still pushed keeps you down until you let go and push again', (press) => {
+      peeking();
+      const push = (ms: number) => { for (let i = 0; i < ms / 50; i++) { g.steer(0.5, 0, false); clk.advance(50, g); } };
+      push(600); expect(g.s.runner.peek).not.toBeNull();
+      g[press](); under();
+      push(1000); under();
+      g.steer(0, 0); push(200);
+      expect(g.s.runner.peek).not.toBeNull();
+    });
+  });
+
   it('a right click on a stranger chats; again takes the next step, whoever offers one', () => {
     const s0 = g.s.npcs.find((n) => n.district === g.s.d && !n.fixer)!;
     atLadder();

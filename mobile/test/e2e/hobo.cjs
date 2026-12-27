@@ -1,4 +1,4 @@
-// The Hobo perk (decision 272): a night in a dumpster: the Sleep mark under the lid,
+// The Hobo perk (decision 275): a night in a dumpster: the Sleep mark under the lid,
 // asleep with a hunter walking past, and awake again after a nudge. node hobo.cjs <webDir> <outDir> [w] [h] [lang=en|de]
 const { chromium } = require('playwright');
 const fs = require('fs');

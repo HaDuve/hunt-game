@@ -84,8 +84,9 @@ export function glide(m: Mover): Pos {
  *  in a doorway) they squeeze past, so nobody is ever stuck. Hunters and runners (you and the other hackers) are solid to
  *  each other too (owner QA, Dec 2026); a grab still lands, since GRAB_RANGE reaches past the tile next to you. `car`: a vehicle
  *  in traffic is solid this far round its outline (tiles). `jam`: minutes of stepping round each other before someone
- *  squeezes past anyway, draining at `jamDrain` a minute while they walk freely. */
-export const BODIES = { side: 0.6, pass: 4, car: 0.35, jam: 3, jamDrain: 0.1 };
+ *  squeezes past anyway, draining at `jamDrain` a minute while they walk freely. `hostJam`: the same for somebody showing
+ *  you the way, who you stand and wait for: they step round you once, then squeeze past. */
+export const BODIES = { side: 0.6, pass: 4, car: 0.35, jam: 3, hostJam: 0.7, jamDrain: 0.1 };
 const onTile = (a: Pos, b: Pos) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
 /** Hunters standing on the street in this district (not mid-climb): solid to runners. */
 const streetHunters = (s: SimState) => huntersHere(s).filter((h) => !hz(h) && !h.climb);
@@ -134,7 +135,8 @@ export function walk(s: SimState, m: Mover, speed: number, dt: number, solid: (p
     // Two who keep stepping round each other in a narrow spot (each wants where the other stands) build up `jam`,
     // which only drains slowly, so one of them squeezes past in the end instead of dancing all night.
     m.jam = (m.jam ?? 0) + dt;
-    if (m.blocked < BODIES.pass && m.jam < BODIES.jam) {
+    const host = !!s.escort && s.escort.npc !== null && m === s.npcs[s.escort.npc];
+    if (m.blocked < BODIES.pass && m.jam < (host ? BODIES.hostJam : BODIES.jam)) {
       m.progress = 0;
       if (m.blocked >= BODIES.side) {
         const g = m === s.runner ? rgrid(s) : grid(s), end = m.path[m.path.length - 1], side = sidestep(g, m, m.path[1], solid);

@@ -2,7 +2,7 @@
 // them to the side, and they sometimes get angry" and "adjust the player speed to walk directly behind npc models when
 // following them (car, couch)".
 import { describe, expect, it } from 'vitest';
-import { BODIES, FOLLOW, SPEED, START, drive, grid, mood, newSim, queue, setSprint, solidAt, sprinting, tick, type Npc } from './sim';
+import { BODIES, ESCORT_MAX, FOLLOW, SPEED, START, drive, grid, mood, newSim, queue, setSprint, solidAt, sprinting, tick, type Npc } from './sim';
 import { runnerAt } from './simCore';
 import { CITY } from './city';
 import { Pos, dist } from './world';
@@ -148,6 +148,15 @@ describe('walking behind your host', () => {
       }
     });
   }
+
+  it('the walk never stalls: you get in at the car, and into the house, without the late cab', () => {
+    for (const verb of ['couch', 'lift'] as const) for (let seed = 1; seed <= 12; seed++) {
+      const { s, ticks } = follow(verb, seed);
+      expect(s.escort, `${verb} ${seed}`).toBeNull();
+      expect(ticks / 4, `${verb} ${seed}`).toBeLessThan(ESCORT_MAX - 5);
+      expect(s.toasts.some((t) => t.text.includes('cab is on me'))).toBe(false);
+    }
+  });
 
   it('you walk at their pace behind them; sprint is off while you follow and back once you are on your own', () => {
     const { s } = follow('couch', 21);

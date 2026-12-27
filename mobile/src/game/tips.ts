@@ -46,7 +46,7 @@ export const TIPS: Record<string, Tip> = localize({
   exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${exitAt()}: be here, then just walk through.` },
   dark: { icon: '🌑', title: 'The dark', text: 'Out of the light, a hunter has to get close to make you out.' },
   torch: { icon: '🔦', title: 'Flashlight', text: 'In the beam, the dark hides nothing. They sweep it where they lost you.' },
-  lid: { icon: '🗑️', title: 'Under the lid', text: "Lid down: you only hear footsteps. Nudge a way to peek over that edge; keep going to climb out. Act searches it from inside." },
+  lid: { icon: '🗑️', title: 'Under the lid', text: "Lid down: you only hear footsteps. Nudge a way to peek over that edge; keep going to climb out. Act ducks back under the lid; with the lid down it searches for food." },
 });
 /** The acting tips (decision 207), in the street test and the normal game: three, each at its first time, remembered apart from the ones above. */
 export const STREET_TIPS: Record<string, Tip> = localize({

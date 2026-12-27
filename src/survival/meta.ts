@@ -68,7 +68,7 @@ export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }
   transit: { icon: '🎫', name: PERK_NAME.transit, text: 'Metro and vans never look odd, and leave no trace.' },
   hobo: { icon: '🗑️', name: PERK_NAME.hobo, text: 'Sleep in dumpsters, where hunters can’t see you.' },
 });
-/** Perks you unlock with a feat in a single run (decision 272): never on offer before it, and the first card of the pick
+/** Perks you unlock with a feat in a single run (decision 275): never on offer before it, and the first card of the pick
  *  right after it. `stat`: what the run's summary counts for it. */
 export const FEATS: Partial<Record<PerkKey, { stat: 'searches'; need: number }>> = { hobo: { stat: 'searches', need: 10 } };
 const FEAT_KEYS = Object.keys(FEATS) as PerkKey[];
@@ -190,7 +190,7 @@ export function parseMeta(raw: string | null): Meta {
       if (!Array.isArray(out.lastCrew)) out.lastCrew = [];
       out.crew = out.crew.map((c) => ({ ...c, hood: foldHood(c.hood) })); out.lastCrew = out.lastCrew.map((c) => ({ ...c, hood: foldHood(c.hood) }));
       if (typeof out.ng !== 'number') out.ng = 0;
-      // Perks are only earned by ending runs (decision 271): a save that never finished one gives back the old starter perks.
+      // Perks are only earned by ending runs (decision 274): a save that never finished one gives back the old starter perks.
       if (!out.runs) { out.perks = []; out.loadout = []; }
       // Saves from before the chain of command: the old four nemesis ranks fold onto three, and the corps is drawn.
       if (!out.corps) {

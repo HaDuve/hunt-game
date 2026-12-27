@@ -346,6 +346,15 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
   return first.length ? [...l.filter((q) => first.includes(q.id)), ...l.filter((q) => !first.includes(q.id) && !(x.spot === 'bin' && q.id === 'search'))] : l;
 }
 
+/** Peeking out of the dumpster `x` with nothing else under way: the next step is back under the lid. */
+export function duckMark(s: SimState, x: Thing): Mark | null {
+  const r = s.runner;
+  if (!r.hiding || !r.bin || r.peek == null || r.current || r.queue.length || x.kind !== 'spot' || x.spot !== 'bin') return null;
+  const a = cellOf(x.p), b = cellOf(r.bin);
+  if (a.x !== b.x || a.y !== b.y) return null;
+  return { step: step('duck', 'hide', t('Duck'), t('Hunters can’t see you'), '', 'cover', null), left: 0, progress: null };
+}
+
 /** Sitting, browsing, watching, dancing or locked in: the mark stays as the way out of it (indoor audit), and says what it
  *  does for you. Where it ends by itself, `progress` is the time left, running down to 0. */
 export function stayMark(s: SimState): Mark | null {

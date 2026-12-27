@@ -1,4 +1,4 @@
-// The Hobo perk (decision 272): search enough bins in one run to unlock it, then sleep in dumpsters.
+// The Hobo perk (decision 275): search enough bins in one run to unlock it, then sleep in dumpsters.
 import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
 import { markOf, takeStep, type Thing } from './flow';

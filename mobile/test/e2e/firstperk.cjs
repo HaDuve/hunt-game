@@ -1,4 +1,4 @@
-// A brand new save (decision 271): no perks on the first run, the pick after it, the loadout with that one perk, and the
+// A brand new save (decision 274): no perks on the first run, the pick after it, the loadout with that one perk, and the
 // list of those still locked. node firstperk.cjs <webDir> <outDir> [w] [h] [lang=en|de]
 const { chromium } = require('playwright');
 const fs = require('fs');

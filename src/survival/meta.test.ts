@@ -291,7 +291,7 @@ describe('meta-progression', () => {
   });
 });
 
-describe('perks are earned by ending runs (decision 271)', () => {
+describe('perks are earned by ending runs (decision 274)', () => {
   it('a new save has none; the first ended run offers three, and the one you take is on for the next', () => {
     const m = newMeta();
     expect(m.perks).toEqual([]);
