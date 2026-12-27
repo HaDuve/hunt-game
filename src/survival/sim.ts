@@ -3537,10 +3537,13 @@ function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos, dt: number
 }
 
 // ---------- hunters ----------
-const dark = (s: SimState) => (s.t < s.blackoutUntil ? BLACKOUT_SIGHT : 1);
+/** How far hunters see in a blackout (1 = as usual): only as much shorter as it is night, because the sun needs no grid (decision 268). */
+const dark = (s: SimState) => (blackout(s) ? 1 - (1 - BLACKOUT_SIGHT) * nightK(s.t) : 1);
 /** A thick smoke cloud in this district stands between a and b (decision 175). */
 export const smokedOut = (s: SimState, a: Pos, b: Pos) => smokeBlocks(s.smoke, s.d, a, b, s.t);
 export const BLACKOUT_SIGHT = 0.35;
+/** Dark enough for a blackout to be worth running: from about when flashlights come on (19:18) until 06:42. */
+export const blackoutWorks = (s: SimState) => nightK(s.t) > 0.15;
 /** The hunters know what you're wearing: they've seen it, or heard it described. Hacker clothes are on every hunter's screen. */
 export const outfitKnown = (s: SimState) => s.runner.look === 'hacker' || (s.knownLook === s.runner.look && !buffOn(s, 'jacket') && !implant(s, 'chameleon'));
 /** A hunter got a look at you, or a local described you: your outfit goes out to every hunter. */
@@ -4135,6 +4138,7 @@ const giftable = (s: SimState) => s.npcs.filter((n) => n && dist(n.pos, s.runner
 function uselessNow(s: SimState, j: Joker): string | null {
   const gear = s.runner.look === 'hacker';
   if (j === 'flashbang' && !flashable(s).length) return t('💥 No hunter is close enough to blind. You keep it.');
+  if (j === 'blackout' && !blackoutWorks(s)) return t('🌑 The sun is up: no lights to kill. You keep it.');
   if (j === 'gift' && !giftable(s).length) return t('🎁 Nobody nearby to send a song to. You keep it.');
   if (j === 'jacket' && gear) return t('🧥 In any colour it\'s still hacker gear. Swap clothes first.');
   if (j === 'mask' && gear) return t('👁 No use in hacker gear: put on a disguise first.');
@@ -4176,7 +4180,7 @@ export function useJoker(s: SimState, i: number) {
     toast(s, t('🔋 Battery out. Off the grid for {0} h.', JOKER_TIME.regen / 60));
   }
   if (j === 'decoy') { s.ping.decoy = { d: s.d, at: { ...r.pos } }; toast(s, t('🎭 Decoy planted here. The next ping will point to it.')); }
-  if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, nightK(s.t) > 0 ? t('🌑 Blackout! Streetlights die. For {0} min only flashlights can light you up.', JOKER_TIME.blackout) : t('🌑 Blackout! Hunters see a third as far for {0} min.', JOKER_TIME.blackout)); }
+  if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, t('🌑 Blackout! Streetlights die. For {0} min only flashlights can light you up.', JOKER_TIME.blackout)); }
   if (j === 'smoke') {
     const chasing = huntersHere(s).filter((h) => h.mode === 'chase');
     // They lose you in the cloud, but keep looking around where you were.

@@ -1,4 +1,4 @@
-// A passer-by gets the Chat mark, says no and walks on (decision 268).
+// A passer-by gets the Chat mark, says no and walks on (decision 269).
 // node passer.cjs <webDir> <outDir> [w] [h] [lang]
 const { chromium } = require('playwright');
 const fs = require('fs');
