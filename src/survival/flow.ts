@@ -266,6 +266,9 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       if (!inside) add(o('search'), (a) => step('search', 'bin', t('Search'), t('Maybe find food'), oddLoss(s), 'odd', a, { preview: fills(s, 'hunger', 25) }), hungry);
       if (!inside || running) add(o('hide'), (a) => step('hide', 'hide', t('Hide'), t('Hunters can’t see you'), oddLoss(s), 'odd', a, { runs: true, big: true }));
       if (dig && !dig.wait || running) add(dig ? { kind: 'spot', ...dig } : null, (a) => step('dig', 'bin', t('Search on'), t('Maybe find food'), t('It may make you sick'), 'neutral', a, { preview: fills(s, 'hunger', 25) }), hungry && (inside || !done.includes('hide')));
+      // Hobo: woken up under the lid, you can doze off again, as often as you like.
+      const naps = done.filter((q) => q.startsWith('sleep')).length;
+      if ((inside && !r.sleep && !inChase(s)) || running) add(o('sleep'), (a) => step(naps ? `sleep${naps + 1}` : 'sleep', 'zzz', t('Sleep'), t('Hunters can’t see you'), '', 'cover', a, { runs: true, big: true, preview: fills(s, 'energy', SLEEPS) }), sleepy);
       break;
     }
     case 'bench': rest('sit', 'sit', 'bench', t('Sit')); doze('sleep'); break;
@@ -378,7 +381,7 @@ export function fleeMark(s: SimState): (Mark & { npc: number }) | null {
 export function loopStep(s: SimState): Step | null {
   const tr = s.travel, k = loopRisk(s);
   if (!tr?.loop || tr.loop.off || tr.loop.caught || k === null) return null;
-  return step('off', 'steps', t('Get off'), CITY[tr.to].name, t('Stay on: {0}% get caught', Math.round(k * 100)), 'neutral', null);
+  return step('off', 'steps', t('Get off'), CITY[tr.to].name, k ? t('Stay on: {0}% get caught', Math.round(k * 100)) : '', 'neutral', null);
 }
 /** You pressed Get off: the mark stays, under way, until the doors open. */
 export function leaveMark(s: SimState): Mark | null {
