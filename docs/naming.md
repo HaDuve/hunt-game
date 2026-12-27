@@ -48,6 +48,7 @@ Display names only. Every id, save key and code name stays the same (`joker`, `p
 | `jammer` | Signal jammer | **Signal jammer** | Already cyberpunk, so it stays. |
 | `transit` | Transit pass | **Cloned pass** | Valid on metro and vans: no alarm, no ticket check. |
 | `hobo` | (new) | **Hobo** | Sleep in dumpsters. Owner's name; unlocked by searching bins. |
+| `speedhack` | (new) | **Speed hacker** | A random hack every time a hunter spots you. Owner's name. |
 
 ## Implants (was skills)
 
