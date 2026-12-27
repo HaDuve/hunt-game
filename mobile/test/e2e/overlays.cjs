@@ -45,7 +45,7 @@ const cut = () => [...document.querySelectorAll('div')].filter((e) => [...e.chil
       if (scene === 'pin') g.setPin(others[0], 0.4, 0.4);
       if (scene === 'trip') { const to = city.find((c) => c.hasSubway && c.id !== s.d) ?? city[others[0]], mode = city[s.d].hasSubway ? 'subway' : 'walk'; g.departSeen = s.travel = { from: s.d, to: to.id, mode, depart: s.t - 6, arrive: s.t + 18, at: at(to.id, 0.5, 0.5) }; }
       if (scene.startsWith('level')) { s.rpg.picks = 2; g.openLevelUp(now); g.skipLevelBurst(); g.skipLevelBurst(); }
-      if (scene === 'hacks' || scene === 'swap') { s.jokers = ['reveal', 'decoy', 'blackout'].slice(0, g.handInfo().size); s.draft = ['smoke', 'scan', 'regen']; g.jOpen = true; }
+      if (scene === 'hacks' || scene === 'swap') { s.jokers = ['reveal', 'decoy', 'blackout'].slice(0, g.handInfo().size); s.draft = ['smoke', 'scan', 'regen']; g.openJokers(); }
       if (scene === 'radar') { s.revealUntil = s.t + 60; g.overview = { phase: 'out', t0: now, kind: 'radio' }; }
       if (scene === 'settings') g.openSettings();
       g.emit();

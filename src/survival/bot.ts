@@ -3,10 +3,10 @@
 import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
-  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, useJoker, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
+  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   boothDoor, serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
   bagReady, cupComing, roomOffers, getOff, inChase, loopOrder, loopRisk, NEED_OK,
-  setSprint, blackoutWorks,
+  setSprint, blackoutWorks, jokerWait,
 } from './sim';
 import { markOf, takeStep } from './flow';
 import { bagSpots } from './laundry';
@@ -158,9 +158,11 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     }
   }
   const use = (j: string) => {
-    const i = s.jokers.indexOf(j as never);
-    if (i < 0) return false;
-    useJoker(s, i);
+    if (s.upload?.queue.includes(j as Joker)) return true;
+    if (!s.jokers.includes(j as Joker) || jokerWait(s, j as Joker) > 0) return false;
+    // What ends a chase goes first; the rest of the queue waits its turn.
+    const rest = s.upload?.queue ?? [];
+    queueUpload(s, CHASE_FIRST.includes(j as Joker) ? [j as Joker, ...rest] : [...rest, j as Joker]);
     stats.loops.joker++;
     const k = ('j' + j[0].toUpperCase() + j.slice(1)) as Loop;
     if (k in stats.loops) { stats.loops[k]++; stats.events.push({ loop: k, t: s.t }); }
@@ -169,7 +171,10 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   const chasers = huntersHere(s).filter((h) => h.mode === 'chase');
   // Sprint for as long as anyone is after you, like a player holding the button down.
   setSprint(s, chasers.length > 0);
-  if (chasers.some((h) => dist(h.pos, r.pos) < 12)) { if (!use('smoke') && !use('flashbang') && !use('adrenaline') && !use('caltrops') && blackoutWorks(s)) use('blackout'); }
+  // Nobody after them any more: a chase hack that hasn't landed is called off and stays on the deck.
+  if (!chasers.length && s.upload?.queue.some((j) => CHASE_FIRST.includes(j))) queueUpload(s, s.upload.queue.filter((j) => !CHASE_FIRST.includes(j)));
+  // A hack needs seconds to upload, so they start it as soon as somebody is after them.
+  if (chasers.length) { if (!use('smoke') && !use('flashbang') && !use('adrenaline') && !use('caltrops') && blackoutWorks(s)) use('blackout'); }
   // The owner's QA-round jokers (jokers.ts), played the way a player who reads the card would.
   const nd = r.needs;
   if (Math.min(nd.thirst, nd.hunger) < 30) use('rations');
@@ -477,7 +482,9 @@ function loop(s: SimState, m: Mind, stats: RunStats, end: number, onTick?: (s: S
         const di = Math.floor((s.t - START) / DAY);
         stats.chaseMin[di] = (stats.chaseMin[di] ?? 0) + 0.25;
       }
-      stats.realSec += realSeconds(s, 0.25);
+      const sec = realSeconds(s, 0.25);
+      stats.realSec += sec;
+      runUpload(s, sec);
     }
     onTick?.(s, m.goal);
     readToasts(s, lastToast, stats);
@@ -485,6 +492,8 @@ function loop(s: SimState, m: Mind, stats: RunStats, end: number, onTick?: (s: S
   }
 }
 
+/** Hacks for a chase: the bot uploads one of these before anything else. */
+const CHASE_FIRST: Joker[] = ['smoke', 'flashbang', 'adrenaline', 'caltrops', 'blackout'];
 /** The order the bot takes hacks from a draft (the rest: first offered). */
 const DRAFT_PREF: Joker[] = ['smoke', 'flashbang', 'regen', 'coldtrail', 'adrenaline', 'decoy', 'blackout', 'caltrops', 'reveal', 'scan', 'mask', 'rations'];
 const prefRank = (j: Joker) => { const i = DRAFT_PREF.indexOf(j); return i < 0 ? DRAFT_PREF.length : i; };

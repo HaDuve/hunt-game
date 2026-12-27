@@ -29,17 +29,17 @@ import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject,
 import {
   CLUES, JACK, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
-  colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
-  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
+  colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
+  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { jackedIn } from '../../../src/survival/booth';
 import { pillFull } from './pill';
 import { radarFrame, radarLabels } from './radar';
-import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
+import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
-import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
+import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, duckMark, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import * as shots from '../../../src/survival/dollhouse/shots';
@@ -116,6 +116,8 @@ export const INTRO_WALK = 7;
 export const BREAKOUT = { walk: 9, gap: 160, cams: 1100, count: 2300, beat: 650, zoom: 1.5, bars: 900, relax: 1400, tips: 5000 };
 /** The 📡 overview's flight out and back in. */
 export const OVERVIEW_MS = 800;
+/** How long the pull-back to a couch, safehouse or car stays out before it flies back in by itself: time to read its two lines. */
+export const BED_LOOK_MS = 2200;
 /** Leaving a district (playtest feedback): pause, pull back, drift toward where you're going, fade to the map.
  *  Owner feedback: the whole trip at 66% of its old length (2.2 s pull-back + 3 s map). */
 export const DEPART_MS = 1450;
@@ -298,6 +300,8 @@ export class Game {
   /** The hack picked out on the sheet. `swap` is the new hack (its place in the draft) you chose with a full deck: the
    *  hack picked out in the hand is then the one it replaces (decision 215). */
   jSel: { kind: 'hand' | 'draft'; i: number; swap?: number } | null = null;
+  /** The hacks picked to upload (places in the hand), in the order you tapped them. */
+  jUp: number[] = [];
   /** When the sheet last asked which hack to replace: a double tap never answers it. */
   private swapSince = -1e9;
   tip: { key: string; at: () => Pos } | null = null;
@@ -640,7 +644,7 @@ export class Game {
     const body = (q: { x: number; y: number }, pos: Pos, x: { me?: boolean; rival?: number; npc?: Npc }) => { const d = offBody(q, pt, scale), c = tileToCell(pos); if (d <= (x.me ? 0 : pad)) out.push({ ...x, d, depth: c.x + c.y }); };
     for (const q of this.people()) body(q, q.n.pos, { npc: q.n });
     for (const q of drawnRivals) { const b = this.s.rivals?.[q.id]?.body; if (b) body(q, b.pos, { rival: q.id }); }
-    if (this.heroUnder(pt)) body(this.meOnScreen(), this.s.runner.pos, { me: true });
+    if (this.heroUnder(pt)) body(this.bodyOnScreen()!, this.s.runner.pos, { me: true });
     return out.sort((a, b) => a.d - b.d || b.depth - a.depth);
   }
   /** The mark on the usable thing nearest to where the mouse lands on the ground: what is in your reach
@@ -774,10 +778,32 @@ export class Game {
   }
   /** The one mark on screen: the one the mouse chooses, else on what Act would do. */
   shown(now = this.frameNow): GameMark | null { return this.hoverMark(now) ?? this.mark(now); }
+  /** Where you can be pointed at. In a dumpster that is your head over the edge you peek over; under the lid, nowhere. */
+  private bodyOnScreen(): { x: number; y: number } | null {
+    const r = this.s.runner;
+    if (!r.hiding || !r.bin) return this.meOnScreen();
+    if (r.peek == null) return null;
+    const e = binEdge(r.bin, r.peek).o, c = tileToCell({ x: r.bin.x + (e.x - r.bin.x) * 0.85, y: r.bin.y + (e.y - r.bin.y) * 0.85 });
+    return toScreen(this.view, c.x, c.y);
+  }
+  /** The dumpster you are in, or your head over its rim, is what lies under this point. */
+  private onMyBin(pt: { x: number; y: number }, finger: boolean): boolean {
+    const r = this.s.runner;
+    if (!r.hiding || !r.bin) return false;
+    const top = this.touched(pt, finger)[0], a = cellOf(r.bin), b = top?.obj?.spot === 'bin' ? cellOf(top.obj.p) : null;
+    return !!top?.me || (!!b && a.x === b.x && a.y === b.y);
+  }
+  /** Back under the lid. A push still held is spent, or it would lift the lid again at once. */
+  private duck() {
+    peek(this.s, null);
+    if (this.held) { this.pushSpent = true; this.held = null; this.letGo(); }
+    sfx.sfx('tap'); sfx.buzz(12);
+    this.markCache.at = this.hoverCache.at = -1e9; this.look(); this.emit();
+  }
   /** A click on your own hero does what the mark says. */
   private heroUnder(pt: { x: number; y: number }) {
-    const ms = this.meOnScreen(), scale = this.view.tw / 64;
-    return offBody(ms, pt, scale) === 0 && !!this.mark() && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
+    const ms = this.bodyOnScreen(), scale = this.view.tw / 64;
+    return !!ms && offBody(ms, pt, scale) === 0 && !!this.mark() && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
   }
   /** The goal waiting on your GPS (decision 138), if its pin or the friend waiting there is under this point. */
   private goalUnder(pt: { x: number; y: number }, npc: number | null) {
@@ -852,7 +878,7 @@ export class Game {
   togglePause() { this.setSpeed(this.tip ? this.speed || 1 : this.speed ? 0 : 1); }
   /** The fast key is a toggle, like pause: normal speed is when neither is lit. */
   toggleFast() { this.setSpeed(this.speed === 2 && !this.tip ? 1 : 2); }
-  stop() { if (inputLocked(this.s)) return; if (this.s.scout) { this.callDrone(); return; } cancel(this.s, 0); this.emit(); }
+  stop() { if (inputLocked(this.s)) return; if (this.s.scout) { this.callDrone(); return; } const r = this.s.runner; if (r.peek != null && !r.current && !r.queue.length) { this.duck(); return; } cancel(this.s, 0); this.emit(); }
   approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.pointAt(p); if (this.speed === 0) this.speed = 1; }
   private pointAt(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
   /** Live waypoints: under 3 s old, or still where the hero is walking to. */
@@ -866,10 +892,17 @@ export class Game {
     sfx.sfx('cards');
     if (this.jOpen || this.lvl || this.trade || inputLocked(this.s) || this.s.result) return;
     this.jOpen = true;
-    this.jSel = this.s.draft ? { kind: 'draft', i: 0 } : this.s.jokers.length ? { kind: 'hand', i: 0 } : null;
+    this.jSel = this.s.draft ? { kind: 'draft', i: 0 } : null;
+    this.jUp = this.uploading();
     this.emit();
   }
-  closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; this.emit(); }
+  /** The hacks already on their way, as places in the hand: the one uploading now, then the rest in order. */
+  private uploading(): number[] {
+    const out: number[] = [];
+    for (const j of this.s.upload?.queue ?? []) { const i = this.s.jokers.findIndex((k, at) => k === j && !out.includes(at)); if (i >= 0) out.push(i); }
+    return out;
+  }
+  closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; this.jUp = []; this.emit(); }
   /** The screen has room for a busy screen (a level-up, the joker draft, the new-day card): in a run, on foot, nothing
    *  else mid-beat (a tip, a cut-scene, a trip, the catch). What's going on in the street is the busy queue's part. */
   stageFree() {
@@ -1035,7 +1068,20 @@ export class Game {
     // Choosing what to replace stays that until you go back to the new hacks.
     const swap = kind === 'hand' ? this.jSel?.swap : undefined;
     this.jSel = swap === undefined ? { kind, i } : { kind, i, swap };
+    // Back to the new hacks: what you picked to upload is off again, what was already on its way stays.
+    if (kind === 'draft') this.jUp = this.uploading();
     sfx.tick(0.8); this.emit();
+  }
+  /** A press on a hack in your hand: it joins the upload as the last one, and a second press takes it out again. */
+  toggleUpload(i: number) {
+    const s = this.s, j = s.jokers[i];
+    if (!j) return;
+    const on = this.jUp.includes(i);
+    // A burner deck keeps its hacks and recharges them: the same one can't go twice.
+    if (!on && (jokerWait(s, j) > 0 || (hacksRecharge(s) && this.jUp.some((k) => s.jokers[k] === j)))) { sfx.sfx('locked'); if (!s.draft) this.jSel = { kind: 'hand', i }; this.emit(); return; }
+    this.jUp = on ? this.jUp.filter((k) => k !== i) : [...this.jUp, i];
+    this.jSel = s.draft && !this.jUp.length ? { kind: 'draft', i: 0 } : { kind: 'hand', i };
+    sfx.tick(on ? 0.6 : 0.9 + 0.1 * this.jUp.length); this.emit();
   }
   /** Leave the new hacks and keep the deck as it is (a full deck, decision 215). */
   skipDraft() {
@@ -1045,9 +1091,8 @@ export class Game {
   }
   confirmJoker() {
     const sel = this.jSel, s = this.s;
-    if (!sel) return;
     // Taking a new joker closes the menu; the joker button glows a moment to show where it went (playtest feedback).
-    if (s.draft && (sel.kind === 'draft' || sel.swap !== undefined)) {
+    if (s.draft && sel && (sel.kind === 'draft' || sel.swap !== undefined)) {
       if (sel.kind === 'draft' && deckFull(s)) {
         this.jSel = { kind: 'hand', i: 0, swap: sel.i }; this.swapSince = this.frameNow;
         sfx.tick(1); this.emit();
@@ -1059,21 +1104,29 @@ export class Game {
       this.closeJokers();
       return;
     }
-    const j = s.jokers[sel.i];
-    useJoker(s, sel.i);
+    if (!this.jUp.length && !s.upload) { sfx.sfx('locked'); return; }
+    queueUpload(s, this.jUp.map((i) => s.jokers[i]));
+    if (s.upload) { sfx.sfx('confirm'); sfx.buzz(20); if (this.speed === 0) this.speed = 1; } else sfx.sfx('close');
     this.closeJokers();
-    // The smoke bomb goes off on the street (decision 175): its pop and hiss, a hit in the hand and the pad.
-    if (j === 'smoke' && s.smoke?.at(-1)?.t === s.t) { sfx.smokeBomb(); sfx.buzz([45, 30, 18]); rumble(260, 0.8); }
-    // The drone's strip takes the new-day card's slot under the HUD: the card makes way and comes again once you are up.
-    if (j === 'scout' && s.scout && this.dayCard) { this.dayPending = this.dayCard.day; this.dayCard.at = -1e9; }
-    if (j === 'scout' && s.scout) { this.waypoints = []; this.droneAt = this.frameNow; sfx.whoosh(1.4); sfx.buzz([20, 40, 20]); }
-    if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; sfx.whoosh(1.2); this.emit(); }
   }
-  /** Continue from the 📡 overview: fly back in, then the clock runs again. */
-  endOverview() {
+  /** `sec` real seconds of upload, and what the hack that lands does to the screen. */
+  uploadFrame(sec: number) {
+    const s = this.s, j = runUpload(s, sec);
+    if (!j) return;
+    // The smoke bomb goes off on the street (decision 175): its pop and hiss, a hit in the hand and the pad.
+    if (j === 'smoke') { sfx.smokeBomb(); sfx.buzz([45, 30, 18]); rumble(260, 0.8); }
+    // The drone's strip takes the new-day card's slot under the HUD: the card makes way and comes again once you are up.
+    if (j === 'scout' && this.dayCard) { this.dayPending = this.dayCard.day; this.dayCard.at = -1e9; }
+    if (j === 'scout') { this.waypoints = []; this.droneAt = this.frameNow; sfx.whoosh(1.4); sfx.buzz([20, 40, 20]); }
+    if (j === 'reveal') { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; sfx.whoosh(1.2); }
+    this.emit();
+  }
+  /** Fly back in from the pull-back, then the clock runs again. `tapped`: you continued it yourself. */
+  endOverview(tapped = true) {
     if (!this.overview || this.overview.phase === 'in') return;
     this.overview = { phase: 'in', t0: this.frameNow, kind: this.overview.kind };
-    sfx.sfx('tap'); sfx.whoosh(0.8);
+    if (tapped) sfx.sfx('tap');
+    sfx.whoosh(0.8);
     this.emit();
   }
   toggleLog() { if (this.lvl || this.trade) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.logView = 'log'; this.mapOpen = false; this.emit(); }
@@ -1194,6 +1247,8 @@ export class Game {
       if (this.speed === 0) this.speed = 1;
       sfx.sfx('tap'); this.emit(); return;
     }
+    // Peeking out of a dumpster, any click or tap on it (or on your head) puts you back under the lid.
+    if (s.runner.peek != null && this.onMyBin({ x: sx, y: sy }, how === 'tap')) { this.duck(); return; }
     if (how === 'interact' && this.takeShown()) return;
     const g = rgrid(s), view = this.view;
     const scale = view.tw / 64;
@@ -1219,7 +1274,7 @@ export class Game {
     const obj = under.find((q) => q.obj)?.obj ?? null;
     const p = this.tileAt(sx, sy);
     if (!g.inBounds(p) && !obj) return;
-    // In a dumpster (decision 173): tap the dumpster for its next step (search from inside); tap anywhere else to peek over the
+    // In a dumpster (decision 173): with the lid down, tap the dumpster for its next step (search from inside); tap anywhere else to peek over the
     // edge facing it; tap that way again to climb out and go there.
     const rb = s.runner.hiding ? s.runner.bin : null;
     if (rb) {
@@ -1269,7 +1324,8 @@ export class Game {
     const dc = this.s.scout && scoutCell(this.s.scout), ms = dc ? toScreen(this.view, dc.x, dc.y) : this.meOnScreen(), scale = this.view.tw / 64;
     const dx = pt.x - ms.x, dy = pt.y - (ms.y - 14 * scale), d = Math.hypot(dx, dy);
     const near = MOUSE_HOLD.stopTiles * this.view.tw * 0.5, full = MOUSE_HOLD.fullTiles * this.view.tw * 0.5;
-    if (d < near) { this.steer(0, 0, false); return; }
+    // Held on the dumpster you are in, the button is a slow click, not a push over its edge.
+    if (d < near || this.onMyBin(pt, false)) { this.steer(0, 0, false); return; }
     const k = Math.max(0.05, Math.min(1, (d - near) / Math.max(1, full - near)));
     this.steer((dx / d) * k, (dy / d) * k, false);
   }
@@ -1546,7 +1602,7 @@ export class Game {
   }
   /** The mark on one thing: its next step, or the chat that runs on with them, and where that chat stands. */
   private markOn(x: Thing): GameMark | null {
-    const m = helloMark(this.s, x) ?? markOf(this.s, x) ?? talkMark(this.s, x), chat = m && chatNow(this.s, x);
+    const m = duckMark(this.s, x) ?? helloMark(this.s, x) ?? markOf(this.s, x) ?? talkMark(this.s, x), chat = m && chatNow(this.s, x);
     return m && { ...m, on: x, ...(chat ? { chat } : {}) };
   }
   /** The mark on the goal waiting on your GPS: tapped, it spins while you walk there. */
@@ -1610,6 +1666,11 @@ export class Game {
     else if (x.kind === 'rival') at = body(drawnRivals, x.id);
     else if (x.kind === 'walker') at = body(drawnWalkers, x.id);
     else if (x.kind === 'guest') at = body(drawnGuests, x.id);
+    else if (m.step.id === 'duck' && (this.s.runner.peek ?? 0) >= 2) {
+      // Peeking over one of the far edges you look up the screen: the pill hangs under the dumpster, out of your view.
+      const c = cellOf(x.p), p = toScreen(v, c.x + 1, c.y + 1);
+      return { x: p.x, y: p.y, below: true };
+    }
     else {
       const pts = this.shapeOf(x.ref)?.flat();
       if (pts?.length) at = { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) };
@@ -1630,7 +1691,7 @@ export class Game {
       return ok;
     }
     const up = this.mark();
-    if (up?.on && up.on.kind !== 'goal' && (up.step.id === 'up' || up.step.id === 'flee') && thingKey(up.on) === thingKey(x)) { this.act(); return true; }
+    if (up?.on && up.on.kind !== 'goal' && (up.step.id === 'up' || up.step.id === 'flee' || up.step.id === 'duck') && thingKey(up.on) === thingKey(x)) { this.act(); return true; }
     // Already on it (or in the chat): the mark shows that, so another tap is not a mistake.
     if (this.markOn(x)?.progress != null) { sfx.buzz(8); return false; }
     const st = takeStep(s, x);
@@ -1705,6 +1766,7 @@ export class Game {
     const m = this.look();
     if (m?.step.id === 'flee' && !m.going) { this.leaveRoom(m.step); return; }
     if (m?.step.id === 'up' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.getUp(); return; }
+    if (m?.step.id === 'duck' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.duck(); return; }
     if (!m || !m.on) { if (!busyNow(s)) sfx.sfx('locked'); return; }
     // Under way, or the next step only just came up: a double tap never takes two.
     if (m.progress !== null || this.frameNow - this.stepSince < STEP_GUARD_MS) { sfx.buzz(8); return; }
@@ -1728,9 +1790,9 @@ export class Game {
       if (step && ok.length) this.selectTrade(ok[(at + step + ok.length) % ok.length]);
       return;
     }
-    if (this.jOpen && this.jSel) {
-      const list = this.jSel.kind === 'draft' ? this.s.draft ?? [] : this.s.jokers;
-      if (list.length) this.selectJoker(this.jSel.kind, (this.jSel.i + Math.sign(step) + list.length) % list.length);
+    if (this.jOpen) {
+      const at = this.jSel ?? { kind: 'hand' as const, i: -1 }, list = at.kind === 'draft' ? this.s.draft ?? [] : this.s.jokers;
+      if (list.length && step) this.selectJoker(at.kind, at.i < 0 ? (step > 0 ? 0 : list.length - 1) : (at.i + step + list.length) % list.length);
       return;
     }
     if (this.screen === 'spoils') {
@@ -2669,6 +2731,8 @@ export class Game {
       this.ending(now);
     }
     this.catchTick(now);
+    // The couch, safehouse or car pull-back is only a look: it flies back in and you both set off, no tap needed.
+    if (this.overview?.kind === 'bed' && this.overview.phase === 'out' && now - this.overview.t0 >= OVERVIEW_MS + BED_LOOK_MS) this.endOverview(false);
     if (this.overview && this.overview.phase === 'in' && now - this.overview.t0 >= OVERVIEW_MS) { this.overview = null; this.emit(); }
     // A couch or safehouse just offered: pause, pull back and show where it is (playtest feedback).
     if (s.escort && s.escort !== this.escortShown) {
@@ -2707,6 +2771,8 @@ export class Game {
         tick(s, slice);
         minutes -= slice;
       }
+      // An upload takes real seconds whatever the speed. It waits while the game stands still.
+      if (!held && this.timeScale > 0) this.uploadFrame(dtMs / 1000);
       if (Math.floor(s.t / 60) !== this.savedHour) this.saveRun();
       // Stepped out in the new district: fly back in (the departure shot in reverse).
       if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.loop?.start ?? riding.from, riding.to).dir }; sfx.whoosh(1.2); this.emit(); }
@@ -2832,29 +2898,26 @@ export class Game {
     if (f > 0) {
       const g = grid(s), top = 12 + this.insetTop, bottom = view.h - this.overviewCard;
       // A couch or safehouse frames just you and where you'll sleep, with some street around; 📡 frames the district.
-      let x0 = 0, y0 = 0, x1 = g.CW, y1 = g.CH;
-      const goal = gpsGoal(s);
+      const goal = gpsGoal(s), pts: { x: number; y: number; r: number }[] = [];
       if (o!.kind === 'bed' && goal) {
-        const a = tileToCell(s.runner.pos), c = tileToCell(goal.at), pad = 4;
-        x0 = Math.min(a.x, c.x) - pad; x1 = Math.max(a.x, c.x) + pad; y0 = Math.min(a.y, c.y) - pad; y1 = Math.max(a.y, c.y) + pad;
-        // Whoever you're going with stays in the shot.
-        if (goal.npc !== null) { const h = tileToCell(s.npcs[goal.npc].pos); x0 = Math.min(x0, h.x - pad); x1 = Math.max(x1, h.x + pad); y0 = Math.min(y0, h.y - pad); y1 = Math.max(y1, h.y + pad); }
-        // Shard signals here stay in the shot too (playtest feedback).
-        for (const cl of s.clues) if (cl.d === s.d && cl.known) {
-          const h = tileToCell(cl.hint), R = cl.r / SCALE + 1;
-          x0 = Math.min(x0, h.x - R); x1 = Math.max(x1, h.x + R); y0 = Math.min(y0, h.y - R); y1 = Math.max(y1, h.y + R);
-        }
+        // Whoever you're going with stays in the shot, and so do the shard signals here (playtest feedback).
+        for (const p of [s.runner.pos, goal.at, ...(goal.npc !== null ? [s.npcs[goal.npc].pos] : [])]) pts.push({ ...tileToCell(p), r: 3 });
+        for (const cl of s.clues) if (cl.d === s.d && cl.known) pts.push({ ...tileToCell(cl.hint), r: cl.r / SCALE + 1 });
       }
       const radar = o!.kind === 'radio' && radarFrame(tileToCell(s.runner.pos), huntersHere(s).map((h) => tileToCell(h.pos)), { w: view.w * 0.86, h: (bottom - top) * 0.86 }, b.tw);
-      const cw = x1 - x0, ch = y1 - y0;
-      const fitTw = Math.min(b.tw, (view.w * 0.86) / ((cw + ch) / 2), ((bottom - top) * 0.94) / ((cw + ch) / 4 + 0.6));
-      const fit = { cam: radar ? radar.cam : { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cy: (top + bottom) / 2, tw: radar ? radar.tw : fitTw };
+      // As wide and as tall as it lies on the screen, where the map stands on its corner: across is x - y, down is x + y.
+      if (!pts.length) pts.push({ x: 0, y: 0, r: 0 }, { x: g.CW, y: 0, r: 0 }, { x: 0, y: g.CH, r: 0 }, { x: g.CW, y: g.CH, r: 0 });
+      const lo = (f: (p: { x: number; y: number }) => number) => Math.min(...pts.map((p) => f(p) - p.r * Math.SQRT2)), hi = (f: (p: { x: number; y: number }) => number) => Math.max(...pts.map((p) => f(p) + p.r * Math.SQRT2));
+      const across = (p: { x: number; y: number }) => p.x - p.y, down = (p: { x: number; y: number }) => p.x + p.y;
+      const a0 = lo(across), a1 = hi(across), d0 = lo(down), d1 = hi(down);
+      const fitTw = Math.min(b.tw, (view.w * 0.86) / ((a1 - a0) / 2), ((bottom - top) * 0.94) / ((d1 - d0) / 4 + 0.6));
+      const fit = { cam: radar ? radar.cam : { x: (d0 + d1 + a0 + a1) / 4, y: (d0 + d1 - a0 - a1) / 4 }, cy: (top + bottom) / 2, tw: radar ? radar.tw : fitTw };
       const lerp = (a: number, c: number) => a + (c - a) * f;
       // Zoom on a log scale so the pull-back feels even all the way.
       view.tw = Math.exp(lerp(Math.log(b.tw), Math.log(fit.tw)));
       view.cam = { x: lerp(b.cam.x, fit.cam.x), y: lerp(b.cam.y, fit.cam.y) };
       view.cy = lerp(b.cy, fit.cy);
-      view.wide = o!.kind === 'radio' ? { top, bottom } : null;
+      view.wide = { top, bottom };
     } else { view.wide = null; view.tw = b.tw; view.cam = { ...b.cam }; view.cy = b.cy; }
   }
   /** Where the camera looks with the scout drone up: halfway between it and the ground under it. */

@@ -551,6 +551,8 @@ export type SimState = {
   /** What each hack you ran looks like on the street (hackFx.ts, owner QA Dec 2026): when it ran and until when its
    *  effect shows. Drawn only; the rules never read it. Optional for older saves. */
   hackFx?: Partial<Record<Joker, { at: number; until: number }>>;
+  /** Hacks on their way (`queueUpload`): the first one uploads, the rest wait their turn. `left`: real seconds it still needs. */
+  upload?: { queue: Joker[]; left: number };
   /** Packed lunch: needs hold still until then. */
   fedUntil: number;
   /** Three jokers to pick one from (after a clue), or null. */
@@ -2927,6 +2929,9 @@ export function parkedCar(s: SimState, from: Pos): Pos {
   const fronts = g.spots('H').map((h) => g.nearestWalkable(h)).filter((p) => g.walkable({ x: Math.round(p.x), y: Math.round(p.y) }));
   const ring = fronts.filter((p) => blocks(p) >= 1 && blocks(p) <= 2 && g.path(from, p).length > 0);
   if (ring.length) return pick(s, ring);
+  // No home that close (most of Downtown): it stands at the curb of a street that is.
+  const streets = shuffled(s, district(s).streets.filter((p) => blocks(p) >= 1 && blocks(p) <= 2)).find((p) => g.path(from, p).length > 0);
+  if (streets) return streets;
   const near = fronts.filter((p) => dist(p, from) >= 4).sort((a, b) => dist(a, from) - dist(b, from));
   return near[0] ?? g.nearestWalkable(from);
 }
@@ -3075,18 +3080,26 @@ function runIdle(s: SimState) {
 /** Walking with a host to their couch or car (owner, Dec 2026: running ahead of the one showing you the way looked off):
  *  you follow `gap` tiles behind them at their pace, and only hurry when you've dropped more than `catchUp` behind. They
  *  stop and wait for you once you're `wait` tiles back. Once they're standing at the place, you walk right up beside them. */
-export const FOLLOW = { gap: 2, catchUp: 4, wait: 6 };
+export const FOLLOW = { gap: 2, catchUp: 4, wait: 6, beside: 1.5 };
 /** The host waits for you when you've fallen behind (and you're not just taking a moment to finish something). */
 const hostWaits = (s: SimState, n: Npc) => s.escort?.npc === n.id && dist(n.pos, s.runner.pos) > FOLLOW.wait;
+/** The host has stopped at the place. That can be a tile or two short of it: a parked car's door lies within its outline. */
+const hostThere = (s: SimState, host: Npc) => !host.path.length && !!s.escort && dist(host.pos, s.escort.at) <= 2;
+/** You made it to the couch or the car: within `reach` of it, or right beside the host who has stopped there. */
+function arrived(s: SimState, e: Escort, reach: number): boolean {
+  if (dist(s.runner.pos, e.at) <= reach) return true;
+  const host = e.npc !== null ? s.npcs[e.npc] : null;
+  return !!host && hostThere(s, host) && dist(s.runner.pos, host.pos) <= FOLLOW.beside;
+}
 function followHost(s: SimState, host: Npc, own: number, dt: number) {
   const r = s.runner, g = grid(s), d = dist(r.pos, host.pos);
-  const there = !host.path.length && !!s.escort && dist(host.pos, s.escort.at) <= 2;
+  const there = hostThere(s, host);
   // Where they're headed, a few steps on: you're in front of them when you're past them that way (at the start, when
   // the way leads back past you). Then you let them go by.
   const h = host.path[Math.min(3, host.path.length - 1)], hl = h ? dist(h, host.pos) : 0;
   const inFront = !!h && hl > 0 && ((r.pos.x - host.pos.x) * (h.x - host.pos.x) + (r.pos.y - host.pos.y) * (h.y - host.pos.y)) / hl > 0.5;
   // Right behind them, or in their way: stand (finish a step under way) till they move on.
-  if (inFront || d <= (there ? 1.5 : FOLLOW.gap)) { if (r.path.length > 1) r.path = r.path.slice(0, 1); if (r.path.length) walk(s, r, Math.min(own, SPEED.npc), dt); else r.progress = 0; return; }
+  if (inFront || d <= (there ? FOLLOW.beside : FOLLOW.gap)) { if (r.path.length > 1) r.path = r.path.slice(0, 1); if (r.path.length) walk(s, r, Math.min(own, SPEED.npc), dt); else r.progress = 0; return; }
   // Follow their footsteps: a walk to where they stand, re-planned when they've moved on.
   const end = r.path[r.path.length - 1];
   if (!end || dist(end, host.pos) > 1) goTo(g, r, host.pos);
@@ -3103,16 +3116,17 @@ function runRunner(s: SimState, dt: number) {
     const cab = s.t - e.since >= ESCORT_MAX;
     if (cab && e.lift !== undefined && e.npc !== null) { s.npcs[e.npc].pos = { ...e.at }; s.npcs[e.npc].path = []; r.pos = { ...e.at }; }
     else if (cab && e.npc !== null) { const host = s.npcs[e.npc]; host.pos = { ...e.at }; host.path = []; r.pos = { ...e.at }; toast(s, t('🚕 "Too far to walk. The cab is on me."')); }
-    if (e.lift !== undefined && dist(r.pos, e.at) <= 1.5) {
+    if (e.lift !== undefined && arrived(s, e, 1.5)) {
       // At the car: get in and go.
       const driver = e.npc !== null ? s.npcs[e.npc] : undefined;
-      if (driver) { driver.pos = { ...e.at }; driver.path = []; }
+      // Beside you already, they get in from where they stand.
+      if (driver) { if (!hostThere(s, driver)) driver.pos = { ...e.at }; driver.path = []; }
       s.escort = null; r.path = []; r.queue = [];
       if (driver) toast(s, t('🚗 "Hop in."'), driver.pos, { kind: 'npc', id: driver.id }, t('Hop in!'));
       board(s, 'lift', e.lift, (ensureTraffic(s), liftCar(s, e.at)), driver);
       return;
     }
-    if (e.lift === undefined && dist(r.pos, e.at) <= 3) {
+    if (e.lift === undefined && arrived(s, e, 3)) {
       // Both go in through their front door; the house is the building next to it.
       const hc = cellOf(e.at), rows = g.rows;
       const house = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([dx, dy]) => ({ x: hc.x + dx, y: hc.y + dy })).find((c) => rows[c.y]?.[c.x] === '#') ?? hc;
@@ -4199,6 +4213,9 @@ const giftable = (s: SimState) => s.npcs.filter((n) => n && dist(n.pos, s.runner
 /** Why running this hack now would do nothing at all, or null: it is refused with the reason and stays on your deck. */
 function uselessNow(s: SimState, j: Joker): string | null {
   const gear = s.runner.look === 'hacker';
+  // Sitting down with a hunter after you is no plan.
+  if (j === 'scout' && s.scout) return t('🚁 Your drone is up already.');
+  if (j === 'scout' && inChase(s)) return t('🚁 Not with a hunter after you. Lose them first.');
   if (j === 'flashbang' && !flashable(s).length) return t('💥 No hunter is close enough to blind. You keep it.');
   if (j === 'blackout' && !blackoutWorks(s)) return t('🌑 The sun is up: no lights to kill. You keep it.');
   if (j === 'gift' && !giftable(s).length) return t('🎁 Nobody nearby to send a song to. You keep it.');
@@ -4206,14 +4223,39 @@ function uselessNow(s: SimState, j: Joker): string | null {
   if (j === 'mask' && gear) return t('👁 No use in hacker gear: put on a disguise first.');
   return null;
 }
-export function useJoker(s: SimState, i: number) {
+/** Real seconds a hack takes to upload before it runs, at any game speed (owner, Dec 2026). */
+export const UPLOAD_SEC = 5;
+/** Upload these hacks one after another, in this order, instead of whatever was queued. The one already on its way keeps
+ *  its progress if it still comes first; an empty list stops the upload. */
+export function queueUpload(s: SimState, list: readonly Joker[]) {
+  const left = s.upload?.queue[0] === list[0] ? s.upload?.left : undefined;
+  s.upload = list.length ? { queue: [...list], left: left ?? UPLOAD_SEC } : undefined;
+}
+/** `sec` real seconds of upload: the hack that lands runs at once and is returned. It waits while you can't act (on a trip,
+ *  asleep behind a door, stunned). A hack that left the deck is skipped, and so is one that has no use whatever the next
+ *  seconds bring; one that needs somebody near is only judged when it lands. */
+export function runUpload(s: SimState, sec: number): Joker | null {
+  const up = s.upload;
+  if (!up || s.result || inputLocked(s)) return null;
+  const next = () => { up.queue.shift(); up.left = UPLOAD_SEC; if (!up.queue.length) s.upload = undefined; };
+  const j = up.queue[0];
+  if (!s.jokers.includes(j) || jokerWait(s, j) > 0) { next(); return null; }
+  if (up.left === UPLOAD_SEC && j !== 'flashbang' && j !== 'gift') {
+    const no = uselessNow(s, j);
+    if (no) { toast(s, no); next(); return null; }
+  }
+  up.left -= sec;
+  if (up.left > 0) return null;
+  next();
+  return useJoker(s, s.jokers.indexOf(j)) ? j : null;
+}
+/** Run a hack now. False when it is refused and stays on your deck. */
+export function useJoker(s: SimState, i: number): boolean {
   const j = s.jokers[i];
-  if (!j || inputLocked(s) || s.result || jokerWait(s, j) > 0) return;
+  if (!j || inputLocked(s) || s.result || jokerWait(s, j) > 0) return false;
   const r = s.runner;
-  // Sitting down with a hunter after you is no plan: the hack stays on your deck.
-  if (j === 'scout' && (s.scout || inChase(s))) { toast(s, s.scout ? t('🚁 Your drone is up already.') : t('🚁 Not with a hunter after you. Lose them first.')); return; }
   const no = uselessNow(s, j);
-  if (no) { toast(s, no); return; }
+  if (no) { toast(s, no); return false; }
   note(s, 'joker', t('Ran {0} {1}', JOKER_INFO[j].icon, JOKER_INFO[j].name));
   if (j === 'reveal') {
     // You tap their radios: every hunter here shows on screen for a while. Nobody's orders change.
@@ -4228,7 +4270,7 @@ export function useJoker(s: SimState, i: number) {
     const homes = g.spots('H');
     const ring = homes.filter((h) => blocks(h) >= SAFEHOUSE_BLOCKS[0] && blocks(h) <= SAFEHOUSE_BLOCKS[1]);
     const pool = ring.length ? ring : homes.slice().sort((a, b) => Math.abs(blocks(a) - 2) - Math.abs(blocks(b) - 2)).slice(0, 3);
-    if (!pool.length) { toast(s, t('🏠 No safehouse in this district. Try another one.')); return; }
+    if (!pool.length) { toast(s, t('🏠 No safehouse in this district. Try another one.')); return false; }
     // It replaces whatever you were doing, like any order you give.
     if (r.sleep) wake(s, t('You got up.'));
     if (r.hiding) unhide(s);
@@ -4269,6 +4311,7 @@ export function useJoker(s: SimState, i: number) {
   }
   else if (s.rpg && rpgRand(s.rpg) < skill(s, 'mirror')) toast(s, t('💽 Mirror RAM kept a copy of {0}.', JOKER_INFO[j].name));
   else s.jokers.splice(i, 1);
+  return true;
 }
 /** One-shot hacks (and the first moment of every other) flash on screen this long: 3 s at 1×. */
 export const HACK_FLASH = 3 * MIN_PER_SEC;

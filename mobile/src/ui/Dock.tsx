@@ -11,7 +11,7 @@ import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { tipFor, type PadBtn } from '../game/game';
 import { finePointerNow } from './pointerMode';
-import { jokerWait } from '../../../src/survival/sim';
+import { jokerWait, UPLOAD_SEC } from '../../../src/survival/sim';
 import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, useViewport, ut, word } from './theme';
 import { PILL_BESIDE } from '../game/pill';
 import { jglow, jtook, rise } from './anim';
@@ -19,6 +19,7 @@ import { Icon } from './Icon';
 import { Btn, IconBtn, Kicker, Paused } from './kit';
 import { HR, hudKey, plate, stickCap, well } from './hudLook';
 import { t } from '../../../src/survival/i18n';
+import { JOKER_DEFS } from '../../../src/survival/jokers';
 import { bare } from '../../../src/survival/street';
 
 /** The fixed dock layout for thumb sticks: the stage's height, and the clear row for the sticks (0 when they sit beside
@@ -103,17 +104,19 @@ function Speeds() {
 function JokerButton() {
   const g = useGameObj();
   // Ready to play (Burner phone jokers can be recharging).
-  const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft, took: x.jokerTook }));
+  const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft, took: x.jokerTook, up: x.s.upload ? { j: x.s.upload.queue[0], n: x.s.upload.queue.length, k: Math.round((1 - x.s.upload.left / UPLOAD_SEC) * 20) / 20 } : null }));
   const glow = j.took > 0 && Date.now() - j.took < 1000;
   const look = DOLL ? { ...hudKey(j.draft ? { tone: T.amber, lit: true } : j.n ? { tone: T.amber } : {}), ...(j.draft || j.n ? null : { opacity: 0.7 }) } : j.draft ? { backgroundColor: T.amber, borderColor: RAW.xffe08a } : !j.n ? { backgroundColor: T.well, borderColor: T.line, opacity: 0.65 } : { backgroundColor: `${T.amber}1a`, borderColor: `${T.amber}88` };
   return (
-    <Press noFocus accessibilityRole="button" accessibilityLabel={t('{0}, {1} on your {2}{3}', CAT.joker.Many, j.n, DECK.one, j.draft ? t(', a new one to pick') : '')} onPress={() => g.toggleJokers()} sound="none" noScale
-      tip={j.draft ? t('Something new to pick') : j.n ? t('{0}: {1} ready', CAT.joker.Many, j.n) : t('No {0} ready', CAT.joker.many)}
+    <Press noFocus accessibilityRole="button" accessibilityLabel={t('{0}, {1} on your {2}{3}', CAT.joker.Many, j.n, DECK.one, j.draft ? t(', a new one to pick') : '') + (j.up ? `, ${t('Uploading {0}', JOKER_DEFS[j.up.j].name)}` : '')} onPress={() => g.toggleJokers()} sound="none" noScale
+      tip={j.up ? t('Uploading {0}', JOKER_DEFS[j.up.j].name) : j.draft ? t('Something new to pick') : j.n ? t('{0}: {1} ready', CAT.joker.Many, j.n) : t('No {0} ready', CAT.joker.many)}
       style={(st) => [{ transform: [{ translateY: u(st.pressed ? 1.5 : (st as { hovered?: boolean }).hovered ? -1.5 : 0) }, { scale: st.pressed ? 0.95 : 1 }], cursor: 'pointer', filter: (st as { hovered?: boolean }).hovered ? 'brightness(1.2)' : undefined } as never]}>
       <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: u(58), height: u(48), borderRadius: u(r.sm), borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look,  j.draft ? jglow() : glow ? jtook : null]}>
-        <Icon e={CAT.joker.glyph} size="xl" color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
-        <View style={{ position: 'absolute', top: u(-6), right: u(-6), minWidth: u(20), height: u(20), borderRadius: u(10), backgroundColor: j.draft ? T.coral : T.ink, paddingHorizontal: u(5), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg }}>
-          <Text style={[type.num('sm', '900'), { color: T.bg }]}>{j.draft ? '!' : j.n}</Text>
+        {/* A hack on its way fills the button from the bottom; it runs when it is full. The number is how many are still to come. */}
+        {j.up ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), overflow: 'hidden', justifyContent: 'flex-end' }}><View style={{ height: `${j.up.k * 100}%`, backgroundColor: T.cyan, opacity: 0.55, transitionProperty: 'height', transitionDuration: 250 } as never} /></View> : null}
+        <Icon e={j.up ? JOKER_DEFS[j.up.j].icon : CAT.joker.glyph} size="xl" color={j.up ? T.ink : j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
+        <View style={{ position: 'absolute', top: u(-6), right: u(-6), minWidth: u(20), height: u(20), borderRadius: u(10), backgroundColor: j.up ? T.cyan : j.draft ? T.coral : T.ink, paddingHorizontal: u(5), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg }}>
+          <Text style={[type.num('sm', '900'), { color: T.bg }]}>{j.up ? j.up.n : j.draft ? '!' : j.n}</Text>
         </View>
       </Animated.View>
       <ToolGlyph keys="x" pad="rb" style={{ position: 'absolute', bottom: u(-6), left: u(-6) }} />

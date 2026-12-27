@@ -981,8 +981,8 @@ export class Renderer3D {
     // Props: every box the 2D prop functions draw, at the same place, size and colour; those standing on the ground get a darker foot.
     const lg = new Geo(), lidAt = new Map<number, { v0: number; n: number; x0: number; z0: number; x1: number; z1: number }>();
     if (doll) {
-      doll.interior(); doll.street(); doll.leftovers(sc.boxes); wins.push(...doll.wins); doll.lids.into(lg);
-      for (const l of doll.lidAt) lidAt.set(l.y * 4096 + l.x, { v0: l.v0, n: l.n, x0: l.x + 0.23, z0: l.y + 0.36, x1: l.x + 0.9, z1: l.y + 0.84 });
+      doll.interior(); doll.street(); doll.leftovers(sc.boxes); wins.push(...doll.wins);
+      for (const l of doll.lids(lg)) lidAt.set(l.y * 4096 + l.x, { v0: l.v0, n: l.n, x0: l.x + 0.23, z0: l.y + 0.36, x1: l.x + 0.9, z1: l.y + 0.84 });
     } else for (const b of sc.boxes) {
       if (b.lid) {
         const v0 = lg.pos.length / 3;
