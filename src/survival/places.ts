@@ -107,8 +107,8 @@ const SHOPPER: GuestSpot = [0.56, 0.31, 'browse', { cell: true, to: [0.56, 0.1] 
 const SHOP: Fit = { people: [SHOPPER, [1.6, 0.34, 'browse', { to: [1.6, 0.1] }]], turned: [PANE, [1.14, 0.07, 1.52, 0.22], [1.68, 0.1, 1.8, 0.22], [1.2, 0.77, 1.62, 0.9]] };
 const CAFE: Fit = { people: TABLES, turned: [PANE, [1.78, 0.1, 1.9, 0.28], [1.15, 0.07, 1.4, 0.2], [1.14, 0.78, 1.26, 0.9]] };
 /** What stands in a place besides its room's own furniture (props.ts INTERIOR): solid boxes in `turned` units. `room`
- *  replaces the room's own furniture (plain cell units). `people`: guests who are there while it is open, drawn and solid
- *  but nobody you can talk to. dollhouse/fronts.ts draws all of it. */
+ *  replaces the room's own furniture (plain cell units). `people`: guests who are there while it is open, drawn and solid;
+ *  they never want to talk (brushoff.ts). dollhouse/fronts.ts draws all of it. */
 export type Fit = { turned: readonly Box[]; room?: readonly Box[]; people?: readonly GuestSpot[] };
 export const FITS: Record<PlaceKind, Fit> = {
   shop: SHOP, cornerShop: SHOP,
