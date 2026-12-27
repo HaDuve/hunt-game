@@ -1,7 +1,7 @@
 // Objects themselves are interactable, not the tile they stand on (QA, Dec 2026): hover, taps, Act and the glow rim use
 // each object's own drawn shape (ladder rails, a bin's body, a booth's glass), at the level you're on.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Game, HIT_PAD, MOUSE_PICK, STEP_GUARD_MS, Store } from '../src/game/game';
+import { DOUBLE_MS, Game, HIT_PAD, MOUSE_PICK, STEP_GUARD_MS, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { CITY } from '../../src/survival/city';
 import { SCALE, cellOf, dist } from '../../src/survival/world';
@@ -172,6 +172,87 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
     clk.advance(15000, g);
     expect(g.s.runner.z).toBe(1);
+  });
+
+  describe('a double left click is a right click on a person or an object, never on the ground (owner, Dec 2026)', () => {
+    type Pt = { x: number; y: number };
+    const sprints = () => { clk.advance(50, g); return g.s.runner.sprint; };
+    /** Two quick left clicks, the way a hand makes them: the city may have moved in between. */
+    const twice = (pt: Pt, gap = 150, then: Pt = pt) => { g.hover(pt); g.tap(pt.x, pt.y, 'move'); clk.advance(gap, g); g.hover(then); g.tap(then.x, then.y, 'move'); };
+    const ladder = () => { const l = atLadder(); return { l, pt: midLadder(objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!) }; };
+    /** One stranger `off` tiles from you, and where they are drawn. */
+    const stranger = (off: number, over: Partial<Npc> = {}): Pt => {
+      atLadder();
+      g.s.npcs = [{ ...newPeople(1)[0], pos: { ...g.s.runner.pos, x: g.s.runner.pos.x + off }, ...over }];
+      clk.advance(200, g);
+      return drawn();
+    };
+    const drawn = (): Pt => { const n = g.s.npcs[0].pos, q = toScreen(g.view, n.x / SCALE, n.y / SCALE), pt = { x: q.x, y: q.y - 14 * g.view.tw / 64 }; drawNpcAt(pt); return pt; };
+
+    it('climbs the ladder, at a walk', () => {
+      const { pt } = ladder();
+      twice(pt);
+      expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
+      expect(sprints()).toBe(false);
+      clk.advance(15000, g);
+      expect(g.s.runner.z).toBe(1);
+    });
+
+    it('chats with a stranger', () => {
+      twice(stranger(9));
+      expect(g.s.runner.queue[0]).toMatchObject({ kind: 'npc', npc: 0, verb: 'chat' });
+      expect(sprints()).toBe(false);
+    });
+
+    it('two slow clicks only walk there', () => {
+      const { pt } = ladder();
+      twice(pt, DOUBLE_MS + 60);
+      expect(g.s.runner.queue[0]?.kind).toBe('walk');
+    });
+
+    it('counts for what the first click was on, though the city moved under the mouse', () => {
+      const pt = stranger(9);
+      g.hover(pt); g.tap(pt.x, pt.y, 'move'); clk.advance(150, g);
+      drawNpcAt({ x: pt.x + 60, y: pt.y }); g.hover(pt); g.tap(pt.x, pt.y, 'move');
+      expect(g.s.runner.queue[0]).toMatchObject({ kind: 'npc', npc: 0, verb: 'chat' });
+    });
+
+    it('on the ground it runs there, also with something usable close by', () => {
+      atLadder();
+      const spot = bareGround(3).find((q) => (g.hover(q.pt), g.shown()?.near))!;
+      expect(spot).toBeTruthy();
+      twice(spot.pt);
+      expect(g.s.runner.queue[0]?.kind).toBe('walk');
+      expect(sprints()).toBe(true);
+    });
+
+    it('a third click, or the second one held a little long, does not walk you off again', () => {
+      const { pt } = ladder();
+      twice(pt); clk.advance(150, g); g.tap(pt.x, pt.y, 'move');
+      expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
+      g.holdSteer({ x: pt.x + 200, y: pt.y }); clk.advance(100, g); g.holdSteer(null);
+      expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
+    });
+
+    it('in a running chat it takes the next step, and one click leaves the chat running', () => {
+      const pt = stranger(2, { loyal: true, stock: { food: 2, water: 2, couch: 0 } });
+      g.s.runner.needs.hunger = 30;
+      right(pt);
+      for (let i = 0; i < 400 && !g.s.talk?.on; i++) clk.advance(50, g);
+      expect(g.s.talk).toMatchObject({ npc: 0, on: true });
+      g.mark(); clk.advance(STEP_GUARD_MS + 100, g);
+      const q = drawn();
+      g.hover(q); g.tap(q.x, q.y, 'move');
+      expect(g.s.talk?.on).toBe(true);
+      clk.advance(150, g); g.tap(q.x, q.y, 'move');
+      expect(g.s.runner.queue[0] ?? g.s.runner.current?.action).toMatchObject({ kind: 'npc', npc: 0, verb: 'share' });
+    });
+
+    it('a finger tapping twice still does it too', () => {
+      const pt = stranger(9);
+      g.tap(pt.x, pt.y); clk.advance(150, g); g.tap(pt.x, pt.y);
+      expect(g.s.runner.queue[0]).toMatchObject({ kind: 'npc', npc: 0, verb: 'chat' });
+    });
   });
 
   it('a finger tap on a ladder a way off walks up to it; the next tap climbs', () => {
