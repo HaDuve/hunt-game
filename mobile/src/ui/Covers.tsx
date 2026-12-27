@@ -7,7 +7,7 @@ import { Platform, Pressable, ScrollView, type ScrollViewInstance, Text, TextInp
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
-import { ALIAS_MAX, Appearance, ContactRec, HOODS, LEAKS, PERKS, PerkKey, RANKS, SCAR, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
+import { ALIAS_MAX, Appearance, ContactRec, HOODS, LEAKS, PERKS, PerkKey, RANKS, SCAR, TRAITS, Trait, featText, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import { HACKERS } from '../../../src/survival/cast';
 import { HABITS, SKILLS, topHabit, type CorpSkill, type Reads } from '../../../src/survival/ranks';
 import { CONTACT_PERK, DISTRICT_LORE, HACKER_LORE, contactHistory, contactLore } from '../../../src/survival/lore';
@@ -361,15 +361,15 @@ function NameSign({ name, x, y, max, left }: { name: string; x: number; y: numbe
     </G>
   );
 }
-/** How a locked perk is earned: each comes from surviving (or not) a kind of catch (SCAR). */
+/** What brings a locked perk up for sure: the catch it answers (SCAR). The rest are dealt by chance: no hint. */
 const SCAR_WHY: Record<string, string> = localize({
   hacker: 'caught in your hoodie', redhanded: 'caught doing something odd', dumpster: 'caught in a dumpster', ping: 'caught off a ping', wanted: 'caught while wanted',
   outrun: 'run down in a chase', slow: 'caught too slow', surrounded: 'surrounded', asleep: 'caught asleep', ratted: 'ratted out by a local', traced: 'followed across districts',
-  luck: 'caught by bad luck', collapsed: 'collapsing on the street',
+  luck: 'caught by bad luck', collapsed: 'found collapsed on the street',
 });
 function unlockHint(k: PerkKey) {
   const why = Object.entries(SCAR).filter(([, p]) => p === k).map(([c]) => SCAR_WHY[c] ?? c);
-  return why.length ? t('Learned the hard way: after being {0}.', why.slice(0, 2).join(t(' or '))) : t('Earned in a later run.');
+  return why.length ? t('Comes up after being {0}.', why.slice(0, 2).join(t(' or '))) : null;
 }
 /** A new alias deciphers itself: random glyphs settle into the name, left to right (~300 ms). */
 function Scramble({ text }: { text: string }) {
@@ -550,19 +550,22 @@ function LockedMods({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
   const { height } = useViewport();
   const locked = useGame((x) => (x.locksOpen ? (Object.keys(PERKS) as PerkKey[]).filter((k) => !x.meta.perks.includes(k)) : null));
+  const meta = g.meta;
   if (!locked) return null;
   return (
     <SheetBackdrop onClose={() => g.showLocks(false)} maxWidth={maxWidth}>
       <Animated.View style={[panel, slideIn, { maxHeight: u(height - 40), overflow: 'hidden' }]}>
         <View style={{ padding: u(16), paddingBottom: u(8) }}><SheetHead title={t('{0} locked', locked.length)} icon="lock" right={<CloseBtn onPress={() => g.showLocks(false)} />} /></View>
         <ScrollView contentContainerStyle={{ padding: u(16), paddingTop: u(4), gap: u(12) }}>
+          <Text style={type.body('md')}>{t('You earn {0} by ending runs, caught or not.', CAT.perk.many)}</Text>
           {locked.map((k) => (
             <View key={k} accessible style={{ flexDirection: 'row', gap: u(12), alignItems: 'center' }}>
               <Icon e={PERKS[k].icon} size="xxl" color={T.ink2} />
               <View style={{ flex: 1, gap: u(2) }}>
                 <Text style={type.label('base')}>{PERKS[k].name}</Text>
                 <IconText style={type.body('md') as never}>{PERKS[k].text}</IconText>
-                <Text style={font('sm', '600', { color: T.amber })}>{unlockHint(k)}</Text>
+                {/* Yellow only for what you can go and do; the rest stays quiet. */}
+                {featText(meta, k) ? <Text style={font('sm', '600', { color: T.amber })}>{featText(meta, k)}</Text> : unlockHint(k) ? <Text style={type.body('sm')}>{unlockHint(k)}</Text> : null}
               </View>
             </View>
           ))}
@@ -1010,17 +1013,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
       {/* The long-term goal stays in view between runs (decision 182). */}
       <Animated.View style={dealIn(0)}><GoalTrack crew={goal.crew} ng={goal.ng} wins={goal.wins} /></Animated.View>
       {sp.slot ? <Animated.View accessible accessibilityLabel={t('New {0} slot: bring {1} {2} into every run.', CAT.perk.one, sp.slots, CAT.perk.many)} style={[dealIn(0), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: DOLL ? DP.tealDark : `${T.mint}12` }]}><Icon e="plus" size="lg" color={T.mint} /><Animated.View style={popChip}><Pips n={sp.slots} of={sp.slots} color={T.mint} size={12} gap={6} pop /></Animated.View>{/* Owner request: the dots alone didn't say what was won. */}<Text style={font('md', '700', { color: T.mint, flex: 1 })}>{t('New {0} slot: bring {1} {2} into every run.', CAT.perk.one, sp.slots, CAT.perk.many)}</Text></Animated.View> : null}
-      {sp.corpSkill ? (
-        <Animated.View accessible accessibilityLabel={t('The corps learned {0}: {1}', SKILLS[sp.corpSkill].name, SKILLS[sp.corpSkill].text)} style={[fadeIn(400), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.coral}55`, backgroundColor: DOLL ? T.dangerWell : A.danger(0.1), ...(DOLL ? { borderWidth: 2, borderRadius: u(r.md), backgroundColor: DP.plum, boxShadow: shadow.lift } : null) }]}>
-          <View style={{ width: u(44), height: u(44), borderRadius: u(r.md), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.coral}1c`, borderWidth: 1, borderColor: `${T.coral}55` }}><Icon e={SKILLS[sp.corpSkill].icon} size="xl" color={T.coral} /></View>
-          <View style={{ flex: 1, gap: u(2) }}>
-            <Text style={type.tele('xs', RED)}>{t('The corps learned · {0}', SKILLS[sp.corpSkill].who === 'boss' ? t('Boss') : t('Elites'))}</Text>
-            <Text style={type.title('lg')}>{SKILLS[sp.corpSkill].name}</Text>
-            <Text style={type.body('sm')}>{SKILLS[sp.corpSkill].text}</Text>
-          </View>
-        </Animated.View>
-      ) : null}
-      {nem ? <NemesisDossier n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} headline={head} promoted={nem.kind === 'promoted'} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
+      {/* Your pick comes first, whole on a phone; what the corps gained from the catch follows under it. */}
       {sp.cards.length ? (
         <View style={{ gap: u(8) }}>
           {pick ? (
@@ -1061,6 +1054,17 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}><Icon e="star" size="sm" color={T.amber} /><Pips n={Object.keys(PERKS).length} of={Object.keys(PERKS).length} color={T.amber} size={7} gap={3} square /></View>
         </View>
       )}
+      {sp.corpSkill ? (
+        <Animated.View accessible accessibilityLabel={t('The corps learned {0}: {1}', SKILLS[sp.corpSkill].name, SKILLS[sp.corpSkill].text)} style={[fadeIn(400), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.coral}55`, backgroundColor: DOLL ? T.dangerWell : A.danger(0.1), ...(DOLL ? { borderWidth: 2, borderRadius: u(r.md), backgroundColor: DP.plum, boxShadow: shadow.lift } : null) }]}>
+          <View style={{ width: u(44), height: u(44), borderRadius: u(r.md), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.coral}1c`, borderWidth: 1, borderColor: `${T.coral}55` }}><Icon e={SKILLS[sp.corpSkill].icon} size="xl" color={T.coral} /></View>
+          <View style={{ flex: 1, gap: u(2) }}>
+            <Text style={type.tele('xs', RED)}>{t('The corps learned · {0}', SKILLS[sp.corpSkill].who === 'boss' ? t('Boss') : t('Elites'))}</Text>
+            <Text style={type.title('lg')}>{SKILLS[sp.corpSkill].name}</Text>
+            <Text style={type.body('sm')}>{SKILLS[sp.corpSkill].text}</Text>
+          </View>
+        </Animated.View>
+      ) : null}
+      {nem ? <NemesisDossier n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} headline={head} promoted={nem.kind === 'promoted'} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
       {/* The people who'll have your back next time: below the pick, so the bonus is what you choose first (decision 152). */}
       {sp.contacts.length ? (
         <View style={{ gap: u(8) }}>

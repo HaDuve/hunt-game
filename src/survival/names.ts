@@ -65,6 +65,7 @@ export const PERK_NAME: Record<PerkKey, string> = localize({
   lightfeet: 'Spring soles',
   jammer: 'Signal jammer',
   transit: 'Cloned pass',
+  hobo: 'Hobo',
 });
 /** Implant names (was skill names): chrome in your body. */
 export const SKILL_NAME: Record<SkillKey, string> = localize({

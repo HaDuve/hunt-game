@@ -266,6 +266,9 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       if (!inside) add(o('search'), (a) => step('search', 'bin', t('Search'), t('Maybe find food'), oddLoss(s), 'odd', a, { preview: fills(s, 'hunger', 25) }), hungry);
       if (!inside || running) add(o('hide'), (a) => step('hide', 'hide', t('Hide'), t('Hunters can’t see you'), oddLoss(s), 'odd', a, { runs: true, big: true }));
       if (dig && !dig.wait || running) add(dig ? { kind: 'spot', ...dig } : null, (a) => step('dig', 'bin', t('Search on'), t('Maybe find food'), t('It may make you sick'), 'neutral', a, { preview: fills(s, 'hunger', 25) }), hungry && (inside || !done.includes('hide')));
+      // Hobo: woken up under the lid, you can doze off again, as often as you like.
+      const naps = done.filter((q) => q.startsWith('sleep')).length;
+      if ((inside && !r.sleep && !inChase(s)) || running) add(o('sleep'), (a) => step(naps ? `sleep${naps + 1}` : 'sleep', 'zzz', t('Sleep'), t('Hunters can’t see you'), '', 'cover', a, { runs: true, big: true, preview: fills(s, 'energy', SLEEPS) }), sleepy);
       break;
     }
     case 'bench': rest('sit', 'sit', 'bench', t('Sit')); doze('sleep'); break;
@@ -377,9 +380,9 @@ export function fleeMark(s: SimState): (Mark & { npc: number }) | null {
 /** How close the inspector is, in the city's words: on the line, in the next carriage, in yours. */
 const inspectorAt = (risk: number) => (risk <= 0.1 ? t('Stay on: inspectors on this line') : risk <= 0.35 ? t('Stay on: inspector in the next carriage') : t('Stay on: inspector in your carriage'));
 /** On the metro's loop the mark offers the way out: what the district up there is good for, and what staying on would risk.
- *  The map's title names the stop. A ticket from the machine covers you, and the mark says so in green. */
+ *  The map's title names the stop. A ticket from the machine or the cloned pass covers you, and the mark says so in green. */
 export function loopStep(s: SimState): Step | null {
   const tr = s.travel, k = loopRisk(s);
   if (!tr?.loop || tr.loop.off || tr.loop.caught || k === null) return null;
-  return step('off', 'steps', t('Get off'), CITY[tr.to].edge, k ? inspectorAt(k) : '', 'neutral', null, k ? {} : { notes: [{ icon: 'ticket', text: t('Your ticket holds for this check') }] });
+  return step('off', 'steps', t('Get off'), CITY[tr.to].edge, k ? inspectorAt(k) : '', 'neutral', null, k ? {} : { notes: [{ icon: 'ticket', text: s.perks.includes('transit') ? t('Your pass holds for every check') : t('Your ticket holds for this check') }] });
 }

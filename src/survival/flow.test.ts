@@ -195,6 +195,8 @@ describe('the metro runs in a circle', () => {
     expect(loopStep(s)).toMatchObject({ word: 'Get off', gain: d.edge }); expect(loopStep(s)!.gain).not.toContain(d.name);
     s.ticket = true;
     expect(loopStep(s)).toMatchObject({ loss: '', notes: [{ icon: 'ticket', text: 'Your ticket holds for this check' }] });
+    s.ticket = false; s.perks = ['transit'];
+    expect(loopStep(s)).toMatchObject({ loss: '', notes: [{ icon: 'ticket', text: 'Your pass holds for every check' }] });
   });
   it('the risk of a ticket check rises with every station, and the mark says so without a number', () => {
     const s = aboard(9), shown: number[] = [];
