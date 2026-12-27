@@ -13,7 +13,7 @@ import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry,
 import { CAT, DECK } from './names';
 import { type Facing, type Hours, type Job, PIECES, PLACES, ROOM_SPOTS, SPOT_OF, type PieceId, type PlaceKind, type RoomState, bedsFree, boxOf, kindOf, openAt, pieceFor, shiftOf, stateAt, turn, within } from './places';
 import { guestSeat } from './guests';
-import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
+import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
 import { RUN_STYLES, runStyle, wantsSprint } from './stamina';
@@ -3500,7 +3500,7 @@ function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos, dt: number
 }
 
 // ---------- hunters ----------
-/** How far hunters see in a blackout (1 = as usual): only as much shorter as it is night, because the sun needs no grid (decision 267). */
+/** How far hunters see in a blackout (1 = as usual): only as much shorter as it is night, because the sun needs no grid (decision 268). */
 const dark = (s: SimState) => (blackout(s) ? 1 - (1 - BLACKOUT_SIGHT) * nightK(s.t) : 1);
 /** A thick smoke cloud in this district stands between a and b (decision 175). */
 export const smokedOut = (s: SimState, a: Pos, b: Pos) => smokeBlocks(s.smoke, s.d, a, b, s.t);
@@ -4162,7 +4162,7 @@ export function useJoker(s: SimState, i: number) {
   playNewJoker(s, j);
   markHackFx(s, j);
   // Burner phone: you keep it, and it recharges once its effect is over (owner QA, Dec 2026).
-  if (s.perks.includes('burner') || implant(s, 'compiler')) {
+  if (hacksRecharge(s)) {
     const end = jokerEffectEnd(s, j);
     if (end > s.t || jokerHolds(s, j)) (s.jokerLive ??= {})[j] = Math.max(end, s.t);
     s.jokerReady[j] = Math.max(end, s.t) + PERK_TUNING.jokerRecharge;
