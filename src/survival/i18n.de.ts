@@ -1526,7 +1526,7 @@ export const DE: Record<string, string> = {
   "chevL": "chevL",
   "climbing a building": "beim Klettern an einem Gebäude",
   "climbing into a dumpster": "beim Klettern in einen Müllcontainer",
-  "collapsing on the street": "auf der Straße zusammengebrochen",
+  "found collapsed on the street": "zusammengebrochen auf der Straße gefunden",
   "crashing over a fence": "beim Krachen über einen Zaun",
   "described by a local": "von einem Anwohner beschrieben",
   "digging through a bin": "beim Wühlen in einer Mülltonne",

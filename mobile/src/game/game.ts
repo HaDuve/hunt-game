@@ -2016,7 +2016,7 @@ export class Game {
     return { ox: o.x, oz: o.y, frame: f, door: f.door, side: this.introPlace?.side, crew, crewAlpha: f.crew, hunters, light: { night: f.night, hour: f.hour }, lock, say: typeof f.line?.who === 'number' ? { seat: f.line.who, text: f.line.text, op: f.line.op } : undefined };
   }
   introDone() { sfx.startDrone(); sfx.boom(0.7); this.toBrief(); this.emit(); }
-  /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: the starter perks are already on), then the threat with hold-to-deploy. */
+  /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: you have no perks yet), then the threat with hold-to-deploy. */
   hasLoadout() { return (this.meta.runs > 0 && this.meta.perks.length > 0) || this.meta.contacts.length > 0; }
   toBrief() {
     if (finalePending(this.meta)) { this.toFinale(); return; }

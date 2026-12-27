@@ -365,7 +365,7 @@ function NameSign({ name, x, y, max, left }: { name: string; x: number; y: numbe
 const SCAR_WHY: Record<string, string> = localize({
   hacker: 'caught in your hoodie', redhanded: 'caught doing something odd', dumpster: 'caught in a dumpster', ping: 'caught off a ping', wanted: 'caught while wanted',
   outrun: 'run down in a chase', slow: 'caught too slow', surrounded: 'surrounded', asleep: 'caught asleep', ratted: 'ratted out by a local', traced: 'followed across districts',
-  luck: 'caught by bad luck', collapsed: 'collapsing on the street',
+  luck: 'caught by bad luck', collapsed: 'found collapsed on the street',
 });
 function unlockHint(k: PerkKey) {
   const why = Object.entries(SCAR).filter(([, p]) => p === k).map(([c]) => SCAR_WHY[c] ?? c);

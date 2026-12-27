@@ -63,7 +63,7 @@ const deployed = (dayCard = false) => {
 };
 
 describe('entrance', () => {
-  it('first tap shows the comic once, then the threat screen (first run: starter perks already on)', () => {
+  it('first tap shows the comic once, then the threat screen (first run: no perks yet)', () => {
     g.enter();
     expect(g.screen).toBe('intro');
     expect(store.m.get('survive.intro')).toBe('1');
@@ -697,9 +697,7 @@ describe('jokers', () => {
   });
 
   it('🏠 the Safehouse key perk starts you with a safehouse; it walks you there and you sleep like on a couch', () => {
-    expect(g.meta.perks).toContain('safehouse');
-    expect(g.meta.loadout).not.toContain('safehouse'); // not on by default
-    g.meta.loadout = ['safehouse', 'burner'];
+    g.meta.perks = ['safehouse', 'burner']; g.meta.loadout = ['safehouse', 'burner'];
     deployed();
     expect(g.s.jokers[0]).toBe('safehouse');
     clk.advance(CINE.ms + 300, g);
@@ -726,7 +724,7 @@ describe('sleep and transport lock (owner, Dec 2026): nothing you press ends the
   type B = import('../src/game/game').PadBtn;
   /** Into the safehouse the perk gives you, the way a player gets there. */
   const inSafehouse = () => {
-    g.meta.loadout = ['safehouse', 'burner'];
+    g.meta.perks = ['safehouse', 'burner']; g.meta.loadout = ['safehouse', 'burner'];
     deployed();
     clk.advance(CINE.ms + 300, g);
     g.skipTips(); g.tip = null;

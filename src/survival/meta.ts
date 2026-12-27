@@ -67,8 +67,6 @@ export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }
   jammer: { icon: 'jammer', name: PERK_NAME.jammer, text: 'Pings come 90 minutes later.' },
   transit: { icon: '🎫', name: PERK_NAME.transit, text: 'Metro and vans never look odd, and leave no trace.' },
 });
-/** You own these from the first run: three to choose from, two slots (decision 94). */
-export const STARTER_PERKS: PerkKey[] = ['bottle', 'burner', 'safehouse'];
 /** What a catch teaches you: the perk that answers it (decision 81). */
 export const SCAR: Record<string, PerkKey> = {
   hacker: 'gobag', redhanded: 'streetsmarts', dumpster: 'streetsmarts', ping: 'jammer', wanted: 'jammer',
@@ -168,7 +166,7 @@ export type Escapee = { alias: string; hood: number; run: number };
 /** Escapes it takes to break the story (decision 151): one leak can be buried, three can't. */
 export const LEAKS = 3;
 export const newMeta = (): Meta => ({
-  v: 1, runs: 0, wins: 0, unlocked: [...STARTER], perks: [...STARTER_PERKS], slots: 2, loadout: ['bottle', 'burner'],
+  v: 1, runs: 0, wins: 0, unlocked: [...STARTER], perks: [], slots: 2, loadout: [],
   starts: [], fresh: null, nemesis: null, contacts: [], offer: null, you: { alias: '', hood: 0 }, best: { days: 0, shards: 0 },
   crew: [], lastCrew: [], ng: 0,
 });
@@ -184,8 +182,8 @@ export function parseMeta(raw: string | null): Meta {
       if (!Array.isArray(out.lastCrew)) out.lastCrew = [];
       out.crew = out.crew.map((c) => ({ ...c, hood: foldHood(c.hood) })); out.lastCrew = out.lastCrew.map((c) => ({ ...c, hood: foldHood(c.hood) }));
       if (typeof out.ng !== 'number') out.ng = 0;
-      // Saves from before the safehouse was a perk: you own every starter perk.
-      for (const k of STARTER_PERKS) if (!out.perks.includes(k)) out.perks.push(k);
+      // Perks are only earned by ending runs (decision 270): a save that never finished one gives back the old starter perks.
+      if (!out.runs) { out.perks = []; out.loadout = []; }
       // Saves from before the chain of command: the old four nemesis ranks fold onto three, and the corps is drawn.
       if (!out.corps) {
         if (out.nemesis) out.nemesis = { ...out.nemesis, rank: [0, 1, 1, 2][Math.max(0, Math.min(3, out.nemesis.rank | 0))] };
