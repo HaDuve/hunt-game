@@ -5,12 +5,14 @@
 import { type ObjRef, belongs } from './hit';
 import { CITY } from './city';
 import { t } from './i18n';
+import { guestCatch } from './brushoff';
+import { guestPos } from './guests';
 import { PIECES, ROOM_SPOTS, type PieceId } from './places';
 import { hasSet } from './rpg';
 import { bare } from './street';
 import {
   type Action, CALL, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canHail, canTrade, chatChance, crimeWitness, cupComing,
-  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
+  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, guestHere, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
   queue, shareable, spotsNear, waiterAt,
 } from './sim';
 import { type Pos, cellOf, dist } from './world';
@@ -22,6 +24,8 @@ export type Thing =
   | { kind: 'rival'; id: number }
   /** Somebody on their way through your district (transit.ts): they never stop to talk. */
   | { kind: 'walker'; id: number }
+  /** A guest of the room you are in (guests.ts): busy, and stays so. */
+  | { kind: 'guest'; id: number }
   | { kind: 'spot'; spot: string; p: Pos; ref?: ObjRef };
 /** How a step looks to somebody who sees you do it. It is the colour of the mark's edge; a crime also brings the hunters. */
 export type Seen = 'cover' | 'neutral' | 'odd' | 'crime';
@@ -55,7 +59,8 @@ export type ChatNow = {
 
 export const thingKey = (x: Thing) => (x.kind !== 'spot' ? `${x.kind}:${x.id}`
   : `${x.spot}:${x.ref?.dest ?? (x.spot === 'part' ? '' : `${cellOf(x.ref?.p ?? x.p).x},${cellOf(x.ref?.p ?? x.p).y}`)}${x.ref?.piece ? `/${x.ref.piece}` : ''}`);
-export const thingPos = (s: SimState, x: Thing): Pos | null => (x.kind === 'npc' ? s.npcs[x.id]?.pos : x.kind === 'hunter' ? s.hunters[x.id]?.pos : x.kind === 'rival' ? s.rivals?.[x.id]?.body?.pos : x.kind === 'walker' ? passerBy(s, x.id)?.pos : x.p) ?? null;
+const guestAtHome = (s: SimState, id: number) => { const q = guestHere(s, id); return q && guestPos(q); };
+export const thingPos = (s: SimState, x: Thing): Pos | null => (x.kind === 'npc' ? s.npcs[x.id]?.pos : x.kind === 'hunter' ? s.hunters[x.id]?.pos : x.kind === 'rival' ? s.rivals?.[x.id]?.body?.pos : x.kind === 'walker' ? passerBy(s, x.id)?.pos : x.kind === 'guest' ? guestAtHome(s, x.id) : x.p) ?? null;
 
 const step = (id: string, icon: string, word: string, gain: string, loss: string, seen: Seen, action: Action | null, more: Partial<Step> = {}): Step => ({
   id, icon, word, gain, loss, seen, action, ...more,
@@ -154,7 +159,7 @@ function all(s: SimState, x: Thing, danger: boolean, done: string[], running = f
   if (x.kind === 'hunter') return running || (s.hunters[x.id]?.card && liftHolds(s, x.id))
     ? [step('pick', 'card', t('Lift keycard'), t('Get epic loot'), t('Crime: they may catch you'), 'crime', { kind: 'lift', hunter: x.id, verb: 'pick' }, { big: true })] : [];
   if (x.kind === 'rival') return [step('shout', 'signal', t('Shout'), t('{0} hears you', s.rivals?.[x.id]?.name ?? ''), '', 'neutral', null)];
-  if (x.kind === 'walker') { const w = passerBy(s, x.id); return w && canHail(s, w) ? [step('hail', 'chat', t('Chat'), '', t('In a hurry'), 'neutral', null)] : []; }
+  if (x.kind === 'walker' || x.kind === 'guest') return canHail(s, x) ? [step('hail', 'chat', t('Chat'), '', x.kind === 'walker' ? t('In a hurry') : guestCatch(guestHere(s, x.id)!), 'neutral', null)] : [];
   return place(s, x, danger, done, running);
 }
 

@@ -159,7 +159,7 @@ export class Presenter {
   }
 
   // ---------- sound for what happens (decision 89) ----------
-  private toastSound(tm: { text: string; who?: { kind: 'npc' | 'hunter' | 'rival' | 'walker'; id: number }; say?: string }) {
+  private toastSound(tm: { text: string; who?: { kind: 'npc' | 'hunter' | 'rival' | 'walker' | 'guest'; id: number }; say?: string }) {
     const key = Object.keys(TOAST_FX).find((k) => tm.text.startsWith(k) || tm.text.startsWith(t(k)));
     if (key) this.snd.sfx(TOAST_FX[key]); else if (!tm.who) this.snd.sfx('toast');
     if (tm.who && tm.say) {
@@ -167,7 +167,7 @@ export class Presenter {
       const grumpy = /😤|🙅|😠|no\b|leave me|go away|not/i.test(tm.text + tm.say), happy = /!|😍|🙂|♥|sure|of course|take/i.test(tm.say);
       if (tm.who.kind === 'hunter') this.snd.voice(92, syl, 'grumpy');
       else if (tm.who.kind === 'rival') this.host.later(() => this.snd.voice(185 + tm.who!.id * 23, syl, 'happy'), 40);
-      else { const w = tm.who.kind === 'walker', n = w ? undefined : this.host.s.npcs[tm.who.id]; const pitch = 150 + ((w ? tm.who.id : n?.id ?? 0) * 37 % 9) * 14 + (n?.role === 'worker' ? -20 : 0); this.host.later(() => this.snd.voice(pitch, syl, grumpy ? 'grumpy' : happy ? 'happy' : 'flat'), 60); }
+      else { const w = tm.who.kind !== 'npc', n = w ? undefined : this.host.s.npcs[tm.who.id]; const pitch = 150 + ((w ? tm.who.id : n?.id ?? 0) * 37 % 9) * 14 + (n?.role === 'worker' ? -20 : 0); this.host.later(() => this.snd.voice(pitch, syl, grumpy ? 'grumpy' : happy ? 'happy' : 'flat'), 60); }
     }
   }
   private movementSound(now: number) {

@@ -12,8 +12,9 @@ import { hash as hash3 } from './props';
 import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry, emptyBag, laundryGoal, runLaundry, settleLaundry, startLaundry, takeBag } from './laundry';
 import { CAT, DECK } from './names';
 import { type Facing, type Hours, type Job, PIECES, PLACES, ROOM_SPOTS, SPOT_OF, type PieceId, type PlaceKind, type RoomState, bedsFree, boxOf, kindOf, openAt, pieceFor, shiftOf, stateAt, turn, within } from './places';
-import { guestSeat } from './guests';
-import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
+import { type Guest, guestBy, guestPos, guestSeat } from './guests';
+import { guestLine, passerLine } from './brushoff';
+import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
 import { RUN_STYLES, runStyle, wantsSprint } from './stamina';
@@ -465,7 +466,7 @@ export type CatchScene = {
 /** `mob`: a hunter from another district answering a radio call, heading for `target` (decision 95). */
 export type Lead = { d: number; at: Pos; knownAt: number; why: string; mob?: boolean; target?: Pos };
 /** A notification; `who` + `say` put a speech bubble over someone in the current district. */
-export type Toast = { t: number; text: string; at?: Pos; who?: { kind: 'npc' | 'hunter' | 'rival' | 'walker'; id: number }; say?: string };
+export type Toast = { t: number; text: string; at?: Pos; who?: { kind: 'npc' | 'hunter' | 'rival' | 'walker' | 'guest'; id: number }; say?: string };
 export type SimState = {
   t: number; rng: number;
   /** The run's seed (looks and names come from it without touching the game's dice). */
@@ -524,6 +525,8 @@ export type SimState = {
   /** People crossing your district between roads out (owner, Dec 2026, transit.ts): passers-by and hunters heading off
    *  elsewhere. Drawn only; cleared when you leave. When the next passer-by comes, and a running count for their ids. */
   walkers?: Walker[]; walkerAt?: number; walkerSeq?: number;
+  /** Room guests you tried to chat with, by district and id: when. */
+  guestsAsked?: Record<string, number>;
   /** Cars, taxis, vans and bikes on your district's streets (owner QA, Dec 2026, traffic.ts): drawn and in the way, with
    *  their own dice. Cleared when you leave; filled again when you arrive. `honkAt`: the last honk near you (for sound). */
   traffic?: Traffic | null; honkAt?: number;
@@ -2370,27 +2373,38 @@ function runWalkers(s: SimState, dt: number) {
     if (gone) ws.splice(ws.indexOf(w), 1); else others[first + i] = w.pos;
   }
 }
-/** A passer-by who brushed you off can be asked again after this long (game minutes). */
+/** Somebody who brushed you off can be asked again after this long (game minutes). */
 export const HAIL_AGAIN = 120;
 /** The passer-by with this id; the hunters who walk off among them have nothing to say to you. */
 export const passerBy = (s: SimState, id: number): Walker | null => s.walkers?.find((w) => w.kind === 'npc' && w.id === id) ?? null;
-/** Can you try to chat with them right now? Not from a roof, a bin or a bed, nor in a chase. */
-export const canHail = (s: SimState, w: Walker) => !onRoof(s) && !inChase(s) && !bare(s) && !s.runner.hiding && !s.runner.sleep && s.t - (w.askedAt ?? -1e9) >= HAIL_AGAIN;
-/** You try to chat with a passer-by (owner, Dec 2026). They have somewhere to be: they say so and never stop walking. It wins
- *  nothing, costs nothing, hides you from no check and rolls no dice, so passers-by still change nothing in a run. */
-export function hail(s: SimState, id: number): boolean {
-  const w = passerBy(s, id);
-  if (!w || !canHail(s, w)) return false;
-  const own: Partial<Record<Walker['look'], string[]>> = {
-    worker: [t('Can’t stop, my boss is waiting.'), t('I have a meeting. Email me.')],
-    cleaner: [t('My shift starts in five minutes.'), t('Another building to clean. Bye.')],
-    visitor: [t('Sorry, I’m not from here.'), t('My tour leaves without me!')],
-    local: [t('My dinner is getting cold.'), t('I only came out to walk.')],
-  };
-  const lines = w.askedAt !== undefined ? [t('You again? Still no.'), t('I’m still walking.')]
-    : [...(own[w.look] ?? []), t('Sorry, can’t stop.'), t('No time, sorry.'), t('Whatever it is, no thanks.')];
-  w.askedAt = s.t;
-  toast(s, '', w.pos, { kind: 'walker', id }, lines[(id + Math.floor(s.t)) % lines.length]);
+/** The guest of the room you are in with this id (guests.ts). */
+export function guestHere(s: SimState, id: number): Guest | null {
+  const q = guestBy(grid(s), id, hour(s.t)), c = q && roomIn(s);
+  return c && eq(q.room, c) ? q : null;
+}
+/** Can you speak to people at all right now? Not from a roof, a bin, a bed or a locked restroom, nor in a chase. */
+const canSpeak = (s: SimState) => !onRoof(s) && !inChase(s) && !bare(s) && !s.runner.hiding && !s.runner.sleep && !inRestroom(s);
+const guestKey = (s: SimState, id: number) => `${s.d}:${id}`;
+/** When you last asked them. */
+const askedAt = (s: SimState, who: Stranger) => (who.kind === 'walker' ? passerBy(s, who.id)?.askedAt : s.guestsAsked?.[guestKey(s, who.id)]);
+export type Stranger = { kind: 'walker'; id: number } | { kind: 'guest'; id: number };
+export const canHail = (s: SimState, who: Stranger) => canSpeak(s) && !!(who.kind === 'walker' ? passerBy(s, who.id) : guestHere(s, who.id)) && s.t - (askedAt(s, who) ?? -1e9) >= HAIL_AGAIN;
+/** A guest you just spoke to at a shelf turns to you while they answer. */
+export const turnedToYou = (s: SimState, q: Guest) => q.act === 'browse' && q.kind !== 'arcade' && s.t - (askedAt(s, { kind: 'guest', id: q.id }) ?? -1e9) < 12;
+/** You try to chat with a passer-by or a room's guest (owner, Dec 2026). They say why not and go on with what they do. It wins
+ *  nothing, costs nothing, hides you from no check and rolls no dice, so these people still change nothing in a run. */
+export function hail(s: SimState, who: Stranger): boolean {
+  if (!canHail(s, who)) return false;
+  const again = askedAt(s, who) !== undefined;
+  if (who.kind === 'walker') {
+    const w = passerBy(s, who.id)!;
+    w.askedAt = s.t;
+    toast(s, '', w.pos, who, again ? t('Still no.') : passerLine(w, CITY[w.to]?.name ?? null, hour(s.t)));
+  } else {
+    const q = guestHere(s, who.id)!;
+    (s.guestsAsked ??= {})[guestKey(s, who.id)] = s.t;
+    toast(s, '', guestPos(q), who, guestLine(q, again));
+  }
   return true;
 }
 
@@ -4181,7 +4195,7 @@ export function useJoker(s: SimState, i: number) {
   playNewJoker(s, j);
   markHackFx(s, j);
   // Burner phone: you keep it, and it recharges once its effect is over (owner QA, Dec 2026).
-  if (s.perks.includes('burner') || implant(s, 'compiler')) {
+  if (hacksRecharge(s)) {
     const end = jokerEffectEnd(s, j);
     if (end > s.t || jokerHolds(s, j)) (s.jokerLive ??= {})[j] = Math.max(end, s.t);
     s.jokerReady[j] = Math.max(end, s.t) + PERK_TUNING.jokerRecharge;

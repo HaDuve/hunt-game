@@ -28,7 +28,7 @@ import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject,
 import {
   CLUES, JACK, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
-  colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
+  colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
@@ -58,7 +58,7 @@ import { clearOfCard, type CardBox } from './dayGoal';
 export { STREET_TIPS, TIPS, TIP_CALM_MS, tipFor } from './tips';
 export type { Tip } from './tips';
 import { sceneFor, titleFrame } from '../../../src/survival/titleScene';
-import { GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnWalkers, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnWalkers, drawnGuests, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 import { LANGS, type Lang, N_, localize, setLang, t } from '../../../src/survival/i18n';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
@@ -582,7 +582,7 @@ export class Game {
   }
   /** The mouse over the city (web): what's under it, and whether it can be acted on from here. */
   private hoverPt: { x: number; y: number } | null = null;
-  private hoverHit(): ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'rival'; id: number } | { kind: 'walker'; id: number } | { kind: 'spot'; p: Pos; spot: string; obj?: HitObj }) & { reach: boolean } | null {
+  private hoverHit(): ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'rival'; id: number } | Stranger | { kind: 'spot'; p: Pos; spot: string; obj?: HitObj }) & { reach: boolean } | null {
     const pt = this.hoverPt, s = this.s;
     if (!pt || !this.started || this.screen !== 'none' || s.result || s.travel || s.scout || inputLocked(s)) return null;
     const scale = this.view.tw / 64, near = (xs: { id: number; x: number; y: number }[]) => xs.map((x) => ({ id: x.id, d: offBody(x, pt, scale) })).filter((x) => x.d <= HIT_PAD.hover * scale).sort((a, b) => a.d - b.d)[0];
@@ -590,14 +590,14 @@ export class Game {
     if (h) return { kind: 'hunter', id: h.id, reach: false };
     const x = near(drawnRivals);
     if (x) { const b = s.rivals?.[x.id]?.body; return { kind: 'rival', id: x.id, reach: !!b && dist(b.pos, s.runner.pos) <= SHOUT_REACH }; }
+    const under = this.drawnAt(pt), w = this.strangerUnder(pt, under);
+    if (w) return { ...w, reach: true };
     // Whatever is drawn front-most under the pointer: a person, or an object by its own model (not the cell it stands on).
-    for (const q of this.drawnAt(pt)) {
+    for (const q of under) {
       if (q.npc) return { kind: 'npc', id: q.npc.id, reach: dist(q.npc.pos, s.runner.pos) <= ACT_REACH };
       const o = q.obj!, sp = spotsNear(s, o.p).filter((x) => belongs(o, x));
       if (sp.length) return { kind: 'spot', p: o.p, spot: o.spot, obj: o, reach: Math.min(...sp.map((x) => dist(x.at, s.runner.pos))) <= ACT_REACH };
     }
-    const w = this.walkerUnder(pt);
-    if (w) return { kind: 'walker', id: w.id, reach: true };
     // Else the floor's own spot.
     const p = this.tileAt(pt.x, pt.y);
     if (!grid(s).inBounds(p) || this.inOwnRoom(p)) return null;
@@ -607,18 +607,22 @@ export class Game {
   }
   /** The people a pointer can find: those drawn this frame, none from up on a roof. */
   private people() { const s = this.s; return onRoof(s) || bare(s) ? [] : drawnNpcs.flatMap((x) => { const n = s.npcs[x.id]; return n && this.tappable(n) ? [{ n, x: x.x, y: x.y }] : []; }); }
-  /** The passer-by drawn under a point and near enough to talk to. Only a hit on their own body counts, for a finger too: a busy
-   *  sidewalk is still there to be walked on. */
-  private walkerUnder(pt: { x: number; y: number }): { id: number; d: number } | null {
-    const s = this.s, scale = this.view.tw / 64;
-    if (this.roomHere()) return null;
-    return drawnWalkers.flatMap((q) => {
-      const w = passerBy(s, q.id), d = offBody(q, pt, scale);
-      return w && d <= HIT_PAD.hover * scale && dist(w.pos, s.runner.pos) <= ACT_REACH && markOf(s, { kind: 'walker', id: q.id }) ? [{ id: q.id, d }] : [];
-    }).sort((a, b) => a.d - b.d)[0] ?? null;
+  /** The passer-by, or guest of your room, drawn right under a point. Only their own body counts, for a finger too: a busy sidewalk
+   *  is there to be walked on. Outdoors whatever is drawn in front of them wins; in a room the furniture does wherever the two
+   *  overlap (it is what you came for), all but the dance floor, which is nothing but dancers. */
+  private strangerUnder(pt: { x: number; y: number }, under: { npc?: Npc; obj?: HitObj; me?: boolean; rival?: number; d: number; depth: number }[]): Stranger | null {
+    const s = this.s, scale = this.view.tw / 64, kind = this.roomHere() ? 'guest' as const : 'walker' as const;
+    const hit = (kind === 'guest' ? drawnGuests : drawnWalkers).flatMap((q) => {
+      const x = { kind, id: q.id }, p = thingPos(s, x), d = offBody(q, pt, scale), c = p && tileToCell(p);
+      return c && d <= HIT_PAD.hover * scale && dist(p, s.runner.pos) <= ACT_REACH && markOf(s, x) ? [{ x, d, depth: c.x + c.y }] : [];
+    }).sort((a, b) => a.d - b.d || b.depth - a.depth)[0];
+    if (!hit) return null;
+    const pieceWins = (q: { obj?: HitObj; d: number }) => q.obj!.piece !== 'floor' && q.d <= hit.d + HIT_PAD.hover * scale && !!markOf(s, this.spotThing({ p: q.obj!.p, spot: q.obj!.spot, obj: q.obj }));
+    if (under.some((q) => (kind === 'guest' && q.obj ? pieceWins(q) : q.d < hit.d || (q.d === hit.d && (!q.obj || q.depth > hit.depth))))) return null;
+    return hit.x;
   }
   /** Every person and object drawn under a mouse: the front-most first, then those it only just misses. */
-  private drawnAt(pt: { x: number; y: number }): { npc?: Npc; obj?: HitObj }[] {
+  private drawnAt(pt: { x: number; y: number }): { npc?: Npc; obj?: HitObj; d: number; depth: number }[] {
     const scale = this.view.tw / 64, pad = HIT_PAD.hover * scale;
     const all: { npc?: Npc; obj?: HitObj; d: number; depth: number }[] = objectsAt(this.view, this.objectsHere(), pt, pad).map(({ o, d }) => ({ obj: o, d, depth: o.depth }));
     for (const q of this.people()) { const d = offBody(q, pt, scale), c = tileToCell(q.n.pos); if (d <= pad) all.push({ npc: q.n, d, depth: c.x + c.y }); }
@@ -646,7 +650,7 @@ export class Game {
     const cellGap = (p: Pos) => { const q = cellOf(p); return SCALE * Math.hypot(Math.max(q.x - c.x, 0, c.x - q.x - 1), Math.max(q.y - c.y, 0, c.y - q.y - 1)); };
     const add = (x: Thing, d: number, floor = false) => { const k = thingKey(x), was = out.get(k); if (!was || d < was.d) out.set(k, { x, d, floor }); };
     for (const x of this.actTargets()) {
-      if (x.kind === 'rival' || x.kind === 'walker' || (x.kind === 'spot' && x.spot === 'part')) continue;
+      if (x.kind === 'rival' || x.kind === 'walker' || x.kind === 'guest' || (x.kind === 'spot' && x.spot === 'part')) continue;
       const o = x.kind === 'spot' && x.ref ? findObject(objs, x.ref, clues) : null, p = thingPos(s, x);
       if (o) add(x, groundGap(o, c) * SCALE);
       else if (x.kind === 'spot') add(x, cellGap(x.ref?.p ?? x.p));
@@ -681,8 +685,9 @@ export class Game {
   }
   /** The room you are in, its front area by the street included. */
   private roomHere(): Pos | null { return this.s.runner ? roomIn(this.s) : null; }
-  /** Indoors a finger finds whoever runs the room, never the customers beside them. */
-  private tappable(n: Npc) { return !this.roomHere() || (staffOnPost(this.s, n) && this.inOwnRoom(n.pos)); }
+  /** Indoors a pointer finds the people in the room with you: whoever runs it, and a customer who has something to say to you
+   *  (the others let it through to what is behind them). */
+  private tappable(n: Npc) { const s = this.s; return !this.roomHere() || (this.inOwnRoom(n.pos) && (staffOnPost(s, n) || s.talk?.npc === n.id || !!markOf(s, { kind: 'npc', id: n.id }))); }
   private inOwnRoom(p: Pos) { const c = this.roomHere(), q = c && roomCell(grid(this.s), p); return !!q && eqPos(c!, q); }
   /** The object drawn under a screen point, within `pad` px of its outline. */
   objectUnder(pt: { x: number; y: number }, pad: number): HitObj | null { return objectAt(this.view, this.objectsHere(), pt, pad); }
@@ -755,11 +760,11 @@ export class Game {
     if (h?.kind === 'rival') return null;
     const goal = this.goalUnder(pt, h?.kind === 'npc' ? h.id : null);
     if (goal) return (c.m = { ...this.goalMark(goal.at), hover: true });
+    if (h?.kind === 'walker' || h?.kind === 'guest') { const m = this.markOn({ kind: h.kind, id: h.id }); if (m) return (c.m = { ...m, hover: true }); }
     if (h?.kind !== 'hunter') for (const q of this.drawnAt(pt)) {
       const m = this.markOn(q.npc ? { kind: 'npc', id: q.npc.id } : this.spotThing({ p: q.obj!.p, spot: q.obj!.spot, obj: q.obj }));
       if (m) return (c.m = { ...m, hover: true });
     }
-    if (h?.kind === 'walker') { const m = this.markOn({ kind: 'walker', id: h.id }); if (m) return (c.m = { ...m, hover: true }); }
     const r = s.runner, doing = r.current?.action ?? r.queue[0];
     if (r.sleep || r.hiding || r.idle || s.talk?.on || (doing && doing.kind !== 'walk')) return null;
     return (c.m = this.nearestTo(pt));
@@ -792,13 +797,13 @@ export class Game {
     if (tm?.kind === 'npc') out.push({ kind: 'npc', id: tm.id, col: W, k: 0.9 });
     else if (tm?.kind === 'spot') out.push({ kind: 'spot', p: tm.p, shape: this.shapeOf(tm.ref), col: W, k: 0.9 });
     else if (tm?.kind === 'hunter') out.push({ kind: 'hunter', id: tm.id, col: W, k: 0.9 });
-    else if (tm?.kind === 'walker') out.push({ kind: 'walker', id: tm.id, col: W, k: 0.9 });
+    else if (tm?.kind === 'walker' || tm?.kind === 'guest') out.push({ kind: tm.kind, id: tm.id, col: W, k: 0.9 });
     else if (tm?.kind === 'rival') { const x = s.rivals?.[tm.id]; if (x) out.push({ kind: 'rival', id: tm.id, col: rivalColour(x), k: 0.9 }); }
     const h = this.hoverHit();
     if (h) {
       if (h.kind === 'hunter') out.push({ kind: 'hunter', id: h.id, col: NEON.danger, k: 1 });
       else if (h.kind === 'rival') { const x = s.rivals?.[h.id]; if (x) out.push({ kind: 'rival', id: h.id, col: rivalColour(x), k: h.reach ? 1 : 0.5 }); }
-      else if (h.kind === 'npc' || h.kind === 'walker') out.push({ kind: h.kind, id: h.id, col: W, k: h.reach ? 1 : 0.45 });
+      else if (h.kind === 'npc' || h.kind === 'walker' || h.kind === 'guest') out.push({ kind: h.kind, id: h.id, col: W, k: h.reach ? 1 : 0.45 });
       else out.push({ kind: 'spot', p: h.p, shape: h.obj ? silhouette(this.view, h.obj) : undefined, col: W, k: h.reach ? 1 : 0.45 });
     }
     // The open backdoor has no mark (you walk through it): it glows green once you're close, so it reads as the way out.
@@ -1192,9 +1197,9 @@ export class Game {
     if (use && top?.me) { this.act(); return; }
     // One of the crew: a shout, if they're in earshot (no walk).
     if (use && top?.rival !== undefined && this.shout(top.rival)) return;
-    // A passer-by, when you tapped nothing else: they answer without stopping, so nobody walks up to them.
-    const walker = use ? this.walkerUnder({ x: sx, y: sy }) : null;
-    if (walker && (!top || walker.d < top.d) && this.take({ kind: 'walker', id: walker.id })) return;
+    // A passer-by or a guest: they answer from where they are, so nobody walks up to them.
+    const stranger = use ? this.strangerUnder({ x: sx, y: sy }, under) : null;
+    if (stranger && this.take(stranger)) return;
     // In a knot of people on the street a finger finds your friend; in a room, whoever is in front.
     const hit = !top?.npc ? undefined : how === 'tap' && !this.roomHere() ? pickPerson(s, under.flatMap((q) => (q.npc ? [{ n: q.npc, d: q.d }] : []))) : { n: top.npc };
     // A goal waiting on your GPS (decision 138): tap its pin, or the friend waiting there, and you walk on together.
@@ -1445,7 +1450,7 @@ export class Game {
     if (!up && !bare(s)) for (const n of s.npcs) {
       if (!n || npcInBed(s, n)) continue;
       const d = dist(n.pos, r.pos);
-      // Indoors only whoever runs the room: customers are not in the way of a finger (decision 223).
+      // Indoors whoever is in the room with you; customers come after everything else there (below).
       if (!this.tappable(n)) continue;
       if (d <= ACT_REACH && g.lineOfSight(r.pos, n.pos)) out.push({ kind: 'npc', id: n.id, d });
     }
@@ -1483,11 +1488,16 @@ export class Game {
       const w = passerBy(s, q.id), d = w ? dist(w.pos, r.pos) : Infinity;
       if (d <= WALKER_REACH) out.push({ kind: 'walker', id: q.id, d });
     }
+    // Of a room's guests only the nearest: eight dancers are not eight more things to step through.
+    else {
+      const l = drawnGuests.flatMap((q) => { const x = { kind: 'guest' as const, id: q.id }, p = thingPos(s, x); return p && markOf(s, x) ? [{ ...x, d: dist(p, r.pos) }] : []; }).sort((a, b) => a.d - b.d);
+      if (l[0]) out.push(l[0]);
+    }
     const can = out.filter((x) => markOf(s, x));
     const prev = this.actPrev && dist(this.actPrev.at, r.pos) <= 3 ? this.actPrev.keys : [];
     // In a room the order is what you need, not where you stand: three things, one tap apart.
     if (room) {
-      const k = (x: ActTarget) => (x.kind === 'npc' ? wantRank(s, markOf(s, x)!.step) + 0.5 : x.kind === 'spot' && x.spot === 'clue' ? -30 : x.kind === 'hunter' ? -25 : wantRank(s, markOf(s, x)!.step));
+      const k = (x: ActTarget) => (x.kind === 'guest' ? 99 : x.kind === 'npc' ? wantRank(s, markOf(s, x)!.step) + (staffOnPost(s, s.npcs[x.id]) ? 0.5 : 50) : x.kind === 'spot' && x.spot === 'clue' ? -30 : x.kind === 'hunter' ? -25 : wantRank(s, markOf(s, x)!.step));
       this.actPrev = null;
       return can.map((x) => ({ x, k: k(x) })).sort((a, b) => a.k - b.k).map((q) => q.x);
     }
@@ -1577,9 +1587,9 @@ export class Game {
     const room = this.roomHere();
     // At the window it hangs at the bottom of the view, clear of the street you watch.
     if (m.step.id === 'up' && this.s.runner.idle?.verb === 'watch') return { x: this.meOnScreen().x, y: v.bottom, below: true };
-    if (room && !m.hover && (x.kind === 'npc' || (x.kind === 'spot' && (x.ref?.piece || x.spot === 'bags')))) { 
+    if (room && !m.hover && (x.kind === 'npc' || x.kind === 'guest' || (x.kind === 'spot' && (x.ref?.piece || x.spot === 'bags')))) { 
       // Under the middle of the room and its front area. The pill stays put from piece to piece; its tail slides to the one it is about.
-      const f = doorFacing(grid(this.s).rows, room.x, room.y) ?? [0, 0], q = toScreen(v, room.x + 1 + f[0] / 2, room.y + 1 + f[1] / 2), xs = x.kind === 'npc' ? drawnNpcs.filter((n) => n.id === x.id).map((n) => n.x) : this.shapeOf(x.ref)?.flat().map((p) => p.x);
+      const f = doorFacing(grid(this.s).rows, room.x, room.y) ?? [0, 0], q = toScreen(v, room.x + 1 + f[0] / 2, room.y + 1 + f[1] / 2), xs = x.kind === 'npc' || x.kind === 'guest' ? (x.kind === 'npc' ? drawnNpcs : drawnGuests).filter((n) => n.id === x.id).map((n) => n.x) : this.shapeOf(x.ref)?.flat().map((p) => p.x);
       return { x: q.x, y: q.y, below: true, tail: xs?.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : undefined };
     }
     const body = (xs: { id: number; x: number; y: number }[], id: number) => { const d = xs.find((q) => q.id === id); return d ? { x: d.x, y: d.y - 34 * scale } : null; };
@@ -1593,6 +1603,7 @@ export class Game {
     else if (x.kind === 'hunter') at = body(drawnHunters, x.id);
     else if (x.kind === 'rival') at = body(drawnRivals, x.id);
     else if (x.kind === 'walker') at = body(drawnWalkers, x.id);
+    else if (x.kind === 'guest') at = body(drawnGuests, x.id);
     else {
       const pts = this.shapeOf(x.ref)?.flat();
       if (pts?.length) at = { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) };
@@ -1607,8 +1618,8 @@ export class Game {
   private take(x: Thing): boolean {
     const s = this.s;
     if (x.kind === 'rival') { const ok = this.shout(x.id); this.markCache.at = -1e9; return ok; }
-    if (x.kind === 'walker') {
-      const ok = hail(s, x.id);
+    if (x.kind === 'walker' || x.kind === 'guest') {
+      const ok = hail(s, x);
       if (ok) { this.picked = null; sfx.sfx('tap'); sfx.buzz(12); this.hoverCache.at = -1e9; this.look(); this.emit(); }
       return ok;
     }
