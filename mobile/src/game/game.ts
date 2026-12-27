@@ -2125,8 +2125,8 @@ export class Game {
     return { ox: o.x, oz: o.y, frame: f, door: f.door, side: this.introPlace?.side, crew, crewAlpha: f.crew, hunters, light: { night: f.night, hour: f.hour }, lock, say: typeof f.line?.who === 'number' ? { seat: f.line.who, text: f.line.text, op: f.line.op } : undefined };
   }
   introDone() { sfx.startDrone(); sfx.boom(0.7); this.toBrief(); this.emit(); }
-  /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: you have no perks yet), then the threat with hold-to-deploy. */
-  hasLoadout() { return (this.meta.runs > 0 && this.meta.perks.length > 0) || this.meta.contacts.length > 0; }
+  /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: there is nothing to bring or to go for yet), then the threat with hold-to-deploy. */
+  hasLoadout() { return this.meta.runs > 0 || this.meta.contacts.length > 0; }
   toBrief() {
     if (finalePending(this.meta)) { this.toFinale(); return; }
     if (this.meta.offer) { this.screen = 'spoils'; return; }
@@ -2391,7 +2391,7 @@ export class Game {
       met: s.people.flat().filter((n) => n.contact).map((n) => ({ name: n.name, key: CITY[n.district].key, favours: n.favours })),
     }, this.runSeed);
     this.saveMeta();
-    this.spoils = { settled, cards: [...(this.meta.offer?.cards ?? [])], got: [], result: res.kind };
+    this.spoils = { settled, cards: [...settled.got, ...(this.meta.offer?.cards ?? [])], got: [...settled.got], result: res.kind };
     const sum = runSummary(s), tally = runTally(s);
     this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: Math.min(SURVIVE_DAYS, tally.days), shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => this.emit());
   }
@@ -2404,8 +2404,13 @@ export class Game {
   }
   closeBoard() { if (!this.boardOpen) return; this.boardOpen = null; sfx.sfx('close'); this.emit(); }
   debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }
+  /** Did this run change anything the unlocks screen shows? */
+  private anyNews() { const x = this.spoils?.settled; return !!this.meta.offer || !!x && !!(x.got.length || x.slot || x.nemesis || x.corpSkill || x.contacts.length); }
+  /** What the run changed; nothing did: straight on. */
   toSpoils() {
+    if (!this.anyNews()) { this.nextRun(); return; }
     this.screen = 'spoils';
+    if (this.spoils?.got.length) this.later(() => { sfx.chime(); sfx.buzz(60); }, 350);
     const nk = this.spoils?.settled.nemesis?.kind;
     if (nk === 'beaten') sfx.triumph(); else if (nk) this.later(() => { sfx.glitch(); sfx.boom(0.8); sfx.buzz([40, 40, 80]); }, 250);
     (this.spoils?.cards ?? []).forEach((_, i) => this.later(() => sfx.tick(0.7), 350 + i * 80));
@@ -2417,7 +2422,7 @@ export class Game {
     if (!this.meta.offer || !this.meta.offer.cards.includes(card)) return;
     claim(this.meta, card); this.saveMeta();
     sfx.chime(); sfx.boom(0.4); sfx.buzz(60);
-    if (!this.spoils) this.spoils = { settled: { nemesis: null, contacts: [], best: {} }, cards, got: [], result: 'caught' };
+    if (!this.spoils) this.spoils = { settled: { nemesis: null, contacts: [], got: [], best: {} }, cards, got: [], result: 'caught' };
     this.spoils.got.push(card);
     this.emit();
   }

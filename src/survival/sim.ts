@@ -2104,7 +2104,7 @@ function arrive(s: SimState) {
     if (tr.loop.trace) s.leads.push({ d: tr.to, at: tr.at, knownAt: s.t + tr.loop.trace.delay, why: tr.loop.trace.why });
     note(s, 'move', t('{0} to {1}', t('Took the metro'), CITY[tr.to].name));
   }
-  if (!tr.loop || tr.loop.start !== tr.to) bump(s, 'travel');
+  if (!tr.loop || tr.loop.start !== tr.to) { bump(s, 'travel'); if (tr.mode === 'subway' || tr.mode === 'van') countFeat(s, 'rides'); }
   s.npcs = s.people[tr.to];
   const g = grid(s);
   s.runner.pos = { ...tr.at }; s.runner.z = 0;
@@ -2600,10 +2600,10 @@ function finishInner(s: SimState, a: Action) {
       bump(s, 'bin'); countFeat(s, 'searches');
       if (roll < LIMIT.bin.empty * scav) toast(s, t('🗑️ Nothing but wet cardboard.'));
       else if (roll < (LIMIT.bin.empty + LIMIT.bin.spoiled) * scav) {
-        r.needs.hunger = Math.min(100, r.needs.hunger + 10);
+        eat(s, 10, false);
         r.needs.thirst = Math.max(0, r.needs.thirst - LIMIT.bin.spoiledThirst);
         toast(s, t('🤢 The scraps were off. You feel sick and parched.'));
-      } else { r.needs.hunger = Math.min(100, r.needs.hunger + 25); toast(s, t('🗑️ Scraps. Better than nothing.')); }
+      } else { eat(s, 25, false); toast(s, t('🗑️ Scraps. Better than nothing.')); }
       if (roll >= (LIMIT.bin.empty + LIMIT.bin.spoiled) * scav) maybeLoot(s, LOOT.bin * (buffOn(s, 'binmap') ? JOKER_FX.binmap.loot : 1) * (implant(s, 'forager') ? IMPLANT_FX.forager.loot : 1));
       if (spotWait(s, 'search', a.at).wait > 0) toast(s, t('🗑️ This bin is picked clean. Give it a few hours.'));
     }
@@ -2696,7 +2696,7 @@ function finishInner(s: SimState, a: Action) {
         if (!serving(s, 'leftovers')) toast(s, t('☕ "Not now. We hand out leftovers from {0}."', fmtH(LEFTOVERS.from)), st?.pos, who, t('Not now, sorry.'));
         else {
           s.cooldown.leftovers = s.t + COOLDOWN.leftovers;
-          r.needs.hunger = Math.min(100, r.needs.hunger + LEFTOVERS.food);
+          eat(s, LEFTOVERS.food);
           toast(s, t('🥐 They hand you a bag of pastries.'), st?.pos, who, t('Take these, they\'d only go in the bin.'));
         }
       }
@@ -2711,7 +2711,7 @@ function finishInner(s: SimState, a: Action) {
       if (s.t < s.cooldown.soup) toast(s, t('🍲 "One bowl each, love. Come back later."'));
       else {
         s.cooldown.soup = s.t + ROOMS.shelter.soupEvery;
-        r.needs.hunger = Math.min(100, r.needs.hunger + ROOMS.shelter.food);
+        eat(s, ROOMS.shelter.food);
         toast(s, t('🍲 A hot bowl of soup.'));
       }
     }
@@ -2722,7 +2722,7 @@ function finishInner(s: SimState, a: Action) {
     if (a.verb === 'sink') { r.needs.thirst = 100; toast(s, a.spot === 'shelter' ? t('🚰 A volunteer hands you a cup of water. Then another.') : t('🚰 You drink from the utility sink. Nobody looks up from their laundry.')); }
     if (a.verb === 'order' && !cupOf(s, a.spot, a.at)) toast(s, t('☕ Nobody is serving right now.'));
     if (a.verb === 'snack' || a.verb === 'trays' || a.verb === 'bread') {
-      r.needs.hunger = Math.min(100, r.needs.hunger + FOOD[a.verb]);
+      eat(s, FOOD[a.verb]);
       if (a.verb === 'trays') witnessOOC(s, 15, N_('eating off a tray'));
       if (a.verb === 'snack') crime(s, 15, N_('pocketing a snack'));
       toast(s, a.verb === 'snack' ? t('🥨 Into your sleeve and out of sight.') : a.verb === 'trays' ? t('🍟 Half a plate of noodles. Still warm.') : t('🍞 "First batch. Careful, it\'s hot."'));
@@ -2863,7 +2863,7 @@ function chatBubble(s: SimState) {
   n.affinity += heartsWon(s);
   // The person pays, not the bubble.
   if (n.xpDay !== dayOf(s.t)) { n.xpDay = dayOf(s.t); earn(s, 'chat', n.pos); bump(s, 'chat'); }
-  if (was < 2 && n.affinity >= 2) { earn(s, 'friend', n.pos); bump(s, 'friend'); }
+  if (was < 2 && n.affinity >= 2) { earn(s, 'friend', n.pos); bump(s, 'friend'); countFeat(s, 'friends'); }
   if (n.affinity >= 3 && !n.loyal) {
     earn(s, 'loyal', n.pos);
     n.loyal = true; tk.patience = tk.max = PATIENCE.loyal;
@@ -2904,7 +2904,7 @@ function share(s: SimState, n: Npc, m: Mood) {
   const first = (rand(s) < SHARE.first) === friend ? 'food' : 'water', kind = can.includes(first) ? first : can[0];
   n.stock[kind]--; n.favourAt = s.t + SHARE.again;
   favour(n, kind);
-  if (kind === 'food') { r.needs.hunger = Math.min(100, r.needs.hunger + SHARE.food); toast(s, t('{0} They shared some food.', MOOD_ICON[m]), n.pos, who, n.id % 2 ? t('No money? Here, have half.') : t('Here, have half.')); }
+  if (kind === 'food') { eat(s, SHARE.food); toast(s, t('{0} They shared some food.', MOOD_ICON[m]), n.pos, who, n.id % 2 ? t('No money? Here, have half.') : t('Here, have half.')); }
   else { r.needs.thirst = Math.min(100, r.needs.thirst + SHARE.water); toast(s, t('{0} They gave you water.', MOOD_ICON[m]), n.pos, who, t('Take my bottle.')); }
 }
 /** Out with a laundry bag and ready to swap: you could walk off in something of theirs. */
@@ -2975,15 +2975,20 @@ function cupOf(s: SimState, spot: SpotKind, at: Pos): boolean {
 }
 /** What a cup at a café is worth. */
 export const CUP = 50;
+/** Food. `meal`: scraps out of a bin fill you up but are no meal. */
+function eat(s: SimState, food: number, meal = true) {
+  const n = s.runner.needs;
+  n.hunger = Math.min(100, n.hunger + food);
+  if (meal) countFeat(s, 'meals');
+}
 /** One more of what a feat counts (meta.ts FEATS). The moment you have enough, the run says which perk it unlocked. */
 function countFeat(s: SimState, stat: FeatStat) {
   if (!s.rpg) return;
   const n = s.rpg.stats[stat] = (s.rpg.stats[stat] ?? 0) + 1;
-  for (const k of s.setup.feats ?? []) {
-    const f = FEATS[k];
-    if (f?.stat !== stat || f.need !== n) continue;
-    toast(s, t('🔓 {0} unlocked: it waits for you after this run.', PERKS[k].name));
-  }
+  const todo = s.setup.feats ?? [], k = todo.find((x) => FEATS[x].stat === stat && FEATS[x].need === n);
+  if (!k) return;
+  const more = todo.some((x) => x !== k && (s.rpg!.stats[FEATS[x].stat] ?? 0) >= FEATS[x].need);
+  toast(s, more ? t('🔓 {0} earned too: you keep one of them after this run.', PERKS[k].name) : t('🔓 {0} earned: it’s yours after this run.', PERKS[k].name));
 }
 /** Asleep: rough in the open, in a dumpster with the lid down, a nap indoors, or a bed at the shelter (if one is free). */
 function bedDown(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
@@ -3632,7 +3637,7 @@ function burnOutfit(s: SimState, how: string) {
 const OUTFITS: readonly Role[] = ['worker', 'cleaner', 'visitor', 'local'];
 function newLook(s: SimState, look: Look) {
   const was = s.knownLook && s.knownLook === s.runner.look;
-  if (look !== s.runner.look) { earn(s, 'look'); bump(s, 'look'); }
+  if (look !== s.runner.look) { earn(s, 'look'); bump(s, 'look'); countFeat(s, 'looks'); }
   s.runner.look = look;
   if (was && s.knownLook !== look) { s.knownLook = null; toast(s, t('🧥 New clothes. They\'re looking for someone else now.')); }
 }
@@ -3914,6 +3919,7 @@ function runHunters(s: SimState, dt: number) {
           sawHabit(s, onRoof(s) ? 'roofs' : r.hiding ? 'hiding' : INDOOR.has(g.cellAt(r.pos)) ? 'indoors' : crowdLocals(s).length >= 2 ? 'crowd' : 'sprint');
           note(s, 'escaped', t('You lost them'), { near: Math.round(s.chase.near), mins: Math.round(s.t - s.chase.since) });
           const grade = gradeChase(s, s.chase.near, s.t - s.chase.since);
+          countFeat(s, 'chases');
           s.log[s.log.length - 1].grade = grade;
           if (grade >= 3) loot(s, 1);
           if (hasSet(s, 'runner', 4) && s.wanted > 0) { s.wanted--; s.calmSince = s.t; }
@@ -4141,6 +4147,7 @@ function runPing(s: SimState) {
   p.last = { d, at, r: R, t: s.t, ...(decoyed ? { decoy: { ...truth } } : null), ...(jammed ? { jammed } : null) };
   p.next = s.t + pingEvery(s);
   p.warned = false;
+  countFeat(s, 'pings');
   const hs = s.hunters.filter((h) => h.district === d && h.mode !== 'chase').sort((x, y) => dist(x.pos, at) - dist(y.pos, at)).slice(0, PING.hunters);
   // A bloodhound nemesis always answers.
   const hound = s.hunters.find((h) => h.district === d && h.mode !== 'chase' && h.nemesis?.traits.includes('bloodhound'));
@@ -4309,6 +4316,7 @@ export function useJoker(s: SimState, i: number): boolean {
     s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal * jokerDayK(s, 'scan'));
   }
   playNewJoker(s, j);
+  countFeat(s, 'hacks');
   markHackFx(s, j);
   // Burner phone: you keep it, and it recharges once its effect is over (owner QA, Dec 2026).
   if (hacksRecharge(s)) {
@@ -4355,7 +4363,7 @@ function playNewJoker(s: SimState, j: Joker) {
     }
     case 'caltrops': toast(s, t('📍 snare.exe: doors, bollards and crossings jam in front of anyone chasing you.')); break;
     case 'scanner': toast(s, t('📻 Scanner on. You can hear the hunters\' radio.')); break;
-    case 'rations': r.needs.thirst = 100; r.needs.hunger = 100; toast(s, t('🥫 A delivery drone drops a ration pack. You wolf it down.')); break;
+    case 'rations': r.needs.thirst = 100; eat(s, 100); toast(s, t('🥫 A delivery drone drops a ration pack. You wolf it down.')); break;
     case 'pills': r.needs.energy = 100; toast(s, t('💊 wake.exe floods your implant. Wide awake.')); break;
     case 'binmap': toast(s, t('🗑 scrapmap.exe: you know which bins the restaurants just filled.')); break;
     case 'stash': loot(s, 1); break;
@@ -4588,7 +4596,7 @@ export function takeTrade(s: SimState) {
   if (!tr?.prize || !rp) return;
   s.trade = null;
   const at = { ...(s.npcs[tr.npc]?.pos ?? r.pos) };
-  if (tr.prize === 'meal') { r.needs.hunger = 100; r.needs.thirst = 100; if (outfitKnown(s)) newLook(s, otherLook(s)); }
+  if (tr.prize === 'meal') { eat(s, 100); r.needs.thirst = 100; if (outfitKnown(s)) newLook(s, otherLook(s)); }
   if (tr.prize === 'slate') {
     s.wanted = 0; s.calmSince = s.t; s.knownLook = null;
     for (const h of huntersHere(s)) { h.suspicion = 0; h.tail = undefined; }

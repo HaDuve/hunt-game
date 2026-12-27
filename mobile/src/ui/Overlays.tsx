@@ -1,6 +1,6 @@
 // The joker hand, the event log and the city map (decisions 71–73, 86).
 import { CAT, DECK } from '../../../src/survival/names';
-import { Jobs } from './Rewards';
+import { Jobs, ModGoals } from './Rewards';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
@@ -212,6 +212,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
             </View>
           ))}
           <Jobs />
+          <ModGoals />
           {l.contacts.length ? <>
             <Section>{t('Contacts')}</Section>
             {l.contacts.map((c, i) => (

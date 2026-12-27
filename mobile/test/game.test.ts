@@ -1003,12 +1003,14 @@ describe('Ⓑ, Esc and Android\'s back: closes what is on top, else one step bac
 
   it('after a run: the case file and the unlocks lead on to the title; a pick still open says no', () => {
     deployed(); g.skipTips();
+    Object.assign(g.s.rpg!.stats, { looks: 3, jacks: 3 });
     g.s.result = { kind: 'caught', text: '' } as never;
     for (let i = 0; i < 200 && (g.screen as string) !== 'result'; i++) clk.advance(100, g);
     // A press still meant for the street does nothing yet.
     g.back(); expect(g.screen).toBe('result');
     clk.advance(1100, g); g.back(); expect(g.screen).toBe('spoils');
-    if (g.meta.offer) { expect(buzzed()).toBe(true); expect(g.screen).toBe('spoils'); g.meta.offer = null; }
+    g.back(); expect(buzzed()).toBe(true); expect(g.screen).toBe('spoils');
+    g.claimCard(0); expect(g.meta.offer).toBeNull();
     g.back(); expect(g.screen).toBe('title');
   });
 
@@ -1044,6 +1046,7 @@ describe('endings', () => {
       deployed();
       clk.advance(CINE.ms + 300, g);
       g.skipTips(); g.tip = null;
+      Object.assign(g.s.rpg!.stats, { looks: 3, jacks: 3 });
       g.s.result = kind === 'caught' ? { kind, by: g.s.hunters[0].id } as never : { kind } as never;
       buzzes.length = 0;
       clk.advance(150, g);
@@ -1076,7 +1079,7 @@ describe('endings', () => {
       for (const reduced of [true, false]) expect(flipPlan(reduced, g.spoils!.cards.length)).toHaveLength(g.spoils!.cards.length);
       const nr = g.spoils!.settled.nemesis;
       if (nr) { const dos = dossierData(nr.rec); expect(dos.rank).toBeTruthy(); expect(dos.traits).toHaveLength(nr.rec.traits.length); }
-      if (g.spoils!.cards.length) { g.claimCard(0); expect(g.spoils!.got).toHaveLength(1); }
+      expect(g.spoils!.cards).toHaveLength(2); g.claimCard(0); expect(g.spoils!.got).toHaveLength(1);
       const seed = g.runSeed;
       g.nextRun();
       expect(g.screen).toBe('title'); // back to the main menu after a run (decision 152)
@@ -1717,12 +1720,14 @@ describe('the end of the campaign (decision 151)', () => {
     g2.enter();
     expect(g2.screen).not.toBe('finale');
   });
-  it('an escape short of the third goes on to the unlocks as before', () => {
+  it('an escape short of the third skips the unlocks when nothing is new, straight to the title', () => {
     winRun();
     expect(g.spoils?.settled.leak).toBe(1);
     expect(g.resultStep()).not.toBe('finale');
+    expect(g.resultStep()).toBe('next');
     g.afterResult();
-    expect(g.screen).toBe('spoils');
+    expect(g.screen).toBe('title');
+    expect(g.meta.runs).toBe(1);
   });
 });
 
