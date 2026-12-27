@@ -94,7 +94,7 @@ export function GameScreen() {
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
   // German / English (i18n.ts): a new language re-mounts everything drawn over the city, so every word is rebuilt in it.
   const lang = useGame((x) => x.settings.lang);
-  const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn, test: bare(x.s), hard: x.hard, idle: x.settingsOpen || x.pausedOnStreet() }));
+  const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn, test: bare(x.s), quick: x.quick, idle: x.settingsOpen || x.pausedOnStreet() }));
   // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. Wide screens put the sticks in the margins beside the dock; others give them a row.
   const side = !wide && (width - col) / 2 >= THUMB_SIDE;
   const frame: DockFrame | null = ui.thumbs ? { stage: 0, row: side || wide ? 0 : THUMB_ROW } : null;
@@ -106,7 +106,7 @@ export function GameScreen() {
   useEffect(() => { g.setLayout(W, H, viewT, viewB); g.insetTop = ins.top * k; g.view.plates = wide ? { w: u(8 + PLATE_W), h: hudB } : null; }, [g, W, H, viewT, viewB, ins.top, k, wide, hudB]);
   const thumbsBottom = side ? ins.bottom + 8 : ins.bottom + 8 + toolsH + 6;
   const hudOut = !ui.started || ui.hide;
-  const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: ui.hard ? [0, 0] : [600, 400], transitionTimingFunction: EASE_SNAP }) as never;
+  const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: ui.quick ? [0, 0] : [600, 400], transitionTimingFunction: EASE_SNAP }) as never;
   // Under a menu the HUD is out of reach for screen readers and the Tab key too, so a menu's own keys come first.
   const covered = hudOut || ui.screen !== 'none';
   const gone = { 'aria-hidden': covered, importantForAccessibility: covered ? 'no-hide-descendants' : 'auto' } as const;
@@ -149,7 +149,7 @@ export function GameScreen() {
       {ui.screen === 'intro' ? <IntroShots insets={ins2} now={() => { const n = g.introNow(); return n && { id: n.id, shot: n.shot, ms: n.ms, count: n.count, line: n.line, alarm: n.alarm, plan: n.plan }; }} next={() => g.introNext()} skip={() => g.introDone()} /> : null}
       {ui.screen === 'brief' ? <Brief insets={ins2} /> : null}
       {ui.screen === 'breakout' ? <OpeningCaptions insets={ins2} now={() => { const l = g.openingLine(); return l && { ...l, forecast: g.crewScene().news?.channel === 'forecast' }; }} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}
-      {ui.street && !ui.hard ? <SkipOpening top={ins.top} /> : null}
+      {ui.street && !ui.quick ? <SkipOpening top={ins.top} /> : null}
       {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
       {ui.screen === 'result' ? ui.test ? <StreetResult insets={ins2} /> : <Result insets={ins2} /> : null}
       {ui.screen === 'finale' ? <Finale insets={ins2} /> : null}
@@ -160,7 +160,7 @@ export function GameScreen() {
       <ControlsCard insets={ins2} />
       <SettingsSheet insets={ins2} />
       <RingPrompt />
-      {ui.hard && ui.started ? null : <HintLayer insets={ins2} />}
+      {ui.quick && ui.started ? null : <HintLayer insets={ins2} />}
       </Fragment>
     </View>
     </ScaleContext.Provider>

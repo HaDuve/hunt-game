@@ -9,7 +9,7 @@ import { CITY, ROADS } from '../../../src/survival/city';
 import { hhmm, roadsShut } from '../../../src/survival/simCore';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
-import { JOKER_INFO, stopsAhead, dayOf, doorIn, doorLead, exitAt, exitOpen, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
+import { JOKER_INFO, stopsAhead, dayOf, doorIn, doorLead, exitAt, runDays, exitOpen, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
 import { type Game, type GameMark } from '../game/game';
 import { JOKER_DEFS, JOKER_GROUPS } from '../../../src/survival/jokers';
 import { RARITY } from '../../../src/survival/rpg';
@@ -20,7 +20,7 @@ import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { fmtLeft, fmtTrip } from '../game/timeLeft';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, nav, Press } from './focus';
-import { MarkPill, plainView, viewOf } from './Mark';
+import { MarkPill, viewOf } from './Mark';
 import { caughtStep } from '../../../src/survival/flow';
 import { FRAME } from './DollScene';
 import { A, DOLL, DP, font, grad, panel, r, sans, T, tabular, TOUCH, TOUCH_SM, type, u, ut, word } from './theme';
@@ -193,7 +193,7 @@ const Tick = ({ text, done, note }: { text: string; done: boolean; note?: string
   </View>
 );
 /** The way out: the hours until the backdoor opens lead, then what is still missing, then how long the walk there takes. */
-type PlanView = ReturnType<typeof escapePlan> & { when: string; pinned: boolean };
+type PlanView = ReturnType<typeof escapePlan> & { when: string; days: number; pinned: boolean };
 function Plan({ p, first }: { p: PlanView; first: boolean }) {
   const g = useGameObj();
   return (
@@ -202,7 +202,7 @@ function Plan({ p, first }: { p: PlanView; first: boolean }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
         <Icon e="door" size="xl" color={T.mint} />
         <Text style={word('xl', '800', { color: T.mint })}>{p.when}</Text>
-        {p.open ? null : <Text style={font('md', '600', { color: T.ink2, flexShrink: 1 })}>{exitAt()}</Text>}
+        {p.open ? null : <Text style={font('md', '600', { color: T.ink2, flexShrink: 1 })}>{exitAt(p.days)}</Text>}
       </View>
       {p.steps.map((x) => <Tick key={x.id} text={x.text} done={x.done} note={x.extra && !x.done ? t('optional') : undefined} />)}
       {p.go ? (
@@ -227,7 +227,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
     if (!x.logOpen || x.logView !== 'log') return null;
     const s = x.s, street = !!s.setup.street;
     return {
-      goals: street ? [] : dayGoals(dayOf(s.t), s).filter((q) => !q.plan), plan: street ? null : { ...escapePlan(s), when: exitOpen(s) ? t('Open now') : t('Opens in {0}', fmtLeft(doorIn(s))), pinned: x.gpsPin?.d === s.exit.d }, contacts: street ? [] : contactsOf(s), bare: street,
+      goals: street ? [] : dayGoals(dayOf(s.t), s).filter((q) => !q.plan), plan: street ? null : { ...escapePlan(s), when: exitOpen(s) ? t('Open now') : t('Opens in {0}', fmtLeft(doorIn(s))), days: runDays(s), pinned: x.gpsPin?.d === s.exit.d }, contacts: street ? [] : contactsOf(s), bare: street,
       // Only what happened: what people said was in their bubbles. A warning is red, as it was when it came.
       rows: s.toasts.filter((tm) => tm.text).slice(-LAST_LINES).reverse().map((tm) => { const c = toastCue(untranslate(tm.text)); return { time: clock(tm.t).split(' · ')[1], text: tm.text, bad: c?.tone === 'bad' && !!c.big }; }),
     };
@@ -326,7 +326,7 @@ export function ShotPause({ bottom }: { bottom: number }) {
 /** What the city map shows, read from the game (redrawn only when it changes). */
 const stationAt = (d: number): Pos => CITY[d].grid.spots('S')[0];
 export const cityMapData = (x: Game) => {
-    const s = x.s, tr = s.travel, look = (m: GameMark) => (x.hard ? plainView(viewOf(m)) : viewOf(m));
+    const s = x.s, tr = s.travel;
     if (!(x.mapOpen || tr) || x.departFx) return null;
     return {
       held: x.onHold(),
@@ -355,12 +355,12 @@ export const cityMapData = (x: Game) => {
       // What you know of each of them, the same as on the city map.
       leads: stopsAhead(s).map((d): StopLeads => ({ shard: s.clues.some((c) => c.known && c.d === d), door: s.exit.d !== d || doorLead(s) === 'lost' ? null : doorLead(s) === 'found' ? 'found' : 'area' })),
       ends: !!(tr?.loop?.off || tr?.loop?.caught),
-      loop: tr?.loop && x.mark() ? look(x.mark()!) : null,
+      loop: tr?.loop && x.mark() ? viewOf(x.mark()!) : null,
       // An inspector got you: said where the way out was, until the doors open.
-      caught: ((c) => (c ? look({ step: c, left: 0, progress: null, on: null }) : null))(caughtStep(s)),
+      caught: ((c) => (c ? viewOf({ step: c, left: 0, progress: null, on: null }) : null))(caughtStep(s)),
       // What the ride's picture shows, in words.
       ride: tr?.loop ? rideLabel(x) : null,
-      hard: x.hard,
+      quick: x.quick,
     };
 };
 /** What the map's sheet needs besides the drawing: its header, the strip and the crew's row. */
@@ -476,8 +476,8 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
         <View style={side ? { flex: 1, minWidth: 0 } : null}>
         {m.stops.length ? <View style={{ paddingTop: u(6) }}><StopList stops={m.stops} leads={m.leads} ends={m.ends} /></View> : null}
         {/* As tall as the pill with all its lines and one of them wrapped, so nothing moves when you press it. */}
-        {m.caught ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.caught} small={m.hard} /></View>
-          : m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} small={m.hard} onPress={() => g.act()} /></View>
+        {m.caught ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.caught} /></View>
+          : m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
           : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? m.pin?.d ?? m.d} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
         {m.crew.length ? (
@@ -536,7 +536,7 @@ function PlaceStrip({ m, d, spot, pointed, onSet }: { m: CityMapData; d: number;
           <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), flexShrink: i === facts.length - 1 ? 1 : 0 }}><Icon e={icon} size="sm" color={col} /><Text numberOfLines={1} style={font('sm', '700', { color: col, flexShrink: 1 })}>{text}</Text></View>
         ))}
       </View>
-      {m.hard ? null : <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No lead yet. Chat with locals or read a notice board.') : c.edge}</Text>}
+      {m.quick ? null : <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No lead yet. Chat with locals or read a notice board.') : c.edge}</Text>}
     </View>
   );
 }

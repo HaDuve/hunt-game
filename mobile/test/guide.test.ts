@@ -18,7 +18,8 @@ import { STREET_TIPS, TIPS } from '../src/game/tips';
 import { GuideSheet } from '../src/ui/Guide';
 import { Title } from '../src/ui/Covers';
 import { GameContext } from '../src/ui/useGame';
-import { DRAIN, LETHAL, PING, SPRINT, exitAt } from '../../src/survival/sim';
+import { DRAIN, LETHAL, PING, SPRINT, SURVIVE_DAYS, exitAt } from '../../src/survival/sim';
+import { QUICK_DAYS } from '../../src/survival/meta';
 import { SPEED_HUNT } from '../../src/survival/speedHunt';
 import { ROOF } from '../../src/survival/roofs';
 import { glyphOf, splitLead } from '../../src/survival/icons';
@@ -41,7 +42,8 @@ describe('the guide follows the rules', () => {
     tuned(SPEED_HUNT, 'pings', 6, () => expect(topic('speedhunt')).toContain('up to 6 times'));
     tuned(SPRINT, 'speed', 1.5, () => expect(topic('chase')).toContain('50% faster'));
     tuned(DRAIN, 'thirst', 90, () => expect(topic('needs')).toContain('Lasts 1.5 h'));
-    expect(guide().win.map((x) => x.name).join()).toContain(exitAt());
+    const win = guide().win.map((x) => `${x.name} ${x.text}`).join();
+    for (const days of [QUICK_DAYS, SURVIVE_DAYS]) expect(win).toContain(exitAt(days));
   });
   it('no number is typed into a sentence', () => {
     const typed = [...read('mobile/src/game/guide.ts').matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);

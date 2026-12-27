@@ -28,6 +28,8 @@ A native change still needs new store builds: `npx eas-cli@latest build -p all -
 
 ## Leaderboard
 
+Quick play and Story-Mode each have their own boards.
+
 Finished runs go to shared daily and all-time boards when `EXPO_PUBLIC_BOARD_URL` points at the Worker in `../backend/leaderboard` (deploy steps in its README). If the board can't be reached, the best unsent run stays on the device and is posted with the next start or run.
 
 ## How it is built
@@ -101,7 +103,7 @@ Renderer: [browser canvas vs Skia](docs/parity/skia-vs-canvas.jpg)
 | `test/game.test.ts` | Controller tests (run with the shared tests from the repo root) |
 | `test/parity/` | Skia vs browser canvas pixel diff |
 | `test/determinism/` | V8 vs Hermes replay check |
-| `test/e2e/` | Playwright smoke runs and perf for both builds; `overlays.cjs` shoots every in-run overlay, `hardcore.cjs` a hardcore save from the choice to its end |
+| `test/e2e/` | Playwright smoke runs and perf for both builds; `overlays.cjs` shoots every in-run overlay, `quick-play.cjs` a quick play save from the choice to its end |
 
 ## The 3D spike build
 

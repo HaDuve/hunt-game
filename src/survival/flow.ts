@@ -9,7 +9,7 @@ import { guestCatch } from './brushoff';
 import { guestPos } from './guests';
 import { PIECES, ROOM_SPOTS, type PieceId } from './places';
 import { BOSS, ELITE_RANK } from './ranks';
-import { hardcore } from './meta';
+import { quickPlay } from './meta';
 import { hasSet } from './rpg';
 import { bare } from './street';
 import { fmtTrip } from './timeLeft';
@@ -276,7 +276,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     : step('crowd', 'book', t('Sit with the students'), t('Hunters lose you in the crowd'), t('The lecture ends on the hour'), 'cover', a, { runs: true })));
   const jack = () => {
     const j = mine.find((q) => q.verb === 'jack');
-    if (!j || !s.rpg || hardcore(s) || (j.wait && !running && !done.includes('jack'))) return;
+    if (!j || !s.rpg || quickPlay(s) || (j.wait && !running && !done.includes('jack'))) return;
     const at = (dest: number): Action => ({ kind: 'spot', at: j.at, spot: j.spot, verb: 'jack', dest, piece: j.piece });
     out.push(step('jack', 'terminal', t('Jack in'), t('Maybe find a lead'), crimeLoss(s), 'crime', at(1), { big: true }),
       step('stay', 'terminal', t('Stay in'), t('Get loot'), crimeLoss(s), 'crime', at(2)), step('finish', 'terminal', t('Finish'), canTrail(s) ? t('Leave the corp a false trail') : jackPings(s) ? t('Get full XP') : t('Get full XP, no trace'), finishLoss(s), 'crime', at(3), { big: true }));
@@ -362,7 +362,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Find a lead'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', oddLoss(s), 'odd', a), !outfitGood(s)); break;
     case 'bags': add(o('take'), stealStep(s), !outfitGood(s)); break;
-    case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
+    case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) || quickPlay(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
     case 'subway': { const cost = rideCost(s, 'subway', x.p); add(o('go'), (a) => step('board', 'metro', t('Get on'), cost.grabbed ? '' : t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), cost.loss, barrierOpen(s) ? 'neutral' : 'crime', a, { runs: true, big: true, notes: cost.notes })); break; }
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Escape the district'), rideCost(s, 'van').loss, free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
     case 'traffic': add(o('alarm'), (a) => step('alarm', 'car', t('Set off alarm'), t('People look at the car'), t('Hunters come to look'), 'neutral', a)); break;

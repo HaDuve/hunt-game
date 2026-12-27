@@ -3,7 +3,7 @@
 // calls in at the moments that pay. It keeps its own dice (`rpg.rng`), so none of this reshuffles a run's seed.
 import type { Hunter, Need, SimState } from './sim';
 import { type Joker, JOKER_DEFS, JOKER_FX, buffOn } from './jokers';
-import { hardcore, type FeatStat, type PerkKey } from './meta';
+import { quickPlay, type FeatStat, type PerkKey } from './meta';
 import { SKILL_NAME } from './names';
 import type { Pos } from './world';
 import { t, localize } from './i18n';
@@ -216,6 +216,9 @@ export const CLOSE = { range: 9, clear: 13, lost: 4, cool: 90, xp: [25, 75] as c
 export const GRADES = ['C', 'B', 'A', 'S'] as const;
 export const GRADE_XP = [25, 55, 100, 170];
 export const SCORE = { day: 400, shard: 600, win: 3000, level: 50 };
+/** Quick play pays no XP, so its score counts hours on the run, shards and close calls; an escape pays on top, and more the less
+ *  you were spotted on the way. The backend takes no more than a run without levels can score in Story-Mode (quickPlay.test.ts). */
+export const QUICK_SCORE = { hour: 25, shard: 600, close: 50, closeMost: 20, win: 3000, unseen: 1000, spotted: 100 };
 
 export function newRpg(seed: number): Rpg {
   return {
@@ -288,7 +291,7 @@ export function xpWorth(s: SimState, src?: XpSrc): number {
  *  what was paid. */
 export function gainXp(s: SimState, base: number, at?: Pos, text?: string, kind: RpgFx['kind'] = 'xp', extra: Partial<RpgFx> = {}): number {
   const rp = s.rpg;
-  if (!rp || s.result || hardcore(s)) return 0;
+  if (!rp || s.result || quickPlay(s)) return 0;
   const src = extra.src as XpSrc | undefined;
   const v = Math.round(base * xpWorth(s, src) * (buffOn(s, 'focus') ? JOKER_FX.focus.xp : 1) * (1 + skill(s, 'cache')) * (implant(s, 'midas') ? IMPLANT_FX.midas.xp : 1));
   if (src && MUNDANE.includes(src)) {
@@ -392,7 +395,7 @@ export const offerText = (s: SimState, o: Offer) => {
 /** Staying in character banks minutes toward the streak; anything odd, or a chase, drops it to ×1. */
 export function runCover(s: SimState, dt: number, ctx: { ooc: boolean; chased: boolean; paused: boolean }) {
   const rp = s.rpg;
-  if (!rp || hardcore(s)) return;
+  if (!rp || quickPlay(s)) return;
   settleLevel(s);
   const before = coverMult(s);
   if (ctx.ooc || ctx.chased) {
@@ -454,7 +457,7 @@ export function dealContracts(s: SimState, day: number) {
   rp.contractDay = day; rp.bonusPaid = false;
   const pool = (Object.keys(CONTRACTS) as ContractKey[]);
   rp.contracts = [];
-  if (hardcore(s)) return;
+  if (quickPlay(s)) return;
   const tierOf = Math.min(2, day - 1);
   while (rp.contracts.length < CONTRACTS_PER_DAY && pool.length) {
     const key = pool.splice(Math.floor(rpgRand(rp) * pool.length), 1)[0];
@@ -484,6 +487,11 @@ export function runScore(s: SimState): number {
   const rp = s.rpg;
   if (!rp) return 0;
   const start = s.setup?.startAt ?? 8 * 60;
+  if (quickPlay(s)) {
+    const Q = QUICK_SCORE, won = s.result?.kind === 'win', all = (s.setup.days ?? 0) * 24, seen = s.log.filter((e) => e.kind === 'spotted').length;
+    return (won ? all : Math.min(all, Math.max(0, Math.floor((s.t - start) / 60)))) * Q.hour + s.runner.clues * Q.shard + Math.min(Q.closeMost, rp.stats.close) * Q.close
+      + (won ? Q.win + Math.max(0, Q.unseen - Q.spotted * seen) : 0);
+  }
   const days = Math.max(0, Math.floor((s.t - start) / (24 * 60)));
   return rp.earned + days * SCORE.day + s.runner.clues * SCORE.shard + (rp.level - 1) * SCORE.level + (s.result?.kind === 'win' ? SCORE.win : 0);
 }

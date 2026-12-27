@@ -26,7 +26,7 @@ import { DollScene } from './DollScene';
 import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, CloseBtn, IconBtn, MicroGrid, Pips, SheetHead } from './kit';
 import { SheetBackdrop } from './Overlays';
-import { HardBadge, ModePick } from './ModePick';
+import { ModeBadge, ModePick } from './ModePick';
 import { Slam } from './Slam';
 import { debriefTone, dossierData, flipPlan, glowMs, type DebriefKind } from './debrief';
 import { fxRing, artIn, drift, flipIn, lockOn, pickGlow, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, slideIn, sweep, tin } from './anim';
@@ -46,7 +46,7 @@ export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0
 /** Title: see-through over the live city, night grade, scanlines, glitching logo, one tap to enter. */
 export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
-  const tm = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, crew: x.meta.crew, ng: x.meta.ng, slot: x.slot, nem: x.meta.nemesis ?? null, snd: sfx.soundOn, run: x.savedRun, giveUp: x.giveUpAsk, lost: x.runLost, pick: x.pickMode, hard: x.hard }));
+  const tm = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, crew: x.meta.crew, ng: x.meta.ng, slot: x.slot, nem: x.meta.nemesis ?? null, snd: sfx.soundOn, run: x.savedRun, giveUp: x.giveUpAsk, lost: x.runLost, pick: x.pickMode, quick: x.quick }));
   // The street behind frames your crew over the logo, or beside it where there is no room above (game.ts camera).
   const logo = useRef<unknown>(null), { width: vw, height: vh } = useViewport();
   const frame = () => { void measure(logo.current).then((r) => { if (r?.w) g.titleLogo = r; }); };
@@ -69,16 +69,16 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
             <GoalTrack crew={tm.crew} ng={tm.ng} wins={tm.wins} />
             <GuideKey onPress={() => g.openGuide()} />
           </View>
-          {tm.nem || tm.ng || tm.hard ? (
+          {tm.pick ? null : (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(6) }}>
-              {tm.hard ? <HardBadge /> : null}
+              <ModeBadge quick={tm.quick} />
               {tm.ng ? <View accessible accessibilityLabel={t('New Game+ {0}', tm.ng)}><Badge tone="amber" icon="crown"><Text style={type.num('sm', '800')}>{`+${tm.ng}`}</Text></Badge></View> : null}
               {tm.nem ? <Stat nem icon="skull" label={t('{0} is hunting you', tm.nem.name)} hint={STAT_HINT.nemesis(tm.nem)}><B>{tm.nem.name}</B> {t('is hunting you')}</Stat> : null}
             </View>
-          ) : null}
+          )}
         </Animated.View>
         {/* The one thing to do: the same solid amber plate as every other screen's ▶ (layout pass). A new save picks its mode here. */}
-        {tm.pick ? <Animated.View style={[{ marginTop: u(8) }, tin(700)]}><ModePick onPick={(hard) => start(() => g.startAs(hard))} /></Animated.View> : <Animated.View style={[{ marginTop: u(8), ...(DOLL ? null : { boxShadow: `0 14px 40px ${A.amber(0.18)}` }) }, tin(700)]}>
+        {tm.pick ? <Animated.View style={[{ marginTop: u(8) }, tin(700)]}><ModePick onPick={(quick) => start(() => g.startAs(quick))} /></Animated.View> : <Animated.View style={[{ marginTop: u(8), ...(DOLL ? null : { boxShadow: `0 14px 40px ${A.amber(0.18)}` }) }, tin(700)]}>
           <Btn tier="primary" size="lg" autoFocus icon="play" label={tm.run === null ? t('Start run {0}', tm.runs + 1) : t('Continue: {0}', runClock(tm.run))} onPress={() => start()} sound="big" style={{ minHeight: u(60) }} />
           <View pointerEvents="none" style={[fill, { overflow: 'hidden', borderRadius: u(DOLL ? 18 : 0) }]}><Animated.View style={[fill, grad(`linear-gradient(100deg, transparent 30%, ${A.white(0.28)} 50%, transparent 70%)`), sweep]} /></View>
           {go ? <Animated.View pointerEvents="none" style={[fill, { backgroundColor: A.white(0.9) }, fadeIn(80)]} /> : null}
@@ -93,7 +93,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           ) : <Btn tier="ghost" onPress={() => g.askGiveUp(true)} style={{ alignSelf: 'center' }}>{t('Give up run')}</Btn>}
         <Animated.View style={[{ flexDirection: 'row', gap: u(4), justifyContent: 'center', marginTop: u(DOLL ? 6 : 2) }, tin(850)]}>
           <TBtn icon="slots" word={t('Saves')} label={t('Save slots, slot {0} in use', tm.slot + 1)} onPress={() => g.openSlots()} />
-          {tm.hard ? null : <TBtn icon="crown" word={t('Leaderboard')} label={t('Leaderboard')} onPress={() => g.openBoard()} />}
+          <TBtn icon="crown" word={t('Leaderboard')} label={t('Leaderboard')} onPress={() => g.openBoard()} />
           <TBtn icon="gear" word={t('Settings')} label={t('Settings')} onPress={() => g.openSettings()} />
           <TBtn icon={tm.snd ? 'sound' : 'mute'} word={t('Sound')} label={tm.snd ? t('Sound on') : t('Sound off')} onPress={() => g.toggleSound()} />
         </Animated.View>
@@ -763,17 +763,16 @@ function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
 export function Result({ insets }: { insets: { top: number; bottom: number; left?: number; right?: number } }) {
   const g = useGameObj();
   const d = useGame((x) => (x.screen === 'result' ? x.debrief() : null)) as Debrief | null;
-  const next = useGame((x) => ({ step: x.resultStep(), ready: x.resultReady(), best: x.spoils?.settled.best ?? {}, leak: x.spoils?.settled.leak ?? 0, crew: x.meta.crew, ng: x.meta.ng, hard: x.hard }));
+  const next = useGame((x) => ({ step: x.resultStep(), ready: x.resultReady(), best: x.spoils?.settled.best ?? {}, leak: x.spoils?.settled.leak ?? 0, crew: x.meta.crew, ng: x.meta.ng, quick: x.quick }));
   if (!d) return null;
   return (
     <CoverScroll kind="result" insets={insets} footer={<EndButtons step={next.step} wait={!next.ready} />}
       hero={<Freeze kind={d.kind} heading={d.heading} />}>
       {next.leak ? <Animated.View style={binShort(0)}><LeakRow crew={next.crew} ng={next.ng} /></Animated.View> : null}
-      {next.hard ? <Animated.View style={binShort(next.leak ? 200 : 0)}><RunStats d={d} /></Animated.View> : <>
-        <Animated.View style={binShort(next.leak ? 200 : 0)}><LeadCard c={d.card} /></Animated.View>
-        <Animated.View style={binShort(350)}><ScoreLine days={d.days} shards={d.shards} best={next.best} /></Animated.View>
-        <Animated.View style={binShort(500)}><FullCaseFile d={d} /></Animated.View>
-      </>}
+      {/* Quick play says how it ended and leaves out the advice. */}
+      <Animated.View style={binShort(next.leak ? 200 : 0)}><LeadCard c={next.quick ? { ...d.card, fix: undefined, luck: undefined } : d.card} /></Animated.View>
+      <Animated.View style={binShort(350)}><ScoreLine days={d.days} shards={d.shards} best={next.best} /></Animated.View>
+      <Animated.View style={binShort(500)}>{next.quick ? <RunStats d={d} /> : <FullCaseFile d={d} />}</Animated.View>
     </CoverScroll>
   );
 }
@@ -798,7 +797,7 @@ function LeadCard({ c }: { c: CaseCard }) {
   );
 }
 const statBox = () => ({ backgroundColor: DOLL ? DP.plum : T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(10), marginTop: u(6) }) as const;
-/** The run in numbers. All a hardcore run's end says. */
+/** The run in numbers: what quick play shows instead of the case file. */
 const RunStats = ({ d }: { d: Debrief }) => (
   <View style={[statBox(), { gap: u(6) }]}>
     {d.stats.map((x) => (

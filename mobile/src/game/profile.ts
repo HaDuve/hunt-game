@@ -19,7 +19,7 @@ const slotKey = (i: number) => (i === 0 ? META_KEY : `${META_KEY}.${i + 1}`);
 const RUN_KEY = 'survive.run', runKey = (i: number) => `${RUN_KEY}.${i + 1}`;
 /** What the slot picker shows of a save, without loading it. `run`: the clock of the run left in it, in game minutes. */
 export type SlotInfo = { i: number; active: boolean; empty: true } | {
-  i: number; active: boolean; empty: false; hard: boolean; alias: string; hood: number; runs: number; wins: number; leaks: number; crew: { hood: number }[]; ng: number; unlocked: number; nemesis: string | null; nem: NemesisRec | null; run: number | null;
+  i: number; active: boolean; empty: false; quick: boolean; alias: string; hood: number; runs: number; wins: number; leaks: number; crew: { hood: number }[]; ng: number; unlocked: number; nemesis: string | null; nem: NemesisRec | null; run: number | null;
 };
 /** A save nobody has played or named yet counts as empty. */
 const unplayed = (m: Meta) => m.runs === 0 && !m.you.alias;
@@ -94,10 +94,10 @@ export class Profile {
   /** Forget the tips shown (replay tips, or a new player in a slot). */
   clearTips() { this.tipsSeen.clear(); this.saveTips(); this.streetTipsSeen.clear(); this.store.set(STREET_TIP_KEY, '[]'); this.swipes = {}; this.store.set(SWIPE_KEY, '{}'); }
 
-  // ---------- arcade or hardcore (decision 296) ----------
+  // ---------- quick play or story (decisions 296, 302) ----------
   /** No run played to its end here, and none left open: this save's mode can still be chosen. */
   fresh(): boolean { return this.meta.runs === 0 && this.runHead() === null; }
-  /** Arcade or hardcore, for good once the save's first run is under way. False when it is too late. */
+  /** Quick play or story, for good once the save's first run is under way. False when it is too late. */
   setMode(mode: Meta['mode']): boolean {
     if (!this.fresh()) return false;
     const { mode: _was, ...rest } = this.meta;
@@ -136,7 +136,7 @@ export class Profile {
       const m = raw ? parseMeta(raw) : null;
       const active = i === this.slot;
       if (!m || unplayed(m)) return { i, active, empty: true };
-      return { i, active, empty: false, hard: m.mode === 'hardcore', alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, crew: m.crew.map((c) => ({ hood: c.hood })), ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null, nem: m.nemesis ?? null, run: this.headOf(i)?.t ?? null };
+      return { i, active, empty: false, quick: m.mode === 'hardcore', alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, crew: m.crew.map((c) => ({ hood: c.hood })), ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null, nem: m.nemesis ?? null, run: this.headOf(i)?.t ?? null };
     });
   }
   /** Switch to slot i and load its progress. Null when nothing changed; else whether it holds a new player, who gets the
