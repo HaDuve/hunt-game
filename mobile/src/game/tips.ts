@@ -3,7 +3,7 @@
 // "seen" set, and asks here which tip fits right now. No React Native, unit-tested through Game (test/game.test.ts).
 import { CAT } from '../../../src/survival/names';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
-import { CLUES, exitAt, PING, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
+import { CLUES, doorLead, exitAt, PING, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
 import { bagSpots } from '../../../src/survival/laundry';
 import { View, tileToCell, toScreen } from '../../../src/survival/render';
 import { localize } from '../../../src/survival/i18n';
@@ -32,7 +32,7 @@ export const TIPS: Record<string, Tip> = localize({
   door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door.' },
   fence: { icon: '🚧', title: 'Fence', text: 'Run into it to hop over. Anyone who sees you climb remembers your face.' },
   phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads across town.' },
-  board: { icon: '📌', title: 'Notice board', text: 'Your crew hides tags in the gossip. Each board points to a shard signal.' },
+  board: { icon: '📌', title: 'Notice board', text: 'Your crew hides tags in the gossip. Each board holds a lead to a shard or the backdoor.' },
   clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit, no questions. Rummaging looks odd.' },
   gate: { icon: '🛣️', title: 'Road out', text: 'Walk past the sign to go on. Nobody follows unless a hunter sees you go.' },
   subway: { icon: '🚇', title: 'Metro', text: 'The trains run in a circle. Tap to get off; every station you stay on, a ticket check gets likelier.' },
@@ -42,8 +42,9 @@ export const TIPS: Record<string, Tip> = localize({
   pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: "They're on their way. Wake up and move, or only sleep behind a door." },
   known: { icon: '👁', title: 'They know your outfit', text: 'Every hunter now spots those clothes from further off. Change them.' },
   joker: { icon: CAT.joker.emoji, title: CAT.joker.Many, text: CAT.joker.blurb },
-  clue: { icon: '💾', title: 'Dead drop', text: `Recover all ${CLUES} and the key shows you the backdoor.` },
-  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${exitAt()}: be here, then just walk through.` },
+  clue: { icon: '💾', title: 'Dead drop', text: `All ${CLUES} together are the key to the backdoor.` },
+  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${exitAt()}: be here with the whole key, then just walk through.` },
+  area: { icon: '🚪', title: 'Backdoor area', text: 'The way out is in here somewhere. Walk these streets until you see a steel door.' },
   dark: { icon: '🌑', title: 'The dark', text: 'Out of the light, a hunter has to get close to make you out.' },
   torch: { icon: '🔦', title: 'Flashlight', text: 'In the beam, the dark hides nothing. They sweep it where they lost you.' },
   lid: { icon: '🗑️', title: 'Under the lid', text: "Lid down: you only hear footsteps. Nudge a way to peek over that edge; keep going to climb out. Act ducks back under the lid; with the lid down it searches for food." },
@@ -71,7 +72,7 @@ export function streetTip(s: SimState, seen: Set<string>, offer: () => { p: Pos 
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
-  you: 1, hunter: 1, known: 1, npc: 1, ping: 1, pingSleep: 1, joker: 2, rumour: 1, clue: 1, exit: 1, dark: 1, torch: 1, lid: 1,
+  you: 1, hunter: 1, known: 1, npc: 1, ping: 1, pingSleep: 1, joker: 2, rumour: 1, clue: 1, exit: 1, area: 1, dark: 1, torch: 1, lid: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
   door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3, bags: 3,
 };
@@ -119,8 +120,9 @@ const r = s.runner, g = grid(s);
   if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
   if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
   if (want('bags')) { const q = bagSpots(s).find((x) => visible(x.bag) && dist(x.bag, r.pos) < 30); if (q) return { key: 'bags', at: () => q.bag }; }
-  if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
+  if (want('exit') && s.exit.d === s.d && doorLead(s) === 'found' && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
   if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && x.known && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
+  if (want('area') && s.exit.d === s.d && doorLead(s) === 'signal' && onScreen(s.exit.hint!)) return { key: 'area', at: () => s.exit.hint! };
   if (want('npc')) { const n = s.npcs.find((x) => !npcInBed(s, x) && visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
   const rc = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
   let best: { key: string; at: Pos; d: number; tier: number } | null = null;

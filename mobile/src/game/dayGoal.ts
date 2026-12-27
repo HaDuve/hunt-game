@@ -1,7 +1,8 @@
 // The new-day card (QA round 4: "a more clear reminder of his goals whenever a new day starts"): day x/x and what the day is
 // for. Pure, so it unit-tests without the controller.
-import { SURVIVE_DAYS, shardsNeeded, type SimState } from '../../../src/survival/sim';
+import { SURVIVE_DAYS, doorWhen, shardsNeeded, type SimState } from '../../../src/survival/sim';
 import { CITY } from '../../../src/survival/city';
+import { escapePlan } from '../../../src/survival/escapePlan';
 import { t } from '../../../src/survival/i18n';
 
 /** The card comes in two steps (real ms), one at a time in the same slot, so it never reaches down over the runner: the
@@ -27,7 +28,7 @@ export function besideCard(pill: { x: number; y: number; w: number; h: number },
 export const DAY_CARD_MS = DAY_HEAD_MS + DAY_GOALS_MS;
 
 /** One thing to do today, and whether this run has done it. */
-export type Goal = { text: string; done: boolean };
+export type Goal = { text: string; done: boolean; /** Part of the escape plan, which the Today sheet shows on its own. */ plan?: boolean };
 export type DayCard = { id: number; at: number; day: number; kicker: string; title: string; goals: string[]; pips?: { n: number; of: number } };
 
 /** Every need at this or more counts as looked after. */
@@ -35,17 +36,17 @@ export const NEEDS_MET = 50;
 /** The people you can count on this run: whoever came to trust you, and contacts from earlier runs, with their district. */
 export const contactsOf = (s: SimState): { name: string; d: number }[] => s.people.flatMap((ps, d) => ps.filter((n) => n.loyal).map((n) => ({ name: n.name, d })));
 
-/** What to do on `day` of this run, from where the run stands (overlay audit, 1): from day 5 on it is the shards you still
- *  miss, then the way out. */
+/** What is still missing for the way out: the shards, then the door itself. */
+const missing = (s: SimState): Goal[] => escapePlan(s).steps.filter((x) => !x.extra).map((x) => ({ text: x.text, done: x.done, plan: true }));
+/** What to do on `day` of this run, from where the run stands (overlay audit, 1): the first days are about staying alive, then
+ *  the way out takes over, with the hours the backdoor still takes. */
 export function dayGoals(day: number, s: SimState): Goal[] {
-  const need = shardsNeeded(s) - s.runner.clues, out = t('Get out through the backdoor in {0}', CITY[s.exit.d].name);
-  if (day > SURVIVE_DAYS) return need > 0
-    ? [{ text: need === 1 ? t('Find 1 more shard') : t('Find {0} more shards', need), done: false }, { text: t('Get out through the backdoor'), done: false }]
-    : [{ text: out, done: false }];
-  if (day === SURVIVE_DAYS) return [{ text: t('One last day to survive'), done: false }];
+  const out = (text: string): Goal => ({ text, done: false, plan: true });
+  if (day > SURVIVE_DAYS) return [...missing(s), out(shardsNeeded(s) > s.runner.clues ? t('Get out through the backdoor') : t('Get out through the backdoor in {0}', CITY[s.exit.d].name))];
+  if (day === SURVIVE_DAYS) return [...missing(s), out(t('Stay free: the backdoor {0}', doorWhen(s)))];
   if (day === 1) return [{ text: t('Get new clothes'), done: s.runner.look !== 'hacker' }, { text: t('Keep away from hunters'), done: false }];
   if (day === 2) return [{ text: t('Get water, food and sleep'), done: Object.values(s.runner.needs).every((v) => v >= NEEDS_MET) }, { text: t('Keep away from hunters'), done: false }];
-  return [{ text: t('Get contacts'), done: contactsOf(s).length > 0 }, { text: t('Find shards'), done: need <= 0 }];
+  return [{ text: t('Get contacts'), done: contactsOf(s).length > 0 }, ...missing(s)];
 }
 
 /** What the card says on `day` (1-based): only what is still to do. Days 1 to SURVIVE_DAYS count up as x/x; after that it is the way out. */

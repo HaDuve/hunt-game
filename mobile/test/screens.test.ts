@@ -223,7 +223,7 @@ describe('contact lore cards', () => {
     expect(c.title).toBe('Mo Reyes'); expect(c.sub).toBe('Contact · Old Town');
     expect(c.text).toContain('Invisible on every street');
     expect(c.rows?.map((r) => r[1]).join(' ')).toContain('No car, so no lifts');
-    expect(c.rows?.at(-1)?.[1]).toBe('On your side since run 1, in 2 runs. 1 shard rumour and 2 meals.');
+    expect(c.rows?.at(-1)?.[1]).toBe('On your side since run 1, in 2 runs. 1 rumour and 2 meals.');
     const fresh = contactHint({ name: 'Ada Lind', role: 'worker', app, key: 'downtown', since: 3, help: { runs: 1, water: 1 } }, 'new');
     if (typeof fresh === 'string') throw new Error('expected a card');
     expect(fresh.sub).toContain('Future ally');

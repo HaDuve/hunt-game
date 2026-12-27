@@ -73,6 +73,9 @@ const RULES: Rule[] = localize([
 
   // ---- Leads: something new to go for. ----
   [/narrows the 📶 signal down/u, lead('SIGNAL NARROWED')],
+  [/narrows the 🚪 backdoor down/u, lead('DOOR AREA NARROWED')],
+  [/🚪 backdoor is |traced the 🚪 backdoor/u, lead('BACKDOOR LEAD')],
+  [/^🚪 The backdoor .*opens in (\d+h)/u, (m) => lead(t('DOOR OPENS IN {0}', m[1].toUpperCase()))],
   [/📶 shard signal|^📶 Signal locked|A dead drop, marked/u, lead('SHARD LEAD')],
   [/^📍 .* on your GPS/u, lead('ON YOUR GPS')],
 
@@ -93,6 +96,7 @@ const RULES: Rule[] = localize([
   [/PING! Your jammer/u, good('WRONG STREET', true)],
   [/^🧠 Your alibi holds/u, good('ALIBI HOLDS', true)],
   [/hunter heads off the other way/u, good('HUNTER SENT AWAY', true)],
+  [/False trail laid/u, hack('FALSE TRAIL SET', true)],
   [/You are in\. The good stuff/u, hack('YOU ARE IN')],
   [/In and out\. No trace/u, good('NO TRACE')],
 

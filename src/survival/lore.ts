@@ -60,7 +60,7 @@ export const CONTACT_LORE: Record<Role, { hook: string; lore: string[]; use: str
   },
 });
 /** What every contact does for you, whatever their role (sim.ts: mood 'loyal'). */
-export const CONTACT_PERK = N_('Never talks to hunters. Food, water and a couch at any hour while they have some, and one shard rumour a run.');
+export const CONTACT_PERK = N_('Never talks to hunters. Food, water and a couch at any hour while they have some, and one rumour a run.');
 /** A contact's lore line: always the same one for the same person. */
 export const contactLore = (c: { name: string; role: Role }) => {
   const l = CONTACT_LORE[c.role] ?? CONTACT_LORE.local;
@@ -74,7 +74,7 @@ export function contactHistory(c: { since: number; help?: ContactHelp }): string
   const h = c.help;
   if (!h) return t('On your side since run {0}. Favours from before then weren\'t written down.', c.since);
   const did = [
-    h.tips ? n(h.tips, t('{0} shard rumour'), t('{0} shard rumours')) : '', h.food ? n(h.food, t('{0} meal'), t('{0} meals')) : '',
+    h.tips ? n(h.tips, t('{0} rumour'), t('{0} rumours')) : '', h.food ? n(h.food, t('{0} meal'), t('{0} meals')) : '',
     h.water ? n(h.water, t('{0} bottle of water'), t('{0} bottles of water')) : '',
     h.couch ? n(h.couch, t('{0} night on their couch'), t('{0} nights on their couch')) : '', h.lift ? n(h.lift, t('{0} lift'), t('{0} lifts')) : '',
   ].filter(Boolean);

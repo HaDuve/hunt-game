@@ -13,6 +13,10 @@ describe('world cues (log overlays removed, QA round Dec 2026)', () => {
     expect(toastCue('📡 Ping in 10 min.')?.word).toBe('PING SOON');
     expect(toastCue('🎫 Thrown out at Harbor. A hunter is waiting: move.')).toEqual({ word: 'THROWN OUT', tone: 'bad', big: true });
     expect(toastCue('💬 A rumour: a 📶 shard signal near the park.')?.tone).toBe('rare');
+    expect(toastCue('💬 A rumour: the 🚪 backdoor is right here in this district.')).toMatchObject({ word: 'BACKDOOR LEAD', tone: 'rare' });
+    expect(toastCue('📰 An old street plan narrows the 🚪 backdoor down.')?.word).toBe('DOOR AREA NARROWED');
+    expect(toastCue('🚪 The backdoor in Old Town opens in 12h.')?.word).toBe('DOOR OPENS IN 12H');
+    expect(toastCue('🚪 The backdoor opens in 3h. You still have to find it.')?.word).toBe('DOOR OPENS IN 3H');
     expect(toastCue('🧤 grip.exe: your hands find every hold.')?.word).toBe('FAST CLIMBER');
     expect(toastCue('👁 facejam.exe on. Cameras and eyes slide off you.')?.word).toBe('FACE JAMMED');
     expect(toastCue('👁 No use in hacker gear: put on a disguise first.')).toMatchObject({ word: 'DISGUISE FIRST', tone: 'bad' });

@@ -4,7 +4,7 @@ import { Presenter, type PresenterHost, type SoundPort } from '../src/game/prese
 import { CITY } from '../../src/survival/city';
 import { contactsOf, dayGoals, DAY_GAP, RUNNER_TALL, besideCard, clearOfCard } from '../src/game/dayGoal';
 import { BREAKOUT, CINE, DAY_CARD_MS, DEPLOY, Game, LEVEL_CALM_MS as LEVEL_CALM, Store, dayCardText } from '../src/game/game';
-import { DAY, SURVIVE_DAYS, newSim, type SimState } from '../../src/survival/sim';
+import { DAY, START, SURVIVE_DAYS, newSim, type SimState } from '../../src/survival/sim';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { setWeather } from '../../src/survival/render';
 
@@ -209,8 +209,9 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
     r.needs = { thirst: 20, hunger: 20, energy: 20 };
     expect(dayCardText(1, s)).toMatchObject({ title: `DAY 1/${SURVIVE_DAYS}`, goals: ['Get new clothes', 'Keep away from hunters'] });
     expect(dayCardText(2, s)).toMatchObject({ title: `DAY 2/${SURVIVE_DAYS}`, kicker: 'Survived day 1', goals: ['Get water, food and sleep', 'Keep away from hunters'], pips: { n: 1, of: SURVIVE_DAYS } });
-    expect(dayCardText(3, s).goals).toEqual(['Get contacts', 'Find shards']);
-    expect(dayCardText(4, s).goals).toEqual(['One last day to survive']);
+    expect(dayCardText(3, s).goals).toEqual(['Get contacts', 'Find 3 more shards', 'Find the backdoor']);
+    s.t = START + 3 * DAY;
+    expect(dayCardText(4, s).goals).toEqual(['Find 3 more shards', 'Find the backdoor', 'Stay free: the backdoor opens in 24h']);
     for (const d of [SURVIVE_DAYS + 1, SURVIVE_DAYS + 3]) { expect(dayCardText(d, s).title).toBe(`DAY ${d}`); expect(dayCardText(d, s).pips).toBeUndefined(); }
   });
   it('leaves out what this run has done, and from day 5 asks for what is still missing (overlay audit, 1)', () => {
@@ -219,11 +220,12 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
     expect(dayCardText(1, s).goals).toEqual(['Keep away from hunters']);
     expect(dayGoals(1, s)[0]).toEqual({ text: 'Get new clothes', done: true });
     s.people[1][0].loyal = true;
-    expect(dayCardText(3, s).goals).toEqual(['Find shards']);
+    expect(dayCardText(3, s).goals).toEqual(['Find 3 more shards', 'Find the backdoor']);
     expect(contactsOf(s)).toEqual([{ name: s.people[1][0].name, d: 1 }]);
-    r.clues = 0; expect(dayCardText(late, s).goals).toEqual(['Find 3 more shards', 'Get out through the backdoor']);
+    r.clues = 0; expect(dayCardText(late, s).goals).toEqual(['Find 3 more shards', 'Find the backdoor', 'Get out through the backdoor']);
     r.clues = 2; expect(dayCardText(late, s).goals[0]).toBe('Find 1 more shard');
-    r.clues = 3; expect(dayCardText(late, s).goals).toEqual([`Get out through the backdoor in ${CITY[s.exit.d].name}`]);
+    r.clues = 3; expect(dayCardText(late, s).goals[0]).toBe('Find the backdoor');
+    s.exit.known = s.exit.found = true; expect(dayCardText(late, s).goals).toEqual([`Get out through the backdoor in ${CITY[s.exit.d].name}`]);
   });
   it('day 1 shows once the run starts, then goes after DAY_CARD_MS', () => {
     deployed(true); clk.advance(BREAKOUT.bars + 100, g);
