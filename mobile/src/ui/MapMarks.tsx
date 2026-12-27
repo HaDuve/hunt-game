@@ -100,8 +100,7 @@ export const MARK_CARD = {
 /** The marks every city map shares: metro stations, barriers, each district's "how it plays" glyphs and, with a card for it, its name plate. */
 export function baseMarks(W: number, H: number, plate: ((id: number) => HintBody) | null, pad = false): MapMark[] {
   const out: MapMark[] = [];
-  const stations = CITY.filter((c) => c.hasSubway);
-  metroStations(W, H).forEach((p, i) => out.push({ key: `st${i}`, x: p.x, y: p.y, r: 6.2, label: t('Metro station, {0}', stations[i].name), card: MARK_CARD.station(stations[i].name), d: stations[i].id, pad }));
+  for (const p of metroStations(W, H)) out.push({ key: `st${p.id}`, x: p.x, y: p.y, r: 6.2, label: t('Metro station, {0}', CITY[p.id].name), card: MARK_CARD.station(CITY[p.id].name), d: p.id, pad });
   for (const b of BARRIERS) { const p = barrierMid(b.a, b.b, W, H); out.push({ key: `ba${b.a}-${b.b}`, x: p.x, y: p.y, r: 5.2, label: t('{0} between {1} and {2}', BARRIER_CARD[b.kind].title, CITY[b.a].name, CITY[b.b].name), card: MARK_CARD.barrier(b.kind, CITY[b.a].name, CITY[b.b].name), pad }); }
   for (const c of CITY) {
     const o = mapCentre(c.id, W, H);

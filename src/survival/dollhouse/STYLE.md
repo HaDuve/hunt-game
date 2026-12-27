@@ -83,7 +83,7 @@ When a roof lifts, back walls stand tall (0.38), front walls are knee-high (0.10
 
 A block that sinks out of the way keeps a cream rim, roof seams and one flat fitting, like the lid of a toy house.
 
-You, and any hunter you can already see, show through whatever stands in front, in slightly dimmed colours with a lit outline. Lamps and parasols thin out while anyone stands behind them.
+You, and any hunter you can already see, show through whatever stands in front, in slightly dimmed colours with a lit outline. In an outfit you keep your own head: only the clothes change. Lamps and parasols thin out while anyone stands behind them.
 
 ## 9. Never
 
@@ -338,7 +338,7 @@ People are drawn like a street comic with chrome in it, and the city carries a l
 
 Pieces: `sculpt.ts` is the kit (lofts, straps), `fit.ts` puts it on a body, `wear.ts` the wardrobe, `crew.ts`, `corps.ts`, `crowd.ts` and `staff.ts` what each wears, `casting.ts` who plays whom. Not measured on a real phone.
 
-To add or change a person: `scripts/folk/people.json` says which avatar and what counts as cloth; `extract.py` reads the avatar (needs Blender's `bpy`), `bake.py` writes `folk/<name>.ts` and the index.
+To add or change a person: `scripts/folk/people.json` says which avatar and what counts as cloth; `extract.py` reads the avatar (needs Blender's `bpy`), `bake.py` writes `folk/<name>.ts` and the index. Bare arms need `"bare": ["hand", "neck", "arm"]`, or they keep the tone they were scanned in; `arms.py` lists who that is true for and mends a baked file without the avatar.
 
 ## 23. Laundry
 
@@ -361,3 +361,13 @@ The room: a wire cart with shirts on its rail, a folded stack and a box of powde
 | [Zoro: chrome laundry cart with pole rack](https://www.zoro.com/rb-wire-products-economy-rolling-wire-laundry-cart-with-double-pole-rack-25-bushel-chrome-96cbc58c/i/G508330408) | Wire basket on castors, rail above it, about three times as tall as the basket is deep |
 | [Utopia: a full clothes container](https://utopia.de/ratgeber/altkleidercontainer-voll-kleidersack-daneben-stellen-oder-wieder-mitnehmen_928729/) | Bags do not belong beside a container: they go in or go home |
 | [Unreal forums: stylized bags pack](https://forums.unrealengine.com/t/goe-realms-studio-stylized-medieval-bags-pack/2745641) | A tied top and few readable folds; 2,000 to 3,000 triangles for a bag |
+
+## 24. The metro ride
+
+`carriage.ts` (decision 277) is a small scene of its own, on its own canvas: `survival/carriage.ts` says who is where, this file draws it with the game's own people, light and camera angle.
+
+- **One red thing.** The inspector has the red contour and the red light on the floor. Nobody else on the train wears a cap or a uniform colour near it (most riders are `GUESTS`), the seats are teal and the adverts quiet.
+- **You** carry the mint marker, as in the street. The end of the bench is yours, so nobody hides the space between you and the inspector.
+- **The picture closes in** from three carriages to one as the inspector comes. Distance is the message, so it must read with all text hidden.
+- **No signs behind the windows:** they sat on people's heads.
+- Cost: 23 draw calls, about 185,000 triangles; 134,000 with the phone set.

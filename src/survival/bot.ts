@@ -5,7 +5,7 @@ import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   boothDoor, serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
-  bagReady, cupComing, roomOffers, getOff, inChase, loopOrder, loopRisk, NEED_OK,
+  bagReady, cupComing, roomOffers, getOff, inChase, loopOrder, loopPace, loopRisk, NEED_OK,
   setSprint, blackoutWorks, jokerWait,
 } from './sim';
 import { markOf, takeStep } from './flow';
@@ -461,9 +461,10 @@ function countToast(text: string, L: Record<Loop, number>) {
 }
 
 /** Real seconds `minutes` of play take at 1×, the way the app paces them (mobile/src/game/game.ts): asleep SLEEP_FF×,
- *  resting with nothing queued IDLE_FF×, a trip a fixed TRANSIT_SEC however long it is. */
+ *  resting with nothing queued IDLE_FF×, a trip a fixed TRANSIT_SEC however long it is, the metro at its own pace. */
 export const TRANSIT_SEC = 1.98;
 export function realSeconds(s: SimState, minutes: number) {
+  if (s.travel?.loop) return minutes / loopPace(s.travel.loop);
   if (s.travel) return (TRANSIT_SEC * minutes) / Math.max(1, s.travel.arrive - s.travel.depart);
   const mult = s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? IDLE_FF : 1;
   return minutes / (MIN_PER_SEC * mult);

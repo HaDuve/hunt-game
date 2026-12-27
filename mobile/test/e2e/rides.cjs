@@ -96,6 +96,8 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
   console.log('metro board', await board('S'));
   await until(() => window.__game.s.onboard && window.__game.s.onboard.phase === 'in', 15000);
   await wait(280); await snap(`${out}/metro-1-down-the-stairs.png`); console.log(await phase());
+  await until(() => { const c = document.querySelector('[role=img][aria-label] > canvas'); return c && getComputedStyle(c.parentElement).opacity === '1'; }, 8000);
+  await snap(`${out}/metro-1b-in-the-carriage.png`); console.log(await phase());
   await until(() => window.__game.arriveFx, 20000);
   await until(() => !window.__game.arriveFx || !window.__game.s.onboard, 5000);
   await snap(`${out}/metro-2-up-the-stairs.png`); console.log(await phase());

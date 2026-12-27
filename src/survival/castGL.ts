@@ -90,6 +90,8 @@ class Rig {
   constructor(readonly k: Kit, readonly at: THREE.Object3D, private top = true) {}
   private m(v: V3, anchor: V3 = v): V3 { return this.top ? mapV(v, anchor) : v; }
   sub(pos: V3, rot: V3 = [0, 0, 0]): Rig { const g = new THREE.Group(); g.position.set(...this.m(pos)); g.rotation.set(...rot); this.home(pos).add(g); return new Rig(this.k, g, false); }
+  /** Wear the head of another figure instead of your own. */
+  behead(o: Rig) { if (this.hg) this.at.remove(this.hg); this.hg = o.hg; if (o.hg) this.at.add(o.hg); }
   /** Where a top-level part goes: the head group if it sits on the head (anchor: a rod's root, else the part's centre). */
   /** Add a ready-made object where a part at `anchor` would go. */
   place(o: THREE.Object3D, anchor: V3) { if (this.top) o.position.set(...mapV([o.position.x, o.position.y, o.position.z], anchor)); this.home(anchor).add(o); }
@@ -1042,16 +1044,21 @@ function citizen(r: Rig, c: Citizen, skin: string, hair: string, len: number) {
 }
 
 /** The cast models, or null for anyone who isn't in the cast (bystanders keep the plain portrait body). */
-export type CastWho = { look: 'hacker'; hood?: string } | { look: 'hunter'; kit: number; skin: string; hair: string; nemesis: boolean } | { look: 'citizen'; c: Citizen; skin: string; hair: string; len: number };
+export type CastWho = { look: 'hacker'; hood?: string } | { look: 'hunter'; kit: number; skin: string; hair: string; nemesis: boolean } | { look: 'citizen'; c: Citizen; skin: string; hair: string; len: number; /** A hacker in these clothes: their own head on them. */ hood?: string };
 export function buildCast(who: CastWho, hackerIndex: (c?: string) => number) {
   const kit = new Kit(), group = new THREE.Group(), slim = new THREE.Group(), r = new Rig(kit, slim);
   // Hackers and citizens are slim; the corp hunters are armoured, broad and a touch shorter.
   if (who.look === 'hunter') slim.scale.set(1.12, 0.93, 1.06); else slim.scale.z = SLIM_Z;
   group.add(slim);
-  if (who.look === 'hacker') {
-    const h = HACKERS[hackerIndex(who.hood)];
+  const hacker = (r: Rig, hood?: string) => {
+    const h = HACKERS[hackerIndex(hood)];
     ({ cipher, tinker, oracle, riot, relic, glitch, static: static_, moth: cipher, relay: oracle } as const)[h.key](r, h); // Moth and Relay are drawn for the new look (dollhouse/crew.ts); here they borrow a build
-  } else if (who.look === 'citizen') citizen(r, who.c, who.skin, who.hair, who.len);
+  };
+  if (who.look === 'hacker') hacker(r, who.hood);
+  else if (who.look === 'citizen') {
+    citizen(r, who.c, who.skin, who.hair, who.len);
+    if (who.hood) { const spare = new THREE.Group(), own = new Rig(kit, spare); spare.scale.copy(slim.scale); hacker(own, who.hood); r.behead(own); }
+  }
   else hunter(r, HUNTER_KITS[who.kit % HUNTER_KITS.length], who.skin, who.hair, who.nemesis);
   // The centre of the (shrunk) head in the figure's frame: the neck scaled with the build, the head offset from it by HEAD_K.
   const neck = remapY(NECK[1]), headY = neck * slim.scale.y + (remapY(HEAD_Y) - neck) * HEAD_K;

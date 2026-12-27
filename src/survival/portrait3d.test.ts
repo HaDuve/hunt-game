@@ -37,6 +37,11 @@ describe('portrait cache key (#57)', () => {
     ]);
     expect(keys.size).toBe(8);
   });
+  it('two hackers in the same outfit are two pictures, for each keeps their own head', () => {
+    expect(portraitKey('worker', undefined, { hood: HACKERS[0].c })).not.toBe(portraitKey('worker', undefined, { hood: HACKERS[1].c }));
+    expect(portraitKey('worker', A, { hood: HACKERS[0].c })).toBe(portraitKey('worker', A));
+    expect(portraitModel('worker', undefined, { hood: HACKERS[3].c }).hood).toBe(HACKERS[3].c); expect(portraitModel('worker', A, { hood: HACKERS[3].c }).hood).toBeUndefined();
+  });
   it('the same look is rendered once', () => {
     const c = new PortraitCache<string>();
     let n = 0;

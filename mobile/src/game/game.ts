@@ -30,7 +30,7 @@ import {
   CLUES, JACK, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
-  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
+  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, loopPace, liftable, liftHolds, outOfCharacter,
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
@@ -39,7 +39,7 @@ import { pillFull } from './pill';
 import { radarFrame, radarLabels } from './radar';
 import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
-import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, duckMark, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
+import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, duckMark, fleeMark, helloMark, leaveMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import * as shots from '../../../src/survival/dollhouse/shots';
@@ -1615,6 +1615,8 @@ export class Game {
     if (!this.started || s.result || this.screen !== 'none' || s.scout || this.overview || this.breakout) return null;
     const off = loopStep(s);
     if (off) return { step: off, left: 0, progress: null, on: null };
+    const leaving = leaveMark(s);
+    if (leaving) return { ...leaving, on: null };
     if (s.travel || s.escort || inputLocked(s)) return null;
     const flee = fleeMark(s);
     if (flee) return { ...flee, on: { kind: 'npc', id: flee.npc } };
@@ -2682,7 +2684,9 @@ export class Game {
   /** Should the host draw the city on this frame? Behind a cover nobody sees it: a few times a second is enough to have the next
    *  district built and the picture fresh when the cover goes. The frame a screen changes always draws. */
   worldDue(now: number): boolean {
-    if (this.screen === this.worldOf && Game.COVERED.includes(this.screen) && now - this.worldAt < 200) return false;
+    // On the metro the ride's own picture moves (Carriage.tsx); the dimmed city behind the sheet can wait.
+    const every = Game.COVERED.includes(this.screen) ? 200 : this.s.travel?.loop && !this.arriveFx && !this.departFx ? 100 : 0;
+    if (this.screen === this.worldOf && now - this.worldAt < every) return false;
     this.worldAt = now; this.worldOf = this.screen;
     return true;
   }
@@ -2768,7 +2772,7 @@ export class Game {
       // The scout drone's 30 seconds are real ones: normal speed whatever the speed key says.
       const mult = held ? 0 : this.timeMult();
       s.pin = this.gpsPin?.d ?? null;
-      let minutes = (held ? 0 : s.travel && !s.travel.loop ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * (s.travel ? 1 : mult)) * this.timeScale;
+      let minutes = (held ? 0 : s.travel && !s.travel.loop ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * (s.travel?.loop ? loopPace(s.travel.loop) : MIN_PER_SEC * mult)) * this.timeScale;
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);
         tick(s, slice);
