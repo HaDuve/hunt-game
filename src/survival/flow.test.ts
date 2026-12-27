@@ -1,8 +1,8 @@
 // The flows behind the one mark (decision 209): what the next tap does on each thing, what is skipped, and what danger changes.
 import { describe, expect, it } from 'vitest';
-import { caughtStep, chatNow, flowOf, loopStep, markOf, takeStep, talkMark, type Thing } from './flow';
+import { caughtStep, chatNow, flowOf, leaveMark, loopStep, markOf, takeStep, talkMark, type Thing } from './flow';
 import { CITY } from './city';
-import { boardStage, checkStage, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, tick, roomOffers, type SimState } from './sim';
+import { boardStage, checkStage, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
 import { BOSS } from './ranks';
 import { type Pos, dist } from './world';
 
@@ -196,11 +196,21 @@ describe('the metro runs in a circle', () => {
     expect(shown).toEqual(LOOP.risk.slice(0, shown.length));
   });
   it('get off, and you are out at the station coming up', () => {
-    const s = aboard(9), to = s.travel!.to;
+    const s = aboard(9), to = s.travel!.to, due = s.travel!.depart + LOOP.leg;
     getOff(s);
     expect(loopStep(s)).toBeNull();
+    expect(leaveMark(s)!.step.word).toBe('Getting off');
     for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
     expect(s.d).toBe(to);
+    // Pressing at once saves no time: the leg is as long as ever.
+    expect(s.t).toBeGreaterThanOrEqual(due); expect(s.t).toBeLessThan(due + 1);
+  });
+  it('the next stops are the ones the train really makes, in order', () => {
+    const s = aboard(9), said = stopsAhead(s), seen: number[] = [];
+    expect(said.length).toBe(Math.min(3, CITY.filter((d) => d.hasSubway).length));
+    s.ticket = true; // no ticket check
+    for (let i = 0; i < 400 && seen.length < said.length; i++) { if (seen[seen.length - 1] !== s.travel!.to) { expect(stopsAhead(s)[0]).toBe(s.travel!.to); seen.push(s.travel!.to); } tick(s, 0.25); }
+    expect(seen).toEqual(said);
   });
   it('caught: thrown out at the next station with a hunter waiting, some way off', () => {
     let caught = 0;

@@ -411,3 +411,9 @@ export function caughtStep(s: SimState): Step | null {
   const name = CITY[tr.to].name, waits = s.hunters.some((h) => h.district === tr.to);
   return step('caught', 'ticket', t('Ticket check'), '', waits ? t('Out at {0}, hunter waiting', name) : t('Out at {0}', name), 'crime', null);
 }
+/** You pressed Get off: the mark stays, under way, until the doors open. */
+export function leaveMark(s: SimState): Mark | null {
+  const tr = s.travel;
+  if (!tr?.loop?.off) return null;
+  return { step: step('leaving', 'steps', t('Getting off'), CITY[tr.to].name, '', 'neutral', null), left: 0, progress: Math.max(0, Math.min(1, (s.t - tr.depart) / (tr.arrive - tr.depart))), going: true };
+}
