@@ -340,6 +340,8 @@ export class Game {
   get introSeen(): boolean { return this.profile.introSeen; }
   get settings(): Settings { return this.profile.settings; }
   settingsOpen = false;
+  /** The how-to-play sheet over the title (guide.ts). */
+  guideOpen = false;
   /** The controls card (decision 203): the first run holds just before GO until Continue, or until the tips question on it is answered. */
   controlsOpen = false;
   /** The connected controller's name, if any (browser Gamepad API). */
@@ -1204,6 +1206,7 @@ export class Game {
     if (this.locksOpen) { this.showLocks(false); return true; }
     if (this.giveUpAsk) { this.askGiveUp(false); return true; }
     if (this.boardOpen) { this.closeBoard(); return true; }
+    if (this.guideOpen) { this.closeGuide(); return true; }
     if (this.breakout || this.screen === 'breakout') { this.breakoutSkip(); return true; }
     switch (this.screen) {
       case 'title': return false;
@@ -1444,6 +1447,9 @@ export class Game {
     if (at && dist(at, this.s.runner.pos) > 3) this.approach(at);
     this.look(); this.emit();
   }
+
+  openGuide() { if (this.guideOpen || this.screen !== 'title') return; this.giveUpAsk = false; sfx.sfx('open'); this.guideOpen = true; this.emit(); }
+  closeGuide() { if (!this.guideOpen) return; sfx.sfx('close'); this.guideOpen = false; this.emit(); }
 
   // ---------- settings ----------
   openSettings() { sfx.sfx('tap'); this.settingsOpen = true; this.emit(); }
