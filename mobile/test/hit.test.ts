@@ -448,6 +448,65 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     expect(u.used).toBeNull();
   });
 
+  type Inner = { face: { x: number; y: number } | null; used: unknown; faced(): unknown };
+  /** Walks the hero with the stick, `u` in tiles, as a thumb would push it on screen. */
+  const push = (u: { x: number; y: number }, ms: number) => {
+    const o = toScreen(g.view, 0, 0), q = toScreen(g.view, u.x, u.y), m = Math.hypot(q.x - o.x, q.y - o.y);
+    for (let t = 0; t < ms; t += 50) { g.s.hunters = []; g.steer((q.x - o.x) / m, (q.y - o.y) / m, false); clk.advance(50, g); }
+    g.steer(0, 0); clk.advance(150, g);
+  };
+
+  it('what stands right in front of you and you face has the button, before anything nearer behind you (owner, Dec 2026)', () => {
+    atLadder(); g.s.npcs = []; g.s.clues = []; drawnNpcs.length = 0; g.hover(null);
+    const u = g as unknown as Inner;
+    let seen = 0, turned = 0;
+    for (let d = 0; d < CITY.length && seen < 12; d++) {
+      g.s.d = d; g.s.flow = null; g.s.hunters = []; if (g.s.traffic) g.s.traffic.cars = [];
+      for (const o of streetObjs().filter((q) => ['fountain', 'bench', 'bin', 'phone'].includes(q.spot)).slice(0, 8)) {
+        // Five tiles off its edge, on each side with room, pushed at it; then turned away from it.
+        const xs = o.parts[0].map((q) => q.x * SCALE), ys = o.parts[0].map((q) => q.y * SCALE), mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+        for (const dir of [{ x: 1, y: 0 }, { x: 0, y: 1 }]) {
+          const pos = { x: Math.round(dir.x ? Math.min(...xs) - 5 : mid.x), y: Math.round(dir.y ? Math.min(...ys) - 5 : mid.y) }, gr = grid(g.s);
+          if (![0, 1, 2, 3].every((k) => gr.walkable({ x: pos.x + dir.x * k, y: pos.y + dir.y * k }))) continue;
+          Object.assign(g.s.runner, { pos, path: [], queue: [], current: null, idle: null, z: 0, needs: { hunger: 30, thirst: 30, energy: 30 } });
+          clk.advance(200, g); u.face = null;
+          push(dir, 900);
+          const on = g.mark()?.on;
+          if (!on || on.kind !== 'spot') continue;
+          const me = g.s.runner.pos, gap = groundGap(o, { x: (me.x + 0.5) / SCALE, y: (me.y + 0.5) / SCALE }) * SCALE;
+          if (gap > 2 || !markOf(g.s, { kind: 'spot', spot: o.spot, p: o.p, ref: { spot: o.spot, p: o.p } })) continue;
+          expect(on, `${CITY[d].key} ${o.spot}`).toMatchObject({ spot: o.spot });
+          expect(thingKey(g.actTargets()[0])).toBe(thingKey(on));
+          // The mouse on bare ground gives way too, and so does having just used it.
+          u.used = { key: thingKey(on), d, at: { ...me }, pt: null };
+          expect(thingKey(g.actTargets()[0])).toBe(thingKey(on));
+          u.used = null;
+          // Back to it: it is no longer what you face.
+          u.face = { x: -dir.x, y: -dir.y };
+          const f = u.faced() as { spot?: string; ref?: { p: { x: number; y: number } } } | null;
+          // (Slid round to its side, part of it is still ahead either way.)
+          if (dir.x ? me.x + 0.5 <= Math.min(...xs) : me.y + 0.5 <= Math.min(...ys)) { expect(f?.ref?.p).not.toEqual(o.p); turned++; }
+          seen++;
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(5); expect(turned).toBeGreaterThan(0);
+  });
+
+  it('someone right in front of you comes before a friend behind you; F still moves on', () => {
+    atLadder();
+    const me = g.s.runner.pos, [a, b] = newPeople(2), u = g as unknown as Inner;
+    a.pos = { x: me.x + 2, y: me.y }; b.pos = { x: me.x - 2, y: me.y }; b.loyal = true;
+    g.s.npcs = [a, b]; clk.advance(100, g);
+    a.pos = { x: me.x + 2, y: me.y }; b.pos = { x: me.x - 2, y: me.y };
+    u.face = null; expect(g.actTargets()[0]).toMatchObject({ kind: 'npc', id: 1 });
+    u.face = { x: 1, y: 0 }; expect(g.actTargets()[0]).toMatchObject({ kind: 'npc', id: 0 });
+    u.face = { x: -1, y: 0 }; expect(g.actTargets()[0]).toMatchObject({ kind: 'npc', id: 1 });
+    u.face = { x: 1, y: 0 }; clk.advance(100, g); u.face = { x: 1, y: 0 };
+    const first = thingKey(g.mark()!.on as never); g.next();
+    expect(thingKey(g.mark()!.on as never)).not.toBe(first);
+  });
+
   it('of two people the mouse has the one nearest to it, friend or not; a finger finds the friend', () => {
     atLadder();
     const me = g.s.runner.pos, n0 = newPeople(2);
