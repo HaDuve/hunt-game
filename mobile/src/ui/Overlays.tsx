@@ -20,6 +20,7 @@ import { fmtLeft } from '../game/timeLeft';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, nav, Press } from './focus';
 import { MarkPill, viewOf } from './Mark';
+import { caughtStep } from '../../../src/survival/flow';
 import { FRAME } from './DollScene';
 import { A, DOLL, DP, font, grad, panel, r, sans, T, tabular, TOUCH, TOUCH_SM, type, u, ut, word } from './theme';
 import { Icon, IconG, IconText } from './Icon';
@@ -309,6 +310,8 @@ export const cityMapData = (x: Game) => {
       pin: x.gpsPin ? { d: x.gpsPin.d, ...pinOnPlan(x.gpsPin) } : null,
       // On the metro's loop: the station coming up, what staying on risks, and the way out.
       loop: tr?.loop && x.mark() ? viewOf(x.mark()!) : null,
+      // An inspector got you: said where the way out was, until the doors open.
+      caught: ((c) => (c ? viewOf({ step: c, left: 0, progress: null, on: null }) : null))(caughtStep(s)),
     };
 };
 /** What the map's sheet needs besides the drawing: its header, the strip and the crew's row. */
@@ -406,7 +409,8 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
           {/* Every icon explains itself: hover, long-press or the ring. A press on one still sets a waypoint there. */}
           <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} />
         </View>
-        {m.loop ? <View style={{ alignItems: 'center', paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
+        {m.caught ? <View style={{ alignItems: 'center', paddingVertical: u(10) }}><MarkPill m={m.caught} /></View>
+          : m.loop ? <View style={{ alignItems: 'center', paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
           : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? m.pin?.d ?? m.d} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
         {m.crew.length ? (

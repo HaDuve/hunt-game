@@ -38,12 +38,13 @@ export type Beat = { id: number; kind: string; big: boolean; meaning: Meaning; k
 export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
 export type LocCard = { id: number; small: string; title: string; sub: string; color: string; crest: string };
 
+const CHECK = N_('🎫 Ticket check');
 const TOAST_FX: Record<string, string> = {
   '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
   '🃏': 'joker', '💽': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
   '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
   '🛻': 'hop', '🔊': 'alarm', [N_('🚗 SCREECH')]: 'screech', [N_('🚗 It drove off')]: 'lift',
-  '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
+  '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup', [CHECK]: 'locked',
 };
 
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
@@ -161,6 +162,7 @@ export class Presenter {
   // ---------- sound for what happens (decision 89) ----------
   private toastSound(tm: { text: string; who?: { kind: 'npc' | 'hunter' | 'rival' | 'walker' | 'guest'; id: number }; say?: string }) {
     const key = Object.keys(TOAST_FX).find((k) => tm.text.startsWith(k) || tm.text.startsWith(t(k)));
+    if (key === CHECK) this.snd.buzz([30, 40, 30]);
     if (key) this.snd.sfx(TOAST_FX[key]); else if (!tm.who) this.snd.sfx('toast');
     if (tm.who && tm.say) {
       const words = tm.say.split(/\s+/).length, syl = Math.max(2, Math.min(7, Math.round(words * 0.9)));
