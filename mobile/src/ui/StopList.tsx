@@ -41,7 +41,7 @@ function Leads({ of }: { of: StopLeads }) {
   const signs = [...(of.shard ? [{ e: 'shard', col: T.cyan }] : []), ...(of.door ? [{ e: 'door', col: T.mint }] : [])];
   return (
     <View style={{ flexDirection: 'row', gap: u(3), height: u(LEAD) }}>
-      {signs.map((x) => <View key={x.e} style={{ width: u(LEAD), height: u(LEAD), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: x.col }}><Icon e={x.e} size={12} color={T.void} weight={2.2} /></View>)}
+      {signs.map((x) => <View key={x.e} style={{ width: u(LEAD), height: u(LEAD), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: x.col }}><Icon e={x.e} size="xs" color={T.void} weight={2.2} /></View>)}
     </View>
   );
 }
