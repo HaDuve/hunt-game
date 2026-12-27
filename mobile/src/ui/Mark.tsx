@@ -103,6 +103,8 @@ function ChatStage({ c, offer }: { c: ChatNow; /** The pill already says what th
 }
 
 const BORDER = 2.5;
+/** Notes that tell you that you are covered, in green: nobody sees you, your ticket holds. */
+const GOOD: ReadonlySet<string | undefined> = new Set(['hide', 'ticket']);
 /** The pill itself; `m.chat` puts where the chat stands in it. `small`: only its circle, with the same tap and the same words for
  *  a screen reader. `onHold`: a finger or the mouse is on it, so it must not change size under them. */
 export function MarkPill({ m, onPress, small, onHold }: { m: MarkView; onPress: () => void; small?: boolean; onHold?: (on: boolean) => void }) {
@@ -129,8 +131,8 @@ export function MarkPill({ m, onPress, small, onHold }: { m: MarkView; onPress: 
           {m.loss ? <Text numberOfLines={2} style={font('sm', '700', { color: T.dangerSoft })}>{`− ${m.loss}`}</Text> : null}
           {m.notes?.map((n) => (
             <View key={n.text} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
-              {n.icon ? <Icon e={n.icon} size="xs" color={n.icon === 'hide' ? T.mint : PAL.cream} /> : null}
-              <Text numberOfLines={2} style={font('sm', '700', { color: n.icon === 'hide' ? T.mint : PAL.cream, flexShrink: 1 })}>{n.text}</Text>
+              {n.icon ? <Icon e={n.icon} size="xs" color={GOOD.has(n.icon) ? T.mint : PAL.cream} /> : null}
+              <Text numberOfLines={2} style={font('sm', '700', { color: GOOD.has(n.icon) ? T.mint : PAL.cream, flexShrink: 1 })}>{n.text}</Text>
             </View>
           ))}
           {m.left > 1 ? <View accessibilityLabel={t('{0} more after this', m.left)} style={{ flexDirection: 'row', gap: u(4), marginTop: u(3) }}>{Array.from({ length: Math.min(5, m.left) }, (_, i) => <View key={i} style={{ width: u(5), height: u(5), borderRadius: u(3), backgroundColor: A.white(0.6) }} />)}</View> : null}

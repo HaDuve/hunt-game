@@ -326,7 +326,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', oddLoss(s), 'odd', a), !outfitGood(s)); break;
     case 'bags': add(o('take'), stealStep(s), !outfitGood(s)); break;
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
-    case 'subway': add(o('go'), (a) => step('board', 'metro', t('Board'), t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), free ? '' : crimeLoss(s), free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
+    case 'subway': add(o('go'), (a) => step('board', 'metro', t('Get on'), t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), free ? '' : crimeLoss(s), free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Escape the district'), free ? '' : crimeLoss(s), free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
     case 'traffic': add(o('alarm'), (a) => step('alarm', 'car', t('Set off alarm'), t('People look at the car'), t('Hunters come to look'), 'neutral', a)); break;
     case 'ladder': {
@@ -374,9 +374,12 @@ export function fleeMark(s: SimState): (Mark & { npc: number }) | null {
   return { npc: w.npc, step: step('flee', 'door', t('Leave'), t('Out of {0}’s sight', whoIs(n, true)), t('They describe you'), 'odd', { kind: 'walk', to: out }), left: 0, progress: Math.max(0, Math.min(1, (w.until - s.t) / CALL.warn)), ...(going ? { going } : {}) };
 }
 
-/** On the metro's loop the mark offers the way out: the station coming up, and what staying on would risk. */
+/** How close the inspector is, in the city's words: on the line, in the next carriage, in yours. */
+const inspectorAt = (risk: number) => (risk <= 0.1 ? t('Stay on: inspectors on this line') : risk <= 0.35 ? t('Stay on: inspector next carriage') : t('Stay on: inspector in your carriage'));
+/** On the metro's loop the mark offers the way out: what the district up there is good for, and what staying on would risk.
+ *  The map's title names the stop. A ticket from the machine covers you, and the mark says so in green. */
 export function loopStep(s: SimState): Step | null {
   const tr = s.travel, k = loopRisk(s);
   if (!tr?.loop || tr.loop.off || tr.loop.caught || k === null) return null;
-  return step('off', 'steps', t('Get off'), CITY[tr.to].name, t('Stay on: {0}% get caught', Math.round(k * 100)), 'neutral', null);
+  return step('off', 'steps', t('Get off'), CITY[tr.to].edge, k ? inspectorAt(k) : '', 'neutral', null, k ? {} : { notes: [{ icon: 'ticket', text: t('Your ticket holds for this check') }] });
 }

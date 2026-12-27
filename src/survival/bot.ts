@@ -439,7 +439,7 @@ function countToast(text: string, L: Record<Loop, number>) {
     else if (x.includes('You lost them')) L.escape++;
     else if (x.includes('head out on foot')) L.walkTravel++;
     else if (x.includes('ride along')) L.lift++;
-    else if (x.includes('through the barrier')) L.subway++;
+    else if (x.includes('You jump the barrier')) L.subway++;
     else if (x.includes('between parcels')) L.van++;
     else if (x.includes('tracked you here')) L.tracked++;
     else if (x.includes('Over the fence')) L.hop++;

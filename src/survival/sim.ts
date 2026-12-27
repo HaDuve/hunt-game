@@ -1827,7 +1827,7 @@ const REACT: Record<string, string[]> = localize({
   'crashing over a fence': ['😳 Whoa! You okay?', '😠 Hey, that\'s private!'],
   'climbing into a dumpster': ['😳 Did they just… get in?', '🤢 Ew. Why?'],
   'digging through a bin': ['🤢 Ew, gross.', '🤨 Lose something in there?'],
-  'jumping the subway barrier': ['😠 Hey! No ticket, no ride!', '🤨 Fare-dodger…'],
+  'jumping the metro barrier': ['😠 Hey! No ticket, no ride!', '🤨 Fare-dodger…'],
   'taking somebody\'s laundry': ['🤨 Those aren\'t yours.', '😒 Is that your laundry?'],
   'rummaging in a clothes bin': ['🤨 Those aren\'t yours.', '😒 That\'s for donations!'],
   'sleeping rough': ['😟 You okay down there?', '🤨 Rough night?'],
@@ -1877,13 +1877,13 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   if (first && !loop) s.leads.push({ d: to, at, knownAt: arrive + first.delay, why: first.why });
   if (first || s.chase) sawHabit(s, 'transit');
   if (s.chase) { note(s, 'escaped', t('Left {0} mid-chase', CITY[s.d].name), { near: Math.round(s.chase.near), mins: Math.round(s.t - s.chase.since) }); s.chase = null; }
-  if (!loop) note(s, 'move', t('{0} to {1}', ({ walk: t('Walked'), lift: t('Got a lift'), subway: t('Took the subway'), van: t('Hid in a van') } as const)[mode], dest.name), { why: first ? [first.why] : undefined });
+  if (!loop) note(s, 'move', t('{0} to {1}', ({ walk: t('Walked'), lift: t('Got a lift'), subway: t('Took the metro'), van: t('Hid in a van') } as const)[mode], dest.name), { why: first ? [first.why] : undefined });
   r.sleep = null; r.queue = []; r.current = null; r.path = []; s.goal = null;
   s.talk = null; s.flow = null;
   s.travel = loop ? { mode, from: s.d, to: loop.order[0], depart: s.t, arrive: s.t + LOOP.leg, at: stationOf(loop.order[0]), loop } : { mode, from: s.d, to, depart: s.t, arrive, at };
   s.walkers = []; s.traffic = null; s.onboard = null;
-  if (loop) { toast(s, s.perks.includes('transit') ? t('🚇 The cloned pass opens the barrier. The trains run in a circle.') : t('🚇 You slip through the barrier. The trains run in a circle.')); return; }
-  const how = { walk: t('🚶 You head out on foot'), lift: t('🚗 You ride along'), subway: t('🚇 You slip through the barrier'), van: t('📦 You hide between parcels') }[mode];
+  if (loop) { toast(s, s.perks.includes('transit') ? t('🚇 The cloned pass opens the barrier. The trains run in a circle.') : t('🚇 You jump the barrier. The trains run in a circle.')); return; }
+  const how = { walk: t('🚶 You head out on foot'), lift: t('🚗 You ride along'), subway: t('🚇 You jump the barrier'), van: t('📦 You hide between parcels') }[mode];
   toast(s, t('{0} to {1}…', how, dest.name));
 }
 
@@ -2055,7 +2055,7 @@ function arrive(s: SimState) {
   s.d = tr.to;
   if (tr.loop) {
     if (tr.loop.trace) s.leads.push({ d: tr.to, at: tr.at, knownAt: s.t + tr.loop.trace.delay, why: tr.loop.trace.why });
-    note(s, 'move', t('{0} to {1}', t('Took the subway'), CITY[tr.to].name));
+    note(s, 'move', t('{0} to {1}', t('Took the metro'), CITY[tr.to].name));
   }
   if (!tr.loop || tr.loop.start !== tr.to) bump(s, 'travel');
   s.npcs = s.people[tr.to];
@@ -2692,7 +2692,7 @@ function finishInner(s: SimState, a: Action) {
     }
     if (a.verb === 'picklock') pickLock(s, a.at);
     if (a.verb === 'go') {
-      if (a.spot === 'subway') { if (!s.perks.includes('transit')) crime(s, 30, N_('jumping the subway barrier')); board(s, 'subway', loopOrder(s)[0], null); }
+      if (a.spot === 'subway') { if (!s.perks.includes('transit')) crime(s, 30, N_('jumping the metro barrier')); board(s, 'subway', loopOrder(s)[0], null); }
       if (a.spot === 'gate') depart(s, 'walk', a.dest!, undefined, gateAt(s.d, a.at)?.lane ?? 1);
       if (a.spot === 'van') { if (!s.perks.includes('transit')) crime(s, 30, N_('sneaking into a van')); board(s, 'van', pick(s, CITY.filter((c) => c.id !== s.d)).id, bayVan(s, a.at)); }
     }

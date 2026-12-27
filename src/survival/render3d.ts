@@ -297,8 +297,15 @@ const SIGN_PULL = 0.35;
 /** Does somebody at `p` cover the sign at `at` on screen, or stand so close under it that their head reaches into it?
  *  Whoever is behind its house doesn't count. A person is 0.55 tall and about 0.24 wide. */
 export function inFront(p: { x: number; y: number; z?: number }, at: { x: number; y: number; z: number }, size: number): boolean {
+  return nearer(p, at) && meetsSign(p, at, size);
+}
+/** Does the sign at `at` hang between the camera and somebody at `p`, over their body? */
+export const signCovers = (p: { x: number; y: number; z?: number }, at: { x: number; y: number; z: number }, size: number): boolean => !nearer(p, at) && meetsSign(p, at, size);
+/** Closer to the camera than the wall or pole the sign hangs on. */
+const nearer = (p: { x: number; y: number }, at: { x: number; z: number }) => p.x + p.y >= at.x + at.z - 2 * KY * SIGN_PULL - 0.1;
+/** Their body and the sign overlap on screen. */
+function meetsSign(p: { x: number; y: number; z?: number }, at: { x: number; y: number; z: number }, size: number): boolean {
   const half = (size * 1.35) / KX / 2, foot = (p.z ?? 0) * SH;
-  if (p.x + p.y < at.x + at.z - 2 * KY * SIGN_PULL - 0.1) return false;
   const up = (x: number, y: number, z: number) => y * 0.866 - (x + z) * 0.35355, sy = up(at.x, at.y, at.z);
   return Math.abs((p.x - p.y - at.x + at.z) * KX) < half + 0.12 && sy > up(p.x, foot, p.y) - half && sy < up(p.x, foot + 0.55, p.y) + half + 0.04;
 }
@@ -329,7 +336,7 @@ export class Renderer3D {
   private cur: Scene3D | null = null;
   private facData = new Uint8Array(1);
   private fogKey = ''; private sightRev = -1;
-  private signs: { s: THREE.Sprite; cell?: [number, number]; size: number; place?: PlaceKind; /** 0 there, 1 stepped back (`inFront`). */ away: number }[] = [];
+  private signs: { s: THREE.Sprite; cell?: [number, number]; size: number; place?: PlaceKind; /** 0 there, 1 stepped back (`inFront`), in between see-through (`signCovers`). */ away: number }[] = [];
   private halos: THREE.Points | null = null;
   /** The phone booths' doors and receivers in one mesh (town.ts `booths`), as they rest, and which booth is not at rest. */
   private booths: { mesh: THREE.Mesh; at: ReturnType<TownBuilder['booths']>; pos: Float32Array; nor: Float32Array; moved: ReturnType<TownBuilder['booths']>[number] | null; key: string } | null = null;
@@ -1167,7 +1174,8 @@ export class Renderer3D {
       sg.s.visible = !sg.cell || this.facData[sg.cell[1] * CW + sg.cell[0]] > 153;
       if (inRoom && overRoom(inRoom, sg.s.position.x, sg.s.position.y, sg.s.position.z, sg.size)) { sg.s.visible = false; continue; }
       // A place's icon steps back while somebody stands in front of it: a head would stick out of it.
-      const hid = sg.s.visible && sg.place && (f.people ?? []).some((p) => inFront(p, sg.s.position, sg.size)) ? 1 : 0;
+      // One on a pole (the metro's M) turns to glass while it hangs over you, so you find yourself coming up the stairs.
+      const hid = !sg.s.visible ? 0 : sg.place ? ((f.people ?? []).some((p) => inFront(p, sg.s.position, sg.size)) ? 1 : 0) : (f.people ?? []).some((p) => p.o.me && signCovers(p, sg.s.position, sg.size)) ? 0.75 : 0;
       sg.away += (hid - sg.away) * Math.min(1, f.dt / 90); if (Math.abs(hid - sg.away) < 0.02) sg.away = hid;
       (sg.s.material as THREE.SpriteMaterial).opacity = 1 - sg.away; if (sg.away === 1) sg.s.visible = false;
       (sg.s.material as THREE.SpriteMaterial).color.setScalar(this.lightAt(sg.s.position.x, sg.s.position.z, sc) * (sg.place ? signLevel(sg.place, this.U.uHour.value, f.now) * (f.blackout ? 0.45 : 1) : 1));

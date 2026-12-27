@@ -35,7 +35,7 @@ export const TIPS: Record<string, Tip> = localize({
   board: { icon: '📌', title: 'Notice board', text: 'Your crew hides tags in the gossip. Each board points to a shard signal.' },
   clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit, no questions. Rummaging looks odd.' },
   gate: { icon: '🛣️', title: 'Road out', text: 'Walk past the sign to go on. Nobody follows unless a hunter sees you go.' },
-  subway: { icon: '🚇', title: 'Subway', text: 'The trains run in a circle. Tap to get off; every station you stay on, a ticket check gets likelier.' },
+  subway: { icon: '🚇', title: 'Metro', text: 'The trains run in a circle. Tap to get off; every station you stay on, a ticket check gets likelier.' },
   van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels. Get off wherever it stops.' },
   rumour: { icon: '📶', title: 'Shard signal', text: 'A shard is broadcasting from in here. Sweep the area on foot.' },
   ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h the corp traces you. Get clear or get under a roof, and never be alone on the street.` },
