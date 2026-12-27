@@ -23,16 +23,19 @@ export default function Carriage({ w, h, label, onFail }: CarriageProps) {
     stop.current?.();
     try {
       const r = rendererOn(gl), sc = rideScene(PHONE_DETAIL), clock = rideClock(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
-      let raf = 0, last = -1e9, shown = false, busy = false;
+      let raf = 0, last = -1e9, shown = false, busy = false, pic = false;
       const loop = (now: number) => {
         raf = requestAnimationFrame(loop);
         if (now - last < RIDE_EVERY) return;
         last = now;
+        // Paused: the picture stands still, so one frame of it is enough.
+        const held = g.onHold();
+        if (held && pic) return;
         try {
-          if (!stage(sc, g, clock(now, g.onHold()), W, H, still.current)) return;
+          if (!stage(sc, g, clock(now, held), W, H, still.current)) return;
           // Never more than one frame waiting for the GPU (gl3d.ts, `present`).
           if (busy) gl.flushEXP();
-          sc.draw(r); gl.endFrameEXP(); busy = true;
+          sc.draw(r); gl.endFrameEXP(); busy = true; pic = held;
           if (!shown) { shown = true; setSeen(true); }
         } catch (e) { fail(e); }
       };
