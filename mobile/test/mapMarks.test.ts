@@ -195,6 +195,23 @@ describe('every map icon explains itself', () => {
     // The status bar keeps the district you left until you step out.
     expect(place(s).name).toBe(CITY[s.d].name);
     expect(mapFrame(824, 370).h).toBeGreaterThan(250);
+    // Two stops on it is still where you got on, not the last station the train went through.
+    const third = CITY.find((c) => c.id !== s.d && c.id !== to.id)!;
+    s.travel.from = to.id; s.travel.to = third.id; s.travel.loop = { ...s.travel.loop!, order: [to.id, third.id, s.d], i: 1, passed: 1 };
+    expect(place(s).name).toBe(CITY[s.d].name);
+  });
+  it('the stops say what you know of them, and end where you get off', async () => {
+    const { StopList } = await import('../src/ui/StopList');
+    const [a, b, c] = CITY, none = { shard: false, door: null };
+    const list = (ends: boolean) => render(h(StopList, { stops: [a.id, b.id, c.id], leads: [none, { shard: true, door: 'area' }, { shard: false, door: 'found' }], ends }));
+    expect(list(false)).toContain(`aria-label="Next stops: ${a.name}, ${b.name} · Shard signal · Backdoor area, ${c.name} · Backdoor"`);
+    expect(list(true)).toContain(`aria-label="Next stops: ${a.name}"`);
+  });
+  it('the ride is square on an upright phone and never pushes the pill off a small one', async () => {
+    const { rideFrame } = await import('../src/ui/Overlays');
+    const phone = rideFrame(374, 820), small = rideFrame(344, 600), big = rideFrame(1000, 860), low = rideFrame(824, 370);
+    expect(phone.h).toBe(phone.w); expect(small.h).toBeGreaterThan(260); expect(small.h).toBeLessThanOrEqual(600 - 240);
+    expect(big.h / big.w).toBeCloseTo(0.66, 1); expect(low.h).toBeGreaterThan(250);
   });
   it('the barrier cards name each kind of barrier', () => {
     for (const k of ['canal', 'rail', 'highway'] as const) expect((MARK_CARD.barrier(k, 'A', 'B') as { title: string }).title.length).toBeGreaterThan(3);

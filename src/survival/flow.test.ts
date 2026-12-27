@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { setLang } from './i18n';
 import { caughtStep, chatNow, flowOf, leaveMark, loopStep, markOf, takeStep, talkMark, type Thing } from './flow';
 import { CITY } from './city';
-import { boardStage, checkStage, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
+import { boardStage, checkStage, hacksOnOffer, useJoker, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
 import { BOSS } from './ranks';
 import { type Pos, dist } from './world';
 
@@ -197,7 +197,8 @@ describe('the metro runs in a circle', () => {
     const s = aboard(9), d = CITY[s.travel!.to];
     expect(loopStep(s)).toMatchObject({ word: 'Get off', gain: d.edge }); expect(loopStep(s)!.gain).not.toContain(d.name);
     s.ticket = true;
-    expect(loopStep(s)).toMatchObject({ loss: '', notes: [{ icon: 'ticket', text: 'Your ticket holds for this check' }] });
+    // Both sides of it, the same as at the entrance: what it does and what it costs.
+    expect(loopStep(s)).toMatchObject({ loss: 'Your ticket tells hunters where you get off', notes: [{ icon: 'ticket', text: 'Your ticket holds until you get off' }] });
     s.ticket = false; s.perks = ['transit'];
     expect(loopStep(s)).toMatchObject({ loss: '', notes: [{ icon: 'ticket', text: 'Your pass holds for every check' }] });
   });
@@ -215,11 +216,59 @@ describe('the metro runs in a circle', () => {
     const s = aboard(9), to = s.travel!.to, due = s.travel!.depart + LOOP.leg;
     getOff(s);
     expect(loopStep(s)).toBeNull();
-    expect(leaveMark(s)!.step.word).toBe('Getting off');
+    expect(leaveMark(s)!.step).toMatchObject({ word: 'Getting off', gain: CITY[to].edge });
     for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
     expect(s.d).toBe(to);
     // Pressing at once saves no time: the leg is as long as ever.
     expect(s.t).toBeGreaterThanOrEqual(due); expect(s.t).toBeLessThan(due + 1);
+  });
+  it('a ticket is used up when the doors open, and the machine tells where', () => {
+    const s = aboard(9), to = s.travel!.to; s.ticket = true; s.travel!.loop!.trace = undefined;
+    getOff(s); expect(s.ticket).toBe(true); expect(loopRisk(s)).toBe(0); expect(s.leads).toEqual([]);
+    for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
+    expect(s.ticket).toBe(false); expect(s.leads).toMatchObject([{ d: to, why: 'the ticket machine logged your trip' }]);
+    expect(s.onboard?.thrown).toBeUndefined();
+  });
+  describe('ticket.exe: a ticket for 4 hours', () => {
+    const forge = (s: SimState) => { s.jokers = ['ticket']; useJoker(s, 0); return s; };
+    /** On a trip no hack runs, so there it was forged as you got on. */
+    const held = (s: SimState) => { s.buffs = { ticket: s.t + 240 }; return s; };
+    it('opens the barrier: no crime, and the pill says how long it lasts', () => {
+      const s = calm(9), x = at(s, 'S', 'subway'), n = s.npcs.find((q) => !q.staff)!; s.hunters = []; s.ping.next = 1e9; s.t = 13 * 60;
+      Object.assign(n, { pos: { x: s.runner.pos.x + 1, y: s.runner.pos.y }, path: [], idleUntil: 1e9 });
+      expect(markOf(s, x)!.step.seen).toBe('crime');
+      forge(s);
+      expect(markOf(s, x)!.step).toMatchObject({ seen: 'neutral', loss: '', notes: [{ icon: 'ticket', text: 'Your ticket holds for 4h' }] });
+      s.t += 100;
+      expect(markOf(s, x)!.step.notes).toEqual([{ icon: 'ticket', text: 'Your ticket holds for 2h 20m' }]);
+      takeStep(s, x); for (let i = 0; i < 200 && !s.travel; i++) tick(s, 0.1);
+      expect(s.travel?.loop).toBeTruthy(); expect(s.crimeAt).toBeUndefined();
+    });
+    it('covers every ride until it runs out, and says so a whole leg ahead; then the inspectors start far off', () => {
+      const s = held(aboard(9)), ends = s.buffs!.ticket!;
+      let warned = 0;
+      for (let i = 0; i < 4000 && s.travel && !warned; i++) { if (loopRisk(s)) warned = s.t; else tick(s, 0.25); }
+      expect(s.travel!.loop!.passed).toBeGreaterThan(15); expect(s.travel!.loop!.caught).toBeFalsy();
+      // The next check comes when the train stops, after the ticket's last minute; there is a leg left to get off.
+      expect(warned).toBeLessThanOrEqual(ends); expect(s.travel!.arrive).toBeGreaterThanOrEqual(ends); expect(s.travel!.arrive - warned).toBeGreaterThan(LOOP.leg - 1);
+      expect(loopStep(s)!.loss).toBe('Stay on: inspectors on this line'); expect(loopRisk(s)).toBe(LOOP.risk[0]);
+    });
+    it('without one the inspectors still count every stop, also when a frame brings the train in a moment late', () => {
+      const s = aboard(9); s.buffs = {}; s.ticket = false;
+      for (let i = 0; i < 4000 && s.travel && !s.travel.loop!.caught && s.travel.loop!.passed < 6; i++) { expect(loopRisk(s)).toBeGreaterThan(0); expect(s.travel.loop!.free ?? 0).toBe(0); tick(s, 0.07); }
+      expect(s.travel!.loop!.passed + (s.travel!.loop!.caught ? 1 : 0)).toBeGreaterThan(0);
+    });
+    it('no machine sold it: nobody learns where you got off, and a found ticket stays in your pocket', () => {
+      const s = held(aboard(9)); s.ticket = true; s.travel!.loop!.trace = undefined;
+      expect(loopStep(s)!.loss).toBe('');
+      getOff(s); for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
+      expect(s.travel).toBeNull(); expect(s.leads).toEqual([]); expect(s.ticket).toBe(true); expect(stopsCarried(s)).toBe(0);
+    });
+    it('is never handed to somebody with a pass, and never wasted by them', () => {
+      const s = calm(9); expect(hacksOnOffer(s)).toContain('ticket');
+      s.perks = ['transit']; expect(hacksOnOffer(s)).not.toContain('ticket');
+      forge(s); expect(s.jokers).toEqual(['ticket']); expect(s.buffs?.ticket).toBeUndefined();
+    });
   });
   it('the next stops are the ones the train really makes, in order', () => {
     const s = aboard(9), said = stopsAhead(s), seen: number[] = [];
@@ -239,6 +288,8 @@ describe('the metro runs in a circle', () => {
       caught++;
       const near = Math.min(...s.hunters.filter((h) => h.district === s.d).map((h) => dist(h.pos, s.runner.pos)));
       expect(near).toBeGreaterThan(5);
+      // Their way up is flagged, so the camera shows the street and who waits in it.
+      expect(s.onboard).toMatchObject({ phase: 'out', thrown: true });
       expect(near).toBeLessThan(INSPECTOR.away + 20);
     }
     expect(caught).toBeGreaterThan(5);
@@ -258,13 +309,33 @@ describe('the metro mark is honest about who follows (metro audit, 2)', () => {
     expect(tracesOf(s, 'subway')).toEqual([]);
     expect(board(s, x)).toMatchObject({ loss: '', notes: [{ icon: 'hide', text: 'Nobody sees you' }] });
   });
-  it('a boss chasing two steps away is named, never "Nobody sees you"', () => {
+  it('a boss chasing two steps away gets you on the steps: no escape is promised, and it is true', () => {
     const { s, x } = entrance(9), h = newSim(9).hunters[0];
     Object.assign(h, { district: s.d, mode: 'chase', rank: BOSS, name: 'Holt', pos: CITY[s.d].grid.nearestWalkable({ x: s.runner.pos.x + 2, y: s.runner.pos.y }), blindUntil: 0 });
     s.hunters = [h];
     expect(tracesOf(s, 'subway')[0]).toMatchObject({ kind: 'seen', by: h });
-    expect(board(s, x).loss).toBe('Boss Holt sees you: hunters follow');
+    expect(board(s, x)).toMatchObject({ gain: '', loss: 'Boss Holt grabs you on the steps' });
     expect(board(s, x).notes).toBeUndefined();
+    // The same hunter only walking past is no grab.
+    h.mode = 'patrol';
+    expect(board(s, x)).toMatchObject({ loss: 'Boss Holt sees you: hunters follow' }); expect(board(s, x).gain).toContain('Escape to');
+  });
+  it('whoever really catches you at the entrance was on the pill first; one far behind is not', () => {
+    let caught = 0, away = 0;
+    for (let seed = 1; seed <= 8; seed++) for (const far of [8, 10, 16, 22]) {
+      const h = newSim(seed).hunters[seed % 3], { s, x } = entrance(9 + (seed % 5)), g = CITY[s.d].grid, me = g.nearestWalkable(x.kind === 'spot' ? x.p : s.runner.pos);
+      const from = CITY[s.d].streets.filter((p) => dist(p, me) <= far && dist(p, me) > far / 2 && g.path(p, me).length === far);
+      if (!from.length) continue;
+      s.runner.pos = { ...me }; s.people = s.people.map(() => []); s.npcs = []; s.ping.next = 1e9; s.t = 13 * 60;
+      Object.assign(h, { district: s.d, mode: 'chase', suspicion: 100, pos: { ...from[(seed * 7) % from.length] }, target: { ...me }, path: [], blindUntil: 0, z: 0, climb: null });
+      s.hunters = [h];
+      const said = board(s, x).loss.endsWith('grabs you on the steps');
+      queue(s, board(s, x).action!);
+      for (let i = 0; i < 400 && !s.travel && !s.result; i++) tick(s, 0.1);
+      if (s.result) { caught++; expect(said).toBe(true); } else away++;
+      if (far === 22) expect(said).toBe(false);
+    }
+    expect(caught).toBeGreaterThan(4); expect(away).toBeGreaterThan(4);
   });
   it('a hunter behind a corner close by, or still after you, may see you; far off and calm says nothing', () => {
     const { s, x } = entrance(9), h = newSim(9).hunters[0], g = CITY[s.d].grid, me = s.runner.pos;
@@ -286,7 +357,7 @@ describe('the metro mark is honest about who follows (metro audit, 2)', () => {
     s.crimeAt = s.t;
     expect(board(s, x).loss).toBe('A witness tells hunters');
     s.wanted = 0; s.crimeAt = undefined; s.ticket = true;
-    expect(board(s, x).loss).toBe('Your ticket tells hunters where you go');
+    expect(board(s, x)).toMatchObject({ loss: 'Your ticket tells hunters where you get off', notes: [{ icon: 'ticket', text: 'Your ticket holds until you get off' }] });
   });
 });
 

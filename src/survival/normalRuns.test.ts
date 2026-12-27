@@ -7,7 +7,7 @@ import type { SimState } from './sim';
 // lift's car came to stand one or two blocks away (273, seeds 1 and 4), and
 // when the metro became a ring whose legs always take their 12 minutes (278, seeds 1, 2 and 7, the ones that ride it), and when
 // rumours could be about the backdoor (284, seeds 3, 4 and 7), and when the boss could call a speedhunt (288, every seed that
-// lives to see one; with none called they still end as before):
+// lives to see one; with none called they still end as before), and when ticket.exe joined the hacks (291, seed 7):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
@@ -17,7 +17,7 @@ const RECORDED: [seed: number, days: number, result: string, t: number, rng: num
   [4, 1, 'caught', 2546, 2279740875, 15, 40, 0, 9],
   [5, 1, 'timeout', 2640, 1212138630, 129, 114, 1, 6],
   [6, 1, 'caught', 614, 2868862865, 51, 37, 0, 1],
-  [7, 4, 'caught', 4968, 928484735, 138, 67, 2, 13],
+  [7, 4, 'caught', 6255, 2405793860, 38, 40, 2, 15],
   [11, 4, 'caught', 2026, 3860702116, 145, 200, 0, 5],
 ];
 

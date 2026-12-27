@@ -130,6 +130,8 @@ export const UNDER_MS = 240;
 export const TRANSIT_MS = 1980;
 /** Arriving: the departure shot in reverse, out of the dark, in from the side you came from, onto you. */
 export const ARRIVE_MS = 1450;
+/** Arriving underground: the way down backwards. Dark for a moment, then you come up the steps. */
+export const UP_MS = 500;
 export const WAYPOINT_MS = 3000;
 const ease = (tm: number) => tm * tm * (3 - 2 * tm);
 /** Which way a trip heads. The district plans on the city map are drawn top-down in grid order (a map neighbour to
@@ -416,7 +418,7 @@ export class Game {
   /** The departure shot: from where, which way (cells per unit), the zoom it started at, and the label. */
   departFx: { t0: number; cam: Pos; cy: number; tw: number; dir: Pos; screenDir: Pos; label: string; /** Down the metro stairs: no pull-back and no compass, only the dark. */ under: boolean } | null = null;
   /** The arrival shot: `dir` points from the district you left to this one, in cells. */
-  arriveFx: { t0: number; dir: Pos } | null = null;
+  arriveFx: { t0: number; dir: Pos; /** Off the metro: no flight in, only the dark. */ under?: boolean } | null = null;
   private departSeen: unknown = null;
   endAt = 0;
   deployAt = 0;
@@ -2912,7 +2914,7 @@ export class Game {
       }
     }
     if (this.departFx && now - this.departFx.t0 >= (this.departFx.under ? UNDER_MS : DEPART_MS)) { this.departFx = null; this.emit(); }
-    if (this.arriveFx && now - this.arriveFx.t0 >= ARRIVE_MS) { this.arriveFx = null; this.emit(); }
+    if (this.arriveFx && now - this.arriveFx.t0 >= (this.arriveFx.under ? UP_MS : ARRIVE_MS)) { this.arriveFx = null; this.emit(); }
     const riding = s.travel;
     this.runOpening();
     this.runIntro(now);
@@ -2932,8 +2934,8 @@ export class Game {
       // An upload takes real seconds whatever the speed. It waits while the game stands still.
       if (!held && this.timeScale > 0) this.uploadFrame(dtMs / 1000);
       if (Math.floor(s.t / 60) !== this.savedHour) this.saveRun();
-      // Stepped out in the new district: fly back in (the departure shot in reverse).
-      if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.loop?.start ?? riding.from, riding.to).dir }; sfx.whoosh(1.2); this.emit(); }
+      // Stepped out in the new district: fly back in (the departure shot in reverse), or out of the metro's dark.
+      if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.from, riding.to).dir, under: !!riding.loop }; if (!riding.loop) sfx.whoosh(1.2); this.emit(); }
     }
     const me = glide(s.runner);
     if (Math.hypot(me.x - this.stoodAt.x, me.y - this.stoodAt.y) > 1e-3) { this.stoodAt = { ...me }; this.stillSince = now; }
@@ -3019,13 +3021,13 @@ export class Game {
       view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
       return;
     }
-    // On the metro's steps: a close-up from above (stairs.ts).
-    const cell = s.travel || !dollhouse() ? null : stairCell(s.onboard), walk = cell && stairWalk(s, s.onboard!, cell);
+    // On the metro's steps: a close-up from above (stairs.ts). Thrown out, you see the street, and who waits in it.
+    const cell = s.travel || s.onboard?.thrown || !dollhouse() ? null : stairCell(s.onboard), walk = cell && stairWalk(s, s.onboard!, cell);
     if (walk) {
       const q = stairShot(walk, cell, this.reducedMotion), H = view.bottom - view.top, w0 = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length], fill = Math.min(3.6 * w0, Math.max(1.2 * w0, Math.min(view.w * 0.76, H * 0.6)));
       view.tw = Math.exp(Math.log(b.tw) + (Math.log(fill * q.zoom) - Math.log(b.tw)) * q.k);
       view.cam = { x: b.cam.x + (q.x - b.cam.x) * q.k, y: b.cam.y + (q.y - b.cam.y) * q.k }; view.cy = b.cy + ((view.top + view.bottom) / 2 + H * 0.05 - b.cy) * q.k;
-      if (!this.arriveFx) return;
+      return;
     }
     const d = this.departFx;
     if (d?.under) { view.tw = d.tw; view.cam = { ...d.cam }; view.cy = d.cy; return; }
@@ -3044,19 +3046,18 @@ export class Game {
       return;
     }
     const a = this.arriveFx;
-    if (a) {
-      // The departure shot played backwards: q runs 1 → 0, from pulled back on the side you came in by to on you, or on the metro's steps you are about to come up.
-      const to = walk ? { cam: view.cam, tw: view.tw, cy: view.cy } : b;
+    if (a && !a.under) {
+      // The departure shot played backwards: q runs 1 → 0, from pulled back on the side you came in by to on you.
       const q = 1 - Math.min(1, (now - a.t0) / ARRIVE_MS), g = grid(s);
       const z = ease(Math.min(1, q / 0.45)), p = ease(Math.min(1, Math.max(0, (q - 0.3) / 0.7)));
       const span = (g.CW + g.CH) / 2;
-      const fitTw = Math.min(to.tw, (view.w * 0.9) / span, ((view.bottom - view.top) * 0.9) / (span / 2 + 0.6)) * 0.85;
+      const fitTw = Math.min(b.tw, (view.w * 0.9) / span, ((view.bottom - view.top) * 0.9) / (span / 2 + 0.6)) * 0.85;
       const mid = { x: g.CW / 2, y: g.CH / 2 };
       const lerp = (u: number, c: number, f: number) => u + (c - u) * f;
-      view.tw = Math.exp(lerp(Math.log(to.tw), Math.log(fitTw), z));
-      const c0 = { x: lerp(to.cam.x, mid.x, z), y: lerp(to.cam.y, mid.y, z) };
+      view.tw = Math.exp(lerp(Math.log(b.tw), Math.log(fitTw), z));
+      const c0 = { x: lerp(b.cam.x, mid.x, z), y: lerp(b.cam.y, mid.y, z) };
       view.cam = { x: c0.x - a.dir.x * span * 0.55 * p, y: c0.y - a.dir.y * span * 0.55 * p };
-      view.cy = lerp(to.cy, (view.top + view.bottom) / 2, z);
+      view.cy = lerp(b.cy, (view.top + view.bottom) / 2, z);
       return;
     }
     // 📡 overview: the whole district, from one screen edge to the other, between the top of the screen and the card at the bottom.
@@ -3230,8 +3231,12 @@ export class Game {
   private arriveShot(ctx: CanvasRenderingContext2D, now: number) {
     const a = this.arriveFx;
     if (!a) return;
-    const k = Math.min(1, (now - a.t0) / ARRIVE_MS), view = this.view;
+    const k = Math.min(1, (now - a.t0) / (a.under ? UP_MS : ARRIVE_MS)), view = this.view;
     ctx.save();
+    if (a.under) {
+      ctx.globalAlpha = Math.min(1, (1 - k) / 0.6); ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, view.w, view.h); ctx.restore();
+      return;
+    }
     const marks = Math.min(1, Math.max(0, (k - 0.25) / 0.15)) * (1 - Math.max(0, (k - 0.85) / 0.15));
     if (marks > 0) {
       for (const q of this.signalRings(ctx, marks)) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), NEON.cyan, marks);

@@ -38,7 +38,7 @@ import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { cityFrame, exitOnPlan, pointAlong, roadMid, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots } from './MapHotspots';
 import { escapePlan } from '../../../src/survival/escapePlan';
-import { StopList, useTripShare } from './StopList';
+import { StopList, type StopLeads, useTripShare } from './StopList';
 import { t, untranslate } from '../../../src/survival/i18n';
 import { toastCue } from '../game/cues';
 import { contactsOf, dayGoals } from '../game/dayGoal';
@@ -352,6 +352,9 @@ export const cityMapData = (x: Game) => {
       pin: x.gpsPin ? { d: x.gpsPin.d, ...pinOnPlan(x.gpsPin) } : null,
       // On the metro's loop: the next stops, what staying on risks, and the way out.
       stops: stopsAhead(s),
+      // What you know of each of them, the same as on the city map.
+      leads: stopsAhead(s).map((d): StopLeads => ({ shard: s.clues.some((c) => c.known && c.d === d), door: s.exit.d !== d || doorLead(s) === 'lost' ? null : doorLead(s) === 'found' ? 'found' : 'area' })),
+      ends: !!(tr?.loop?.off || tr?.loop?.caught),
       loop: tr?.loop && x.mark() ? viewOf(x.mark()!) : null,
       // An inspector got you: said where the way out was, until the doors open.
       caught: ((c) => (c ? viewOf({ step: c, left: 0, progress: null, on: null }) : null))(caughtStep(s)),
@@ -363,8 +366,11 @@ export const cityMapData = (x: Game) => {
 const MAP_HEAD = 58, STRIP = { row: 44, facts: 18, edge: 32 } as const, MAP_REST = MAP_HEAD + STRIP.row + STRIP.facts + STRIP.edge + 28 + 42;
 /** The widest the drawing gets on a big screen. */
 const MAP_W = 720;
-/** The ride's picture on the metro: as wide as the map, unless the screen is low. Wider than this only shows more tunnel. */
-export const rideFrame = (maxWidth: number, maxHeight: number) => { const low = beside(maxWidth, maxHeight), w = Math.min(MAP_W, maxWidth - 16 - (low ? SIDE_W : 0)), h = Math.round(Math.min(w * 0.66, maxHeight - (low ? MAP_HEAD + 10 : MAP_REST))); return { w: Math.min(w, Math.round(h * 1.8)), h }; };
+/** What goes with the ride's picture: the header, the stops and the pill. */
+const PILL_ROW = 99, RIDE_REST = MAP_HEAD + 64 + PILL_ROW + 20;
+/** The ride's picture on the metro: as wide as the map, unless the screen is low. Wider than this only shows more tunnel. An upright
+ *  phone has the height, so there it is square and everybody in it larger. */
+export const rideFrame = (maxWidth: number, maxHeight: number) => { const low = beside(maxWidth, maxHeight), w = Math.min(MAP_W, maxWidth - 16 - (low ? SIDE_W : 0)), h = Math.round(Math.min(w * (low || maxWidth > 700 ? 0.66 : 1), maxHeight - (low ? MAP_HEAD + 10 : RIDE_REST))); return { w: Math.min(w, Math.round(h * 1.8)), h }; };
 /** The drawing's size in a sheet of at most maxWidth×maxHeight design points. */
 export const mapFrame = (maxWidth: number, maxHeight: number) => (beside(maxWidth, maxHeight) ? cityFrame(Math.min(MAP_W, maxWidth - 16 - SIDE_W), maxHeight - MAP_HEAD - 10) : cityFrame(Math.min(MAP_W, maxWidth - 16), maxHeight - MAP_REST));
 /** A low, wide screen (a phone on its side): the drawing stands on the left at full height, what goes under it on the right. */
@@ -467,10 +473,10 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
           <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} />
         </View>}
         <View style={side ? { flex: 1, minWidth: 0 } : null}>
-        {m.stops.length ? <View style={{ paddingTop: u(12) }}><StopList stops={m.stops} /></View> : null}
-        {/* As tall as the pill with all its lines, so nothing moves when you press it. */}
-        {m.caught ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(82), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.caught} /></View>
-          : m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(82), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
+        {m.stops.length ? <View style={{ paddingTop: u(6) }}><StopList stops={m.stops} leads={m.leads} ends={m.ends} /></View> : null}
+        {/* As tall as the pill with all its lines and one of them wrapped, so nothing moves when you press it. */}
+        {m.caught ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.caught} /></View>
+          : m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
           : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? m.pin?.d ?? m.d} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
         {m.crew.length ? (

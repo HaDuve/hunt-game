@@ -26,7 +26,7 @@ export const DISTRICT_LORE: Record<DistrictKey, string> = localize({
   riverside: 'Parks along the water where the joggers outnumber the cameras. Fountains on every path.',
   market: 'Smoke, shouting and noodle stalls. Lose a tail in the crowd, eat on the way out.',
   campus: 'Libraries open all night and lawns full of students who sleep anywhere. You fit right in.',
-  station: 'Every metro line meets here. Shelters, night trains, and patrols that never sleep.',
+  station: 'Shelters, night trains, and patrols that never sleep.',
   yards: 'Freight sheds and dead sidings. Pitch black after dark, and the only witnesses are rats.',
   suburbs: 'Hedges, cul-de-sacs and neighbours who report anything. Gardens make a decent bed.',
   strip: 'Neon all night, arcades and bars. Food at any hour, but nowhere is ever dark.',

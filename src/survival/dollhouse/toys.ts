@@ -6,7 +6,7 @@ import { PAL } from './look';
 
 export const TOYS = ['marker', 'coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 'cage', 'case', 'shard', 'drone', 'pin', 'bolt', 'cup', 'hoop',
   // What each running hack floats beside you (hacks.ts, `ITEM`).
-  'house', 'bin', 'mask', 'pill', 'bulb', 'can', 'gift', 'radio', 'tape', 'bubble', 'nodrone', 'shirt', 'heart', 'sack', 'lens', 'glove', 'coil', 'target',
+  'house', 'bin', 'mask', 'pill', 'bulb', 'can', 'gift', 'radio', 'tape', 'bubble', 'nodrone', 'shirt', 'heart', 'sack', 'lens', 'glove', 'coil', 'target', 'ticket',
   // The corp's roadblock in a speedhunt (signals.ts), and what gatecrash.exe floats beside you.
   'barrier',
   // Somebody's washing (signals.ts); what is in people's hands is on the people (people.ts, `held`).
@@ -203,6 +203,17 @@ const MAKE: Record<Toy, (k: Clay) => void> = {
   /** A padded climbing glove, palm out. */
   glove(k) {
     front(k, () => { const c = { ...lit(0.25), foot: 0.8 }; k.box(-0.05, -0.05, -0.024, 0.05, 0.03, 0.024, { ...c, r: 0.02, under: true }); [-0.038, -0.013, 0.013, 0.038].forEach((x, i) => k.tube([[x, 0.02, 0], [x * 1.12, 0.082 - 0.014 * Math.abs(i - 1.4), 0]], 0.0165, c, 7, 0.0155, true)); k.tube([[0.04, -0.02, 0], [0.088, 0.028, 0]], 0.0175, c, 7, 0.016, true); k.box(-0.046, -0.1, -0.026, 0.046, -0.045, 0.026, { c: PAL.cream, r: 0.012, under: true }); k.box(-0.032, -0.036, 0.018, 0.032, 0.008, 0.03, { c: PAL.plum, r: 0.008, under: true }); });
+  },
+  /** A forged metro ticket: a tinted card with a cream stub to tear off, bitten at the fold, an arrow for the way. */
+  ticket(k) {
+    front(k, () => {
+      const c = { ...lit(0.35), foot: 0.88, hi: 0.35, under: true, r: 0.008 }, stub = { c: PAL.cream, foot: 0.88, hi: 0.2, under: true, r: 0.008 };
+      k.box(-0.036, -0.056, -0.008, 0.108, 0.056, 0.008, c);
+      // The bites above and below the fold: the stub hangs on by the middle.
+      k.box(-0.05, -0.038, -0.006, -0.032, 0.038, 0.006, { ...stub, r: 0.004 }); k.box(-0.108, -0.056, -0.008, -0.046, 0.056, 0.008, stub);
+      for (const y of [-0.026, 0, 0.026]) k.box(-0.092, y - 0.006, 0.004, -0.062, y + 0.006, 0.012, { c: PAL.plum, r: 0.003, under: true });
+      k.box(-0.008, -0.011, 0.004, 0.044, 0.011, 0.015, { c: PAL.cream, r: 0.004, under: true }); k.slab([[0.04, -0.034], [0.082, 0], [0.04, 0.034]], 0.004, 0.015, { c: PAL.cream, under: true, foot: 1 }, 0.003);
+    });
   },
   /** A stubby spring, foot at the origin, a cream cap to stand on. */
   coil(k) { k.tube(Array.from({ length: 22 }, (_, i) => { const a = (i / 21) * Math.PI * 5; return [Math.cos(a) * 0.06, 0.014 + (i / 21) * 0.1, Math.sin(a) * 0.06] as V3; }), 0.0105, { ...lit(0.6), foot: 0.9 }, 6, 0.0105, true); k.can(0, 0.115, 0, 0.07, 0.014, { c: PAL.cream, hi: 0.3 }, 12); },

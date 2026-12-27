@@ -63,8 +63,8 @@ export function needs(g: Game): NeedOut[] {
 
 // ---------- the city and the corp ----------
 export function place(s: Game['s']) {
-  // On a trip you are where you were last until you step out (metro audit, 10).
-  const id = s.travel ? s.travel.from : s.d, hr = hour(s.t);
+  // On a trip you are where you got on until you step out (metro audit, 10): the sim moves you when the doors open.
+  const id = s.d, hr = hour(s.t);
   return {
     sun: hr >= 21 || hr < 6 ? 'moon' : hr >= 18 ? 'dusk' : hr < 8 ? 'dawn' : 'sun', time: clock(s.t).split(' · ')[1], exit: exitOpen(s) && !hasKey(s), // with the key the board says it
     day: dayOf(s.t) > SURVIVE_DAYS ? t('Day {0}', dayOf(s.t)) : t('Day {0} of {1}', dayOf(s.t), SURVIVE_DAYS), name: CITY[id].name,

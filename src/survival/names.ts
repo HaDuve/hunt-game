@@ -46,6 +46,7 @@ export const JOKER_NAME: Record<Joker, string> = {
   mask: 'facejam.exe',
   coldtrail: 'coldtrail.exe',
   scout: 'scout.exe',
+  ticket: 'ticket.exe',
   gloves: 'grip.exe',
   dronejam: 'dronejam.exe',
   springs: 'stride.exe',
