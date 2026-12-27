@@ -93,7 +93,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           ) : <Btn tier="ghost" onPress={() => g.askGiveUp(true)} style={{ alignSelf: 'center' }}>{t('Give up run')}</Btn>}
         <Animated.View style={[{ flexDirection: 'row', gap: u(4), justifyContent: 'center', marginTop: u(DOLL ? 6 : 2) }, tin(850)]}>
           <TBtn icon="slots" word={t('Saves')} label={t('Save slots, slot {0} in use', tm.slot + 1)} onPress={() => g.openSlots()} />
-          {tm.quick ? null : <TBtn icon="crown" word={t('Leaderboard')} label={t('Leaderboard')} onPress={() => g.openBoard()} />}
+          <TBtn icon="crown" word={t('Leaderboard')} label={t('Leaderboard')} onPress={() => g.openBoard()} />
           <TBtn icon="gear" word={t('Settings')} label={t('Settings')} onPress={() => g.openSettings()} />
           <TBtn icon={tm.snd ? 'sound' : 'mute'} word={t('Sound')} label={tm.snd ? t('Sound on') : t('Sound off')} onPress={() => g.toggleSound()} />
         </Animated.View>
@@ -769,11 +769,10 @@ export function Result({ insets }: { insets: { top: number; bottom: number; left
     <CoverScroll kind="result" insets={insets} footer={<EndButtons step={next.step} wait={!next.ready} />}
       hero={<Freeze kind={d.kind} heading={d.heading} />}>
       {next.leak ? <Animated.View style={binShort(0)}><LeakRow crew={next.crew} ng={next.ng} /></Animated.View> : null}
-      {next.quick ? <Animated.View style={binShort(next.leak ? 200 : 0)}><RunStats d={d} /></Animated.View> : <>
-        <Animated.View style={binShort(next.leak ? 200 : 0)}><LeadCard c={d.card} /></Animated.View>
-        <Animated.View style={binShort(350)}><ScoreLine days={d.days} shards={d.shards} best={next.best} /></Animated.View>
-        <Animated.View style={binShort(500)}><FullCaseFile d={d} /></Animated.View>
-      </>}
+      {/* Quick play says how it ended and leaves out the advice. */}
+      <Animated.View style={binShort(next.leak ? 200 : 0)}><LeadCard c={next.quick ? { ...d.card, fix: undefined, luck: undefined } : d.card} /></Animated.View>
+      <Animated.View style={binShort(350)}><ScoreLine days={d.days} shards={d.shards} best={next.best} /></Animated.View>
+      <Animated.View style={binShort(500)}>{next.quick ? <RunStats d={d} /> : <FullCaseFile d={d} />}</Animated.View>
     </CoverScroll>
   );
 }
@@ -798,7 +797,7 @@ function LeadCard({ c }: { c: CaseCard }) {
   );
 }
 const statBox = () => ({ backgroundColor: DOLL ? DP.plum : T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(10), marginTop: u(6) }) as const;
-/** The run in numbers. All a quick play run's end says. */
+/** The run in numbers: what quick play shows instead of the case file. */
 const RunStats = ({ d }: { d: Debrief }) => (
   <View style={[statBox(), { gap: u(6) }]}>
     {d.stats.map((x) => (

@@ -6,8 +6,8 @@
 //   - lists of needs, ways to travel, outfit parts and item kinds are Records over the rules' own types, so a new one doesn't
 //     compile until it is explained;
 //   - a new first-time tip (= a new mechanic) needs its topic in TIP_TOPIC, and a new decision its "Guide:" note (guide.test.ts).
-import { CALL, CHILL, CLOSED, CLUES, DAY, DRAIN, DRONE, FRIEND, HAND, LEFTOVERS, LETHAL, LOOP, MIN_PER_SEC, PING, RIVALS, SPRINT, TRAVEL_MIN, WANTED_DECAY, exitAt, type Need, type TravelMode } from '../../../src/survival/sim';
-import { LEAKS } from '../../../src/survival/meta';
+import { CALL, CHILL, CLOSED, CLUES, DAY, DRAIN, DRONE, FRIEND, HAND, LEFTOVERS, LETHAL, LOOP, MIN_PER_SEC, PING, RIVALS, SPRINT, SURVIVE_DAYS, TRAVEL_MIN, WANTED_DECAY, exitAt, type Need, type TravelMode } from '../../../src/survival/sim';
+import { LEAKS, QUICK_DAYS } from '../../../src/survival/meta';
 import { CAT, type ItemCat } from '../../../src/survival/names';
 import { NIGHT } from '../../../src/survival/night';
 import { SPEED_HUNT } from '../../../src/survival/speedHunt';
@@ -77,7 +77,7 @@ export function guide(): Guide {
     win: [
       { icon: 'shard', name: t('Find {0} shards', CLUES), text: t('Together they are the key. Notice boards, papers and locals tell you where to look.') },
       { icon: 'door', name: t('Find the backdoor'), text: t('A steel door on a house wall. The same leads point to it.') },
-      { icon: 'dawn', name: t('Be there from {0}', exitAt()), text: t('With the whole key you just walk through. A day takes about {0} minutes.', num(Math.round(DAY / MIN_PER_SEC / 60))) },
+      { icon: 'dawn', name: t('Be there from {0}', exitAt(QUICK_DAYS)), text: t('In Story-Mode from {0}. With the whole key you just walk through. A day takes about {1} minutes.', exitAt(), num(Math.round(DAY / MIN_PER_SEC / 60))) },
     ],
     lose: [
       { icon: 'shield', name: t('A hunter grabs you'), text: t('Whoever chases you only has to get close enough.') },
@@ -174,7 +174,7 @@ export function guide(): Guide {
         ],
       },
       {
-        id: 'gear', icon: CAT.joker.glyph, title: t('{0}, {1}, {2}', CAT.joker.Many, CAT.perk.Many, CAT.skill.Many), gist: t('Tricks that bend the rules for you. Only in Story.'),
+        id: 'gear', icon: CAT.joker.glyph, title: t('{0}, {1}, {2}', CAT.joker.Many, CAT.perk.Many, CAT.skill.Many), gist: t('Tricks that bend the rules for you. Only in Story-Mode.'),
         rows: (['joker', 'perk', 'skill'] satisfies ItemCat[]).map(gearRow),
         more: [
           t('Your deck holds {0} hacks.', num(HAND)),
@@ -188,7 +188,7 @@ export function guide(): Guide {
           t('Each escape gets one copy of the evidence out of the city.'),
           t('Caught? The run is over, but you keep your mods, districts and contacts.'),
           t('The hunter who caught you comes back in the next runs, with a new trick.'),
-          t('Quick play starts at once and leaves out hacks, mods, implants and hints. Story has them all. You choose with a new save.'),
+          t('Quick play starts at once, lasts {0} days and leaves out hacks, mods, implants and hints. Story-Mode lasts {1} days and has them all. You choose with a new save.', num(QUICK_DAYS), num(SURVIVE_DAYS)),
         ],
       },
     ],

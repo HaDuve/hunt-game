@@ -1,7 +1,7 @@
 // Every readout on the console, named: what the HUD draws and the one card that explains it (HUD audit, problems 2, 4 and 14)
 // both read it from here, so they always say the same. Plain data, so a component re-renders only when a value changes.
 import { CITY } from '../../../src/survival/city';
-import { CLUES, MIN_PER_SEC, Need, SURVIVE_DAYS, checksOn, clock, dayOf, doorIn, doorLead, doorWhen, exitAt, exitOpen, shardsNeeded, hour, inChase, lethalFor, outfitKnown } from '../../../src/survival/sim';
+import { CLUES, MIN_PER_SEC, Need, checksOn, runDays, clock, dayOf, doorIn, doorLead, doorWhen, exitAt, exitOpen, shardsNeeded, hour, inChase, lethalFor, outfitKnown } from '../../../src/survival/sim';
 import { N_, localize, t } from '../../../src/survival/i18n';
 import { JOKER_DEFS, JOKER_FX, type Joker, activeBuffs } from '../../../src/survival/jokers';
 import { partState } from '../../../src/survival/street';
@@ -67,7 +67,7 @@ export function place(s: Game['s']) {
   const id = s.d, hr = hour(s.t);
   return {
     sun: hr >= 21 || hr < 6 ? 'moon' : hr >= 18 ? 'dusk' : hr < 8 ? 'dawn' : 'sun', time: clock(s.t).split(' · ')[1], exit: exitOpen(s) && !hasKey(s), // with the key the board says it
-    day: dayOf(s.t) > SURVIVE_DAYS ? t('Day {0}', dayOf(s.t)) : t('Day {0} of {1}', dayOf(s.t), SURVIVE_DAYS), name: CITY[id].name,
+    day: dayOf(s.t) > runDays(s) ? t('Day {0}', dayOf(s.t)) : t('Day {0} of {1}', dayOf(s.t), runDays(s)), name: CITY[id].name,
     card: { ...districtCard(id, { here: !s.travel, signal: s.clues.some((c) => c.known && c.d === s.d), door: s.exit.d === s.d ? doorLead(s) : undefined }) as Card, label: CITY[id].name } as Readout,
   };
 }
@@ -78,12 +78,12 @@ export const wanted = (s: Game['s']): Readout => ({
 export const hasKey = (s: Game['s']) => s.runner.clues >= shardsNeeded(s);
 /** The way out: how long until it opens, and what you know of where it is. Mint once you could just walk there. */
 export function door(s: Game['s']): Readout & { value: string } {
-  const lead = doorLead(s), name = CITY[s.exit.d].name, open = exitOpen(s), when = open ? t('Open now') : t('Opens in {0}', fmtLeft(doorIn(s)));
+  const lead = doorLead(s), name = CITY[s.exit.d].name, open = exitOpen(s), at = exitAt(runDays(s)), when = open ? t('Open now') : t('Opens in {0}', fmtLeft(doorIn(s)));
   return {
     icon: 'door', value: open ? t('OPEN') : fmtLeft(doorIn(s)), tone: lead === 'found' ? T.mint : T.amber, title: t('Backdoor'), sub: when, label: t('Backdoor: {0}', when),
-    text: lead === 'found' ? t('It is in {0} and opens at {1}. Be there with the whole key and walk through.', name, exitAt())
-      : lead === 'signal' ? t('It is somewhere in {0} and opens at {1}. Search the circle on the map until you see it.', name, exitAt())
-      : t('Your way out opens at {0}. Find it first: boards, chats and café gossip know more, and the whole key points to it.', exitAt()),
+    text: lead === 'found' ? t('It is in {0} and opens at {1}. Be there with the whole key and walk through.', name, at)
+      : lead === 'signal' ? t('It is somewhere in {0} and opens at {1}. Search the circle on the map until you see it.', name, at)
+      : t('Your way out opens at {0}. Find it first: boards, chats and café gossip know more, and the whole key points to it.', at),
   };
 }
 export const shards = (s: Game['s']): Readout => ({
@@ -105,12 +105,12 @@ export function ping(s: Game['s']): Readout & { state: 'fired' | 'soon' | 'calm'
 }
 
 /** A speedhunt: the ping it is on, how long the roads stay shut, and who it is after once you know. Null while none is on. */
-export function speedhunt(s: Game['s']): (Readout & { ping: number; /** "2/4", for quick play's console. */ count: string; value: string; who: string | null }) | null {
+export function speedhunt(s: Game['s']): (Readout & { ping: number; value: string; who: string | null }) | null {
   const h = speedSeen(s);
   if (!h) return null;
   const you = h.target === 'you', who = you ? t('After you') : h.name ? t('After {0}', h.name) : null, title = t('Speedhunt: ping {0}/{1}', h.ping, h.of);
   return {
-    icon: '🚧', tone: who && !you ? T.amber : T.danger, title, who, ping: h.ping, count: `${h.ping}/${h.of}`, value: t('till {0}', hhmm(h.until)), sub: t('Roads open at {0}', hhmm(h.until)), label: [title, who, t('roads open at {0}', hhmm(h.until))].filter(Boolean).join(', '),
+    icon: '🚧', tone: who && !you ? T.amber : T.danger, title, who, ping: h.ping, value: t('till {0}', hhmm(h.until)), sub: t('Roads open at {0}', hhmm(h.until)), label: [title, who, t('roads open at {0}', hhmm(h.until))].filter(Boolean).join(', '),
     text: you ? t('They are after you. No road, metro or van gets you out. Move after every ping, change clothes and hide.')
       : h.name ? t('They are after {0}, not you. Still, no road, metro or van gets you out.', h.name)
       : t('They hunt one hacker, and it could be you. No road, metro or van gets you out. Move after every ping.'),

@@ -28,6 +28,8 @@ A native change still needs new store builds: `npx eas-cli@latest build -p all -
 
 ## Leaderboard
 
+Quick play and Story-Mode each have their own boards.
+
 Finished runs go to shared daily and all-time boards when `EXPO_PUBLIC_BOARD_URL` points at the Worker in `../backend/leaderboard` (deploy steps in its README). If the board can't be reached, the best unsent run stays on the device and is posted with the next start or run.
 
 ## How it is built

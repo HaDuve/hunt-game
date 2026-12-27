@@ -9,7 +9,7 @@ import { CITY, ROADS } from '../../../src/survival/city';
 import { hhmm, roadsShut } from '../../../src/survival/simCore';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
-import { JOKER_INFO, stopsAhead, dayOf, doorIn, doorLead, exitAt, exitOpen, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
+import { JOKER_INFO, stopsAhead, dayOf, doorIn, doorLead, exitAt, runDays, exitOpen, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
 import { type Game, type GameMark } from '../game/game';
 import { JOKER_DEFS, JOKER_GROUPS } from '../../../src/survival/jokers';
 import { RARITY } from '../../../src/survival/rpg';
@@ -193,7 +193,7 @@ const Tick = ({ text, done, note }: { text: string; done: boolean; note?: string
   </View>
 );
 /** The way out: the hours until the backdoor opens lead, then what is still missing, then how long the walk there takes. */
-type PlanView = ReturnType<typeof escapePlan> & { when: string; pinned: boolean };
+type PlanView = ReturnType<typeof escapePlan> & { when: string; days: number; pinned: boolean };
 function Plan({ p, first }: { p: PlanView; first: boolean }) {
   const g = useGameObj();
   return (
@@ -202,7 +202,7 @@ function Plan({ p, first }: { p: PlanView; first: boolean }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
         <Icon e="door" size="xl" color={T.mint} />
         <Text style={word('xl', '800', { color: T.mint })}>{p.when}</Text>
-        {p.open ? null : <Text style={font('md', '600', { color: T.ink2, flexShrink: 1 })}>{exitAt()}</Text>}
+        {p.open ? null : <Text style={font('md', '600', { color: T.ink2, flexShrink: 1 })}>{exitAt(p.days)}</Text>}
       </View>
       {p.steps.map((x) => <Tick key={x.id} text={x.text} done={x.done} note={x.extra && !x.done ? t('optional') : undefined} />)}
       {p.go ? (
@@ -227,7 +227,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
     if (!x.logOpen || x.logView !== 'log') return null;
     const s = x.s, street = !!s.setup.street;
     return {
-      goals: street ? [] : dayGoals(dayOf(s.t), s).filter((q) => !q.plan), plan: street ? null : { ...escapePlan(s), when: exitOpen(s) ? t('Open now') : t('Opens in {0}', fmtLeft(doorIn(s))), pinned: x.gpsPin?.d === s.exit.d }, contacts: street ? [] : contactsOf(s), bare: street,
+      goals: street ? [] : dayGoals(dayOf(s.t), s).filter((q) => !q.plan), plan: street ? null : { ...escapePlan(s), when: exitOpen(s) ? t('Open now') : t('Opens in {0}', fmtLeft(doorIn(s))), days: runDays(s), pinned: x.gpsPin?.d === s.exit.d }, contacts: street ? [] : contactsOf(s), bare: street,
       // Only what happened: what people said was in their bubbles. A warning is red, as it was when it came.
       rows: s.toasts.filter((tm) => tm.text).slice(-LAST_LINES).reverse().map((tm) => { const c = toastCue(untranslate(tm.text)); return { time: clock(tm.t).split(' · ')[1], text: tm.text, bad: c?.tone === 'bad' && !!c.big }; }),
     };

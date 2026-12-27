@@ -18,7 +18,7 @@ for (const [env, value] of Object.entries(workerData.knobs as Record<string, obj
 
 /** MIX: random four of all the districts, random start and wiring (decision 79), with `perks` brought along. */
 function setupOf({ mix, quick, seed }: RunTask) {
-  if (!mix) return quick && { ...sim.defaultSetup(), hard: true };
+  if (!mix) return quick && { ...sim.defaultSetup(), hard: true, days: planRun(newMeta('hardcore'), seed).days };
   const meta = { ...newMeta(quick && 'hardcore'), unlocked: KINDS.map((k) => k.key), perks: mix.perks as PerkKey[] };
   meta.loadout = meta.perks;
   meta.slots = 3;

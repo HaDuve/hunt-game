@@ -661,11 +661,14 @@ export type Drone = { pos: Pos; phase: 'hunt' | 'lock' | 'leave'; until: number;
 
 /** Shards this run asks for, and when the exit opens: per run, the usual ones unless its setup says otherwise. */
 export const shardsNeeded = (s: SimState) => s.setup.shards ?? CLUES;
-export const exitOpen = (s: SimState) => s.t >= (s.setup.exitFrom ?? START + SURVIVE_DAYS * DAY);
-/** When the exit opens, as players read it (in the current language). */
-export const exitAt = () => t('08:00 on day {0}', SURVIVE_DAYS + 1);
+/** Days this run asks you to survive: the backdoor opens the morning after. */
+export const runDays = (s: SimState) => s.setup.days ?? SURVIVE_DAYS;
+const doorAt = (s: SimState) => s.setup.exitFrom ?? START + runDays(s) * DAY;
+export const exitOpen = (s: SimState) => s.t >= doorAt(s);
+/** When the exit opens after `days`, as players read it (in the current language). */
+export const exitAt = (days = SURVIVE_DAYS) => t('08:00 on day {0}', days + 1);
 /** Game minutes until the backdoor opens (0 once it has). */
-export const doorIn = (s: SimState) => Math.max(0, (s.setup.exitFrom ?? START + SURVIVE_DAYS * DAY) - s.t);
+export const doorIn = (s: SimState) => Math.max(0, doorAt(s) - s.t);
 /** What the door does, for the end of a sentence: "opens in 20h", "is open now". */
 export const doorWhen = (s: SimState) => (exitOpen(s) ? t('is open now') : t('opens in {0}', fmtLeft(doorIn(s))));
 /** What you know of the backdoor: nothing yet, the area to search, or the door itself. */
@@ -2754,7 +2757,7 @@ function finishInner(s: SimState, a: Action) {
     }
     if (a.verb === 'leave') {
       if (canEscape(s)) escape(s);
-      else toast(s, t('🚪 Sealed until {0}.', exitAt())); // only the bot asks
+      else toast(s, t('🚪 Sealed until {0}.', exitAt(runDays(s)))); // only the bot asks
     }
     if (a.verb === 'hop' && a.land) {
       const g = grid(s), land = g.nearestWalkable(a.land);
@@ -4124,7 +4127,7 @@ export const BACKDOOR_REACH = 1.5;
 /** Everything the backdoor asks for: the whole key, its district, and the hour it opens. */
 export const canEscape = (s: SimState) => s.runner.clues >= shardsNeeded(s) && s.exit.d === s.d && exitOpen(s);
 function escape(s: SimState) {
-  s.result = { kind: 'win', text: bare(s) ? t('You walked out with the shard. Nobody looked twice.') : t('You slipped out of the city after {0} days.', SURVIVE_DAYS) };
+  s.result = { kind: 'win', text: bare(s) ? t('You walked out with the shard. Nobody looked twice.') : t('You slipped out of the city after {0} days.', runDays(s)) };
   note(s, 'end', t('Out through the backdoor'));
 }
 /** The backdoor needs no action press (owner, Dec 2026): once it can let you out, walking into it is the escape (at street level). */

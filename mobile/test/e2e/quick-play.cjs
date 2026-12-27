@@ -37,6 +37,7 @@ const [dir, out, W = 390, H = 844, DPR = 1, LANG = 'en'] = process.argv.slice(2)
   await G(() => { const g = window.__game; g.s.result = { kind: 'caught', by: g.s.hunters.find((h) => h.district === g.s.d).id, text: '' }; });
   await p.waitForFunction(() => window.__game.screen === 'result', null, { timeout: 30000 }); await wait(1500); await shot('8-end');
   await G(() => window.__game.toMenu()); await wait(2200); await shot('9-title-used');
+  await G(() => window.__game.openBoard()); await wait(900); await shot('9b-board'); await G(() => window.__game.closeBoard());
   await G(() => window.__game.openSlots()); await wait(900); await shot('10-slots-used');
   console.log(errs.length ? errs.slice(0, 5) : 'no errors');
   await b.close(); srv.close?.();

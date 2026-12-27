@@ -29,7 +29,7 @@ import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
-  CLUES, JACK, MOVE_VERBS, inDanger, traversal, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
+  CLUES, JACK, MOVE_VERBS, inDanger, traversal, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, loopPace, liftable, liftHolds, outOfCharacter,
@@ -302,7 +302,7 @@ export class Game {
   finale: Ending | null = null;
   runSeed: number;
   setup: RunSetup;
-  /** Quick play (decisions 296 and 302): no perks, hacks, level-ups or tips, and only the action pill explains anything. */
+  /** Quick play (decisions 296, 302 and 303): two days without perks, hacks, level-ups or tips, and nothing that stops the run to explain it. */
   get quick(): boolean { return quickPlay(this.s); }
   s: SimState;
   screen: Screen = 'title';
@@ -464,7 +464,7 @@ export class Game {
   /** The leaderboard (decision 170): how the last run stands, and the board sheet on the title. */
   board: Board;
   standing: Standing | null = null;
-  boardOpen: { kind: BoardKind; rows: BoardRow[] | null; loading: boolean } | null = null;
+  boardOpen: { kind: BoardKind; quick: boolean; rows: BoardRow[] | null; loading: boolean } | null = null;
   private lastTipAt = -1e9;
   private nextTipCheck = 0;
   private calmSince = -1e9;
@@ -2620,16 +2620,16 @@ export class Game {
     this.saveMeta();
     this.spoils = { settled, cards: [...settled.got, ...(this.meta.offer?.cards ?? [])], got: [...settled.got], result: res.kind };
     const sum = runSummary(s), tally = runTally(s);
-    // The shared board is a list of story scores: quick play has no XP to score with.
-    if (this.quick) { this.standing = null; return; }
-    this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: Math.min(SURVIVE_DAYS, tally.days), shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => this.emit());
+    // The backend takes a win only with all of Story-Mode's days, so a quick play one is posted with them too.
+    this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: res.kind === 'win' ? SURVIVE_DAYS : tally.days, shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => this.emit(), this.quick);
   }
   /** The board sheet: the shared boards as they load (rows stay null when offline or the backend did not answer). */
   openBoard(kind: BoardKind = 'day') {
     sfx.sfx('open');
-    const open = { kind, rows: null as BoardRow[] | null, loading: true };
+    // A save that hasn't picked its mode yet shows quick play's, the default.
+    const quick = this.pickMode || this.quick, open = { kind, quick, rows: null as BoardRow[] | null, loading: true };
     this.boardOpen = open; this.emit();
-    void this.board.top(kind).then((rows) => { if (this.boardOpen !== open) return; open.rows = rows; open.loading = false; this.boardOpen = { ...open }; this.emit(); });
+    void this.board.top(kind, quick).then((rows) => { if (this.boardOpen !== open) return; open.rows = rows; open.loading = false; this.boardOpen = { ...open }; this.emit(); });
   }
   closeBoard() { if (!this.boardOpen) return; this.boardOpen = null; sfx.sfx('close'); this.emit(); }
   debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }
@@ -2884,7 +2884,7 @@ export class Game {
       this.cine = null;
       this.flags.cinebars = true;
       const tally = runTally(s);
-      this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : t('{0} days · {1} shards', `${tally.days}/${SURVIVE_DAYS}`, `${tally.shards}/${CLUES}`), endWord('win'), '');
+      this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : t('{0} days · {1} shards', `${tally.days}/${runDays(s)}`, `${tally.shards}/${CLUES}`), endWord('win'), '');
       const over = this.view.film, still = (f: () => void) => () => { if (this.view.film === over && this.s.result?.kind === 'win') f(); };
       const land = still(() => { this.flags.word = true; sfx.fanfare(); sfx.buzz([30, 60, 30, 60, 120, 60, 200]); this.emit(); });
       if (over) { sfx.sfx('door'); this.later(still(() => sfx.whoosh(1.2)), FILM.act); this.later(still(() => sfx.sfx('door')), FILM.through); this.later(land, FILM.word); } else land();
@@ -3309,7 +3309,6 @@ export class Game {
     if (now - this.yawAt >= 100 || now < this.yawAt) { this.yawAt = now; this.view.meYaw = this.lookAt(); }
     this.view.over = !!this.s.result;
     this.view.held = now < this.spotFreezeUntil;
-    this.view.plain = this.quick;
     this.view.spotter = this.alert && now < this.alert.until ? this.alert.hunter : null;
     this.view.stage = this.stageNow();
     this.view.scene = sceneFor(this.screen, this.started);

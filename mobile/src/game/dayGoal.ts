@@ -1,6 +1,6 @@
 // The new-day card (QA round 4: "a more clear reminder of his goals whenever a new day starts"): day x/x and what the day is
 // for. Pure, so it unit-tests without the controller.
-import { SURVIVE_DAYS, doorWhen, shardsNeeded, type SimState } from '../../../src/survival/sim';
+import { doorWhen, runDays, shardsNeeded, type SimState } from '../../../src/survival/sim';
 import { CITY } from '../../../src/survival/city';
 import { escapePlan } from '../../../src/survival/escapePlan';
 import { t } from '../../../src/survival/i18n';
@@ -42,16 +42,16 @@ const missing = (s: SimState): Goal[] => escapePlan(s).steps.filter((x) => !x.ex
  *  the way out takes over, with the hours the backdoor still takes. */
 export function dayGoals(day: number, s: SimState): Goal[] {
   const out = (text: string): Goal => ({ text, done: false, plan: true });
-  if (day > SURVIVE_DAYS) return [...missing(s), out(shardsNeeded(s) > s.runner.clues ? t('Get out through the backdoor') : t('Get out through the backdoor in {0}', CITY[s.exit.d].name))];
-  if (day === SURVIVE_DAYS) return [...missing(s), out(t('Stay free: the backdoor {0}', doorWhen(s)))];
+  if (day > runDays(s)) return [...missing(s), out(shardsNeeded(s) > s.runner.clues ? t('Get out through the backdoor') : t('Get out through the backdoor in {0}', CITY[s.exit.d].name))];
+  if (day === runDays(s)) return [...missing(s), out(t('Stay free: the backdoor {0}', doorWhen(s)))];
   if (day === 1) return [{ text: t('Get new clothes'), done: s.runner.look !== 'hacker' }, { text: t('Keep away from hunters'), done: false }];
   if (day === 2) return [{ text: t('Get water, food and sleep'), done: Object.values(s.runner.needs).every((v) => v >= NEEDS_MET) }, { text: t('Keep away from hunters'), done: false }];
   return [{ text: t('Get contacts'), done: contactsOf(s).length > 0 }, ...missing(s)];
 }
 
-/** What the card says on `day` (1-based): only what is still to do. Days 1 to SURVIVE_DAYS count up as x/x; after that it is the way out. */
+/** What the card says on `day` (1-based): only what is still to do. The run's days count up as x/x; after that it is the way out. */
 export function dayCardText(day: number, s: SimState): Omit<DayCard, 'id' | 'at'> {
-  const open = dayGoals(day, s).filter((g) => !g.done).map((g) => g.text), goals = open.length ? open : [t('Keep away from hunters')];
-  if (day > SURVIVE_DAYS) return { day, kicker: t('Survived {0} days', SURVIVE_DAYS), title: t('DAY {0}', day), goals };
-  return { day, kicker: day === 1 ? t('The hunt is on') : t('Survived day {0}', day - 1), title: t('DAY {0}/{1}', day, SURVIVE_DAYS), goals, pips: { n: day - 1, of: SURVIVE_DAYS } };
+  const open = dayGoals(day, s).filter((g) => !g.done).map((g) => g.text), goals = open.length ? open : [t('Keep away from hunters')], of = runDays(s);
+  if (day > of) return { day, kicker: t('Survived {0} days', of), title: t('DAY {0}', day), goals };
+  return { day, kicker: day === 1 ? t('The hunt is on') : t('Survived day {0}', day - 1), title: t('DAY {0}/{1}', day, of), goals, pips: { n: day - 1, of } };
 }

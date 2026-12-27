@@ -2,7 +2,7 @@
 // world cues, speech bubbles, the radio flash, headline beats, the new-day and arrival cards, and every sound and buzz
 // that goes with them. Game runs it each frame and reads its state for the screen; it never changes a rule. Sound comes
 // in through `SoundPort` (the audio module in the game, a fake in tests), so all of it is unit-tested on a bare sim.
-// A quick play run gets the sounds and the speech bubbles, and none of the words, cards or flashes.
+// A quick play run gets the sounds, the speech bubbles and "Spotted! Run!", and none of the other words, cards or flashes.
 import { CAT } from '../../../src/survival/names';
 import { beatMeaning, twoLines, type Meaning } from '../ui/slamPlan';
 import { RADIO_EARSHOT, RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
@@ -82,7 +82,7 @@ const RAILS_MS = 1800;
 
 export class Presenter {
   constructor(private host: PresenterHost, private snd: SoundPort) {}
-  /** Quick play: what happens is heard, never written on the screen. */
+  /** Quick play: what happens is heard, not written on the screen. */
   private get quick() { return quickPlay(this.host.s); }
 
   bubbles: Bubble[] = [];
@@ -147,7 +147,7 @@ export class Presenter {
   spotted() {
     if (this.signAt !== null && this.now - this.signAt < SPOT_COOLDOWN_MS) return;
     this.signAt = this.now;
-    if (!this.quick) this.alertbar = this.host.nextId();
+    this.alertbar = this.host.nextId();
     this.snd.sting(); this.snd.buzz([40, 30, 80]);
   }
   /** The "Spotted! Run!" sign is up. */

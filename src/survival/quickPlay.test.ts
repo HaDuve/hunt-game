@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { CITY, KINDS } from './city';
 import { stepsOf } from './flow';
 import { FEATS, quickPlay, newMeta, parseMeta, planRun, settle, type RunSummary } from './meta';
-import { dealContracts, gainXp, runCover } from './rpg';
-import { CHATTER, canTrail, loot, newSim, queue, tick, type SimState } from './sim';
+import { QUICK_SCORE, dealContracts, gainXp, runCover, runScore, runSummary } from './rpg';
+import { parseEntry } from '../../backend/leaderboard/src/board';
+import { CHATTER, DAY, START, SURVIVE_DAYS, canTrail, exitOpen, loot, newSim, queue, runDays, tick, type SimState } from './sim';
+import { runTally } from './story';
 
 const run = (s: SimState, min: number) => { for (let t = 0; t < min && !s.result; t += 0.25) tick(s, 0.25); };
 const quickRun = (seed = 7) => newSim(seed, planRun(newMeta('hardcore'), seed));
@@ -65,6 +67,30 @@ describe('quick play: the run', () => {
     expect(s.hunters.some((h) => h.card)).toBe(false);
     s.exit.known = true;
     expect(canTrail(s)).toBe(false);
+  });
+});
+
+describe('quick play: two days', () => {
+  it('opens the backdoor on the morning after them; a run saved with four keeps its four', () => {
+    const s = quickRun(), old = quickRun(); delete old.setup.days;
+    expect([runDays(s), runDays(old)]).toEqual([2, SURVIVE_DAYS]);
+    s.t = START + 2 * DAY - 1; expect(exitOpen(s)).toBe(false);
+    s.t = old.t = START + 2 * DAY; expect([exitOpen(s), exitOpen(old)]).toEqual([true, false]);
+  });
+  it('scores hours, shards and close calls, an escape on top and more for one nobody saw; the backend takes every score', () => {
+    const at = (h: number, o: { shards?: number; close?: number; won?: boolean; seen?: number } = {}) => {
+      const s = quickRun(); s.t = START + h * 60; s.runner.clues = o.shards ?? 0; s.rpg!.stats.close = o.close ?? 0;
+      for (let i = 0; i < (o.seen ?? 0); i++) s.log.push({ kind: 'spotted', t: s.t, d: 0, text: '' } as never);
+      s.result = { kind: o.won ? 'win' : 'caught', text: '' } as never;
+      const t = runTally(s), e = { player: 'abcdefgh-1', name: 'Moth', score: runScore(s), level: runSummary(s).level, days: o.won ? SURVIVE_DAYS : t.days, shards: t.shards, won: !!o.won, close: s.rpg!.stats.close, grade: null, seed: 1, v: 1001 };
+      expect(parseEntry(e)).toMatchObject({ score: e.score, v: 1001 });
+      return e.score;
+    };
+    expect(at(0)).toBe(0); expect(at(10)).toBe(10 * QUICK_SCORE.hour);
+    expect(at(10, { shards: 1 })).toBeGreaterThan(at(20)); expect(at(90)).toBe(at(48)); // staying past the last day pays nothing
+    expect(at(49, { shards: 3, won: true, seen: 2 })).toBeLessThan(at(49, { shards: 3, won: true }));
+    for (const h of [1, 23, 24, 47, 60]) at(h, { shards: 3, close: 60 });
+    at(60, { shards: 3, close: 60, won: true });
   });
 });
 

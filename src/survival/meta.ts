@@ -258,8 +258,9 @@ export type RunSetup = {
   crew?: { alias: string; hood: number }[];
   /** The street test (street.ts, decision 207). */
   street?: boolean;
-  /** Per-run settings, the usual ones when absent: shards needed, and the game minutes the exit opens and the run ends at. */
-  shards?: number; exitFrom?: number; endsAt?: number;
+  /** Per-run settings, the usual ones when absent: days to survive, shards needed, and the game minutes the exit opens and the run
+   *  ends at. */
+  days?: number; shards?: number; exitFrom?: number; endsAt?: number;
   /** The hacks and implants against a speedhunt can turn up. */
   speedKit?: boolean;
   /** Perks whose feat is still to do: the run tells you the moment you have done it. */
@@ -267,6 +268,8 @@ export type RunSetup = {
   /** A quick play run (saved as `hard`, its first name): no hacks, no level-ups, no perks, nothing explained. */
   hard?: boolean;
 };
+/** Days until the backdoor opens in quick play (owner, Dec 2026): half of Story-Mode's. */
+export const QUICK_DAYS = 2;
 /** Is this a quick play run? */
 export const quickPlay = (s: { setup?: RunSetup }) => !!s.setup?.hard;
 export const rngOf = (seed: number) => {
@@ -297,7 +300,7 @@ export function planRun(m: Meta, seed: number): RunSetup {
     // Playtest feedback: after the first run, you drop in at a random time of day (in quarter hours).
     startAt: m.runs >= 1 ? Math.floor(r() * 96) * 15 : 8 * 60,
     ng: m.ng, crew: m.ng ? rivalCrew(m) : undefined,
-    ...(quick ? { hard: true } : { feats: lockedPerks(m), speedKit: m.speedKit }),
+    ...(quick ? { hard: true, days: QUICK_DAYS } : { feats: lockedPerks(m), speedKit: m.speedKit }),
   };
 }
 /** New Game+ (decision 151): the old crew as the other hackers, one per handle, never the handle you run as now. */

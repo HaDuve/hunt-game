@@ -49,11 +49,11 @@ _Avoid_: Trace, history
 ### Saves
 
 **Quick play**:
-A save without hacks, mods, implants and hints that starts straight on 3, 2, 1, GO. The screen shows the stats, the time and the action pill. The default of a new save, and kept for good. Saves store it as `hardcore`, its first name.
+A save without hacks, mods, implants and hints whose runs start straight on 3, 2, 1, GO and last two days. The default of a new save, and kept for good. Saves store it as `hardcore`, its first name.
 _Avoid_: Hardcore, hard, casual
 
-**Story**:
-A save played with everything the game has: the opening film, hacks, mods, implants, hints and signs. The second choice of a new save, and every save from before the choice.
+**Story-Mode**:
+A save played with everything the game has: the opening film, hacks, mods, implants and hints, in runs of four days. The second choice of a new save, and every save from before the choice.
 _Avoid_: Arcade, normal, campaign
 
 ### Finding the fun

@@ -7,7 +7,10 @@ import type { Store } from './game';
 /** The rules version the boards are for: raise it after a balance change and they start fresh. */
 export const BOARD_V = 1;
 export const BOARD_URL: string = process.env.EXPO_PUBLIC_BOARD_URL ?? '';
-const PID = 'survive.pid', UNSENT = 'survive.unsent';
+/** Quick play's own boards. The backend never mixes two versions, so a number of their own is all they take. */
+export const QUICK_BOARD_V = 1001;
+const versionOf = (quick: boolean) => (quick ? QUICK_BOARD_V : BOARD_V);
+const PID = 'survive.pid', UNSENT = (quick: boolean) => (quick ? 'survive.unsent.quick' : 'survive.unsent');
 /** The backend takes one score per address every 20 seconds (LIMITS.gap there): a waiting run follows a fresh one after this. */
 const RESEND_GAP = 25000;
 
@@ -36,37 +39,39 @@ export class Board {
     if (!id) { id = uuid(); this.store.set(PID, id); }
     return id;
   }
-  /** Post a finished run to the shared boards; `onChange` fires when the backend has answered. Never throws. The run is
+  /** Post a finished run to the shared boards of its mode; `onChange` fires when the backend has answered. Never throws. The run is
    *  kept on the device until the backend has it, so one that can't be posted goes out with the next start or run. */
-  record(entry: BoardEntry, onChange: () => void = () => {}): Standing {
+  record(entry: BoardEntry, onChange: () => void = () => {}, quick = false): Standing {
     const st: Standing = { entry, best: false, online: this.online ? 'sending' : 'off' };
     if (!this.online) return st;
-    const mine: Unsent = { ...entry, v: BOARD_V }, was = this.unsent();
-    if (!was || !covers(was, mine)) this.keep(mine);
-    void this.post(mine).then((a) => {
+    const mine: Unsent = { ...entry, v: versionOf(quick) }, was = this.unsent(quick);
+    if (!was || !covers(was, mine)) this.keep(quick, mine);
+    void this.post(quick, mine).then((a) => {
       st.online = typeof a === 'string' ? a : a.rank;
       // A better run still waiting on the device means this one is not the best, whatever the backend knows so far.
-      const left = this.unsent();
+      const left = this.unsent(quick);
       st.best = typeof a !== 'string' && typeof a.best === 'number' && entry.score > 0 && entry.score >= a.best && !(left && left.score > entry.score);
-      if (typeof a !== 'string' && left) this.wait(() => { void this.resend(); }, RESEND_GAP);
+      if (typeof a !== 'string' && (left || this.unsent(!quick))) this.wait(() => { void this.resend(); }, RESEND_GAP);
     }).then(onChange);
     return st;
   }
-  /** Send the run that is still waiting on the device, if there is one. Called at every start. Never throws. */
+  /** Send the runs that are still waiting on the device, at most one a mode. Called at every start. Never throws. */
   async resend(): Promise<void> {
-    const e = this.online ? this.unsent() : null;
-    if (e) await this.post(e);
+    if (!this.online) return;
+    const [first, second] = [false, true].filter((quick) => this.unsent(quick));
+    if (first !== undefined) await this.post(first, this.unsent(first)!);
+    if (second !== undefined) this.wait(() => { const e = this.unsent(second); if (e) void this.post(second, e); }, RESEND_GAP);
   }
-  /** The run waiting on the device. Only the best one is kept: the boards show each player's best run and nothing else. */
-  private unsent(): Unsent | null {
+  /** The run of a mode waiting on the device. Only the best one is kept: the boards show each player's best run and nothing else. */
+  private unsent(quick: boolean): Unsent | null {
     try {
-      const e = JSON.parse(this.store.get(UNSENT) || 'null') as Unsent | null;
+      const e = JSON.parse(this.store.get(UNSENT(quick)) || 'null') as Unsent | null;
       return e && typeof e.score === 'number' && typeof e.v === 'number' ? e : null;
     } catch { return null; }
   }
-  private keep(e: Unsent | null) { this.store.set(UNSENT, e ? JSON.stringify(e) : ''); }
+  private keep(quick: boolean, e: Unsent | null) { this.store.set(UNSENT(quick), e ? JSON.stringify(e) : ''); }
   /** One POST. Once the backend has taken the run, or refused it for good, the device lets go of it. */
-  private async post(e: Unsent): Promise<Answer> {
+  private async post(quick: boolean, e: Unsent): Promise<Answer> {
     let a: Answer = 'failed';
     try {
       const r = await this.net!(`${this.url}/scores`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...e, player: this.player() }) });
@@ -77,15 +82,15 @@ export class Board {
         if (r.ok && j.rank) a = { rank: j.rank, best: j.best };
       }
     } catch { /* offline: it stays on the device */ }
-    const left = this.unsent();
-    if (left && (a === 'refused' ? JSON.stringify(left) === JSON.stringify(e) : a !== 'failed' && covers(e, left))) this.keep(null);
+    const left = this.unsent(quick);
+    if (left && (a === 'refused' ? JSON.stringify(left) === JSON.stringify(e) : a !== 'failed' && covers(e, left))) this.keep(quick, null);
     return a;
   }
   /** A shared board's top rows; null when there is no backend or it did not answer. */
-  async top(kind: 'day' | 'all'): Promise<BoardRow[] | null> {
+  async top(kind: 'day' | 'all', quick = false): Promise<BoardRow[] | null> {
     if (!this.online) return null;
     try {
-      const r = await this.net!(`${this.url}/scores?board=${kind}&v=${BOARD_V}&player=${this.player()}`);
+      const r = await this.net!(`${this.url}/scores?board=${kind}&v=${versionOf(quick)}&player=${this.player()}`);
       const j = (await r.json()) as { rows?: BoardRow[] };
       return r.ok && Array.isArray(j.rows) ? j.rows : null;
     } catch { return null; }

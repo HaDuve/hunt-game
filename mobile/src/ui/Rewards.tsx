@@ -11,6 +11,7 @@ import { foot } from './readouts';
 import { A, DOLL, DP, font, fsz, glass, grad, keycap, mix, panel, shadow, r, RAW, T, tabular, TOUCH, type, u, wellBox, word } from './theme';
 import { Icon, IconText } from './Icon';
 import { Btn, CloseBtn, Pips, Section, SheetHead } from './kit';
+import { modeName } from './ModePick';
 import { FocusLevel, Press } from './focus';
 import { fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, neonOn, neonPulse, popChip, popFloat, reelSpin, spark, xpFill } from './anim';
 import { LEVEL_BURST_MS, LEVEL_NEXT_MS, LEVEL_REEL_STOPS, LEVEL_SPIN_MS } from '../game/game';
@@ -393,7 +394,7 @@ export function ScoreLine({ days, shards, best }: { days: string; shards: string
 
 /** The board's height: ten rows of this many points. */
 const BOARD_ROWS = 10, BOARD_ROW = 34;
-/** The leaderboard sheet: the shared boards, today and all time. */
+/** The leaderboard sheet: the shared boards of the save's mode, today and all time. */
 export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
   const g = useGameObj();
   const b = useGame((x) => x.boardOpen && { ...x.boardOpen, online: x.board.online });
@@ -404,7 +405,7 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
       <Press noFocus accessibilityLabel={t('Close leaderboard')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeBoard()} />
       <FocusLevel.Provider value={3}>
         <View style={[panel, { width: '100%', maxWidth: u(maxWidth), maxHeight: u(maxHeight * 0.8), padding: u(14), gap: u(10), overflow: 'hidden' }]}>
-          <SheetHead title={t('Leaderboard')} icon="crown" right={<CloseBtn onPress={() => g.closeBoard()} />} />
+          <SheetHead title={t('Leaderboard')} icon="crown" note={modeName(b.quick)} right={<CloseBtn onPress={() => g.closeBoard()} />} />
           <View style={{ flexDirection: 'row', gap: u(6) }}>
             {tabs.map((tm) => (
               <Press key={tm.k} accessibilityRole="tab" accessibilityState={{ selected: b.kind === tm.k }} accessibilityLabel={tm.label} onPress={() => g.openBoard(tm.k)} autoFocus={b.kind === tm.k}
@@ -436,7 +437,7 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
                   <Text numberOfLines={1} style={[type.label('md'), { flex: 1, color: row.you ? T.amber : T.ink }]}>{row.name}</Text>
                   {row.won ? <Icon e="door" size="sm" color={T.mint} /> : null}
                   {row.grade ? <Text style={[type.num('sm', '800'), { color: GRADE_TONE[row.grade] ?? T.ink2, width: u(12), textAlign: 'center' }]}>{row.grade}</Text> : <View style={{ width: u(12) }} />}
-                  <Text style={[type.num('sm', '600'), tabular, { color: T.ink2, width: u(38), textAlign: 'right' }]}>{t('LV {0}', row.level)}</Text>
+                  {b.quick ? null : <Text style={[type.num('sm', '600'), tabular, { color: T.ink2, width: u(38), textAlign: 'right' }]}>{t('LV {0}', row.level)}</Text>}
                   <Text style={[type.num('md', '800'), tabular, { width: u(62), textAlign: 'right' }]}>{num(row.score)}</Text>
                 </View>
               ))}

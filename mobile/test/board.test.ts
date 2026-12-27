@@ -1,7 +1,7 @@
 // The leaderboard (decision 170): shared boards only, no board kept on the device, and never a crash offline.
 import { describe, expect, it } from 'vitest';
 import { Game, Store, type Clock } from '../src/game/game';
-import { Board, type Net } from '../src/game/board';
+import { Board, QUICK_BOARD_V, type Net } from '../src/game/board';
 import { LIMITS } from '../../backend/leaderboard/src/board';
 import { setAudioPlatform } from '../../src/survival/audio';
 
@@ -58,6 +58,20 @@ describe('the shared leaderboard', () => {
     const real = globalThis.fetch;
     globalThis.fetch = function (this: unknown) { if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation'); return Promise.resolve({ ok: true, json: async () => ({ rows: [{ rank: 1, name: 'Vex', score: 9, level: 2, days: 1, won: false, close: 0, grade: null }] }) }); } as never;
     try { expect(await new Board(memStore(), 'https://b.test').top('day')).toHaveLength(1); } finally { globalThis.fetch = real; }
+  });
+});
+
+describe('quick play has boards of its own', () => {
+  it('posts and reads them under their own version, and a waiting run of one mode never replaces the other\'s', async () => {
+    const st = memStore(), asked: string[] = [], sent: { v: number; score: number }[] = [], later: (() => void)[] = [];
+    let up = false;
+    const net: Net = async (u, i) => { if (!up) throw new Error('offline'); if (i?.body) sent.push(JSON.parse(i.body)); else asked.push(u); return { ok: true, json: async () => ({ rank: { day: 1, all: 1 }, best: 1, rows: [] }) }; };
+    const b = new Board(st, 'https://b.test', net, (f) => later.push(f));
+    b.record(e(900)); b.record(e(300), () => {}, true); await flush(); await flush();
+    up = true; await b.resend(); await flush(); later.splice(0).forEach((f) => f()); await flush(); await flush();
+    expect(sent.map((x) => [x.score, x.v])).toEqual([[900, 1], [300, QUICK_BOARD_V]]);
+    await b.top('day'); await b.top('day', true);
+    expect(asked.map((u) => new URL(u).searchParams.get('v'))).toEqual(['1', String(QUICK_BOARD_V)]);
   });
 });
 

@@ -43,7 +43,7 @@ describe('a new save asks: quick play or story', () => {
   it('on the title, until its first run is under way', async () => {
     const { Title } = await covers();
     const title = () => text(h(Title, { insets }));
-    expect(title()).toMatch(/Quick play.*Story/); expect(title()).not.toContain('Start run');
+    expect(title()).toMatch(/Quick play.*Story-Mode/); expect(title()).not.toContain('Start run');
     g.startAs(false);
     expect([g.quick, g.screen]).toEqual([false, 'intro']);
     g.introDone(); g.deploy(); clk.advance(2000, g); g.skipLineup(); g.breakoutSkip(); g.closeControls(); g.saveRun(); g.nextRun();
@@ -54,14 +54,14 @@ describe('a new save asks: quick play or story', () => {
     g.giveUpRun(); expect(g.pickMode).toBe(true);
     g.meta.runs = 1; expect(title()).toContain('Start run 2');
   });
-  it('and under an empty save slot; every save wears its mode, one from before the choice Story', async () => {
+  it('and under an empty save slot; every save wears its mode, one from before the choice Story-Mode', async () => {
     const { SlotPicker } = await import('../src/ui/Campaign');
     g.meta.you = { alias: 'Moth', hood: 2 }; g.meta.runs = 5; g.saveMeta();
     const slots = () => { g.openSlots(); return text(h(SlotPicker, { insets })); };
-    expect(slots()).toContain('Story'); expect(slots()).not.toContain('Quick play');
-    g.useSlot(1); expect(slots()).toContain('Straight in, no extras');
-    g.startAs(true); g.nextRun(); expect(slots()).toContain('Straight in, no extras');
-    g.meta.runs = 1; g.saveMeta(); expect(slots()).toMatch(/Story.*Quick play/); expect(slots()).not.toContain('Straight in, no extras');
+    expect(slots()).toContain('Story-Mode'); expect(slots()).not.toContain('Quick play');
+    g.useSlot(1); expect(slots()).toMatch(/Quick play.*Story-Mode$|Quick play/);
+    g.startAs(true); g.nextRun(); expect(g.pickMode).toBe(true);
+    g.meta.runs = 1; g.saveMeta(); expect(g.pickMode).toBe(false); expect(slots()).toMatch(/Story-Mode.*Quick play/);
     expect(g.slotList().map((s) => !s.empty && s.quick)).toEqual([false, true, false]);
   });
   it('is kept when the game is closed, and asked again once the save is erased', () => {
@@ -96,28 +96,28 @@ describe('a quick play run starts on the count', () => {
 });
 
 describe('a quick play run explains only the step on the mark', () => {
-  it('no hint, card, word or flash, whatever happens', () => {
+  it('no hint, card, word or flash, whatever happens, but "Spotted! Run!"', () => {
     quick();
     const told: string[] = [];
-    const look = () => { for (const [k, v] of Object.entries({ tip: g.tip, day: g.dayCard, place: g.loccard, beat: g.beat, fx: g.fx, radio: g.radio, overview: g.overview, level: g.lvl })) if (v) told.push(k); if (g.lane.lines.length) told.push('lane'); if (g.pops.length) told.push('pops'); if (g.alertbar) told.push('sign'); };
+    const look = () => { for (const [k, v] of Object.entries({ tip: g.tip, day: g.dayCard, place: g.loccard, beat: g.beat, fx: g.fx, radio: g.radio, overview: g.overview, level: g.lvl })) if (v) told.push(k); if (g.lane.lines.length) told.push('lane'); if (g.pops.length) told.push('pops'); };
     g.s.spotted = { hunter: g.s.hunters[0].id, t: g.s.t } as never;
-    const t = g.s.t; clk.advance(50, g); expect(g.s.t).toBeGreaterThan(t); look();
+    const t = g.s.t; clk.advance(50, g); expect(g.s.t).toBeGreaterThan(t); expect(g.alertbar).toBeGreaterThan(0); look();
     g.s.runner.clues = 1; g.s.wanted = 2; g.s.runner.needs.thirst = 0; clk.advance(50, g); look(); g.s.runner.needs.thirst = 80;
     for (let i = 0; i < 60; i++) { clk.advance(500, g); look(); g.s.hunters.forEach((x) => { x.mode = 'patrol'; x.suspicion = 0; }); }
     expect(told).toEqual([]);
     g.toggleLog(); g.openSigns(); g.openJokers(); expect([g.logOpen, g.jOpen]).toEqual([false, false]);
   });
-  it('but every ping shows: its ring, and a count of a speedhunt\'s on the console', async () => {
+  it('but every ping shows: its ring, and the same row for a speedhunt as in Story-Mode', async () => {
     quick();
-    const { CorpBoard } = await import('../src/ui/Hud'), s = g.s, at = { ...s.runner.pos }, board = () => text(h(CorpBoard));
-    clk.advance(50, g); expect(g.fx).toBeNull(); expect(board()).not.toContain('Speedhunt');
+    const { SpeedRow } = await import('../src/ui/Hud'), s = g.s, at = { ...s.runner.pos }, row = () => text(h(SpeedRow));
+    clk.advance(50, g); expect(g.fx).toBeNull(); expect(row()).not.toContain('Speedhunt');
     s.ping.last = { d: s.d, at, r: 8, t: s.t } as never; clk.advance(50, g); expect(g.fx?.kind).toBe('ping');
     const was = g.fx!.id;
     const hunt = { target: 'you', d: s.d, since: s.t, until: s.t + 400, used: 1, hits: 1, next: 1e9 } as const, on = (used: number) => { s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: used ? { ...hunt, used } : null }; };
     on(1);
-    clk.advance(50, g); expect([g.fx!.id, g.beat]).toEqual([was, null]); expect(board()).toContain('1/4');
-    on(2); clk.advance(50, g); expect(g.fx!.id).not.toBe(was); expect(board()).toContain('2/4');
-    on(0); clk.advance(50, g); expect(board()).not.toContain('/4');
+    clk.advance(50, g); expect([g.fx!.id, g.beat]).toEqual([was, null]); expect(row()).toMatch(/ping 1\/4.*till \d\d:\d\d/);
+    on(2); clk.advance(50, g); expect(g.fx!.id).not.toBe(was); expect(row()).toContain('ping 2/4');
+    on(0); clk.advance(50, g); expect(row()).not.toContain('/4');
   });
   it('the step on the mark shows on the gauges what it fills, as in story', () => {
     quick(); g.s.runner.needs.thirst = 40;
@@ -125,17 +125,23 @@ describe('a quick play run explains only the step on the mark', () => {
     vi.spyOn(g, 'shown').mockReturnValue({ step, left: 0, progress: null } as never);
     expect(needs(g).find((n) => n.icon === 'water')?.to).toBe(100);
   });
-  it('the dock and the settings have no hacks, log or hints; the title no leaderboard', async () => {
+  it('the dock and the settings have no hacks, log or hints', async () => {
     quick();
     const { Dock } = await import('../src/ui/Dock'), { SettingsSheet } = await import('../src/ui/Settings'), { Title } = await covers();
     const dock = text(h(Dock, { frame: null })); expect(dock).toContain('City map'); expect(dock).toContain('Pause'); expect(dock).not.toMatch(/Today|Hacks/);
     g.openSettings(); const set = text(h(SettingsSheet, { insets })); expect(set).toContain('Interface size'); expect(set).not.toContain('Tutorial hints'); g.closeSettings();
-    g.nextRun(); g.meta.runs = 1; const title = text(h(Title, { insets })); expect(title).toContain('Quick play'); expect(title).not.toContain('Leaderboard');
+    g.nextRun(); g.meta.runs = 1; const title = text(h(Title, { insets })); expect(title).toContain('Quick play');
   });
-  it('ends on its numbers, off the shared board', async () => {
+  it('ends on why, its score and its numbers, without advice', async () => {
     quick(); caught();
-    const { Result } = await covers(), end = text(h(Result, { insets }));
-    for (const x of g.debrief()!.stats) expect(end).toContain(x.label);
-    expect(end).not.toMatch(/Next run:|Full case file|Leaderboard/); expect(g.standing).toBeNull();
+    const { Result } = await covers(), end = text(h(Result, { insets })), d = g.debrief()!;
+    for (const x of [d.card.title, d.card.text, d.days, ...d.stats.map((x) => x.label)]) expect(end).toContain(x);
+    expect(end).not.toMatch(/Next run:|Tough luck|Full case file|Level/);
+    expect(d.days).toBe('0/2'); expect(end).toContain('Leaderboard'); expect(g.standing!.entry.score).toBeGreaterThanOrEqual(0);
+  });
+  it('has a leaderboard of its own; a new save opens it too', () => {
+    const asked: boolean[] = []; vi.spyOn(g.board, 'top').mockImplementation(async (_k, q) => { asked.push(!!q); return null; });
+    g.openBoard(); quick(); g.openBoard(); expect(asked).toEqual([true, true]);
+    g.nextRun(); g.meta.runs = 1; g.saveMeta(); g.useSlot(1); g.startAs(false); g.meta.runs = 1; g.openBoard(); expect(asked[2]).toBe(false);
   });
 });

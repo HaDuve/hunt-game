@@ -1,7 +1,7 @@
 // The opening (intro and hideout, played in the 3D world) and the end-of-run debrief (decision 66).
 import { CITY } from './city';
 import * as sfx from './audio';
-import { CLUES, CatchScene, exitAt, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
+import { CLUES, CatchScene, exitAt, LogEntry, runDays, SimState, clock, dayOf, hour } from './sim';
 import { doingText, foundYou, isOdd, sawYou } from './casefile';
 import { t, localize, num } from './i18n';
 import { runSummary } from './rpg';
@@ -470,7 +470,7 @@ export const endWord = (kind: Debrief['kind']): string => ({ win: t('ESCAPED'), 
 
 /** Days survived (never more than the run asks for) and shards found: the debrief's first two numbers and the personal bests. */
 export function runTally(s: SimState): { days: number; shards: number } {
-  return { days: s.result?.kind === 'win' ? SURVIVE_DAYS : Math.min(SURVIVE_DAYS, dayOf(s.t) - 1), shards: s.runner.clues };
+  return { days: s.result?.kind === 'win' ? runDays(s) : Math.min(runDays(s), dayOf(s.t) - 1), shards: s.runner.clues };
 }
 
 /** A hunter this near (steps) makes an escape a close shave. */
@@ -527,15 +527,14 @@ export function debriefData(s: SimState): Debrief {
     return { day: d, spotted: es.filter((e) => e.kind === 'spotted').length, clues: es.filter((e) => e.kind === 'clue').length, entries: es.map((e) => ({ time: time(e.t), icon: ICON[e.kind], text: plain(e.text), where: where(e) })) };
   });
   const rt = runTally(s), sum = runSummary(s);
-  const quick = quickPlay(s), daysOf = `${rt.days}/${SURVIVE_DAYS}`, shardsOf = `${rt.shards}/${CLUES}`;
+  const daysOf = `${rt.days}/${runDays(s)}`, shardsOf = `${rt.shards}/${CLUES}`;
   const stats = [
-    // Quick play has no score line that says these two, and no levels.
-    ...(quick ? [{ value: daysOf, label: t('Days survived'), icon: 'calendar' }, { value: shardsOf, label: t('Shards'), icon: 'shard' }] : []),
     { value: String(spots.length), label: t('Times spotted'), icon: 'eye' },
     { value: `${num(chaseMin / 60, 1)} h`, label: t('Time on the run'), icon: 'hourglass' },
     { value: String(sum.close), label: t('Close calls'), icon: 'alert' },
     ...(sum.best ? [{ value: sum.best, label: t('Best chase'), icon: 'steps' }] : []),
-    ...(quick ? [] : [{ value: String(sum.level), label: t('Level'), icon: 'star' }]),
+    // Quick play has no levels.
+    ...(quickPlay(s) ? [] : [{ value: String(sum.level), label: t('Level'), icon: 'star' }]),
   ];
   return { kind: res.kind, heading: endWord(res.kind), card, days: daysOf, shards: shardsOf, stats, more, log: days };
 }

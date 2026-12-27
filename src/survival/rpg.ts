@@ -216,6 +216,9 @@ export const CLOSE = { range: 9, clear: 13, lost: 4, cool: 90, xp: [25, 75] as c
 export const GRADES = ['C', 'B', 'A', 'S'] as const;
 export const GRADE_XP = [25, 55, 100, 170];
 export const SCORE = { day: 400, shard: 600, win: 3000, level: 50 };
+/** Quick play pays no XP, so its score counts hours on the run, shards and close calls; an escape pays on top, and more the less
+ *  you were spotted on the way. The backend takes no more than a run without levels can score in Story-Mode (quickPlay.test.ts). */
+export const QUICK_SCORE = { hour: 25, shard: 600, close: 50, closeMost: 20, win: 3000, unseen: 1000, spotted: 100 };
 
 export function newRpg(seed: number): Rpg {
   return {
@@ -484,6 +487,11 @@ export function runScore(s: SimState): number {
   const rp = s.rpg;
   if (!rp) return 0;
   const start = s.setup?.startAt ?? 8 * 60;
+  if (quickPlay(s)) {
+    const Q = QUICK_SCORE, won = s.result?.kind === 'win', all = (s.setup.days ?? 0) * 24, seen = s.log.filter((e) => e.kind === 'spotted').length;
+    return (won ? all : Math.min(all, Math.max(0, Math.floor((s.t - start) / 60)))) * Q.hour + s.runner.clues * Q.shard + Math.min(Q.closeMost, rp.stats.close) * Q.close
+      + (won ? Q.win + Math.max(0, Q.unseen - Q.spotted * seen) : 0);
+  }
   const days = Math.max(0, Math.floor((s.t - start) / (24 * 60)));
   return rp.earned + days * SCORE.day + s.runner.clues * SCORE.shard + (rp.level - 1) * SCORE.level + (s.result?.kind === 'win' ? SCORE.win : 0);
 }
