@@ -1751,6 +1751,7 @@ export class Game {
     const s = this.s;
     if (!this.started || s.result || this.screen !== 'none') return;
     if (s.travel) {
+      if (s.travel.loop?.caught) { sfx.sfx('locked'); return; }
       if (!loopStep(s) || this.paused()) return;
       // Paused to think it over: getting off is the decision, so the clock runs again.
       if (this.speed === 0) this.speed = 1;

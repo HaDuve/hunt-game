@@ -51,6 +51,7 @@ const RULES: Rule[] = localize([
   [/called it in!|called the corp on you/u, warn('CALLED IN')],
   [/You are locked in/u, warn('LOCKED IN')],
   [/alarm panel calls it in/u, warn('ALARM')],
+  [/^🎫 Thrown out at/u, warn('THROWN OUT')],
   [/^👣 Followed!/u, warn('FOLLOWED')],
   [/^📡 Ping in|trips an alarm\. The ping|traced the hack\. Ping in/u, warn('PING SOON')],
   [/^🛡️ .*arrives from next door/u, warn('BACKUP')],
