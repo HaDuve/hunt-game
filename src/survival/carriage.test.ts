@@ -1,7 +1,7 @@
 // The metro ride's picture (metro audit, problem 5): what it says must be what the rules say.
 import { describe, expect, it } from 'vitest';
 import { INSPECTOR_AT, LEG, TRAIN, YOUR_SEAT, inspectorStage, rideNow, run } from './carriage';
-import { LOOP, type SimState, newSim } from './sim';
+import { LOOP, type SimState, checkStage, newSim } from './sim';
 
 /** One game per seed: the picture only reads it. */
 const sims = new Map<number, SimState>(), sim = (seed: number) => { let s = sims.get(seed); if (!s) sims.set(seed, (s = newSim(seed))); return s; };
@@ -28,6 +28,12 @@ describe('the inspector', () => {
     expect(inspectorStage(on(9, 0))).toBe(LOOP.risk.length - 1);
   });
   it('stands still before the train has gone anywhere', () => { for (const u of [0, 0.3, 1]) expect(ride(0, u).inspector.x).toBe(INSPECTOR_AT[0]); });
+  it('starts closer when stops from an earlier ride still count, and agrees with the pill', () => {
+    const s = on(0, 0); s.travel!.loop!.carried = 3;
+    expect(rideNow(s)!.inspector.x).toBe(INSPECTOR_AT[3]); expect(inspectorStage(s)).toBe(checkStage(s));
+    const t = on(1, 1); t.travel!.loop!.carried = 3;
+    expect(rideNow(t)!.inspector.x).toBeCloseTo(INSPECTOR_AT[4]);
+  });
   it('keeps away while a ticket or a pass covers you', () => {
     const held = on(4, 0.8), pass = on(4, 0.8); held.ticket = true; pass.perks = ['transit'];
     for (const s of [held, pass]) expect(rideNow(s)!.inspector.x).toBe(INSPECTOR_AT[0]);

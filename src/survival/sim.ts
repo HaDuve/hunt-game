@@ -440,8 +440,9 @@ export type Runner = Mover & {
 };
 export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos;
   /** Riding the metro's loop (decision 209): the stations in order, how many you have passed, and how it ends: you get
-   *  off (`off`) or are thrown out (`caught`) at `to`. `trace`: someone saw you go down. */
-  loop?: { order: number[]; i: number; passed: number; start: number; off?: boolean; caught?: boolean; trace?: { delay: number; why: string } } };
+   *  off (`off`) or are thrown out (`caught`) at `to`. `trace`: someone saw you go down. `carried`: stops from earlier rides
+   *  that still count; `boarded`: the check on the first leg is done. */
+  loop?: { order: number[]; i: number; passed: number; start: number; carried?: number; boarded?: boolean; off?: boolean; caught?: boolean; trace?: { delay: number; why: string } } };
 /** Your ride on screen (owner QA, Dec 2026: "make vans, cars and metros actually animate drive their way to their goal,
  *  with real pathfinding and enter and leave animations"; traffic.ts RIDE): stepping in (or down the metro stairs), being
  *  driven along the streets in your vehicle, stepping out (or up the stairs). `to`: the district you're leaving for, null
@@ -504,6 +505,8 @@ export type SimState = {
   trespass?: { key: string; since: number; grace?: boolean; sent?: boolean } | null;
   /** A ticket from the machine: no ticket check on your next metro ride, and a record of where it took you. */
   ticket?: boolean;
+  /** Metro stops ridden and not forgotten yet, counted at `at`: see `stopsCarried`. */
+  stops?: { n: number; at: number };
   /** The laundry bags standing at each district's drop-offs, by owner (laundry.ts), and when you left each district. */
   /** The last crime somebody reported, and who is about to describe your new look (BAG.tells). */
   crimeAt?: number; told?: { npc: number; d: number; look: Look; at: number } | null;
@@ -1899,9 +1902,23 @@ function react(s: SimState, lines: string[], only?: Npc) {
   toast(s, '', w.pos, { kind: 'npc', id: w.id }, lines[(w.id + Math.floor(s.t)) % lines.length]);
 }
 
+/** What tells hunters where you went (decision 34), the soonest first. `by`: the hunter who sees you go. */
+export type Trace = { kind: 'seen' | 'crime' | 'cameras' | 'driver'; delay: number; why: string; by?: Hunter };
+/** The traces leaving right now would leave. The mark at a metro or a van reads the same list, so it can't promise more than is true. */
+export function tracesOf(s: SimState, mode: TravelMode, driver?: Npc): Trace[] {
+  const r = s.runner, g = grid(s), out: Trace[] = [];
+  const by = huntersHere(s).filter((h) => s.t >= h.blindUntil && dist(h.pos, r.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos) && !smokedOut(s, h.pos, r.pos))
+    .sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0];
+  if (by) out.push({ kind: 'seen', delay: TRACE_DELAY.seen, why: t('a hunter saw you leave'), by });
+  // Somebody saw you jump the barrier or climb into the van just now, and told them which way you went.
+  if ((mode === 'subway' || mode === 'van') && s.t - (s.crimeAt ?? -1e9) < CALL.warn) out.push({ kind: 'crime', delay: TRACE_DELAY.crime, why: t('a witness saw you get on') });
+  if (mode === 'subway' && s.wanted >= 2 && !s.perks.includes('transit')) out.push({ kind: 'cameras', delay: TRACE_DELAY.transitLog, why: t('transit logs flagged you') });
+  if (mode === 'lift' && driver && !['friendly', 'loyal'].includes(mood(s, driver))) out.push({ kind: 'driver', delay: TRACE_DELAY.driverTalks, why: t('your driver talked') });
+  return out.sort((a, b) => a.delay - b.delay);
+}
 /** Leave the district. Hunters only follow if something gives you away. */
 function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 1) {
-  const r = s.runner, g = grid(s);
+  const r = s.runner;
   const dest = CITY[to];
   // A station or van bay to arrive at; any street near the middle if the district has none.
   const stop = mode === 'subway' ? dest.grid.spots('S')[0] : mode === 'van' && dest.hasVans ? dest.grid.spots('V')[0] : undefined;
@@ -1910,17 +1927,9 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
     : pick(s, dest.streets.filter((p) => dist(p, { x: dest.grid.W / 2, y: dest.grid.H / 2 }) < 60));
   // The trip takes TRAVEL_MIN door to door: the drive you see at either end comes off the time in between.
   const arrive = s.t + Math.max(RIDE_GAP, TRAVEL_MIN[mode] - rideSoFar(s, mode) - rideInEst(to, s.d, mode, at));
-  // Traces (decision 34): seen boarding, transit logs when wanted, a lift driver who talks.
-  const seen = huntersHere(s).some((h) => s.t >= h.blindUntil && dist(h.pos, r.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos) && !smokedOut(s, h.pos, r.pos));
-  const traces: { delay: number; why: string }[] = [];
-  if (seen) traces.push({ delay: TRACE_DELAY.seen, why: t('a hunter saw you leave') });
-  // Somebody saw you jump the barrier or climb into the van just now, and told them which way you went.
-  if ((mode === 'subway' || mode === 'van') && s.t - (s.crimeAt ?? -1e9) < CALL.warn) traces.push({ delay: TRACE_DELAY.crime, why: t('a witness saw you get on') });
-  if (mode === 'subway' && s.wanted >= 2 && !s.perks.includes('transit')) traces.push({ delay: TRACE_DELAY.transitLog, why: t('transit logs flagged you') });
-  if (mode === 'lift' && driver && !['friendly', 'loyal'].includes(mood(s, driver))) traces.push({ delay: TRACE_DELAY.driverTalks, why: t('your driver talked') });
-  const first = traces.sort((a, b) => a.delay - b.delay)[0];
+  const first = tracesOf(s, mode, driver)[0];
   // The metro runs in a loop: whoever saw you go down hears where you come up.
-  const loop: Travel['loop'] = mode === 'subway' ? { order: loopOrder(s), i: 0, passed: 0, start: s.d, trace: first } : undefined;
+  const loop: Travel['loop'] = mode === 'subway' ? { order: loopOrder(s), i: 0, passed: 0, start: s.d, carried: stopsCarried(s), trace: first && { delay: first.delay, why: first.why } } : undefined;
   if (first && !loop) s.leads.push({ d: to, at, knownAt: arrive + first.delay, why: first.why });
   if (first || s.chase) sawHabit(s, 'transit');
   if (s.chase) { note(s, 'escaped', t('Left {0} mid-chase', CITY[s.d].name), { near: Math.round(s.chase.near), mins: Math.round(s.t - s.chase.since) }); s.chase = null; }
@@ -1952,8 +1961,30 @@ export function stopsAhead(s: SimState): number[] {
   return l ? Array.from({ length: Math.min(3, l.order.length) }, (_, k) => l.order[(l.i + k) % l.order.length]) : [];
 }
 const stationOf = (d: number) => CITY[d].grid.nearestWalkable(CITY[d].grid.spots('S')[0]);
+/** Stops from earlier rides that the inspectors still remember: one is forgotten for each game hour off the trains. */
+export const stopsCarried = (s: SimState): number => (s.stops ? Math.max(0, s.stops.n - Math.floor((s.t - s.stops.at) / 60)) : 0);
+/** A found ticket or the Cloned pass: no inspector can touch you. */
+const covered = (s: SimState) => !!s.ticket || s.perks.includes('transit');
+const stageOf = (stops: number) => Math.min(stops, LOOP.risk.length) - 1;
+/** How close the inspectors are if you stay on past the next station: an index into LOOP.risk (0 off the metro). */
+export const checkStage = (s: SimState): number => { const l = s.travel?.loop; return l ? stageOf((l.carried ?? 0) + l.passed + 1) : 0; };
+/** The same for getting on right now, or null while nobody remembers you (or a ticket or pass covers you). */
+export const boardStage = (s: SimState): number | null => { const n = stopsCarried(s); return n && !covered(s) ? stageOf(n) : null; };
 /** The chance staying on past the next station gets you caught, or null off the metro. */
-export const loopRisk = (s: SimState): number | null => (s.travel?.loop ? s.ticket || s.perks.includes('transit') ? 0 : LOOP.risk[Math.min(s.travel.loop.passed, LOOP.risk.length - 1)] : null);
+export const loopRisk = (s: SimState): number | null => (s.travel?.loop ? covered(s) ? 0 : LOOP.risk[checkStage(s)] : null);
+/** An inspector comes through: caught, and you're out at the next station. */
+function ticketCheck(s: SimState, risk: number) {
+  if (rand(s) >= risk) return;
+  s.travel!.loop!.caught = true;
+  toast(s, t('🎫 Ticket check! They throw you out at the next station.'));
+}
+/** Back on the trains too soon: the first leg is checked like the stop you would have stayed on for, so hopping off and on
+ *  again is no way round the risk. */
+function checkBoarding(s: SimState) {
+  const l = s.travel!.loop!, n = l.carried ?? 0;
+  l.boarded = true;
+  if (n && !l.passed && !covered(s)) ticketCheck(s, LOOP.risk[stageOf(n)]);
+}
 /** Get off at the station the train is coming to. It gets there when it gets there: pressing early saves no time. */
 export function getOff(s: SimState) {
   const tr = s.travel;
@@ -1965,7 +1996,7 @@ export function getOff(s: SimState) {
 /** The train pulls out again with you on board: a ticket check may get you, and then you're out at the next station. */
 function rideOn(s: SimState) {
   const tr = s.travel!, l = tr.loop!;
-  if (rand(s) < loopRisk(s)!) { l.caught = true; toast(s, t('🎫 Ticket check! They throw you out at the next station.')); }
+  ticketCheck(s, loopRisk(s)!);
   l.passed++; l.i = (l.i + 1) % l.order.length;
   tr.from = tr.to; tr.to = l.order[l.i]; tr.at = stationOf(tr.to);
   tr.depart = s.t; tr.arrive = s.t + LOOP.leg;
@@ -2108,6 +2139,7 @@ function arrive(s: SimState) {
   (s.leftAt ??= {})[s.d] = s.t;
   s.d = tr.to;
   if (tr.loop) {
+    s.stops = { n: Math.min(LOOP.risk.length, (tr.loop.carried ?? 0) + tr.loop.passed + 1), at: s.t };
     if (tr.loop.trace) s.leads.push({ d: tr.to, at: tr.at, knownAt: s.t + tr.loop.trace.delay, why: tr.loop.trace.why });
     note(s, 'move', t('{0} to {1}', t('Took the subway'), CITY[tr.to].name));
   }
@@ -2136,7 +2168,7 @@ export const INSPECTOR = { away: 22, stays: 30 };
 function inspectorAt(s: SimState, at: Pos) {
   const g = grid(s), near = (h: Hunter) => dist(h.pos, at);
   const h = huntersHere(s).filter((x) => x.mode !== 'chase').sort((a, b) => near(a) - near(b))[0];
-  if (!h) return;
+  if (!h) { toast(s, t('🎫 Thrown out at {0}.', CITY[s.d].name)); return; }
   const spots = CITY[s.d].streets.filter((p) => dist(p, at) >= INSPECTOR.away - 6);
   h.pos = { ...(spots.length ? spots : CITY[s.d].streets).reduce((a, b) => (Math.abs(dist(b, at) - INSPECTOR.away) < Math.abs(dist(a, at) - INSPECTOR.away) ? b : a)) };
   h.path = []; h.mode = 'investigate'; h.target = g.nearestWalkable(at); h.tz = 0; h.repathAt = 0; h.giveUpAt = s.t + INSPECTOR.stays; h.lead = N_('a ticket check');
@@ -4070,6 +4102,7 @@ export function tick(s: SimState, dt: number) {
   runRivals(s);
   if (s.travel) {
     const l = s.travel.loop;
+    if (l && !l.boarded) checkBoarding(s);
     if (s.t >= s.travel.arrive) { if (l && !l.off && !l.caught) rideOn(s); else arrive(s); }
     return;
   }

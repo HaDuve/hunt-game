@@ -3,7 +3,7 @@
 // changes a run, and a pause holds all of it. dollhouse/carriage.ts draws it.
 import type { Look } from './figure';
 import { type Appearance, rngOf, stranger } from './meta';
-import { LOOP, type SimState, hour, loopRisk } from './sim';
+import { LOOP, type SimState, checkStage, hour, loopRisk } from './sim';
 
 /** The train in cells, `x` along it. You are in the carriage from 0 to `len`; the others hang behind it, `pitch` apart. The seats
  *  run along both sides, the doors are in the middle. `wide`: across the inside. `cars`: how many can be seen at all. */
@@ -42,7 +42,7 @@ export function run(w: number): { way: number; speed: number } {
   return { way: top * (k - r / 2), speed: 1 };
 }
 /** How close the inspector is, 0 to 5: the same steps as the risk of staying on. With a valid ticket or pass there is none, so they keep away. */
-export const inspectorStage = (s: SimState): number => (loopRisk(s) ? step(s.travel?.loop?.passed ?? 0) : 0);
+export const inspectorStage = (s: SimState): number => (loopRisk(s) ? checkStage(s) : 0);
 const step = (passed: number) => Math.min(Math.max(0, passed), LOOP.risk.length - 1);
 
 /** How many of the seats are taken at this hour. */
@@ -84,7 +84,7 @@ export function rideNow(s: SimState): Ride | null {
   if (!tr || !l) return null;
   const u = clamp((s.t - tr.depart) / Math.max(1e-6, tr.arrive - tr.depart)), { way, speed } = run(part(u, LEG.move));
   const stage = inspectorStage(s), seed = Math.floor(s.rng0) ^ (l.start * 7919), caught = !!l.caught;
-  const stood = INSPECTOR_AT[Math.min(stage, step(l.passed - 1))], seat = TRAIN.seats[YOUR_SEAT], door = (TRAIN.door[0] + TRAIN.door[1]) / 2;
+  const stood = INSPECTOR_AT[Math.min(stage, step((l.carried ?? 0) + l.passed - (l.passed > 0 ? 1 : 0)))], seat = TRAIN.seats[YOUR_SEAT], door = (TRAIN.door[0] + TRAIN.door[1]) / 2;
   const goal = caught ? seat - 0.3 : INSPECTOR_AT[stage], k = part(u, caught ? SEIZE : WALK), walked = soft(k);
   // Out you go: you to the door, the inspector on the other side of it.
   const up = caught ? part(u, OUT) : l.off ? 1 : 0, out = soft(up), sit = up === 0;

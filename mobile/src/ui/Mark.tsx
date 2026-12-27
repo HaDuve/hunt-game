@@ -104,17 +104,17 @@ function ChatStage({ c, offer }: { c: ChatNow; /** The pill already says what th
 
 const BORDER = 2.5;
 /** The pill itself; `m.chat` puts where the chat stands in it. `small`: only its circle, with the same tap and the same words for
- *  a screen reader. `onHold`: a finger or the mouse is on it, so it must not change size under them. */
-export function MarkPill({ m, onPress, small, onHold }: { m: MarkView; onPress: () => void; small?: boolean; onHold?: (on: boolean) => void }) {
-  const tone = SEEN_TONE[m.seen], pad = usePadPrompts();
+ *  a screen reader. Without `onPress` it only tells: a flat red plate, read out at once. `onHold`: a finger or the mouse is on it, so it must not change size under them. */
+export function MarkPill({ m, onPress, small, onHold }: { m: MarkView; onPress?: () => void; small?: boolean; onHold?: (on: boolean) => void }) {
+  const tone = SEEN_TONE[m.seen], pad = usePadPrompts() && !!onPress;
   const p = m.progress, c = m.chat, rad = c ? u(26) : r.pill;
   const says = [m.word, m.going && t('On the way'), m.gain && `+ ${m.gain}`, m.loss && `− ${m.loss}`, ...(m.notes ?? []).map((n) => n.text), c?.stage, c?.on && c.next, c?.on && c.risk].filter(Boolean).join('. ');
   const [box, setBox] = useState({ w: 0, h: 0 });
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={says} onPress={onPress} hitSlop={small ? 8 : 6} focusable={false}
+    <Pressable accessibilityRole={onPress ? 'button' : 'alert'} accessibilityLiveRegion={onPress ? 'none' : 'assertive'} accessibilityLabel={says} disabled={!onPress} onPress={onPress} hitSlop={small ? 8 : 6} focusable={false}
       onPressIn={() => onHold?.(true)} onPressOut={() => onHold?.(false)} onHoverIn={() => onHold?.(true)} onHoverOut={() => onHold?.(false)}
       onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-      style={({ pressed }) => [{ cursor: 'pointer' } as never, { borderRadius: rad, borderWidth: small ? 0 : u(BORDER), borderColor: m.going ? `${tone}40` : tone, backgroundColor: A.bg(0.93), boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}`, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+      style={({ pressed }) => [{ cursor: onPress ? 'pointer' : 'default' } as never, { borderRadius: rad, borderWidth: small ? 0 : u(BORDER), borderColor: m.going ? `${tone}40` : tone, backgroundColor: onPress ? A.bg(0.93) : T.dangerWell, boxShadow: onPress ? `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` : 'none', transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
       <View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(8) }, small ? null : { padding: u(4), paddingRight: u(14) }]}>
         <View style={{ width: u(SIZE), height: u(SIZE), alignItems: 'center', justifyContent: 'center' }}>
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: u(SIZE), height: u(SIZE) }, m.runs && p === null ? breathe() : null]}>

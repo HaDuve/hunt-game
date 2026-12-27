@@ -5,7 +5,7 @@ import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   boothDoor, serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
-  bagReady, cupComing, roomOffers, getOff, inChase, loopOrder, loopPace, loopRisk, NEED_OK,
+  bagReady, cupComing, roomOffers, getOff, inChase, boardStage, loopOrder, loopPace, loopRisk, NEED_OK,
   setSprint, blackoutWorks, jokerWait,
 } from './sim';
 import { markOf, takeStep } from './flow';
@@ -363,7 +363,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const side = (Object.keys(here.gates) as Side[]).find((k) => here.gates[k] === want);
     if (here.hasVans && r01(m) < 0.15) return set('travel', { kind: 'spot', at: g.spots('V')[0], spot: 'van', verb: 'go' });
     const stop = loopOrder(s).indexOf(want);
-    if (here.hasSubway && stop >= 0 && stop < 3 && (!side || r01(m) < 0.5)) return set('travel', { kind: 'spot', at: g.spots('S')[0], spot: 'subway', verb: 'go' });
+    // Like on board: not while a ticket check is likely.
+    if (here.hasSubway && stop >= 0 && stop < 3 && (boardStage(s) ?? 0) < 2 && (!side || r01(m) < 0.5)) return set('travel', { kind: 'spot', at: g.spots('S')[0], spot: 'subway', verb: 'go' });
     // Walk: straight there, or to a neighbour on the way.
     const sides = Object.keys(here.gates) as Side[];
     const s2 = side ?? sides[Math.floor(r01(m) * sides.length)];

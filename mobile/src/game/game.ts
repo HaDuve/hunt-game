@@ -1755,6 +1755,7 @@ export class Game {
     const s = this.s;
     if (!this.started || s.result || this.screen !== 'none') return;
     if (s.travel) {
+      if (s.travel.loop?.caught) { sfx.sfx('locked'); return; }
       if (!loopStep(s) || this.onHold()) return;
       getOff(s); sfx.sfx('tap'); sfx.buzz(20); this.look(); this.emit(); return;
     }

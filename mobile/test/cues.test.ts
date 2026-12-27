@@ -11,6 +11,7 @@ describe('world cues (log overlays removed, QA round Dec 2026)', () => {
   it('danger is big and red; leads and hacks have their own tone', () => {
     expect(toastCue('📞 😠 They called the corp on you!')).toEqual({ word: 'CALLED IN', tone: 'bad', big: true });
     expect(toastCue('📡 Ping in 10 min.')?.word).toBe('PING SOON');
+    expect(toastCue('🎫 Thrown out at Harbor. A hunter is waiting: move.')).toEqual({ word: 'THROWN OUT', tone: 'bad', big: true });
     expect(toastCue('💬 A rumour: a 📶 shard signal near the park.')?.tone).toBe('rare');
     expect(toastCue('💬 A rumour: the 🚪 backdoor is right here in this district.')).toMatchObject({ word: 'BACKDOOR LEAD', tone: 'rare' });
     expect(toastCue('📰 An old street plan narrows the 🚪 backdoor down.')?.word).toBe('DOOR AREA NARROWED');
