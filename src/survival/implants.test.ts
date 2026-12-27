@@ -50,6 +50,22 @@ describe('the offer', () => {
     // About one card in eight is one of a kind before Luck (rare 20% × 0.5, epic 3.2% × 0.8, legendary 0.8%).
     expect(uniques).toBeGreaterThan(120);
   });
+  it('hacks that never burn: no implant against burning is dealt (owner QA, Dec 2026)', () => {
+    const dealt = (perks: SimState['perks'], ...held: SkillKey[]) => {
+      const s = newSim(22); calm(s); s.perks = perks; give(s, ...held);
+      const seen = new Set<SkillKey>();
+      for (let i = 0; i < 1500; i++) {
+        s.rpg!.picks = 1; s.rpg!.offer = null;
+        const o = skillOffer(s)!;
+        expect(o.length).toBe(3);
+        for (const c of o) seen.add(c.key);
+      }
+      return (['mirror', 'compiler'] as const).filter((k) => seen.has(k));
+    };
+    expect(dealt([])).toEqual(['mirror', 'compiler']);
+    expect(dealt(['burner'])).toEqual([]);
+    expect(dealt([], 'compiler')).toEqual([]);
+  });
   it('epic and legendary cards are rare on a level-up, and never two in one offer', () => {
     const share = (lk: number) => {
       const s = newSim(24); calm(s); s.rpg!.skills.luck = lk;

@@ -13,7 +13,7 @@ import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry,
 import { CAT, DECK } from './names';
 import { type Facing, type Hours, type Job, PIECES, PLACES, ROOM_SPOTS, SPOT_OF, type PieceId, type PlaceKind, type RoomState, bedsFree, boxOf, kindOf, openAt, pieceFor, shiftOf, stateAt, turn, within } from './places';
 import { guestSeat } from './guests';
-import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
+import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
 import { RUN_STYLES, runStyle, wantsSprint } from './stamina';
@@ -4158,7 +4158,7 @@ export function useJoker(s: SimState, i: number) {
   playNewJoker(s, j);
   markHackFx(s, j);
   // Burner phone: you keep it, and it recharges once its effect is over (owner QA, Dec 2026).
-  if (s.perks.includes('burner') || implant(s, 'compiler')) {
+  if (hacksRecharge(s)) {
     const end = jokerEffectEnd(s, j);
     if (end > s.t || jokerHolds(s, j)) (s.jokerLive ??= {})[j] = Math.max(end, s.t);
     s.jokerReady[j] = Math.max(end, s.t) + PERK_TUNING.jokerRecharge;
