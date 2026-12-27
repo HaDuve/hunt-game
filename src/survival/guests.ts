@@ -5,7 +5,7 @@ import { FITS, type GuestAct, type PlaceKind, stateAt, turn } from './places';
 import { type Grid, type Pos, SCALE, doorFacing } from './world';
 
 /** `x`, `y`: cell units on the map. `face`: which way they look on screen, for those who all look the same way. */
-export type Guest = { /** Their place among all guests of the district, the same at every hour. */ id: number; /** Which one of the room's guests. */ seat: number; x: number; y: number; act: GuestAct; face: 1 | -1; room: Pos; kind: PlaceKind; /** Goes home in the last hour. */ early: boolean };
+export type Guest = { /** Their place among all guests of the district, the same at every hour. */ id: number; /** Which one of the room's guests. */ seat: number; x: number; y: number; act: GuestAct; face: 1 | -1; /** The same exactly, for those who sit (radians). */ yaw: number; room: Pos; kind: PlaceKind; /** Goes home in the last hour. */ early: boolean };
 const made = new WeakMap<Grid, { list: Guest[]; tiles: Map<number, Guest> }>();
 function all(g: Grid) {
   const hit = made.get(g);
@@ -18,7 +18,8 @@ function all(g: Grid) {
       const at = (p: number, q: number) => (o?.cell ? [p, q] : turn(p, q, f)), [x, y] = at(u, v), [tx, ty] = o ? at(...o.to) : [0, 0];
       // Everybody in a lecture looks at the back wall, away from the door; the others at what they are there for.
       const right = o ? tx - x - (ty - y) : f[1] - f[0];
-      const q: Guest = { id: list.length, seat: n, x: room.x + x, y: room.y + y, act, face: right < 0 ? -1 : 1, room, kind, early: n > 1 && act !== 'dance' && act !== 'listen' };
+      const dx = o ? tx - x : -f[0], dy = o ? ty - y : -f[1];
+      const q: Guest = { id: list.length, seat: n, x: room.x + x, y: room.y + y, act, face: right < 0 ? -1 : 1, yaw: Math.atan2(dy, dx), room, kind, early: n > 1 && act !== 'dance' && act !== 'listen' };
       list.push(q); tiles.set(Math.floor(q.y * SCALE) * g.W + Math.floor(q.x * SCALE), q);
     });
   }

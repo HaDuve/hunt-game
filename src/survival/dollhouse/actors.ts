@@ -35,7 +35,7 @@ export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike'; rider?: { jacket: st
 /** One pigeon: where it stands or flies (cells; `z` up, in tile widths of screen height), its heading, wings beating, head down. */
 export type Fowl = { x: number; y: number; z: number; dir: number; flap: boolean; peck: number; alpha: number };
 /** Everything else that moves this frame. `home`: the cell of the room you sleep in. */
-export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells. */ blanket?: { x: number; y: number } | null; /** No red ring under the hunters (the run is over). */ plain?: boolean; /** The way out of the city: how far it is open (0..1), and whether it would let you through yet. */ door?: Backdoor & { open: number; way: boolean } };
+export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells, and how high it stands (1: as it lies). */ blanket?: { x: number; y: number; rise?: number } | null; /** No red ring under the hunters (the run is over). */ plain?: boolean; /** The way out of the city: how far it is open (0..1), and whether it would let you through yet. */ door?: Backdoor & { open: number; way: boolean } };
 
 /** From the surface somebody sits or lies on up to their hip joints, figure units. */
 const SEAT_PAD = 1.9;
@@ -290,7 +290,9 @@ export class Actors {
       if (row >= ROWS) break;
       if ((p.o.alpha ?? 1) <= 0.02) continue;
       const k = kindOf(p), own = ownHead(p.look, p.o)?.key, head = own ? this.model(`head:${own}`) : null, body = head ? this.model(`body:${k}`) : null, m = body ?? this.model(k) ?? this.anyone(); if (!m) continue;
-      this.pose(p, k, now, calm); this.wear(k, p); if (p.o.abed) for (const b of TUCKED) this.M[b].makeScale(0, 0, 0);
+      this.pose(p, k, now, calm); this.wear(k, p);
+      // Shrunk to the neck, not to the corner of the map: what hangs on both the head and the chest would stretch all the way there.
+      if (p.o.abed) { const e = this.M[B.head].elements, y = JOINT.neckY; for (const b of TUCKED) this.M[b].makeScale(0, 0, 0).setPosition(e[4] * y + e[12], e[5] * y + e[13], e[6] * y + e[14]); }
       this.write(row, BONES); this.dress(row, p, k);
       if (p.o.pick) { this.pick(m); m.prows!.setX(m.picked++, row); }
       const holo = p.o.holo;
@@ -302,7 +304,7 @@ export class Actors {
     for (const b of more.birds ?? []) { if (row >= ROWS) break; if (b.alpha <= 0.02) continue; this.bird(row, b, now); put(this.model('bird')!); }
     if (more.home && row < ROWS) { this.M[0].makeTranslation(more.home.x, 0.004, more.home.y); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.home.x + 0.5, 0, more.home.y + 0.5); this.slot(row, SLOT.rim, '#000000'); put(this.model('home')!); }
     if (more.door && row < ROWS) { this.backdoor(row, more.door); put(this.model('backdoor')!); }
-    if (more.blanket && row < ROWS) { this.M[0].makeTranslation(more.blanket.x, 0.004, more.blanket.y); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.blanket.x + 0.4, 0, more.blanket.y); this.slot(row, SLOT.rim, '#000000'); put(this.model('blanket')!); }
+    if (more.blanket && row < ROWS) { this.M[0].makeTranslation(more.blanket.x, 0.004, more.blanket.y).multiply(this.t.makeScale(1, more.blanket.rise ?? 1, 1)); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.blanket.x + 0.4, 0, more.blanket.y); this.slot(row, SLOT.rim, '#000000'); put(this.model('blanket')!); }
     this.tex.needsUpdate = true;
     (this.pool.geometry as THREE.InstancedBufferGeometry).instanceCount = reds; this.pool.visible = reds > 0; this.pools.needsUpdate = this.dims.needsUpdate = true;
     for (const m of Object.values(this.meshes)) {
