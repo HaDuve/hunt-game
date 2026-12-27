@@ -2720,6 +2720,9 @@ export class Game {
       this.cues.spotted();
     }
     if (this.started) this.cues.director(now);
+    // Busy states take turns: the next waiting screen (level-up, joker draft, ...) opens once nothing is busy.
+    // Right after the director, so the headline of the same moment (the lockdown and its pick) is up first.
+    this.busy.pump(now, this.stageFree());
     if (this.sprintTap && !s.runner.path.length && !s.runner.queue.length) this.sprintTap = false;
     if (this.started && !s.result) setSprint(s, this.sprintKey || this.sprintThumb || this.sprintTap);
     this.timeScale += ((this.tip ? 0 : now < this.cues.slowUntil ? 0.35 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
@@ -2791,8 +2794,6 @@ export class Game {
     if (this.lvl?.phase === 'burst' && now - this.lvl.at >= this.lvl.ms) this.startSpin(now);
     this.spinFrame(now);
     this.tradeFrame(now);
-    // Busy states take turns: the next waiting screen (level-up, joker draft, ...) opens once nothing is busy.
-    this.busy.pump(now, this.stageFree());
     if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) {
       this.screen = 'result';
       // The headline already slammed in the film: the one new sound is the paper's, or the evidence copy's.
