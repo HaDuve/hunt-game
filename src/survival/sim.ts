@@ -2943,7 +2943,7 @@ function countFeat(s: SimState, stat: FeatStat) {
   for (const k of s.setup.feats ?? []) {
     const f = FEATS[k];
     if (f?.stat !== stat || f.need !== n) continue;
-    toast(s, f.from && s.setup.run < f.from ? t('🔓 {0} unlocked: on offer after run {1}.', PERKS[k].name, f.from) : t('🔓 {0} unlocked: it waits for you after this run.', PERKS[k].name));
+    toast(s, t('🔓 {0} unlocked: it waits for you after this run.', PERKS[k].name));
   }
 }
 /** Asleep: rough in the open, in a dumpster with the lid down, a nap indoors, or a bed at the shelter (if one is free). */

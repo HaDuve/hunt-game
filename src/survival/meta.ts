@@ -68,25 +68,23 @@ export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }
   transit: { icon: '🎫', name: PERK_NAME.transit, text: 'A valid pass for metro and vans: nobody calls hunters, and no ticket check gets you.' },
   hobo: { icon: '🗑️', name: PERK_NAME.hobo, text: 'Sleep in dumpsters, where hunters can’t see you.' },
 });
-/** Perks you unlock with a feat in a single run (decision 275): never on offer before it, and once the first card of a
- *  pick after it. `stat`: what the run counts for it. `from`: the strong ones also wait for this many ended runs. */
+/** Perks you unlock with a feat in a single run (decision 275): never on offer before it, and the first card of the pick
+ *  right after it. `stat`: what the run counts for it. */
 export type FeatStat = 'searches' | 'jacks' | 'couches';
-export const FEATS: Partial<Record<PerkKey, { stat: FeatStat; need: number; from?: number }>> = {
-  hobo: { stat: 'searches', need: 10 }, burner: { stat: 'jacks', need: 3, from: 5 }, safehouse: { stat: 'couches', need: 2, from: 5 },
+export const FEATS: Partial<Record<PerkKey, { stat: FeatStat; need: number }>> = {
+  hobo: { stat: 'searches', need: 10 }, burner: { stat: 'jacks', need: 3 }, safehouse: { stat: 'couches', need: 2 },
 };
 const FEAT_KEYS = Object.keys(FEATS) as PerkKey[];
 const FEAT_TEXT: Record<FeatStat, (n: number) => string> = {
   searches: (n) => t('Search bins {0} times in one run.', n), jacks: (n) => t('Finish {0} jack-ins at terminals in one run.', n),
   couches: (n) => t('Sleep {0} nights on a local’s couch in one run.', n),
 };
-/** Can this perk come up in a pick: no feat to it, or the feat is done and enough runs have ended? */
-const featOpen = (m: Meta, k: PerkKey) => !FEATS[k] || (!!m.feats?.includes(k) && m.runs >= (FEATS[k]!.from ?? 0));
-/** What still stands between you and a perk with a feat, for the locked list; null when it can come up like any other. */
+/** Can this perk come up in a pick: no feat to it, or the feat is done? */
+const featOpen = (m: Meta, k: PerkKey) => !FEATS[k] || !!m.feats?.includes(k);
+/** The feat still to do for a perk, for the locked list; null when it can come up like any other. */
 export function featText(m: Meta, k: PerkKey): string | null {
   const f = FEATS[k];
-  if (!f || featOpen(m, k)) return null;
-  const late = f.from && m.runs < f.from ? t('On offer after run {0}.', f.from) : '';
-  return m.feats?.includes(k) ? t('Unlocked. {0}', late) : [FEAT_TEXT[f.stat](f.need), late].filter(Boolean).join(' ');
+  return !f || featOpen(m, k) ? null : FEAT_TEXT[f.stat](f.need);
 }
 /** What a catch teaches you: the perk that answers it (decision 81). */
 export const SCAR: Record<string, PerkKey> = {
@@ -179,8 +177,8 @@ export type Meta = {
   lastCrew: Escapee[];
   /** How the last run ended: the next one opens on it (story.ts runScene). Absent in saves from before it was kept. */
   last?: 'win' | 'caught' | 'collapsed';
-  /** Perks whose feat you have done (FEATS), and those of them that have led a pick. */
-  feats?: PerkKey[]; featsLed?: PerkKey[];
+  /** Perks whose feat you have done (FEATS). */
+  feats?: PerkKey[];
   /** New Game+ cycle: 0 on the first playthrough, +1 each time the story breaks. */
   ng: number;
 };
@@ -393,9 +391,9 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   const fresh = sum.loyal.filter((c) => !m.contacts.some((o) => o.name === c.name && o.key === c.key));
   m.contacts = [...fresh, ...m.contacts].slice(0, MAX_CONTACTS);
   // Always one pick out of (up to) three of a kind (playtest feedback).
-  m.feats = FEAT_KEYS.filter((k) => m.feats?.includes(k) || (sum.feats?.[FEATS[k]!.stat] ?? 0) >= FEATS[k]!.need);
-  const earned = FEAT_KEYS.filter((k) => featOpen(m, k) && !m.perks.includes(k) && !m.featsLed?.includes(k)).slice(0, 3);
-  if (earned.length) m.featsLed = [...(m.featsLed ?? []), ...earned];
+  const done = FEAT_KEYS.filter((k) => !m.feats?.includes(k) && (sum.feats?.[FEATS[k]!.stat] ?? 0) >= FEATS[k]!.need);
+  if (done.length) m.feats = [...(m.feats ?? []), ...done];
+  const earned = done.filter((k) => !m.perks.includes(k));
   m.offer = { cards: rewards(m, sum, r, earned), picks: 1 };
   if (!m.offer.cards.length) m.offer = null;
   // From run 3 the third perk slot is yours, free (it used to take a pick).

@@ -76,23 +76,21 @@ describe('Cloned pass', () => {
   });
 });
 
-describe('the strong perks wait (Burner deck, Squat keycard)', () => {
+describe('the strong perks are earned (Burner deck, Squat keycard)', () => {
   const keys = (m: ReturnType<typeof newMeta>) => (m.offer?.cards ?? []).map((c) => (c.kind === 'slot' ? 'slot' : c.key));
-  it('a feat in run 1 is kept, and leads the pick after run 5', () => {
+  it('the feat alone does it, even in run 1: it leads the pick right after, once', () => {
     const m = newMeta();
-    settle(m, ended({ feats: { jacks: 3 } }), 1);
-    expect(keys(m)).not.toContain('burner');
-    expect(featText(m, 'burner')).toBe('Unlocked. On offer after run 5.');
-    for (let i = 2; i < 5; i++) { settle(m, ended(), i); expect(keys(m)).not.toContain('burner'); }
-    settle(m, ended(), 5);
-    expect(keys(m)[0]).toBe('burner');
+    settle(m, ended({ feats: { jacks: 3, couches: 2 } }), 1);
+    expect(keys(m).slice(0, 2)).toEqual(['burner', 'safehouse']);
     expect(featText(m, 'burner')).toBeNull();
+    settle(m, ended({ feats: { jacks: 3 } }), 2); // left on the table and done again: districts have their turn
+    expect(m.offer!.cards.map((c) => c.kind)).toEqual(['district', 'district', 'district']);
   });
   it('without the feat they never come up, however many runs you end', () => {
     const m = newMeta();
     for (let i = 0; i < 40; i++) { settle(m, ended({ feats: { jacks: 2, couches: 1 } }), i); expect(keys(m)).not.toContain('burner'); expect(keys(m)).not.toContain('safehouse'); }
     expect(featText(m, 'safehouse')).toBe('Sleep 2 nights on a local’s couch in one run.');
-    expect(featText(newMeta(), 'burner')).toBe('Finish 3 jack-ins at terminals in one run. On offer after run 5.');
+    expect(featText(newMeta(), 'burner')).toBe('Finish 3 jack-ins at terminals in one run.');
   });
   it('a run is told which feats are still to do', () => {
     expect(planRun(newMeta(), 1).feats).toEqual(['hobo', 'burner', 'safehouse']);
