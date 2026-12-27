@@ -94,7 +94,7 @@ export const RADIO = { ring: 22, giveUp: 25 };
 /** Radio responders (QA notes) aim `lead` minutes ahead of you (at most `max` tiles) and re-aim every `reaim` minutes while
  *  someone has had eyes on you within `fresh` minutes. Losing sight is decision 176's hunt (pursuit.ts). */
 export const GUESS = { max: 45, lead: 3, reaim: 6, fresh: 2 };
-export const MOB = { chance: 0.1, perStar: 0.1, joiners: 2, delay: 12, lasts: 120, rebalanceEvery: 120 };
+export const MOB = { chance: 0.1, perStar: 0.1, joiners: 2, delay: 12, lasts: 120, rebalanceEvery: 120, /** Between two who come in by the same road. */ behind: 2 };
 /** Game minutes a chasing hunter keeps searching around where they last saw you. */
 export const CHASE_SEARCH = 60;
 /** Each wanted star makes hunters see further and move faster by these fractions. */
@@ -471,7 +471,7 @@ export type CatchScene = {
 };
 /** A trail hunters can follow: at `knownAt` a hunter heads to `at` in district `d`. */
 /** `mob`: a hunter from another district answering a radio call, heading for `target` (decision 95). */
-export type Lead = { d: number; at: Pos; knownAt: number; why: string; mob?: boolean; target?: Pos };
+export type Lead = { d: number; at: Pos; knownAt: number; why: string; mob?: boolean; /** The whole crew follows you (speedHunt.ts): how many arrive with this one. */ all?: number; target?: Pos };
 /** A notification; `who` + `say` put a speech bubble over someone in the current district. */
 export type Toast = { t: number; text: string; at?: Pos; who?: { kind: 'npc' | 'hunter' | 'rival' | 'walker' | 'guest'; id: number }; say?: string };
 export type SimState = {
@@ -2214,16 +2214,25 @@ export function radioCall(s: SimState, spotter: Hunter) {
   note(s, 'called', t('Radio call: hunters from {0} are coming', [...new Set(joiners.map((h) => CITY[h.district].name))].join(t(' and '))));
   toast(s, t('📻 The boss{0} calls "All units!" Hunters from {1} are on their way.', bossOf(s) ? `, ${bossOf(s)!.name},` : '', [...new Set(joiners.map((h) => CITY[h.district].name))].join(t(' and '))));
 }
-/** Up to `n` calm hunters from other districts, next door first, drive over to `at` in district `d` and stay until `until`. */
-function callOver(s: SimState, d: number, at: Pos, n: number, until: number): Hunter[] {
-  const gates = Object.entries(CITY[d].gates) as [Side, number][], count = headcount(s);
-  const joiners = s.hunters.filter((h) => h.district !== d && h.mode === 'patrol')
+/** Up to `n` calm hunters from other districts, next door first, drive over to `at` in district `d` and stay until `until`.
+ *  'all': every one of them, whatever they were doing, in by every road at once and round the spot. */
+function callOver(s: SimState, d: number, at: Pos, n: number | 'all', until: number): Hunter[] {
+  const gates = Object.entries(CITY[d].gates) as [Side, number][], count = headcount(s), all = n === 'all';
+  const joiners = s.hunters.filter((h) => h.district !== d && (all || h.mode === 'patrol'))
     .sort((a, b) => (gates.some(([, to]) => to === a.district) ? 0 : 1) - (gates.some(([, to]) => to === b.district) ? 0 : 1) || count[b.district] - count[a.district])
-    .slice(0, n);
+    .slice(0, all ? undefined : n);
   if (!joiners.length) return joiners;
   // One call at a time: whoever was still on the way somewhere else stays home.
   s.leads = s.leads.filter((l) => !l.mob);
   s.mob = { until, d, members: joiners.map((h) => h.id) };
+  if (all) {
+    const g = CITY[d].grid, ring = backupSlots(g, { seen: at, at, eta: s.t, ux: 0, uy: 0, v: 0 }, []);
+    joiners.forEach((h, i) => s.leads.push({
+      d, at: g.nearestWalkable(gateCell(gates[i % gates.length][0])), knownAt: s.t + MOB.delay + Math.floor(i / gates.length) * MOB.behind,
+      why: t('a mob from {0}', CITY[h.district].name), mob: true, all: joiners.length, target: ring[i % ring.length].at,
+    }));
+    return joiners;
+  }
   for (const h of joiners) {
     const side = gates.find(([, to]) => to === h.district)?.[0] ?? gates[0][0];
     s.leads.push({ d, at: CITY[d].grid.nearestWalkable(gateCell(side)), knownAt: s.t + MOB.delay, why: t('a mob from {0}', CITY[h.district].name), mob: true, target: at });
@@ -2337,6 +2346,14 @@ function mobArrives(s: SimState, l: Lead) {
   h.pos = (s.d === l.d && stepIn(s, h, pocketBehind(l.d, l.at))) || (s.d === l.d && !clearOf(s, l.at) ? safeSpot(s, l.at) : { ...l.at });
   h.path = []; h.mode = 'investigate'; h.target = CITY[l.d].grid.nearestWalkable(l.target ?? l.at);
   h.giveUpAt = s.t + 60; h.repathAt = 0; h.suspicion = 0; h.lead = N_('a radio call'); h.role = undefined; h.tail = undefined;
+  if (l.all) {
+    // Pulled off whatever they were doing where you were: on foot, on the ground, and in the search as long as it lasts.
+    h.z = 0; h.climb = null; h.via = null; h.prey = undefined; h.tz = 0; h.lead = N_('a speedhunt ping');
+    if (s.hunt?.d === l.d) { h.role = 'search'; h.giveUpAt = s.hunt.until; }
+    const first = !s.mob!.members.some((id) => id !== h.id && s.hunters[id].district === l.d);
+    if (first && s.d === l.d && !s.travel) toast(s, t('🛡️ The whole crew follows the ping: {0} more hunters are coming in.', l.all), h.pos, { kind: 'hunter', id: h.id }, t('📻 New ping. Close in from all sides!'));
+    return;
+  }
   if (s.d === l.d) toast(s, t('🛡️ {0} arrives from next door, answering the radio call.', h.name), h.pos, { kind: 'hunter', id: h.id }, t('On my way!'));
 }
 /** After a mob, and every couple of hours anyway, hunters spread back out so no district is left unwatched. */

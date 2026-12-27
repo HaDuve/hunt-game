@@ -58,7 +58,7 @@ describe('the console leads with one thing', () => {
 });
 
 describe('a speedhunt has its own row', () => {
-  const on = (target: 'you' | number, heard: boolean) => { g.s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target, since: g.s.t, until: 18 * 60 + 40, used: 2, hits: 0, next: 1e9, heard } }; };
+  const on = (target: 'you' | number, heard: boolean) => { g.s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target, d: g.s.d, since: g.s.t, until: 18 * 60 + 40, used: 2, hits: 0, next: 1e9, heard } }; };
   it('not there while none is on', () => { expect(text(board())).not.toMatch(/Speedhunt/); });
   it('counts the pings and says when the roads open, not who it is after', () => {
     on('you', false);

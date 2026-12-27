@@ -86,6 +86,8 @@ const freshState = () => ({
   gpsCache: null as { key: string; at: Pos; path: Pos[] } | null,
   sleepAlpha: 0,
   sleepAt: 0,
+  /** Whether a speedhunt's barriers let you through, and since when (wall clock ms). */
+  gate: { open: false, at: -1e9 },
   /** How far the lid is up (0..1) and over which edge; eased per frame. One dumpster at a time: yours. */
   /** The way down or up the metro steps you are drawn on. */
   onSteps: null as Onboard | null,
@@ -1606,17 +1608,26 @@ function hunterLevel(s: SimState, h: Hunter): { pos: Pos; h: number } {
   const h0 = h.z ? roofStoreys(R, c.from) : 0, h1 = c.z ? roofStoreys(R, c.to) : 0;
   return between(c.from, c.to, h0, h1, k, 'climb');
 }
-/** Where a speedhunt's barriers stand in a district (cells), `turn`ed across the roads that lead east and west. */
-export function roadblocks(d: District, g: { rows: readonly string[]; CW: number; CH: number }): { x: number; y: number; turn: boolean }[] {
-  const out = (Object.keys(d.gates) as Side[]).flatMap((side) => GATES[side].map((c) => ({ x: c.x + 0.5 - OUTWARD[side].x * 0.2, y: c.y + 0.5 - OUTWARD[side].y * 0.2, turn: OUTWARD[side].x !== 0 })));
-  if (d.hasSubway) for (let y = 0; y < g.CH; y++) { const x = g.rows[y].indexOf('S'); if (x >= 0) out.push({ x: x + 0.5, y: y + 0.93, turn: false }); }
-  return out;
+/** Half a barrier's width, in cells. */
+const BARRIER_HALF = 0.42;
+/** Where a speedhunt's barriers stand in a district: the middle (cells) and the way the planks run. `open` 0..1 swings each
+ *  on one end, out of the district (at the metro: off the stairs), till the way is clear. */
+export function roadblocks(d: District, g: { rows: readonly string[]; CW: number; CH: number }, open = 0): { x: number; y: number; ax: number; ay: number }[] {
+  const at = Object.keys(d.gates).flatMap((side) => GATES[side as Side].map((c) => { const o = OUTWARD[side as Side]; return { x: c.x + 0.5 - o.x * 0.2, y: c.y + 0.5 - o.y * 0.2, o }; }));
+  if (d.hasSubway) for (let y = 0; y < g.CH; y++) { const x = g.rows[y].indexOf('S'); if (x >= 0) at.push({ x: x + 0.5, y: y + 0.93, o: { x: 0, y: 1 } }); }
+  const c = Math.cos(open * SWING), k = Math.sin(open * SWING);
+  return at.map(({ x, y, o }) => {
+    const wx = Math.abs(o.y), wy = Math.abs(o.x), ax = wx * c + o.x * k, ay = wy * c + o.y * k;
+    return { x: x + (ax - wx) * BARRIER_HALF, y: y + (ay - wy) * BARRIER_HALF, ax, ay };
+  });
 }
+/** How far a barrier swings open (radians), and how long it takes (ms). */
+const SWING = 1.45, SWING_MS = 450;
 /** The same barrier in the classic look: two striped planks on posts, a lamp at each end. */
-function plainBarrier(x: number, y: number, turn: boolean, open: boolean, on: boolean): VehBox[] {
+function plainBarrier({ x, y, ax, ay }: { x: number; y: number; ax: number; ay: number }, open: boolean, on: boolean): VehBox[] {
   const lamp = open ? NEON.mint : NEON.danger;
   const box = (u0: number, u1: number, w: number, b: number, h: number, c: string, glow?: string): VehBox => {
-    const at = (u: number, q: number) => (turn ? { x: x + q, y: y + u } : { x: x + u, y: y + q });
+    const at = (u: number, q: number) => ({ x: x + u * ax - q * ay, y: y + u * ay + q * ax });
     return { q: [at(u0, -w), at(u1, -w), at(u1, w), at(u0, w)], b, h, top: c, side: c, glow };
   };
   const planks = [0.35, 0.85].flatMap((b) => Array.from({ length: 7 }, (_, i) => box(-0.42 + i * 0.12, -0.3 + i * 0.12, 0.02, b, 0.32, i % 2 ? '#f4f4f0' : '#ff7a1f')));
@@ -1684,7 +1695,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw * 0.5 && p.y < v.h + v.tw * 3;
   };
   const sprites: Sprite[] = [];
-  // With gatecrash.exe running the barriers let you through: their lamps turn mint and the signs name the next district again.
+  // With gatecrash.exe running the barriers let you through: they swing open, their lamps turn mint and the signs name the next district again.
   const barred = roadsShut(s) && !v.scene && !v.over, shutTill = barred && shutIn(s) ? hhmm(s.speed!.hunt!.until) : null;
   for (let k = 0; k < g.CW + g.CH - 1; k++)
     for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
@@ -1879,10 +1890,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     } else sprites.push({ depth: b.x + b.y + (b.z > 0.3 ? 1 : 0), draw: () => { ctx.save(); ctx.globalAlpha = fa; pigeon(ctx, v, b, now); ctx.restore(); } });
   }
   // A speedhunt shuts every way out: a barrier across each road at its mouth, and one before the metro stairs.
-  const blocks: VehBox[] = [];
-  if (barred && !lid && !s.travel) for (const b of roadblocks(d, g)) {
+  const blocks: VehBox[] = [], passes = barred && !shutTill;
+  if (RS.gate.open !== passes) RS.gate = { open: passes, at: barred ? now : -1e9 };
+  const swung = v.calm ? 1 : ease(2, Math.min(1, (now - RS.gate.at) / SWING_MS));
+  if (barred && !lid && !s.travel) for (const b of roadblocks(d, g, passes ? swung : 1 - swung)) {
     if (!inView(Math.floor(b.x), Math.floor(b.y))) continue;
-    if (L) sig.roadblock(L, b, b.turn, !shutTill, now, !!v.calm); else blocks.push(...plainBarrier(b.x, b.y, b.turn, !shutTill, (now / 420) % 1 < 0.58));
+    if (L) sig.roadblock(L, b, passes, now, !!v.calm); else blocks.push(...plainBarrier(b, passes, (now / 420) % 1 < 0.58));
   }
   let doorBoxes: VehBox[] | null = null;
   // The backdoor itself, in the wall by the exit, from the moment you have seen it (endfilm.ts).

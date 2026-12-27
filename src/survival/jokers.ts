@@ -75,7 +75,7 @@ export const JOKER_DEFS: Record<Joker, JokerDef> = localize({
   datatape: { icon: '📼', name: JOKER_NAME.datatape, short: 'XP, right now', text: 'Street XP worth most of a level, right now.', group: 'level', tag: 'tech', rarity: 0 },
   focus: { icon: '🧠', name: JOKER_NAME.focus, short: 'Double XP for 2 h', text: 'For 2 h every XP gain counts double.', group: 'level', tag: 'tech', rarity: 1, mins: 120 },
   coin: { icon: '🍀', name: JOKER_NAME.coin, short: '+3 Luck for 4 h', text: 'For 4 h you have 3 more Luck: rarer finds and rarer implants.', group: 'level', tag: 'tech', rarity: 1, mins: 240 },
-  gatecrash: { icon: '🛂', name: JOKER_NAME.gatecrash, short: 'Pass every roadblock', text: 'In a speedhunt: for 1 h roadblocks, metro and vans let you through.', group: 'chase', tag: 'runner', rarity: 1, mins: 60 },
+  gatecrash: { icon: '🛂', name: JOKER_NAME.gatecrash, short: 'Pass every roadblock', text: 'In a speedhunt: for 1 h roadblocks, metro and vans let you through. The next ping still finds you, and all hunters follow.', group: 'chase', tag: 'runner', rarity: 1, mins: 60 },
   scapegoat: { icon: '🎯', name: JOKER_NAME.scapegoat, short: 'They hunt someone else', text: 'In a speedhunt: tells you who it is after. If it is you, it hunts another hacker instead.', group: 'hide', tag: 'ghost', rarity: 2 },
   implant: { icon: '💠', name: JOKER_NAME.implant, short: 'An implant pick, epic+', text: 'An implant pick right now, epic or better.', group: 'level', tag: 'tech', rarity: 3 },
 });

@@ -34,6 +34,7 @@ describe('world cues (log overlays removed, QA round Dec 2026)', () => {
     expect(ping('. It finds nothing: you’re off the grid.')?.word).toBe('OFF THE GRID');
     expect(ping('. Your jammer sends it to the wrong street.')?.word).toBe('WRONG STREET');
     expect(ping('. Your Faraday skin blanks it.')?.word).toBe('PING BLANKED');
+    expect(toastCue('🛡️ The whole crew follows the ping: 6 more hunters are coming in.')).toMatchObject({ word: 'WHOLE CREW COMING', tone: 'bad' });
     expect(toastCue('🚧 Speedhunt over. It was after Byte. The roads are open.')?.word).toBe('ROADS OPEN');
   });
   it('what the world already shows, and flavour, stays in the log only', () => {

@@ -9,6 +9,8 @@ type Pt = { x: number; y: number };
 export const CELL = 4;
 /** A plan's size at scale 1 (every district grid is the same size). */
 const PLAN_W = () => CITY[0].grid.rows[0].length * CELL, PLAN_H = () => CITY[0].grid.rows.length * CELL;
+/** How far a plan's outline reaches past it at scale 1, with the "you are here" ring. */
+const PLAN_EDGE = 6;
 /** Room around each plan: road gaps beside it, its name label (and tag row) under it. */
 const GAP_X = 24, GAP_Y = 46;
 /** How much the plans are scaled to fit this run's street map into W×H (larger cities draw smaller). */
@@ -64,10 +66,21 @@ export function roadCurve(a: number, b: number, W: number, H: number) {
   return { p, c1: { x: p.x + oa.x, y: p.y + oa.y }, c2: { x: q.x + ob.x, y: q.y + ob.y }, q };
 }
 
-/** The middle of the road between two neighbours, and which way it runs there (degrees): where a speedhunt shuts it. */
+/** The open strip between two neighbours, one above the other: from under the upper one's name plate to the lower one's plan. */
+export function openGap(a: number, b: number, W: number, H: number) {
+  const pa = mapCentre(a, W, H), pb = mapCentre(b, W, H), half = planBox(a, W, H).h / 2;
+  return { from: Math.min(pa.y, pb.y) + half + 22 * labelScale(W, H), to: Math.max(pa.y, pb.y) - half };
+}
+
+/** Where a speedhunt shuts the road between two neighbours, and which way the road runs there (degrees): the middle of the
+ *  road you can see. One straight down starts behind the upper name plate, and the lower plan's outline takes the last of it. */
 export function roadMid(a: number, b: number, W: number, H: number): Pt & { deg: number } | null {
-  const c = roadCurve(a, b, W, H);
+  const c = roadCurve(a, b, W, H), s = sideTo(a, b);
   if (!c) return null;
+  if ((s === 'N' || s === 'S') && Math.abs(c.p.x - c.q.x) < 1) {
+    const g = openGap(a, b, W, H);
+    return { x: c.p.x, y: (g.from + g.to - PLAN_EDGE * mapScale(W, H)) / 2, deg: 90 };
+  }
   return { x: (c.p.x + 3 * c.c1.x + 3 * c.c2.x + c.q.x) / 8, y: (c.p.y + 3 * c.c1.y + 3 * c.c2.y + c.q.y) / 8, deg: Math.atan2(c.c2.y + c.q.y - c.p.y - c.c1.y, c.c2.x + c.q.x - c.p.x - c.c1.x) * 180 / Math.PI };
 }
 

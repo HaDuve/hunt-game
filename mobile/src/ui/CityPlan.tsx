@@ -6,7 +6,7 @@
 import React, { memo } from 'react';
 import { Circle, Defs, G, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { BARRIERS, Barrier, CITY, EDGE, ROADS, districtTags } from '../../../src/survival/city';
-import { CELL, labelScale, mapCentre, mapScale, metroLegs, metroStations, planAt, planBox, plateText, roadCurve, roadMid } from './mapGeom';
+import { CELL, labelScale, mapCentre, mapScale, metroLegs, metroStations, openGap, planAt, planBox, plateText, roadCurve, roadMid } from './mapGeom';
 
 export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, spotAt, stationAt } from './mapGeom';
 import { IconG } from './Icon';
@@ -115,10 +115,10 @@ export function roadPath(a: number, b: number, W: number, H: number) {
 /** The middle of a barrier between two neighbours, where its no-crossing mark sits. Side by side: halfway between
  *  them. Above and below: in the open gap between the upper district's name plate and the lower one's plan. */
 export function barrierMid(a: number, b: number, W: number, H: number) {
-  const pa = mapCentre(a, W, H), pb = mapCentre(b, W, H), box = planBox(a, W, H);
+  const pa = mapCentre(a, W, H), pb = mapCentre(b, W, H);
   const across = Math.abs(pa.x - pb.x) > Math.abs(pa.y - pb.y);
-  const lk = labelScale(W, H), top = pa.y < pb.y ? pa : pb, bot = pa.y < pb.y ? pb : pa;
-  return { x: (pa.x + pb.x) / 2, y: across ? (pa.y + pb.y) / 2 : (top.y + box.h / 2 + 22 * lk + bot.y - box.h / 2) / 2 };
+  const gap = openGap(a, b, W, H);
+  return { x: (pa.x + pb.x) / 2, y: across ? (pa.y + pb.y) / 2 : (gap.from + gap.to) / 2 };
 }
 
 /** What keeps two neighbours apart, drawn across the gap between their plans: a canal, a rail cut or an expressway,

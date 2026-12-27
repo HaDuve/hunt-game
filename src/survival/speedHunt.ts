@@ -5,6 +5,7 @@
 //   When:     somebody has just been seen or cleanly pinged, and enough hunters are close. Too few: the boss calls more over
 //             from the other districts first (a plan), and gives it up if they come too late.
 //   Pings:    not while a hunter still sees the target. After that as soon as the last search came up empty.
+//   You left: it goes on. The next ping finds you wherever you went, and every hunter in the city follows it there.
 //   You see:  that one is on, "ping 2/4" and how long the roads stay shut. Not who it is after.
 //
 // sim.ts runs it once a tick and lends it what only the sim can do (`SpeedHooks`). Its decisions roll hashed dice, never the
@@ -44,8 +45,8 @@ export type SpeedTarget = 'you' | number;
 type Chance = { target: SpeedTarget; d: number; at: Pos; seen: boolean; key: number; by: Hunter | null };
 /** `heard`: you know who it is after. */
 export type SpeedPlan = { target: SpeedTarget; d: number; at: Pos; since: number; need: number; answered?: boolean; heard?: boolean };
-/** `used`: pings so far, `hits`: those that found you, `next`: the next ping at the earliest. */
-export type SpeedHunt = { target: SpeedTarget; since: number; until: number; used: number; hits: number; next: number; heard?: boolean };
+/** `d`: the district the crew is in, `used`: pings so far, `hits`: those that found you, `next`: the next ping at the earliest. */
+export type SpeedHunt = { target: SpeedTarget; d: number; since: number; until: number; used: number; hits: number; next: number; heard?: boolean };
 export type Speed = {
   /** The day `calls` counts for, and the earliest the boss may call the next one. */
   day: number; calls: number; ready: number;
@@ -62,8 +63,8 @@ export type Fix = { d: number; at: Pos; r: number; fooled?: 'decoy' | 'jammer' }
 export type SpeedHooks = {
   /** Scan for you with a circle of `radius` tiles. Null: off the grid. */
   locate: (s: SimState, radius: number) => Fix | null;
-  /** Call `n` hunters over from other districts, to stay until `until`. How many come. */
-  callOver: (s: SimState, d: number, at: Pos, n: number, until: number) => number;
+  /** Call hunters over from other districts, to stay until `until`: `n` calm ones, or everybody. How many come. */
+  callOver: (s: SimState, d: number, at: Pos, n: number | 'all', until: number) => number;
   /** Can you hear the hunters' radio? */
   hears: (s: SimState) => boolean;
   /** A lift you were walking to is off. */
@@ -78,6 +79,7 @@ const RADIO = localize({
   yes: ['📻 Boss: Yes. Shutting the roads now.', '📻 Boss: Do it. Close every road.'],
   gather: ['📻 Boss: Yes, but not alone. {n} more are coming.', '📻 Boss: Wait for {n} more, then we shut the roads.'],
   off: ['📻 Boss: Too late. Speedhunt is off.', '📻 Boss: They slipped away. Forget the speedhunt.'],
+  follow: ['📻 Boss: They got out! Everybody, follow the ping.', '📻 Boss: New district, same target. All of you, move!'],
   fix: ['📻 Got a fix. Surround them!', '📻 New ping. Close in from all sides!'],
   copy: ['📻 Taking this side.', '📻 I hold the corner.'],
 });
@@ -151,7 +153,7 @@ function runPlan(s: SimState, sp: Speed, p: SpeedPlan, boss: Hunter, k: SpeedHoo
   // Nobody's trip is cut in half: the roads shut once you have arrived.
   if (age < SPEED_HUNT.call || !ready || s.travel || s.onboard) return;
   sp.plan = null; sp.calls++;
-  sp.hunt = { target: p.target, since: s.t, until: s.t + SPEED_HUNT.lasts, used: 0, hits: 0, next: s.t + SPEED_HUNT.first, heard: p.heard || knows(s, k) };
+  sp.hunt = { target: p.target, d: p.d, since: s.t, until: s.t + SPEED_HUNT.lasts, used: 0, hits: 0, next: s.t + SPEED_HUNT.first, heard: p.heard || knows(s, k) };
   if (s.mob?.d === p.d) s.mob.until = sp.hunt.until;
   turnBack(s);
   k.stopLift(s);
@@ -168,6 +170,8 @@ function runHunt(s: SimState, sp: Speed, h: SpeedHunt, k: SpeedHooks) {
   // Somebody has you in sight: a ping would tell them nothing new.
   if (h.target === 'you' && s.track && s.track.t > h.since && s.t - s.track.t < SPEED_HUNT.lost) h.next = Math.max(h.next, s.track.t + SPEED_HUNT.lost);
   if (s.t < h.next) return;
+  // On your way to another district: they wait till you are there, no ping is wasted on the road.
+  if (h.target === 'you' && (s.travel || s.onboard)) return;
   h.used++;
   const [a, b] = SPEED_HUNT.every;
   if (left > 1) h.next = s.t + Math.min(a + die(s, 1) * (b - a), (h.until - s.t) / left);
@@ -185,7 +189,8 @@ function pingYou(s: SimState, h: SpeedHunt, count: string, k: SpeedHooks) {
   if (!f) return;
   if (!f.fooled) h.hits++;
   surround(s, f, h.until);
-  // The crew stands in the wrong district: enough of them drive over, the roadblocks let hunters through.
+  // The roadblocks let hunters through. You got out of the district they had shut: all of them come after you.
+  if (f.d !== h.d) { h.d = f.d; if (k.callOver(s, f.d, f.at, 'all', h.until)) say(s, bossOf(s) ?? null, RADIO.follow); return; }
   const n = crewIn(s, f.d).length;
   if (n < SPEED_HUNT.crew.want) k.callOver(s, f.d, f.at, SPEED_HUNT.crew.want - n, h.until);
 }

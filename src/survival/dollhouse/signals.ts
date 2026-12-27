@@ -123,12 +123,12 @@ export function drone3(L: FxList, dr: Drone, base: number, now: number) {
   // The cone: soft slices of light, wider toward the ground.
   for (let i = 1; i < 7; i++) { const u = i / 7; L.bit('glow', c.x, c.y, up + (y - up) * u, 0.12 + R * 0.75 * u, col, 0.2 * k * (1 - 0.6 * u)); }
 }
-/** A road, metro or van the hunters have shut (speedHunt.ts): a striped barrier across it, its lamps blinking red. `turn`: it
- *  stands across a road that leads east or west. `open`: it lets you through, and its lamps are mint. */
-export function roadblock(L: FxList, c: XY, turn: boolean, open: boolean, now: number, calm: boolean) {
+/** A road, metro or van the hunters have shut (speedHunt.ts): a striped barrier across it, its lamps blinking red.
+ *  `c`: its middle and the way its planks run. `open`: it lets you through, and its lamps are mint. */
+export function roadblock(L: FxList, c: { x: number; y: number; ax: number; ay: number }, open: boolean, now: number, calm: boolean) {
   const S = 4.2, on = blinkOn(now, calm), lamp = open ? NEON.mint : NEON.danger;
-  L.toy('barrier', c.x, c.y, 0, lamp, 1, turn ? Math.PI / 2 : 0, S);
-  for (const d of [-0.076 * S, 0.076 * S]) L.bit('glow', c.x + (turn ? 0 : d), c.y + (turn ? d : 0), 0.111 * S, 0.2, lamp, 0.9 * on, 0, 1, 1);
+  L.toy('barrier', c.x, c.y, 0, lamp, 1, Math.atan2(-c.ay, c.ax), S);
+  for (const d of [-0.076 * S, 0.076 * S]) L.bit('glow', c.x + c.ax * d, c.y + c.ay * d, 0.111 * S, 0.2, lamp, 0.9 * on, 0, 1, 1);
 }
 /** Zapped: fat blue bolts crackle round you while you lie stunned. */
 export function stun3(L: FxList, at: XY, h: number, now: number) {

@@ -64,6 +64,7 @@ const RULES: Rule[] = localize([
   [/^🎧 Boss channel/u, warn('SPEEDHUNT COMING')],
   [/^📡 Ping in|trips an alarm\. The ping|traced the hack\. Ping in/u, warn('PING SOON')],
   [/^🛡️ .*arrives from next door/u, warn('BACKUP')],
+  [/^🛡️ The whole crew/u, warn('WHOLE CREW COMING')],
   [/^🛡️ A hunter tracked you/u, warn('TRACKED')],
   [/^👀 .*A hunter comes to check/u, warn('COMING TO LOOK')],
   [/hunter questioned someone you met/u, warn('WITNESS TALKED')],

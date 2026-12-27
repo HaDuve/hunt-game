@@ -1,9 +1,9 @@
 // The speedhunt in a real run, posed: its headline, the row on the console, the roadblocks, the shut metro and the city map, a ping
 // that brings the hunters in from all sides, and the end screen after it got you.
-// node speedhunt.cjs <webDir> <outDir> [scenes=alert,ping,surround,you,road,pass,metro,map,blame,hacks,signs,caught,spoils] [w=390] [h=844] [controls=tap|mouse] [lang=en|de] [dpr=2]
+// node speedhunt.cjs <webDir> <outDir> [scenes=alert,ping,surround,follow,you,road,pass,metro,map,blame,hacks,signs,caught,spoils] [w=390] [h=844] [controls=tap|mouse] [lang=en|de] [dpr=2]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
-const [dir, out, scenes = 'alert,ping,surround,you,road,pass,metro,map,blame,hacks,signs,caught,spoils', W = 390, H = 844, controls = 'tap', lang = 'en', dpr = 2] = process.argv.slice(2);
+const [dir, out, scenes = 'alert,ping,surround,follow,you,road,pass,metro,map,blame,hacks,signs,caught,spoils', W = 390, H = 844, controls = 'tap', lang = 'en', dpr = 2] = process.argv.slice(2);
 (async () => {
   const phone = controls !== 'mouse', srv = await serve(dir);
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -24,11 +24,16 @@ const [dir, out, scenes = 'alert,ping,surround,you,road,pass,metro,map,blame,hac
       s.t = Math.floor(s.t / 1440) * 1440 + 12 * 60; s.ping.next = 1e9; s.ping.last = null; s.leads = []; s.knownLook = null; s.wanted = 0; s.toasts = []; s.buffs = {}; s.spotted = null; s.chase = null;
       Object.assign(r, { look: 'worker', oocUntil: 0, current: null, idle: null, sleep: null, hiding: false, queue: [], path: [], needs: { hunger: 90, thirst: 90, energy: 90 } });
       window.__all ??= s.hunters; s.hunters = [];
-      const hunt = (o) => { s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target: 'you', since: s.t - 60, until: s.t + 400, used: 1, hits: 1, next: 1e9, ...o } }; };
+      const hunt = (o) => { s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target: 'you', d: s.d, since: s.t - 60, until: s.t + 400, used: 1, hits: 1, next: 1e9, ...o } }; };
       if (scene === 'alert') s.speed = { ...s.speed, hunt: null };
       else if (scene === 'ping' || scene === 'surround') {
         s.hunters = window.__all.slice(0, 5).map((h, i) => ({ ...h, id: i, district: s.d, mode: 'patrol', path: [], pos: near([-34, 40, 30, -38, 4][i], [-22, -26, 30, 26, 52][i]), blindUntil: 1e9 }));
         hunt({ next: s.t + 1 });
+      } else if (scene === 'follow') {
+        // You got out: the crew is still next door when the ping finds you here.
+        const next = (s.d + 1) % window.__city.length;
+        s.hunters = window.__all.map((h, i) => ({ ...h, id: i, district: next, mode: 'patrol', path: [], blindUntil: 1e9 }));
+        hunt({ d: next, next: s.t + 1 });
       } else if (scene === 'blame') hunt({ target: 1, heard: true, used: 3 });
       else hunt({ used: 2, heard: scene === 'you' });
       if (scene === 'you') s.wanted = 2;
@@ -47,13 +52,17 @@ const [dir, out, scenes = 'alert,ping,surround,you,road,pass,metro,map,blame,hac
     }, scene);
     if (scene === 'alert') {
       await wait(1200);
-      await G(() => { const s = window.__game.s; s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target: 'you', since: s.t, until: s.t + 480, used: 0, hits: 0, next: 1e9 } }; });
+      await G(() => { const s = window.__game.s; s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target: 'you', d: s.d, since: s.t, until: s.t + 480, used: 0, hits: 0, next: 1e9 } }; });
       await wait(900);
     } else if (scene === 'caught') {
       await p.waitForFunction(() => window.__game.s.result, null, { timeout: 60000 });
       await p.waitForFunction(() => window.__game.screen === 'result' && window.__game.resultReady(), null, { timeout: 60000 }); await wait(1500);
     } else if (scene === 'spoils') {
       if ((await G(() => window.__game.screen)) !== 'result') throw new Error('spoils comes after caught');
+    } else if (scene === 'follow') {
+      await G(() => { window.__game.speed = 3; });
+      await p.waitForFunction(() => window.__game.s.toasts.some((t) => /whole crew|ganze Truppe/.test(t.text)), null, { timeout: 60000 });
+      await G(() => { window.__game.speed = 1; }); await wait(700);
     } else if (scene === 'ping' || scene === 'surround') {
       await p.waitForFunction(() => window.__game.s.speed.hunt.used === 2, null, { timeout: 20000 });
       if (scene === 'ping') await wait(700);

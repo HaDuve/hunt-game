@@ -8,6 +8,7 @@ import { SPEED_IMPLANTS } from './rpg';
 import { newMeta, planRun, settle } from './meta';
 import { factors } from './story';
 import { stepsOf } from './flow';
+import { roadblocks } from './render';
 import { centre, dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
@@ -22,7 +23,7 @@ const quiet = (seed = 7, setup = defaultSetup()) => {
 };
 /** A speedhunt is on, after `target`. */
 const hunted = (s: SimState, target: SpeedTarget, left: number = SPEED_HUNT.lasts) => {
-  s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target, since: s.t, until: s.t + left, used: 0, hits: 0, next: s.t + SPEED_HUNT.first } };
+  s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target, d: s.d, since: s.t, until: s.t + left, used: 0, hits: 0, next: s.t + SPEED_HUNT.first } };
   return s.speed.hunt!;
 };
 /** Nobody but the boss, and the boss far away: the pings run their course. */
@@ -130,6 +131,48 @@ describe('speedhunt (owner, Dec 2026)', () => {
     const at = crew.filter((h) => h.role === 'block').map((h) => h.target!);
     expect(at.length).toBeGreaterThan(1);
     expect(Math.max(...at.map((p) => dist(p, at[0])))).toBeGreaterThan(8);
+  });
+
+  it('goes on when you leave the district: the next ping finds you there, and every hunter follows', () => {
+    const s = quiet(17), home = s.d, there = (home + 1) % CITY.length, h = hunted(s, 'you');
+    // The crew that hunted you is still at it where you were.
+    s.hunters.forEach((x, i) => { x.district = i % 4 ? home : (home + 2) % CITY.length; x.mode = 'investigate'; x.role = 'search'; });
+    run(s, SPEED_HUNT.first - 5);
+    s.jokers = ['gatecrash']; useJoker(s, 0);
+    s.travel = { mode: 'walk', from: home, to: there, depart: s.t, arrive: s.t + 15, at: { ...CITY[there].streets[40] } };
+    // No ping on the road: it waits till you are there.
+    run(s, 14);
+    expect(s.travel).toBeTruthy(); expect(h.used).toBe(0); expect(h.next).toBeLessThan(s.t);
+    run(s, 3);
+    expect(s.d).toBe(there); expect(s.speed!.hunt).toBe(h); expect(h.used).toBe(1); expect(h.d).toBe(there);
+    expect(huntersHere(s)).toHaveLength(0);
+    run(s, 25);
+    expect(huntersHere(s)).toHaveLength(s.hunters.length);
+    expect(said(s).match(/The whole crew follows the ping/g)).toHaveLength(1);
+    // In by more than one road where there is more than one, and not all to one spot.
+    const at = huntersHere(s).map((x) => x.pos);
+    expect(Math.max(...at.map((p) => dist(p, at[0])))).toBeGreaterThan(8);
+    // It takes all four pings, wherever you are (nobody left to grab you meanwhile).
+    s.hunters = [];
+    run(s, SPEED_HUNT.lasts);
+    expect(h.used).toBe(SPEED_HUNT.pings);
+  });
+});
+
+describe('the barriers on the street', () => {
+  it('stand across every way out, and swing clear of it for gatecrash.exe', () => {
+    newSim(1);
+    for (const d of CITY) {
+      const g = d.grid, shut = roadblocks(d, g), open = roadblocks(d, g, 1);
+      expect(shut).toHaveLength(Object.keys(d.gates).length * 3 + (d.hasSubway ? 1 : 0));
+      shut.forEach((b, i) => {
+        expect(Math.min(Math.abs(b.ax), Math.abs(b.ay))).toBe(0);
+        const o = open[i];
+        // Nearly at a right angle now, on the same post.
+        expect(Math.abs(b.ax * o.ax + b.ay * o.ay)).toBeLessThan(0.2);
+        expect(o.x - o.ax * 0.42).toBeCloseTo(b.x - b.ax * 0.42, 5); expect(o.y - o.ay * 0.42).toBeCloseTo(b.y - b.ay * 0.42, 5);
+      });
+    }
   });
 });
 
