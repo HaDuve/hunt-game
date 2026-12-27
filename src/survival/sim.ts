@@ -2849,6 +2849,9 @@ export function parkedCar(s: SimState, from: Pos): Pos {
   const fronts = g.spots('H').map((h) => g.nearestWalkable(h)).filter((p) => g.walkable({ x: Math.round(p.x), y: Math.round(p.y) }));
   const ring = fronts.filter((p) => blocks(p) >= 1 && blocks(p) <= 2 && g.path(from, p).length > 0);
   if (ring.length) return pick(s, ring);
+  // No home that close (most of Downtown): it stands at the curb of a street that is.
+  const streets = shuffled(s, district(s).streets.filter((p) => blocks(p) >= 1 && blocks(p) <= 2)).find((p) => g.path(from, p).length > 0);
+  if (streets) return streets;
   const near = fronts.filter((p) => dist(p, from) >= 4).sort((a, b) => dist(a, from) - dist(b, from));
   return near[0] ?? g.nearestWalkable(from);
 }
@@ -2997,18 +3000,26 @@ function runIdle(s: SimState) {
 /** Walking with a host to their couch or car (owner, Dec 2026: running ahead of the one showing you the way looked off):
  *  you follow `gap` tiles behind them at their pace, and only hurry when you've dropped more than `catchUp` behind. They
  *  stop and wait for you once you're `wait` tiles back. Once they're standing at the place, you walk right up beside them. */
-export const FOLLOW = { gap: 2, catchUp: 4, wait: 6 };
+export const FOLLOW = { gap: 2, catchUp: 4, wait: 6, beside: 1.5 };
 /** The host waits for you when you've fallen behind (and you're not just taking a moment to finish something). */
 const hostWaits = (s: SimState, n: Npc) => s.escort?.npc === n.id && dist(n.pos, s.runner.pos) > FOLLOW.wait;
+/** The host has stopped at the place. That can be a tile or two short of it: a parked car's door lies within its outline. */
+const hostThere = (s: SimState, host: Npc) => !host.path.length && !!s.escort && dist(host.pos, s.escort.at) <= 2;
+/** You made it to the couch or the car: within `reach` of it, or right beside the host who has stopped there. */
+function arrived(s: SimState, e: Escort, reach: number): boolean {
+  if (dist(s.runner.pos, e.at) <= reach) return true;
+  const host = e.npc !== null ? s.npcs[e.npc] : null;
+  return !!host && hostThere(s, host) && dist(s.runner.pos, host.pos) <= FOLLOW.beside;
+}
 function followHost(s: SimState, host: Npc, own: number, dt: number) {
   const r = s.runner, g = grid(s), d = dist(r.pos, host.pos);
-  const there = !host.path.length && !!s.escort && dist(host.pos, s.escort.at) <= 2;
+  const there = hostThere(s, host);
   // Where they're headed, a few steps on: you're in front of them when you're past them that way (at the start, when
   // the way leads back past you). Then you let them go by.
   const h = host.path[Math.min(3, host.path.length - 1)], hl = h ? dist(h, host.pos) : 0;
   const inFront = !!h && hl > 0 && ((r.pos.x - host.pos.x) * (h.x - host.pos.x) + (r.pos.y - host.pos.y) * (h.y - host.pos.y)) / hl > 0.5;
   // Right behind them, or in their way: stand (finish a step under way) till they move on.
-  if (inFront || d <= (there ? 1.5 : FOLLOW.gap)) { if (r.path.length > 1) r.path = r.path.slice(0, 1); if (r.path.length) walk(s, r, Math.min(own, SPEED.npc), dt); else r.progress = 0; return; }
+  if (inFront || d <= (there ? FOLLOW.beside : FOLLOW.gap)) { if (r.path.length > 1) r.path = r.path.slice(0, 1); if (r.path.length) walk(s, r, Math.min(own, SPEED.npc), dt); else r.progress = 0; return; }
   // Follow their footsteps: a walk to where they stand, re-planned when they've moved on.
   const end = r.path[r.path.length - 1];
   if (!end || dist(end, host.pos) > 1) goTo(g, r, host.pos);
@@ -3025,16 +3036,17 @@ function runRunner(s: SimState, dt: number) {
     const cab = s.t - e.since >= ESCORT_MAX;
     if (cab && e.lift !== undefined && e.npc !== null) { s.npcs[e.npc].pos = { ...e.at }; s.npcs[e.npc].path = []; r.pos = { ...e.at }; }
     else if (cab && e.npc !== null) { const host = s.npcs[e.npc]; host.pos = { ...e.at }; host.path = []; r.pos = { ...e.at }; toast(s, t('🚕 "Too far to walk. The cab is on me."')); }
-    if (e.lift !== undefined && dist(r.pos, e.at) <= 1.5) {
+    if (e.lift !== undefined && arrived(s, e, 1.5)) {
       // At the car: get in and go.
       const driver = e.npc !== null ? s.npcs[e.npc] : undefined;
-      if (driver) { driver.pos = { ...e.at }; driver.path = []; }
+      // Beside you already, they get in from where they stand.
+      if (driver) { if (!hostThere(s, driver)) driver.pos = { ...e.at }; driver.path = []; }
       s.escort = null; r.path = []; r.queue = [];
       if (driver) toast(s, t('🚗 "Hop in."'), driver.pos, { kind: 'npc', id: driver.id }, t('Hop in!'));
       board(s, 'lift', e.lift, (ensureTraffic(s), liftCar(s, e.at)), driver);
       return;
     }
-    if (e.lift === undefined && dist(r.pos, e.at) <= 3) {
+    if (e.lift === undefined && arrived(s, e, 3)) {
       // Both go in through their front door; the house is the building next to it.
       const hc = cellOf(e.at), rows = g.rows;
       const house = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([dx, dy]) => ({ x: hc.x + dx, y: hc.y + dy })).find((c) => rows[c.y]?.[c.x] === '#') ?? hc;

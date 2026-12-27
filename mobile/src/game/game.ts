@@ -115,6 +115,8 @@ export const INTRO_WALK = 7;
 export const BREAKOUT = { walk: 9, gap: 160, cams: 1100, count: 2300, beat: 650, zoom: 1.5, bars: 900, relax: 1400, tips: 5000 };
 /** The 📡 overview's flight out and back in. */
 export const OVERVIEW_MS = 800;
+/** How long the pull-back to a couch, safehouse or car stays out before it flies back in by itself: time to read its two lines. */
+export const BED_LOOK_MS = 2200;
 /** Leaving a district (playtest feedback): pause, pull back, drift toward where you're going, fade to the map.
  *  Owner feedback: the whole trip at 66% of its old length (2.2 s pull-back + 3 s map). */
 export const DEPART_MS = 1450;
@@ -1043,11 +1045,12 @@ export class Game {
     if (j === 'scout' && s.scout) { this.waypoints = []; this.droneAt = this.frameNow; sfx.whoosh(1.4); sfx.buzz([20, 40, 20]); }
     if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; sfx.whoosh(1.2); this.emit(); }
   }
-  /** Continue from the 📡 overview: fly back in, then the clock runs again. */
-  endOverview() {
+  /** Fly back in from the pull-back, then the clock runs again. `tapped`: you continued it yourself. */
+  endOverview(tapped = true) {
     if (!this.overview || this.overview.phase === 'in') return;
     this.overview = { phase: 'in', t0: this.frameNow, kind: this.overview.kind };
-    sfx.sfx('tap'); sfx.whoosh(0.8);
+    if (tapped) sfx.sfx('tap');
+    sfx.whoosh(0.8);
     this.emit();
   }
   toggleLog() { if (this.lvl || this.trade) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.logView = 'log'; this.mapOpen = false; this.emit(); }
@@ -2623,6 +2626,8 @@ export class Game {
       this.ending(now);
     }
     this.catchTick(now);
+    // The couch, safehouse or car pull-back is only a look: it flies back in and you both set off, no tap needed.
+    if (this.overview?.kind === 'bed' && this.overview.phase === 'out' && now - this.overview.t0 >= OVERVIEW_MS + BED_LOOK_MS) this.endOverview(false);
     if (this.overview && this.overview.phase === 'in' && now - this.overview.t0 >= OVERVIEW_MS) { this.overview = null; this.emit(); }
     // A couch or safehouse just offered: pause, pull back and show where it is (playtest feedback).
     if (s.escort && s.escort !== this.escortShown) {
@@ -2786,29 +2791,26 @@ export class Game {
     if (f > 0) {
       const g = grid(s), top = 12 + this.insetTop, bottom = view.h - this.overviewCard;
       // A couch or safehouse frames just you and where you'll sleep, with some street around; 📡 frames the district.
-      let x0 = 0, y0 = 0, x1 = g.CW, y1 = g.CH;
-      const goal = gpsGoal(s);
+      const goal = gpsGoal(s), pts: { x: number; y: number; r: number }[] = [];
       if (o!.kind === 'bed' && goal) {
-        const a = tileToCell(s.runner.pos), c = tileToCell(goal.at), pad = 4;
-        x0 = Math.min(a.x, c.x) - pad; x1 = Math.max(a.x, c.x) + pad; y0 = Math.min(a.y, c.y) - pad; y1 = Math.max(a.y, c.y) + pad;
-        // Whoever you're going with stays in the shot.
-        if (goal.npc !== null) { const h = tileToCell(s.npcs[goal.npc].pos); x0 = Math.min(x0, h.x - pad); x1 = Math.max(x1, h.x + pad); y0 = Math.min(y0, h.y - pad); y1 = Math.max(y1, h.y + pad); }
-        // Shard signals here stay in the shot too (playtest feedback).
-        for (const cl of s.clues) if (cl.d === s.d && cl.known) {
-          const h = tileToCell(cl.hint), R = cl.r / SCALE + 1;
-          x0 = Math.min(x0, h.x - R); x1 = Math.max(x1, h.x + R); y0 = Math.min(y0, h.y - R); y1 = Math.max(y1, h.y + R);
-        }
+        // Whoever you're going with stays in the shot, and so do the shard signals here (playtest feedback).
+        for (const p of [s.runner.pos, goal.at, ...(goal.npc !== null ? [s.npcs[goal.npc].pos] : [])]) pts.push({ ...tileToCell(p), r: 3 });
+        for (const cl of s.clues) if (cl.d === s.d && cl.known) pts.push({ ...tileToCell(cl.hint), r: cl.r / SCALE + 1 });
       }
       const radar = o!.kind === 'radio' && radarFrame(tileToCell(s.runner.pos), huntersHere(s).map((h) => tileToCell(h.pos)), { w: view.w * 0.86, h: (bottom - top) * 0.86 }, b.tw);
-      const cw = x1 - x0, ch = y1 - y0;
-      const fitTw = Math.min(b.tw, (view.w * 0.86) / ((cw + ch) / 2), ((bottom - top) * 0.94) / ((cw + ch) / 4 + 0.6));
-      const fit = { cam: radar ? radar.cam : { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cy: (top + bottom) / 2, tw: radar ? radar.tw : fitTw };
+      // As wide and as tall as it lies on the screen, where the map stands on its corner: across is x - y, down is x + y.
+      if (!pts.length) pts.push({ x: 0, y: 0, r: 0 }, { x: g.CW, y: 0, r: 0 }, { x: 0, y: g.CH, r: 0 }, { x: g.CW, y: g.CH, r: 0 });
+      const lo = (f: (p: { x: number; y: number }) => number) => Math.min(...pts.map((p) => f(p) - p.r * Math.SQRT2)), hi = (f: (p: { x: number; y: number }) => number) => Math.max(...pts.map((p) => f(p) + p.r * Math.SQRT2));
+      const across = (p: { x: number; y: number }) => p.x - p.y, down = (p: { x: number; y: number }) => p.x + p.y;
+      const a0 = lo(across), a1 = hi(across), d0 = lo(down), d1 = hi(down);
+      const fitTw = Math.min(b.tw, (view.w * 0.86) / ((a1 - a0) / 2), ((bottom - top) * 0.94) / ((d1 - d0) / 4 + 0.6));
+      const fit = { cam: radar ? radar.cam : { x: (d0 + d1 + a0 + a1) / 4, y: (d0 + d1 - a0 - a1) / 4 }, cy: (top + bottom) / 2, tw: radar ? radar.tw : fitTw };
       const lerp = (a: number, c: number) => a + (c - a) * f;
       // Zoom on a log scale so the pull-back feels even all the way.
       view.tw = Math.exp(lerp(Math.log(b.tw), Math.log(fit.tw)));
       view.cam = { x: lerp(b.cam.x, fit.cam.x), y: lerp(b.cam.y, fit.cam.y) };
       view.cy = lerp(b.cy, fit.cy);
-      view.wide = o!.kind === 'radio' ? { top, bottom } : null;
+      view.wide = { top, bottom };
     } else { view.wide = null; view.tw = b.tw; view.cam = { ...b.cam }; view.cy = b.cy; }
   }
   /** Where the camera looks with the scout drone up: halfway between it and the ground under it. */
