@@ -77,6 +77,9 @@ export const FOOT = {
   crateA: [0.55, 0.5, 0.85, 0.8],
   crateB: [0.2, 0.6, 0.45, 0.85],
 } as const satisfies Record<string, Box>;
+/** A street bench as people use it (seat.ts), in cells from its cell's corner: the top of its slats, where hips go when you sit and
+ *  lie down, the two places along it (yours first), and where you stand before it. dollhouse/props.ts models it. */
+export const BENCH = { h: 0.15, hip: 0.515, seats: [0.6, 0.4], lie: [0.645, 0.53], front: 0.8 } as const;
 /** The phone booth as it is built: its walls in the cell (both ways, its door on the far one), its floor's height, and the middle of the
  *  receiver on its hook (across, up, in). */
 export const BOOTH = { a: 0.345, b: 0.655, floor: 0.05, hook: [0.6, 0.51, 0.44] } as const;

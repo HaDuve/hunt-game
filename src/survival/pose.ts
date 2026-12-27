@@ -113,7 +113,9 @@ const ask = (prop: Prop): ClipDef => ({
   osc: [['fx', 0.4, 900], ['bx', 0.4, 900, 0.5], ['hy', 0.22, 1100]], oscIn: [0.28, prop ? 0.62 : 0.84],
   prop,
 });
-const SIT: Key = { u: 1, e: 'out', drop: 4.2, hipX: -1.2, ff: 3.4, lean: 0.05, fx: 3.4, fy: 4.2, bx: 2.6, by: 4.4 };
+/** How far the hips drop when somebody sits. */
+export const SIT_DROP = 4.2;
+const SIT: Key = { u: 1, e: 'out', drop: SIT_DROP, hipX: -1.2, ff: 3.4, lean: 0.05, fx: 3.4, fy: 4.2, bx: 2.6, by: 4.4 };
 const SIT_DOWN: Key = { u: 0.45, e: 'in', drop: 1.6, lean: 0.25, fx: 1.6, fy: 4.2, bx: 1, by: 4.6 };
 const SIT_OSC: Osc[] = [['hy', 0.12, 2600], ['lean', 0.02, 3200], ['hx', 0.25, 5200, 1]];
 const sitWith = (k: Partial<Key>, prop: Prop, osc: Osc[], glow = 0): ClipDef => ({
@@ -127,6 +129,8 @@ const BROWSE: ClipDef = {
 /** One stroke of the broom, there and back. */
 export const SWEEP_MS = 1500;
 const LYING: Key = { u: 1, e: 'out', lie: 1, drop: 0, lean: 0, fx: 1.2, fy: 2.2, bx: 2, by: 2.8, ff: 1.6, hy: 0 };
+/** Lying on a bench: hands on your stomach. */
+const BENCHED: Partial<Key> = { lie: 1, lean: 0, fx: 1.9, fy: 4.4, bx: 1.9, by: 4 };
 const DRINK: ClipDef = {
   mode: 'sim', ms: 1300,
   keys: [{ u: 0 }, { u: 0.18, e: 'out', lean: -0.08, hy: -0.2, fx: 1.2, fy: 4 },
@@ -372,6 +376,18 @@ const DEFS: Record<string, ClipDef> = {
     keys: [{ ...LYING, u: 0 }, { u: 0.35, e: 'io', lie: 0, ff: 0, drop: 3.4, lean: 0.4, fx: 3, fy: 6, bx: 2, by: 6 },
       { u: 0.72, e: 'out', drop: 0, lean: -0.12, hy: -0.3, fx: -0.6, fy: -6, bx: 0.6, by: -6, sq: -0.06 }, { u: 1, e: 'io', ...REST, lean: 0, hy: 0, sq: 0 }],
   },
+  /** On a bench (seat.ts): sit down, lie back along it with your legs over the armrest; you sit up again before you stand. */
+  'sleep:bench': {
+    mode: 'idle', ms: 1250, exit: 'wake:bench',
+    keys: [{ u: 0 }, { ...SIT_DOWN, u: 0.2 }, { ...SIT, u: 0.45 }, { u: 1, e: 'io', ...BENCHED }],
+    osc: [['sq', 0.02, 3000], ['hy', 0.1, 3000]],
+  },
+  'wake:bench': {
+    mode: 'real', ms: 1150,
+    keys: [{ ...SIT, ...BENCHED, u: 0 }, { ...SIT, u: 0.45, e: 'io', lie: 0, hy: 0 }, { u: 0.55 }, { u: 0.78, e: 'in', drop: 2.4, lean: 0.4, hipX: -0.4, ff: 1, fx: 3, fy: 4, bx: 2.4, by: 4.4 }, { u: 1, e: 'back', ...REST, drop: 0, lean: 0, hipX: 0, ff: 0 }],
+  },
+  /** Dozing off indoors: still on the seat, arms in your lap, chin on your chest. */
+  nap: sitWith({ lean: 0.12, hx: 0.5, hy: 0.7, fx: 2.8, fy: 4.8, bx: 2.8, by: 4.8 }, Prop.None, []),
   /** Caught (endfilm.ts): both hands up beside the head, open, and they stay there; a breath, a small tremble. */
   surrender: {
     mode: 'idle', ms: 460, exit: 'handsDown',
@@ -390,7 +406,7 @@ export const CLIPS: Record<string, Clip> = Object.fromEntries(Object.entries(DEF
 /** Which clip a sim verb plays (several verbs share one). `spot` picks a variant (a cup at the café). */
 const ALIAS: Record<string, string> = {
   share: 'askFood', bag: 'swap', take: 'swap', couch: 'ask', lift: 'ask', order: 'askCup', leftovers: 'askFood',
-  tap: 'drink', sink: 'drink', dryer: 'search', nap: 'sleep', bed: 'sleep',
+  tap: 'drink', sink: 'drink', dryer: 'search', bed: 'sleep',
   jack: 'tip', pick: 'search', trade: 'ask',
   descend: 'climb',
   // The pieces of a room (decision 223).
