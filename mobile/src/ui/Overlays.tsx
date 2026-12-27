@@ -553,7 +553,8 @@ function TransitMarker({ pts, icon }: { pts: { x: number; y: number }[]; icon: s
     </G>
   );
 }
-/** The 📡 overview card: who's out there, then Continue to fly back in and resume (decision 91). */
+/** The 📡 overview card: who's out there, then Continue to fly back in and resume (decision 91). A couch, safehouse or
+ *  car is only a look (`look`): no button, it flies back in by itself, or at once on a tap. */
 export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: number }) {
   const g = useGameObj();
   const o = useGame((x) => {
@@ -562,15 +563,15 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
     if (x.overview.kind === 'bed' && e) {
       const blocks = Math.max(1, Math.round((Math.abs(e.at.x - s.runner.pos.x) + Math.abs(e.at.y - s.runner.pos.y)) / 24));
       const host = e.npc === null ? null : s.npcs[e.npc];
-      if (e.lift !== undefined) return { icon: '🚗', title: t('{0}\'s car, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Ride to {0} {1}. Get spotted on the way and it\'s off.', CITY[e.lift].icon, CITY[e.lift].name) };
+      if (e.lift !== undefined) return { look: true, icon: '🚗', title: t('{0}\'s car, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Ride to {0} {1}. Get spotted on the way and it\'s off.', CITY[e.lift].icon, CITY[e.lift].name) };
       return e.npc === null
-        ? { icon: '🏠', title: t('Safehouse, {0} block{1} away', blocks, blocks === 1 ? '' : 's'), sub: t('Get there unseen. Spotted, it\'s burned.') }
-        : { icon: '🛋️', title: t('{0}\'s place, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Stay with them. Get spotted and the offer\'s off.') };
+        ? { look: true, icon: '🏠', title: t('Safehouse, {0} block{1} away', blocks, blocks === 1 ? '' : 's'), sub: t('Get there unseen. Spotted, it\'s burned.') }
+        : { look: true, icon: '🛋️', title: t('{0}\'s place, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Stay with them. Get spotted and the offer\'s off.') };
     }
     const hs = huntersHere(s);
     const chasing = hs.filter((h) => h.mode === 'chase').length, searching = hs.filter((h) => h.mode === 'investigate').length;
     return {
-      icon: '📡', title: t('{0} hunter{1} in {2}', hs.length, hs.length === 1 ? '' : 's', CITY[s.d].name),
+      look: false, icon: '📡', title: t('{0} hunter{1} in {2}', hs.length, hs.length === 1 ? '' : 's', CITY[s.d].name),
       sub: [chasing ? t('{0} chasing you', chasing) : '', searching ? t('{0} searching', searching) : '', t('tracked for {0} min', Math.max(0, Math.round(s.revealUntil - s.t)))].filter(Boolean).join(' · '),
     };
   });
@@ -583,11 +584,11 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
             <Icon e={o.icon} size="lg" color={DOLL ? T.amber : T.cyan} />
             <Text accessibilityRole="header" style={[type.title('xl'), { flex: 1 }]}>{o.title}</Text>
-            <View accessible accessibilityLabel={t('Game paused')}><Icon e="pause" size="md" color={T.ink2} /></View>
+            {!o.look && <View accessible accessibilityLabel={t('Game paused')}><Icon e="pause" size="md" color={T.ink2} /></View>}
           </View>
           <Text style={type.meta('md')}>{o.sub}</Text>
         </View>
-        <Btn tier="primary" size="lg" icon="play" onPress={() => g.endOverview()} autoFocus level={2} accessibilityLabel={t('Continue')}>{t('Continue')}</Btn>
+        {!o.look && <Btn tier="primary" size="lg" icon="play" onPress={() => g.endOverview()} autoFocus level={2} accessibilityLabel={t('Continue')}>{t('Continue')}</Btn>}
       </View>
     </Animated.View>
   );
