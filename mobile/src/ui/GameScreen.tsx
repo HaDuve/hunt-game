@@ -25,6 +25,7 @@ import { useInsets } from './insets';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { ControlsCard } from './Controls';
+import { GuideSheet } from './Guide';
 import { CityMark } from './Mark';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
 import { padFamily, readPad } from '../game/pad';
@@ -155,6 +156,7 @@ export function GameScreen() {
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
       <EdgeGlow />
       <BoardSheet maxWidth={Math.min(sheetW, 460)} maxHeight={height} />
+      <GuideSheet insets={ins2} />
       <ControlsCard insets={ins2} />
       <SettingsSheet insets={ins2} />
       <RingPrompt />

@@ -187,6 +187,11 @@ describe('in German (i18n.ts)', () => {
       expect(title.match(ENGLISH)?.[0] ?? null).toBe(null);
       expect(settings.match(ENGLISH)?.[0] ?? null).toBe(null);
       expect(settings).toContain('Sprache');
+      const { GuideSheet } = await import('../src/ui/Guide');
+      g.guideOpen = true;
+      const how = text(renderToStaticMarkup(h(GameContext.Provider, { value: g }, h(GuideSheet, { insets }))));
+      expect(how).toContain('So gewinnst du');
+      expect(how.match(ENGLISH)?.[0] ?? null).toBe(null);
     } finally { g.setLanguage('en'); }
   });
 });

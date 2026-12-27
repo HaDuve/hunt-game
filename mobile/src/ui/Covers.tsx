@@ -21,7 +21,7 @@ import { useGame, useGameObj } from './useGame';
 import { measure, nav, Press } from './focus';
 import { Info, type HintBody } from './hint';
 import { feel } from './feel';
-import { A, C, displayFace, DOLL, DP, font, grad, keycap, leftEdge, mix, panel, r, RAW, sans, shadow, T, tint, TOUCH, type, u, fsz, useViewport, uiScale, wellBox, word } from './theme';
+import { A, C, displayFace, DOLL, DP, font, grad, keycap, leftEdge, mix, panel, r, RAW, sans, shadow, T, tint, TOUCH, type, u, ut, fsz, useViewport, uiScale, wellBox, word } from './theme';
 import { DollScene } from './DollScene';
 import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, CloseBtn, IconBtn, MicroGrid, Pips, SheetHead } from './kit';
@@ -64,7 +64,11 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
         {/* The long-term goal (decision 182): three copies out and the story breaks. Shown from the first run on, so the
             player knows where this ends; New Game+ only wears its crown once the twist has happened. */}
         <Animated.View style={[{ gap: u(6), marginTop: u(10) }, tin(500)]}>
-          <GoalTrack crew={tm.crew} ng={tm.ng} wins={tm.wins} />
+          {/* What it is about, and beside it how it is played. Too narrow for both: the key takes the next line. */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: u(8) }}>
+            <GoalTrack crew={tm.crew} ng={tm.ng} wins={tm.wins} />
+            <GuideKey onPress={() => g.openGuide()} />
+          </View>
           {tm.nem || tm.ng || tm.hard ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(6) }}>
               {tm.hard ? <HardBadge /> : null}
@@ -130,6 +134,14 @@ const TBtn = ({ onPress, icon, word: caption, label }: { onPress: () => void; ic
   </Press>
   <Text aria-hidden numberOfLines={1} style={font('micro', '700', { color: T.ink2 })}>{caption}</Text>
   </View>
+);
+/** Title: opens the how-to-play guide. The icon stands over the word, or before it on a line of its own. */
+const GuideKey = ({ onPress }: { onPress: () => void }) => (
+  <Press accessibilityRole="button" accessibilityLabel={t('How to play')} onPress={(e) => { e?.stopPropagation?.(); onPress(); }}
+    style={(ps) => [{ flexGrow: 1, minWidth: u(98), minHeight: ut(TOUCH), flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'center', columnGap: u(8), rowGap: u(3), flexBasis: 0, paddingHorizontal: u(8), borderRadius: u(r.sm), borderWidth: 1, borderColor: T.lineHi, backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, cursor: 'pointer' } as never, DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed }) : null]}>
+    <Icon e="library" size="lg" color={T.ink} />
+    <Text aria-hidden numberOfLines={1} style={word('sm', '800')}>{t('How to play')}</Text>
+  </Press>
 );
 function Scanlines() {
   return (
