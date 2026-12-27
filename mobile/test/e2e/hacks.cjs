@@ -30,7 +30,7 @@ const [dir, out, W = 390, H = 844] = process.argv.slice(2);
   await G(() => { const g = window.__game; g.toggleUpload(2); });
   await wait(500);
   await p.screenshot({ path: `${out}/${tag}-3-hand.png` });
-  // The upload (decision 270): nothing picked, two picked in order, on its way, and the sheet opened again meanwhile.
+  // The upload (decision 271): nothing picked, two picked in order, on its way, and the sheet opened again meanwhile.
   await G(() => { const g = window.__game, s = g.s; g.closeJokers(); s.draft = null; s.jokers = ['pills', 'coin', 'gloves']; s.buffs = {}; g.openJokers(); });
   await wait(700);
   await p.screenshot({ path: `${out}/${tag}-4-none.png` });

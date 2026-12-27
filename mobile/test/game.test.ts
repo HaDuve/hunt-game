@@ -672,7 +672,7 @@ describe('hud', () => {
 
 });
 
-describe('uploading hacks (decision 270)', () => {
+describe('uploading hacks (decision 271)', () => {
   const sheet = (jokers: string[]) => {
     deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
     g.s.hunters = []; g.s.npcs = []; g.s.ping.next = 1e9; g.s.perks = []; g.s.jokers = jokers as never;
