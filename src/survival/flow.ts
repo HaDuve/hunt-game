@@ -375,7 +375,7 @@ export function fleeMark(s: SimState): (Mark & { npc: number }) | null {
 }
 
 /** How close the inspector is, in the city's words: on the line, in the next carriage, in yours. */
-const inspectorAt = (risk: number) => (risk <= 0.1 ? t('Stay on: inspectors on this line') : risk <= 0.35 ? t('Stay on: inspector next carriage') : t('Stay on: inspector in your carriage'));
+const inspectorAt = (risk: number) => (risk <= 0.1 ? t('Stay on: inspectors on this line') : risk <= 0.35 ? t('Stay on: inspector in the next carriage') : t('Stay on: inspector in your carriage'));
 /** On the metro's loop the mark offers the way out: what the district up there is good for, and what staying on would risk.
  *  The map's title names the stop. A ticket from the machine covers you, and the mark says so in green. */
 export function loopStep(s: SimState): Step | null {

@@ -446,7 +446,7 @@ export const DE: Record<string, string> = {
   "Metro": "U-Bahn",
   "Your ticket holds for this check": "Dein Ticket gilt bei dieser Kontrolle",
   "Stay on: inspectors on this line": "Sitzen bleiben: Kontrolleure unterwegs",
-  "Stay on: inspector next carriage": "Sitzen bleiben: Kontrolle im Nebenwagen",
+  "Stay on: inspector in the next carriage": "Sitzen bleiben: Kontrolle im Nebenwagen",
   "Stay on: inspector in your carriage": "Sitzen bleiben: Kontrolle in deinem Wagen",
   "Go there, then do what its mark says": "Hingehen, dann tun, was die Markierung sagt",
   "Good. Eat, and we go back out.": "Gut. Iss was, und wir ziehen los.",

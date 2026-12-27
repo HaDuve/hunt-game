@@ -201,7 +201,7 @@ describe('the metro runs in a circle', () => {
     expect(s.travel?.loop).toBeTruthy();
     for (let i = 0; i < 400 && s.travel && !s.travel.loop!.caught && !s.travel.loop!.off && shown.length < 4; i++) {
       const k = loopRisk(s)!;
-      if (k !== shown[shown.length - 1]) { shown.push(k); expect(loopStep(s)!.loss).toBe(`Stay on: ${k <= 0.1 ? 'inspectors on this line' : k <= 0.35 ? 'inspector next carriage' : 'inspector in your carriage'}`); }
+      if (k !== shown[shown.length - 1]) { shown.push(k); expect(loopStep(s)!.loss).toBe(`Stay on: ${k <= 0.1 ? 'inspectors on this line' : k <= 0.35 ? 'inspector in the next carriage' : 'inspector in your carriage'}`); }
       tick(s, 0.25);
     }
     expect(shown).toEqual(LOOP.risk.slice(0, shown.length));

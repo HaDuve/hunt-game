@@ -319,7 +319,7 @@ const MAP_W = 720;
 /** The drawing's size in a sheet of at most maxWidth×maxHeight design points. */
 export const mapFrame = (maxWidth: number, maxHeight: number) => (beside(maxWidth, maxHeight) ? cityFrame(Math.min(MAP_W, maxWidth - 16 - SIDE_W), maxHeight - MAP_HEAD - 10) : cityFrame(Math.min(MAP_W, maxWidth - 16), maxHeight - MAP_REST));
 /** A low, wide screen (a phone on its side): the drawing stands on the left at full height, what goes under it on the right. */
-const beside = (maxWidth: number, maxHeight: number) => maxHeight < SHORT && maxWidth > 640, SIDE_W = 260;
+const beside = (maxWidth: number, maxHeight: number) => maxHeight < SHORT && maxWidth > 640, SIDE_W = 320;
 /** The city map: roads, metro, the shard signals you've heard of (their search area to scale), the exit; during a trip a
  *  vehicle runs along its route. The drawing is cropped to the districts of this run, and the strip under it, always the same
  *  height, says what's in the district you point at: nothing floats over the map and nothing moves when you mark a spot. */
