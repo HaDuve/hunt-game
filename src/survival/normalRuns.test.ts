@@ -3,14 +3,15 @@ import { playRun } from './bot';
 import type { SimState } from './sim';
 
 // The normal game must not change by accident. These bot runs were recorded when rooms got opening hours, pieces, staff and furnished front areas (decision 223) and phone booths were used from their door (233), on top of rarer favours and acts that cost hearts (219, 222), and again when everyone got 10% faster (235) and when
-// rooms got guests, staff who stay in them and furniture you walk around (246), and when hacks got an upload (272):
+// rooms got guests, staff who stay in them and furniture you walk around (246), when hacks got an upload (272), and when a
+// lift's car came to stand one or two blocks away (273, seeds 1 and 4):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
-  [1, 1, 'timeout', 2640, 4009483988, 125, 141, 1, 8],
+  [1, 1, 'timeout', 2640, 2384894366, 110, 52, 1, 8],
   [2, 1, 'timeout', 2640, 2453081067, 90, 55, 0, 4],
   [3, 1, 'timeout', 2640, 1260927225, 100, 171, 2, 9],
-  [4, 1, 'caught', 1485, 389394074, 168, 212, 1, 5],
+  [4, 1, 'timeout', 2640, 4292223182, 67, 79, 2, 7],
   [5, 1, 'timeout', 2640, 508785463, 92, 15, 1, 6],
   [6, 1, 'caught', 614, 2868862865, 51, 37, 0, 1],
   [7, 4, 'caught', 3080, 1926398896, 41, 20, 1, 9],
