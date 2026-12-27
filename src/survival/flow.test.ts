@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { setLang } from './i18n';
 import { caughtStep, chatNow, flowOf, leaveMark, loopStep, markOf, takeStep, talkMark, type Thing } from './flow';
 import { CITY } from './city';
-import { boardStage, checkStage, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
+import { boardStage, checkStage, hackPool, useJoker, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
 import { BOSS } from './ranks';
 import { type Pos, dist } from './world';
 
@@ -228,6 +228,42 @@ describe('the metro runs in a circle', () => {
     for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
     expect(s.ticket).toBe(false); expect(s.leads).toMatchObject([{ d: to, why: 'the ticket machine logged your trip' }]);
     expect(s.onboard?.thrown).toBeUndefined();
+  });
+  describe('ticket.exe: a ticket for 4 hours', () => {
+    const forge = (s: SimState) => { s.jokers = ['ticket']; useJoker(s, 0); return s; };
+    /** On a trip no hack runs, so there it was forged as you got on. */
+    const held = (s: SimState) => { s.buffs = { ticket: s.t + 240 }; return s; };
+    it('opens the barrier: no crime, and the pill says how long it lasts', () => {
+      const s = calm(9), x = at(s, 'S', 'subway'), n = s.npcs.find((q) => !q.staff)!; s.hunters = []; s.ping.next = 1e9; s.t = 13 * 60;
+      Object.assign(n, { pos: { x: s.runner.pos.x + 1, y: s.runner.pos.y }, path: [], idleUntil: 1e9 });
+      expect(markOf(s, x)!.step.seen).toBe('crime');
+      forge(s);
+      expect(markOf(s, x)!.step).toMatchObject({ seen: 'neutral', loss: '', notes: [{ icon: 'ticket', text: 'Your ticket holds for 4h' }] });
+      s.t += 100;
+      expect(markOf(s, x)!.step.notes).toEqual([{ icon: 'ticket', text: 'Your ticket holds for 2h 20m' }]);
+      takeStep(s, x); for (let i = 0; i < 200 && !s.travel; i++) tick(s, 0.1);
+      expect(s.travel?.loop).toBeTruthy(); expect(s.crimeAt).toBeUndefined();
+    });
+    it('covers every ride until it runs out, and says so a whole leg ahead; then the inspectors start far off', () => {
+      const s = held(aboard(9)), ends = s.buffs!.ticket!;
+      let warned = 0;
+      for (let i = 0; i < 4000 && s.travel && !warned; i++) { if (loopRisk(s)) warned = s.t; else tick(s, 0.25); }
+      expect(s.travel!.loop!.passed).toBeGreaterThan(15); expect(s.travel!.loop!.caught).toBeFalsy();
+      // The next check comes when the train stops, after the ticket's last minute; there is a leg left to get off.
+      expect(warned).toBeLessThanOrEqual(ends); expect(s.travel!.arrive).toBeGreaterThanOrEqual(ends); expect(s.travel!.arrive - warned).toBeGreaterThan(LOOP.leg - 1);
+      expect(loopStep(s)!.loss).toBe('Stay on: inspectors on this line'); expect(loopRisk(s)).toBe(LOOP.risk[0]);
+    });
+    it('no machine sold it: nobody learns where you got off, and a found ticket stays in your pocket', () => {
+      const s = held(aboard(9)); s.ticket = true; s.travel!.loop!.trace = undefined;
+      expect(loopStep(s)!.loss).toBe('');
+      getOff(s); for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
+      expect(s.travel).toBeNull(); expect(s.leads).toEqual([]); expect(s.ticket).toBe(true); expect(stopsCarried(s)).toBe(0);
+    });
+    it('is never handed to somebody with a pass, and never wasted by them', () => {
+      const s = calm(9); expect(hackPool(s)).toContain('ticket');
+      s.perks = ['transit']; expect(hackPool(s)).not.toContain('ticket');
+      forge(s); expect(s.jokers).toEqual(['ticket']); expect(s.buffs?.ticket).toBeUndefined();
+    });
   });
   it('the next stops are the ones the train really makes, in order', () => {
     const s = aboard(9), said = stopsAhead(s), seen: number[] = [];

@@ -441,8 +441,9 @@ export type Runner = Mover & {
 export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos;
   /** Riding the metro's loop (decision 209): the stations in order, how many you have passed, and how it ends: you get
    *  off (`off`) or are thrown out (`caught`) at `to`. `trace`: someone saw you go down. `carried`: stops from earlier rides
-   *  that still count; `boarded`: the check on the first leg is done. */
-  loop?: { order: number[]; i: number; passed: number; start: number; carried?: number; boarded?: boolean; off?: boolean; caught?: boolean; trace?: { delay: number; why: string } } };
+   *  that still count; `boarded`: the check on the first leg is done.
+   *  `free`: stops passed with a ticket, which nobody holds against you. */
+  loop?: { order: number[]; i: number; passed: number; free?: number; start: number; carried?: number; boarded?: boolean; off?: boolean; caught?: boolean; trace?: { delay: number; why: string } } };
 /** Your ride on screen (owner QA, Dec 2026: "make vans, cars and metros actually animate drive their way to their goal,
  *  with real pathfinding and enter and leave animations"; traffic.ts RIDE): stepping in (or down the metro stairs), being
  *  driven along the streets in your vehicle, stepping out (or up the stairs). `to`: the district you're leaving for, null
@@ -1970,7 +1971,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   s.talk = null; s.flow = null;
   s.travel = loop ? { mode, from: s.d, to: loop.order[0], depart: s.t, arrive: s.t + LOOP.leg, at: stationOf(loop.order[0]), loop } : { mode, from: s.d, to, depart: s.t, arrive, at };
   s.walkers = []; s.traffic = null; s.onboard = null;
-  if (loop) { toast(s, s.perks.includes('transit') ? t('🚇 The cloned pass opens the barrier. The trains run in a circle.') : t('🚇 You jump the barrier. The trains run in a circle.')); return; }
+  if (loop) { toast(s, s.perks.includes('transit') ? t('🚇 The cloned pass opens the barrier. The trains run in a circle.') : forgedLeft(s) ? t('🚇 Your ticket opens the barrier. The trains run in a circle.') : t('🚇 You jump the barrier. The trains run in a circle.')); return; }
   const how = { walk: t('🚶 You head out on foot'), lift: t('🚗 You ride along'), subway: t('🚇 You jump the barrier'), van: t('📦 You hide between parcels') }[mode];
   toast(s, t('{0} to {1}…', how, dest.name));
 }
@@ -1995,15 +1996,22 @@ export function stopsAhead(s: SimState): number[] {
 const stationOf = (d: number) => CITY[d].grid.nearestWalkable(CITY[d].grid.spots('S')[0]);
 /** Stops from earlier rides that the inspectors still remember: one is forgotten for each game hour off the trains. */
 export const stopsCarried = (s: SimState): number => (s.stops ? Math.max(0, s.stops.n - Math.floor((s.t - s.stops.at) / 60)) : 0);
-/** A found ticket or the Cloned pass: no inspector can touch you. */
-const covered = (s: SimState) => !!s.ticket || s.perks.includes('transit');
+/** Game minutes left on the ticket that ticket.exe forged, 0 without one. */
+export const forgedLeft = (s: SimState) => (buffOn(s, 'ticket') ? s.buffs!.ticket! - s.t : 0);
+/** No jumping the barrier: the Cloned pass opens it, and so does a forged ticket. */
+export const barrierOpen = (s: SimState) => s.perks.includes('transit') || forgedLeft(s) > 0;
+/** A found ticket, a forged one that still runs `mins` from now or the Cloned pass: no inspector can touch you. */
+const covered = (s: SimState, mins = 0) => !!s.ticket || s.perks.includes('transit') || forgedLeft(s) > mins;
 const stageOf = (stops: number) => Math.min(stops, LOOP.risk.length) - 1;
+/** The stops of this ride that count against you: not those you had a ticket for, so they start far off when it runs out. */
+export const stopsSeen = (l: NonNullable<Travel['loop']>): number => l.passed - (l.free ?? 0);
 /** How close the inspectors are if you stay on past the next station: an index into LOOP.risk (0 off the metro). */
-export const checkStage = (s: SimState): number => { const l = s.travel?.loop; return l ? stageOf((l.carried ?? 0) + l.passed + 1) : 0; };
+export const checkStage = (s: SimState): number => { const l = s.travel?.loop; return l ? stageOf((l.carried ?? 0) + stopsSeen(l) + 1) : 0; };
 /** The same for getting on right now, or null while nobody remembers you (or a ticket or pass covers you). */
 export const boardStage = (s: SimState): number | null => { const n = stopsCarried(s); return n && !covered(s) ? stageOf(n) : null; };
-/** The chance staying on past the next station gets you caught, or null off the metro. */
-export const loopRisk = (s: SimState): number | null => (s.travel?.loop ? covered(s) ? 0 : LOOP.risk[checkStage(s)] : null);
+/** The chance staying on past the next station gets you caught, or null off the metro. A ticket that runs out before the train is there
+ *  doesn't cover that check, and the mark says so a whole leg ahead. */
+export const loopRisk = (s: SimState): number | null => (s.travel?.loop ? covered(s, s.travel.arrive - s.t) ? 0 : LOOP.risk[checkStage(s)] : null);
 /** An inspector comes through: caught, and you're out at the next station. */
 function ticketCheck(s: SimState, risk: number) {
   if (rand(s) >= risk) return;
@@ -2026,7 +2034,9 @@ export function getOff(s: SimState) {
 /** The train pulls out again with you on board: a ticket check may get you, and then you're out at the next station. */
 function rideOn(s: SimState) {
   const tr = s.travel!, l = tr.loop!;
-  ticketCheck(s, loopRisk(s)!);
+  const risk = loopRisk(s)!;
+  ticketCheck(s, risk);
+  if (!risk) l.free = (l.free ?? 0) + 1;
   l.passed++; l.i = (l.i + 1) % l.order.length;
   tr.from = tr.to; tr.to = l.order[l.i]; tr.at = stationOf(tr.to);
   tr.depart = s.t; tr.arrive = s.t + LOOP.leg;
@@ -2169,10 +2179,11 @@ function arrive(s: SimState) {
   (s.leftAt ??= {})[s.d] = s.t;
   s.d = tr.to;
   if (tr.loop) {
-    s.stops = { n: Math.min(LOOP.risk.length, (tr.loop.carried ?? 0) + tr.loop.passed + 1), at: s.t };
+    s.stops = { n: Math.min(LOOP.risk.length, (tr.loop.carried ?? 0) + stopsSeen(tr.loop) + (covered(s) ? 0 : 1)), at: s.t };
     if (tr.loop.trace) s.leads.push({ d: tr.to, at: tr.at, knownAt: s.t + tr.loop.trace.delay, why: tr.loop.trace.why });
     // The machine sold you a way past every check until the doors open, and it remembers where it took you.
-    if (s.ticket) { s.ticket = false; s.leads.push({ d: tr.to, at: tr.at, knownAt: s.t + TRACE_DELAY.transitLog, why: t('the ticket machine logged your trip') }); }
+    // A forged one keeps it in your pocket: no machine sold that, so none remembers it.
+    if (s.ticket && !forgedLeft(s)) { s.ticket = false; s.leads.push({ d: tr.to, at: tr.at, knownAt: s.t + TRACE_DELAY.transitLog, why: t('the ticket machine logged your trip') }); }
     note(s, 'move', t('{0} to {1}', t('Took the metro'), CITY[tr.to].name));
   }
   if (!tr.loop || tr.loop.start !== tr.to) { bump(s, 'travel'); if (tr.mode === 'subway' || tr.mode === 'van') countFeat(s, 'rides'); }
@@ -2691,8 +2702,8 @@ function finishInner(s: SimState, a: Action) {
         toast(s, r.clues >= CLUES ? doorLead(s) === 'found' ? t('💾 Key decrypted! The backdoor in {0} {1}.', CITY[s.exit.d].name, doorWhen(s)) : t('💾 Key decrypted! The backdoor is somewhere in {0}. It {1}.', CITY[s.exit.d].name, doorWhen(s)) : t('💾 Key shard {0}/{1} recovered. Decrypting… {2}%', r.clues, CLUES, Math.round((r.clues / CLUES) * 100)));
         // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 184).
         // A full deck gets the offer too: the new hack replaces an old one, or you skip it (decision 215).
-        const k = Math.pow(LUCK_STEP, luck(s)), first = drawJokers(JOKERS.filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
-        s.draft = [...first, ...drawJokers(JOKERS.filter((j) => !first.includes(j)), 2, k, () => rand(s))];
+        const k = Math.pow(LUCK_STEP, luck(s)), first = drawJokers(hackPool(s).filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
+        s.draft = [...first, ...drawJokers(hackPool(s).filter((j) => !first.includes(j)), 2, k, () => rand(s))];
         toast(s, t('{0} Pick a {1}!', CAT.joker.emoji, CAT.joker.one));
       }
     }
@@ -2812,7 +2823,7 @@ function finishInner(s: SimState, a: Action) {
     }
     if (a.verb === 'picklock') pickLock(s, a.at);
     if (a.verb === 'go') {
-      if (a.spot === 'subway') { if (!s.perks.includes('transit')) crime(s, 30, N_('jumping the metro barrier')); board(s, 'subway', loopOrder(s)[0], null); }
+      if (a.spot === 'subway') { if (!barrierOpen(s)) crime(s, 30, N_('jumping the metro barrier')); board(s, 'subway', loopOrder(s)[0], null); }
       if (a.spot === 'gate') depart(s, 'walk', a.dest!, undefined, gateAt(s.d, a.at)?.lane ?? 1);
       if (a.spot === 'van') { if (!s.perks.includes('transit')) crime(s, 30, N_('sneaking into a van')); board(s, 'van', pick(s, CITY.filter((c) => c.id !== s.d)).id, bayVan(s, a.at)); }
     }
@@ -3749,7 +3760,7 @@ export const actsOdd = (s: SimState) => sprinting(s) || outOfCharacter(s);
 /** ⚡ Speed hacker: a hack you don't hold yet lands on your deck, if there is room. */
 function quickHack(s: SimState) {
   if (deckFull(s)) return;
-  const j = drawJokers(JOKERS.filter((x) => !s.jokers.includes(x)), 1, Math.pow(LUCK_STEP, luck(s)), () => rand(s))[0];
+  const j = drawJokers(hackPool(s).filter((x) => !s.jokers.includes(x)), 1, Math.pow(LUCK_STEP, luck(s)), () => rand(s))[0];
   if (j) { s.jokers.push(j); toast(s, t('⚡ Speed hacker: {0} {1} is on your deck.', JOKER_INFO[j].icon, JOKER_INFO[j].name)); }
 }
 /** Alibi chip: once a day the hunter who is about to chase you believes your story, and walks on. */
@@ -4322,6 +4333,8 @@ function runJokerLive(s: SimState) {
 export const jokerRunning = (s: SimState, j: Joker) => s.jokerLive?.[j] !== undefined;
 /** Burner phone: minutes until this joker can be played again (0 = ready). Counts the rest of a running effect too. */
 export const jokerWait = (s: SimState, j: Joker) => Math.max(0, Math.ceil((s.jokerReady?.[j] ?? 0) - s.t));
+/** The hacks a run hands out: no forged ticket for somebody with a pass, or in a city without trains. */
+export const hackPool = (s: SimState): Joker[] => JOKERS.filter((j) => j !== 'ticket' || (!s.perks.includes('transit') && metroRing().length > 1));
 /** Leave the draft: no new hack, the deck stays as it is. */
 export function skipDraft(s: SimState) { s.draft = null; }
 /** Hunters flash.exe would blind here and now, and locals gift.exe would reach. */
@@ -4337,6 +4350,8 @@ function uselessNow(s: SimState, j: Joker): string | null {
   if (j === 'blackout' && !blackoutWorks(s)) return t('🌑 The sun is up: no lights to kill. You keep it.');
   if (j === 'gift' && !giftable(s).length) return t('🎁 Nobody nearby to send a song to. You keep it.');
   if (j === 'jacket' && gear) return t('🧥 In any colour it\'s still hacker gear. Swap clothes first.');
+  if (j === 'ticket' && s.perks.includes('transit')) return t('🚇 Your Cloned pass opens every barrier already. You keep it.');
+  if (j === 'ticket' && metroRing().length < 2) return t('🚇 No trains run in this city. You keep it.');
   if (j === 'mask' && gear) return t('👁 No use in hacker gear: put on a disguise first.');
   return null;
 }
@@ -4485,6 +4500,7 @@ function playNewJoker(s: SimState, j: Joker) {
     case 'jacket': s.knownLook = null; toast(s, t('🧥 Your clothes shift colour: the description they have is useless.')); break;
     case 'mask': toast(s, t('👁 facejam.exe on. Cameras and eyes slide off you.')); break;
     case 'scout': launchScout(s); break;
+    case 'ticket': toast(s, t('🚇 ticket.exe forges a day ticket. Every barrier opens for you.')); break;
     case 'coldtrail':
       s.wanted = 0; s.calmSince = s.t;
       for (const h of huntersHere(s)) { h.suspicion = 0; h.tail = undefined; }
@@ -4606,7 +4622,7 @@ export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
     if (s.knownLook && s.knownLook === r.look) { s.knownLook = null; text = t('🧥 A clean jacket. The description they have is useless now.'); }
     else { earn(s, 'tape', at); text = t('📼 A corp data tape. Worth knowing.'); }
   } else if (tier === 2) {
-    if (s.jokers.length < handSize(s)) { const j = drawJokers(JOKERS, 1, Math.pow(LUCK_STEP, luck(s)), () => rpgRand(rp))[0]; s.jokers.push(j); text = t('{0} {1} {2}, still on its stick.', CAT.joker.emoji, JOKER_INFO[j].icon, JOKER_INFO[j].name); }
+    if (s.jokers.length < handSize(s)) { const j = drawJokers(hackPool(s), 1, Math.pow(LUCK_STEP, luck(s)), () => rpgRand(rp))[0]; s.jokers.push(j); text = t('{0} {1} {2}, still on its stick.', CAT.joker.emoji, JOKER_INFO[j].icon, JOKER_INFO[j].name); }
     else { earn(s, 'sell', at); text = t('{0} A {1}, but your {2} is full.', CAT.joker.emoji, CAT.joker.one, DECK.one); }
   } else {
     rp.picks++; rp.boost = (rp.boost ?? 0) + 1;
@@ -4769,7 +4785,7 @@ function runRewards(s: SimState, dt: number) {
   if (day > rp.contractDay) {
     if (rp.contractDay > 0) earn(s, 'dawn', undefined, 'dawn');
     if (rp.contractDay > 0 && implant(s, 'cortex') && s.jokers.length < handSize(s)) {
-      const j = drawJokers(JOKERS.filter((x) => !s.jokers.includes(x)), 1, Math.pow(LUCK_STEP, luck(s)), () => rpgRand(rp))[0];
+      const j = drawJokers(hackPool(s).filter((x) => !s.jokers.includes(x)), 1, Math.pow(LUCK_STEP, luck(s)), () => rpgRand(rp))[0];
       if (j) { s.jokers.push(j); toast(s, t('🧮 Cortex RAM compiled {0} {1} overnight.', JOKER_INFO[j].icon, JOKER_INFO[j].name)); }
     }
     dealContracts(s, day);

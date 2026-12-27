@@ -39,6 +39,7 @@ export const HACK_LOOK: Record<Joker, HackLook> = {
   mask: { on: 'you', mark: 'red and cyan glitch blocks flicker round your face', color: '#ff315c' },
   coldtrail: { on: 'you', mark: 'a ring of frost spreads and snow falls', color: '#bfefff' },
   scout: { on: 'world', mark: 'your drone in the air, a mint ring on the ground under it', color: '#2fe0b8' },
+  ticket: { on: 'you', mark: 'a blue ticket flutters by your shoulder, a clip taken out of it', color: '#4f8dff' },
   gloves: { on: 'world', mark: 'ladders glow orange; chalk dust falls off your hands', color: '#ff8a2a' },
   dronejam: { on: 'you', mark: 'a violet crackle of static over your head', color: '#b06cff' },
   springs: { on: 'you', mark: 'lime footprints glow where you step; chevrons bounce under your feet', color: '#b6ff3d' },
@@ -267,6 +268,15 @@ export function drawHacks(v: HackView, s: SimState) {
         ctx.fillRect(x - w / 2, y - hh / 2, w, hh); ctx.strokeRect(x - w / 2, y - hh / 2, w, hh);
         ctx.fillStyle = '#1a1400'; ctx.font = `900 ${Math.max(5, 4.6 * sc)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(t('PRESS'), x, y + 0.3 * sc);
+        break;
+      }
+      case 'ticket': { // A blue ticket flutters by your shoulder, a clip taken out of it.
+        ctx.save();
+        ctx.globalAlpha = k; ctx.translate(p.x - 13 * sc, p.y - 32 * sc + Math.sin(now / 340) * 2 * sc); ctx.rotate(0.22 * Math.sin(now / 420) - 0.2);
+        ctx.fillStyle = c; ctx.strokeStyle = '#0b1a3d'; ctx.lineWidth = 1 * sc;
+        ctx.beginPath(); ctx.moveTo(-6 * sc, -3.5 * sc); ctx.lineTo(6 * sc, -3.5 * sc); ctx.lineTo(6 * sc, 3.5 * sc); ctx.lineTo(-6 * sc, 3.5 * sc); ctx.arc(-6 * sc, 0, 1.5 * sc, Math.PI / 2, -Math.PI / 2, true); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff4dc'; ctx.fillRect(-1 * sc, -2 * sc, 5 * sc, 1.2 * sc); ctx.fillRect(-1 * sc, 0.6 * sc, 3.4 * sc, 1.2 * sc);
+        ctx.restore();
         break;
       }
       case 'coffee': { // Steam rises off you.

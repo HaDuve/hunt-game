@@ -32,7 +32,7 @@ export const HOLD: readonly [number, number][] = [[0.4, 0.46], [-0.4, 0.46], [0.
 /** Cells a held toy is pulled toward the camera. */
 const NEAR = 2.6;
 /** Which shoulder each toy likes; with several hacks on, whoever comes second takes the first free place. */
-const LIKES: Partial<Record<Toy, 0 | 1>> = { lens: 1, shard: 0, heart: 0, radio: 1, pill: 1, coin: 1, bubble: 0, card: 1, cup: 0, shirt: 1, mask: 1, nodrone: 0, glove: 0, bin: 0, gift: 1, can: 0, bulb: 0, house: 1, sack: 0, tape: 0 };
+const LIKES: Partial<Record<Toy, 0 | 1>> = { lens: 1, shard: 0, heart: 0, radio: 1, pill: 1, coin: 1, bubble: 0, card: 1, ticket: 0, cup: 0, shirt: 1, mask: 1, nodrone: 0, glove: 0, bin: 0, gift: 1, can: 0, bulb: 0, house: 1, sack: 0, tape: 0 };
 
 /** Fill the list with every running hack. Returns how dark the city should go (0..1, the blackout) and the white-out (flashbang). */
 export function hackToys(L: FxList, v: HackStage, s: SimState): { dim: number; white: number } {
@@ -101,6 +101,7 @@ export function hackToys(L: FxList, v: HackStage, s: SimState): { dim: number; w
         break;
       }
       case 'badge': hold('card', c, k, 1.35); break;
+      case 'ticket': hold('ticket', c, k, 1.45, 0.3 * Math.sin(now / 460)); break; // It flutters like paper.
       case 'coffee': { // A cup to go, steaming.
         const [px, py, z] = hold('cup', c, k, 1.35); for (let i = 0; i < 3; i++) { const u = loop(1900, i / 3); L.bit('curl', px + (rnd(i, 2) - 0.5) * 0.06, py, z + 0.2 + u * 0.24, 0.06 + 0.03 * u, c, k * 0.85 * Math.sin(u * Math.PI), 0.3 * Math.sin(now / 400 + i * 2), 0.8, 0.15); }
         break;

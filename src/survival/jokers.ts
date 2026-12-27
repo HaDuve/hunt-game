@@ -27,7 +27,7 @@ export type Joker =
   // Social.
   | 'silver' | 'gift' | 'badge' | 'coffee'
   // Hiding.
-  | 'jacket' | 'mask' | 'coldtrail' | 'scout'
+  | 'jacket' | 'mask' | 'coldtrail' | 'scout' | 'ticket'
   // Parkour.
   | 'gloves' | 'dronejam' | 'springs'
   // Level-ups.
@@ -65,6 +65,7 @@ export const JOKER_DEFS: Record<Joker, JokerDef> = localize({
   coldtrail: { icon: '🧊', name: JOKER_NAME.coldtrail, short: 'Wanted stars gone', text: 'Every wanted star drops, and every hunter here forgets any suspicion of you.', group: 'hide', tag: 'ghost', rarity: 2 },
   // 30 real seconds: 120 game minutes at 1× (the drone flies at normal speed only; jokers.test.ts checks it against MIN_PER_SEC).
   scout: { icon: '🚁', name: JOKER_NAME.scout, short: 'Look around by drone', text: 'You sit down, 20% harder to spot, and fly a drone over the streets for 30 seconds.', group: 'hide', tag: 'tech', rarity: 1, mins: 120 },
+  ticket: { icon: '🚇', name: JOKER_NAME.ticket, short: 'Ride the metro freely', text: 'For 4 h a forged ticket opens every metro barrier, and no inspector can catch you.', group: 'hide', tag: 'ghost', rarity: 0, mins: 240 },
 
   gloves: { icon: '🧤', name: JOKER_NAME.gloves, short: 'Climb five times as fast', text: 'For 3 h you climb ladders five times as fast.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
   dronejam: { icon: '🛸', name: JOKER_NAME.dronejam, short: 'No drones on the roofs', text: 'For 3 h roof heat stays at zero: no drone comes for you up there.', group: 'parkour', tag: 'tech', rarity: 1, mins: 180 },

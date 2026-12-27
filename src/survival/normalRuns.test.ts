@@ -6,7 +6,7 @@ import type { SimState } from './sim';
 // rooms got guests, staff who stay in them and furniture you walk around (246), when hacks got an upload (272), and when a
 // lift's car came to stand one or two blocks away (273, seeds 1 and 4), and
 // when the metro became a ring whose legs always take their 12 minutes (278, seeds 1, 2 and 7, the ones that ride it), and when
-// rumours could be about the backdoor (284, seeds 3, 4 and 7):
+// rumours could be about the backdoor (284, seeds 3, 4 and 7), and when ticket.exe joined the hacks (288, seed 11):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
@@ -17,7 +17,7 @@ const RECORDED: [seed: number, days: number, result: string, t: number, rng: num
   [5, 1, 'timeout', 2640, 508785463, 92, 15, 1, 6],
   [6, 1, 'caught', 614, 2868862865, 51, 37, 0, 1],
   [7, 4, 'caught', 6177, 156030162, 72, 15, 2, 14],
-  [11, 4, 'caught', 3416, 2483386276, 110, 124, 1, 8],
+  [11, 4, 'caught', 4140, 2576717967, 157, 120, 2, 11],
 ];
 
 describe('normal runs', () => {
