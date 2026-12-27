@@ -46,8 +46,11 @@ export const kindOf = (cell: string, block?: string): PlaceKind => (block === 'k
 /** A piece: what you do at it, where it stands (cell units: x0, y0, x1, y1, and its height in storeys) and where the back
  *  room rule leaves it: `self` still works in a closed room with nobody in it. `turned`: its box is measured along the way to
  *  the street (see `turn`), so it can stand in the front area by the door. `seat`: the point you use it from (measured
- *  as its box is), when that is not simply the nearest free tile. */
-export type Piece = { verbs: readonly SpotVerb[]; box: readonly [number, number, number, number, number]; self?: boolean; turned?: boolean; seat?: readonly [number, number] };
+ *  as its box is), when that is not simply the nearest free tile. `sit`: what you sit on there. */
+export type Piece = { verbs: readonly SpotVerb[]; box: readonly [number, number, number, number, number]; self?: boolean; turned?: boolean; seat?: readonly [number, number]; sit?: Sit };
+/** A place to sit as it is built (cells; `hip`, `from` and `face` measured as the piece's box is): where your hips go, how high it is, the way
+ *  you look, and the free floor you sit down from. You use the piece from there, so you never walk through the seat to get onto it (seat.ts). */
+export type Sit = { hip: readonly [number, number]; h: number; face: readonly [number, number]; from: readonly [number, number] };
 export type Box = readonly [number, number, number, number];
 /** A room and the front area before it are one space, two cells long: u runs from the back wall (0) through the front area
  *  (1 to 2) out to the street, v across it from the tall wall (0) to the low one (1). `f` is the way the door faces. */
@@ -68,8 +71,8 @@ export const PIECES: Record<PieceId, Piece> = {
   bars: { verbs: ['snack'], box: [0.1, 0.62, 0.34, 0.86, 0.45], self: true },
   tickets: { verbs: ['ticket'], box: [1.14, 0.07, 1.36, 0.24, 1.1], self: true, turned: true },
   cabinet: { verbs: ['play'], box: [1.14, 0.07, 1.34, 0.24, 1.1], self: true, turned: true },
-  stool: { verbs: ['sit', 'order', 'leftovers'], box: [0.26, 0.42, 0.42, 0.6, 0.5] },
-  window: { verbs: ['watch'], box: [1.6, 0.08, 1.92, 0.32, 0.8], turned: true, seat: [1.69, 0.19] },
+  stool: { verbs: ['sit', 'order', 'leftovers'], box: [0.26, 0.42, 0.42, 0.6, 0.5], sit: { hip: [0.34, 0.51], h: 0.16, face: [0, 1], from: [0.34, 0.67] } },
+  window: { verbs: ['watch'], box: [1.6, 0.08, 1.92, 0.32, 0.8], turned: true, sit: { hip: [1.69, 0.19], h: 0.1, face: [1, 0], from: [1.69, 0.35] } },
   oven: { verbs: ['bread'], box: [0.7, 0.58, 0.96, 0.92, 0.9] },
   trays: { verbs: ['trays'], box: [1.16, 0.08, 1.78, 0.26, 0.6], turned: true },
   jacket: { verbs: ['jacket'], box: [1.6, 0.1, 1.78, 0.28, 1.45], turned: true },
@@ -77,9 +80,9 @@ export const PIECES: Record<PieceId, Piece> = {
   restroom: { verbs: ['restroom'], box: [0.66, 0.04, 0.92, 0.1, 1.6], self: true },
   machine: { verbs: ['dryer'], box: [0.1, 0.08, 0.27, 0.25, 0.9], self: true },
   sink: { verbs: ['sink'], box: [0.05, 0.38, 0.18, 0.58, 0.75], self: true },
-  bench: { verbs: ['sit', 'nap'], box: [1.14, 0.08, 1.64, 0.26, 0.5], self: true, turned: true, seat: [1.44, 0.19] },
-  table: { verbs: ['sit', 'nap'], box: [0.45, 0.4, 0.85, 0.62, 0.6], self: true },
-  backrow: { verbs: ['crowd'], box: [1.64, 0.1, 1.9, 0.64, 0.6], turned: true, seat: [1.81, 0.56] },
+  bench: { verbs: ['sit', 'nap'], box: [1.14, 0.08, 1.64, 0.26, 0.5], self: true, turned: true, sit: { hip: [1.44, 0.17], h: 0.12, face: [0, 1], from: [1.44, 0.35] } },
+  table: { verbs: ['sit', 'nap'], box: [0.45, 0.4, 0.85, 0.62, 0.6], self: true, sit: { hip: [0.35, 0.51], h: 0.14, face: [1, 0], from: [0.35, 0.67] } },
+  backrow: { verbs: ['crowd'], box: [1.64, 0.1, 1.9, 0.64, 0.6], turned: true, sit: { hip: [1.82, 0.55], h: 0.09, face: [-1, 0], from: [1.8, 0.7] } },
   papers: { verbs: ['news'], box: [1.16, 0.06, 1.46, 0.2, 1], self: true, turned: true },
   board: { verbs: ['news'], box: [0.16, 0.04, 0.42, 0.13, 1], self: true, turned: true },
   lectern: { verbs: ['jack'], box: [0.22, 0.68, 0.38, 0.86, 0.8], self: true, turned: true },
@@ -90,12 +93,32 @@ export const PIECES: Record<PieceId, Piece> = {
   soup: { verbs: ['soup'], box: [0.6, 0.3, 0.9, 0.5, 0.9] },
   water: { verbs: ['sink'], box: [1.14, 0.08, 1.36, 0.24, 0.9], self: true, turned: true },
 };
+/** The shelter's beds (cells): where each starts across the room, where they end, half their width, how high you lie, and how far in a pillow is. */
+export const BEDS_AT = [0.12, 0.42, 0.72] as const, BED = { foot: 0.55, half: 0.09, h: 0.1, pillow: 0.17 } as const;
+/** The middle of the bed you get in the shelter at cell column `x`: the one with the teal blanket, which `blanket` (dollhouse/rooms.ts) lays over you. */
+export const yourBed = (x: number) => BEDS_AT[(3 - (x % 3)) % 3] + BED.half;
+/** Where you stand to use a piece of the room whose cell has column `x` (cells from its corner), or null: the nearest free tile will do. */
+export function pieceFrom(id: PieceId, f: Facing, x: number): readonly [number, number] | null {
+  if (id === 'beds') return [BED.foot + 0.12, yourBed(x)];
+  const { seat, sit, turned } = PIECES[id], q = sit?.from ?? seat;
+  return q ? (turned ? turn(q[0], q[1], f) : q) : null;
+}
+/** The seat of a piece on the map, in the room at cell (`x`, `y`): see `Sit`. */
+export function sitOf(id: PieceId, f: Facing, x: number, y: number): { hip: { x: number; y: number }; front: { x: number; y: number }; yaw: number; h: number } | null {
+  const { sit, turned } = PIECES[id];
+  if (!sit) return null;
+  const at = ([u, v]: readonly [number, number]) => { const [a, b] = turned ? turn(u, v, f) : [u, v]; return { x: x + a, y: y + b }; };
+  const hip = at(sit.hip), to = at([sit.hip[0] + sit.face[0], sit.hip[1] + sit.face[1]]);
+  return { hip, front: at(sit.from), yaw: Math.atan2(to.y - hip.y, to.x - hip.x), h: sit.h };
+}
 /** The alarm panel on the tall wall by the street door: its middle, `y` in cells up. */
 export const ALARM_PANEL = { u: 1.88, v: 0.06, y: 0.3 };
 /** The window by the street. */
 const PANE: Box = [1.93, 0.06, 1.97, 0.36];
 /** What a guest does: dance, listen to a lecture, sit over a cup or with a book, sit, or stand at a shelf or a machine. */
 export type GuestAct = 'dance' | 'listen' | 'cup' | 'read' | 'sit' | 'browse';
+/** How high guests sit for what they do (cells); the others stand. */
+export const GUEST_SEAT: Partial<Record<GuestAct, number>> = { cup: 0.14, listen: 0.08, sit: 0.12, read: 0.1 };
 /** Where a guest is: along the way to the street like the front area, or (`cell`) in the room's own plain cell units like its
  *  furniture. `to`: the point they look at, in the same units. */
 export type GuestSpot = readonly [number, number, GuestAct, { cell?: boolean; to: readonly [number, number] }?];

@@ -1,7 +1,7 @@
 // Street furniture, each in a cell's own frame: x east, y up, z south, 0..1 is one cell; a person is 0.55 tall.
 // Every object keeps the footprint and height of the one it replaces (render.ts), so hit shapes, hiding and paths still fit.
 import { blend } from '../neon';
-import { BOOTH, hash } from '../props';
+import { BOOTH, TERRACE, hash, terraceAt } from '../props';
 import { Clay, type Paint, type V3 } from './clay';
 import { PAL } from './look';
 import { SLOT } from './people';
@@ -128,8 +128,10 @@ export function clothesBin(k: Clay, x: number, y: number) {
 /** A terrace corner. People stand in the middle of the cell, so everything sits behind them. One in five is a noodle cart instead of
  *  a table; under a street lamp the table goes without its parasol. */
 export function terrace(k: Clay, low: Clay, x: number, y: number, lit: boolean) {
-  if (hash(x, y, 808) < 0.22 && !lit) k.at([-0.18, 0, -0.2], () => cart(k, hash(x, y, 809)));
-  else k.at([-0.21, 0, -0.21], () => parasol(k, k, x, y, lit));
+  const { cart: noodles, stools } = terraceAt(x, y);
+  if (noodles && !lit) k.at([-0.18, 0, -0.2], () => cart(k, hash(x, y, 809)));
+  else k.at([TERRACE.at - 0.5, 0, TERRACE.at - 0.5], () => parasol(k, x, y, lit));
+  stools.forEach((s, i) => stool(k, s.u, s.w, [PAL.clay, PAL.teal, PAL.amber][i]));
   if (hash(x, y, 810) < 0.4) planter(low, 0.88, 0.12, 1.2, hash(x, y, 811));
 }
 /** Noodle cart: two pots under a striped roof, a counter with bowls, paper lanterns, one wheel each side. */
@@ -147,13 +149,13 @@ function cart(k: Clay, seed: number) {
     for (const u of [-0.17, 0.17]) { k.lathe(u, 0.2, [[0.018, 0.43], [0.038, 0.45], [0.042, 0.475], [0.036, 0.5], [0.018, 0.515], [0, 0.52]], { c: '#e8743c', glow: '#ff9a4a', foot: 1 }, 9); }
   });
 }
-/** Café table: striped parasol above head height, bistro table, two stools, a cup and a cake. */
-function parasol(k: Clay, low: Clay, x: number, y: number, bare = false) {
+/** Café table: striped parasol above head height, bistro table, a cup and a cake. */
+function parasol(k: Clay, x: number, y: number, bare = false) {
   const pick = [[PAL.clay, PAL.cream], [PAL.teal, PAL.cream], ['#e3a23a', PAL.cream], ['#8a5a9c', PAL.cream]][Math.floor(hash(x, y, 5) * 4)], m = 0.5, iron = metal(PAL.plum, { hi: 0.4 });
   k.lathe(m, m, [[0.085, 0], [0.085, 0.02], [0.03, 0.035], [0.016, 0.05]], iron, 9); k.can(m, 0.03, m, 0.012, bare ? 0.2 : 0.7, { c: PAL.woodLight, foot: 0.8 }, 6);
   k.lathe(m, m, [[0.02, 0.215], [0.135, 0.225], [0.14, 0.232], [0.14, 0.242], [0.132, 0.248], [0, 0.248]], { c: PAL.woodLight, hi: 0.25, foot: 0.8 }, 14);
   // Two in ten are furled, so a row of tables never repeats itself.
-  const kind = hash(x, y, 807), spin = Math.floor(kind * 4) * Math.PI / 2;
+  const kind = hash(x, y, 807);
   if (bare) k.can(m - 0.05, 0.248, m, 0.014, 0.075, { c: PAL.teal }, 7);
   else if (kind < 0.22) k.lathe(m, m, [[0.016, 0.36], [0.05, 0.4], [0.062, 0.46], [0.045, 0.6], [0.018, 0.72], [0, 0.76]], { c: pick[0], foot: 0.7, hi: 0 }, 8);
   else {
@@ -167,7 +169,6 @@ function parasol(k: Clay, low: Clay, x: number, y: number, bare = false) {
   }
   k.ball(m, 0.725, m, 0.018, 0.022, 0.018, { c: PAL.amber }, 6, 5);
   }
-  for (const [u, w, c] of [[-0.2, 0.12, PAL.teal], [0.2, 0.16, PAL.clay], [0.02, -0.22, PAL.amber]].slice(0, kind > 0.6 ? 3 : 2) as [number, number, string][]) stool(low, m + u * Math.cos(spin) - w * Math.sin(spin), m + u * Math.sin(spin) + w * Math.cos(spin), c);
   if (kind > 0.45) k.at([0.54, 0.248, 0.47], () => { k.box(-0.05, 0, -0.035, 0.05, 0.006, 0.035, { c: PAL.steelLight, r: 0.002 }); k.at([0, 0.005, -0.035], () => k.box(-0.05, 0, -0.004, 0.05, 0.065, 0.003, { c: PAL.ink, r: 0.002, glow: '#0e4a55' }), [-0.3, 0, 0]); }, [0, 0.5, 0]);
   cup(k, 0.44, 0.248, 0.57); k.lathe(0.57, 0.56, [[0.035, 0.248], [0.036, 0.254], [0, 0.254]], { c: PAL.cream }, 9); k.box(0.553, 0.254, 0.545, 0.587, 0.28, 0.575, { c: '#8a4b3c', top: '#f3b6c4', r: 0.004 });
 }

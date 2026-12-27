@@ -6,7 +6,7 @@ import { Clay, type Paint, type V3 } from './clay';
 import { PAL } from './look';
 import { icon } from './signs';
 import { front3, wholeRoom } from './fronts';
-import { ALARM_PANEL, type Facing, PLACES, type PieceId, type PlaceKind, boxOf, turnBox } from '../places';
+import { ALARM_PANEL, BED, BEDS_AT, type Facing, PLACES, type PieceId, type PlaceKind, boxOf, turnBox } from '../places';
 import { stool } from './props';
 import { type Theme, arcadeRoom, barRoom, courtRoom, themeOf, ticketRoom } from './trades';
 
@@ -117,15 +117,13 @@ const MODEL: Partial<Record<PieceId, (k: Clay, lit: Lit, glows: Glows) => void>>
   machine: (k, _l, g) => k.box(0.1, 0.262, 0.236, 0.27, 0.28, 0.262, g(PAL.mint, PAL.mint)),
   computer: (k, lit) => { k.box(0.64, 0.13, 0.055, 0.9, 0.15, 0.18, lit(PAL.woodLight, 0.55)); for (const x of [0.65, 0.875]) k.box(x, 0, 0.07, x + 0.02, 0.13, 0.17, lit(PAL.woodDark, 0.6)); screen3(k, 0.77, 0.17, 0.1, 0.14, 0.1, PAL.cyan); k.box(0.71, 0.15, 0.125, 0.83, 0.157, 0.165, lit(PAL.plumMid, 0.5)); },
   records: (k, lit, g) => { for (let i = 0; i < 2; i++) { k.box(0.65 + i * 0.125, 0, 0.055, 0.765 + i * 0.125, 0.32, 0.17, lit(PAL.steel, 0.5, { r: 0.008 })); for (let r = 0; r < 3; r++) k.box(0.68 + i * 0.125, 0.06 + r * 0.095, 0.17, 0.735 + i * 0.125, 0.08 + r * 0.095, 0.178, g(PAL.amber, PAL.amber)); } },
-  table: (k, _l, g) => k.box(0.46, 0.146, 0.618, 0.84, 0.156, 0.626, g(PAL.bulb, PAL.amber)),
+  table: (k, _l, g) => { stool(k, 0.35, 0.51, PAL.teal, 0.13, blend(PAL.teal, '#000000', 0.6)); k.box(0.46, 0.146, 0.618, 0.84, 0.156, 0.626, g(PAL.bulb, PAL.amber)); },
   beds: (k, _l, g) => { for (const z of [0.13, 0.43, 0.73]) k.box(0.1, 0.175, z, 0.12, 0.19, z + 0.16, g(PAL.bulb, PAL.amber)); },
   clothes: (k, lit) => { for (let i = 0; i < 9; i++) k.ball(0.2 + (i % 3) * 0.075, 0.05 + (i > 5 ? 0.06 : 0), 0.3 + Math.floor(i / 3) * 0.13, 0.08, 0.05, 0.075, lit([PAL.clay, PAL.teal, PAL.amber, '#8a5a9c', '#d98aa8', PAL.cream][i % 6], 0.35), 9, 6); },
   soup: (k, _l, g) => { for (let i = 0; i < 3; i++) k.ball(0.72 + (i % 2) * 0.015, 0.27 + i * 0.035, 0.39, 0.02 - i * 0.004, 0.014, 0.02 - i * 0.004, g('#fff4de', '#c89a5a'), 7, 5); k.box(0.61, 0.14, 0.503, 0.89, 0.152, 0.511, g(PAL.bulb, PAL.amber)); },
 };
-/** The shelter's beds: where each starts across the room, where they end, and the blanket colours, which change with the room. */
-const BEDS_AT = [0.12, 0.42, 0.72], BED = { foot: 0.55, half: 0.09 }, BLANKETS = [PAL.teal, PAL.clay, '#8a5a9c'];
-/** The middle of the bed you get in the shelter at cell column `x`: the one with the teal blanket, which `blanket` lays over you. */
-export const yourBed = (x: number) => BEDS_AT[(3 - (x % 3)) % 3] + BED.half;
+/** The blanket colours of the shelter's beds (places.ts BEDS_AT), which change with the room. */
+const BLANKETS = [PAL.teal, PAL.clay, '#8a5a9c'];
 /** A blanket over somebody: rises from the chest over the knees and hangs down both sides, its cream edge turned back. Origin: the head end of the bed, on the floor. */
 export function blanket(k: Clay) {
   const lit: Lit = (c, q = 0.58, o = {}) => ({ c, glow: blend(blend(c, PAL.room, 0.35), '#000000', q), r: 0.02, hi: 0.3, foot: 0.72, ...o }), w = BED.half + 0.006;

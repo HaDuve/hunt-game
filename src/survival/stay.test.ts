@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { fleeMark, stayMark } from './flow';
 import { CITY } from './city';
-import { yourBed } from './dollhouse/rooms';
+import { yourBed } from './places';
 import { SIGHT, dimBox, roomBox } from './sight';
 import { CALL, CLOSED, LIMIT, acrossStreet, alarmLeft, doorstep, eyesAt, grid, newSim, roomIn, runnerHidden, shelterBed, type SimState } from './sim';
 
