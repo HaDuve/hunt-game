@@ -1,7 +1,7 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { HUNTER_KITS } from './cast';
-import { Appearance, type Favours, FEATS, type FeatStat, PERKS, PerkKey, RunSetup, Trait, hunterName, newCorps, newPerson, randomLook, rngOf, stranger } from './meta';
+import { Appearance, type Favours, FEATS, type FeatStat, PERKS, PerkKey, RunSetup, Trait, hardcore, hunterName, newCorps, newPerson, randomLook, rngOf, stranger } from './meta';
 import { ALLOWED, BOSS, ELITE_RANK, HABITS, LINES, ROOKIE, SKILLS, SKILL_K, type CorpSkill, rankName, type Habit, type Rank, type Reads, bossOrder, fill, kitFor, topHabit } from './ranks';
 import { NIGHT, faceOf, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { type District, STARTER, buildCity } from './city';
@@ -1051,7 +1051,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.used = {};
   s.talk = null;
   s.ping = { next: s.t + PING.every, warned: false, last: null, decoy: null };
-  s.jokers = [pick(s, START_JOKERS)];
+  s.jokers = hardcore(s) ? [] : [pick(s, START_JOKERS)];
   s.jokerReady = {};
   s.jokerLive = {};
   s.fedUntil = 0;
@@ -2738,6 +2738,7 @@ function finishInner(s: SimState, a: Action) {
         // The whole key always points at the door: you never end up with nowhere to look.
         if (r.clues >= CLUES && doorLead(s) !== 'found') { if (doorLead(s) === 'signal') narrow(s.exit); s.exit.known = true; }
         toast(s, r.clues >= CLUES ? doorLead(s) === 'found' ? t('💾 Key decrypted! The backdoor in {0} {1}.', CITY[s.exit.d].name, doorWhen(s)) : t('💾 Key decrypted! The backdoor is somewhere in {0}. It {1}.', CITY[s.exit.d].name, doorWhen(s)) : t('💾 Key shard {0}/{1} recovered. Decrypting… {2}%', r.clues, CLUES, Math.round((r.clues / CLUES) * 100)));
+        if (hardcore(s)) return;
         // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 184).
         // A full deck gets the offer too: the new hack replaces an old one, or you skip it (decision 215).
         const k = Math.pow(LUCK_STEP, luck(s)), pool = hacksOnOffer(s), first = drawJokers(pool.filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
@@ -4146,7 +4147,7 @@ function runDoor(s: SimState) {
 }
 /** Could a jack-in here still lay a false trail (`exit.trail`)? You know the door, it is in another district, and the
  *  lockdown has not begun. */
-export const canTrail = (s: SimState) => !!s.rpg && !s.rpg.lockdown && doorLead(s) === 'found' && s.exit.d !== s.d && s.exit.trail !== s.d;
+export const canTrail = (s: SimState) => !!s.rpg && !hardcore(s) && !s.rpg.lockdown && doorLead(s) === 'found' && s.exit.d !== s.d && s.exit.trail !== s.d;
 /** Shut in: a speedhunt is on, and no gatecrash.exe opens the way. */
 export const shutIn = (s: SimState) => roadsShut(s) && !buffOn(s, 'gatecrash');
 /** Why you can't leave, at most every half hour. */
@@ -4704,11 +4705,12 @@ export function sees(s: SimState): { has(k: number): boolean } {
 export const LOOT = { bin: 0.25, clothes: 0.3 };
 const LOOT_TEXT = ['🥤', '🧥', CAT.joker.emoji, '💎'];
 /** Roll a find and hand it over: common tops up your lowest need, rare wipes the hunters' description of you, epic is a
- *  joker, legendary a skill pick that offers epic or better. `min` is the lowest tier it can be. */
+ *  joker, legendary a skill pick that offers epic or better. `min` is the lowest tier it can be. Hardcore: only ever food,
+ *  water or energy. */
 export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
   const rp = s.rpg, r = s.runner;
   if (!rp) return 0;
-  const tier = rollRarity(s, implant(s, 'midas') ? (Math.max(1, min) as Rarity) : min);
+  const tier = hardcore(s) ? 0 : rollRarity(s, implant(s, 'midas') ? (Math.max(1, min) as Rarity) : min);
   rp.stats.loot[tier]++;
   let text: string;
   if (tier === 0) {
@@ -4740,7 +4742,7 @@ function maybeLoot(s: SimState, chance: number) {
 export const JACK = { ping: 6, rumour: 0.5, steps: 3 };
 function jackIn(s: SimState, at: Pos, step: number) {
   const rp = s.rpg;
-  if (!rp) return;
+  if (!rp || hardcore(s)) return;
   if (step === 1) {
     const c = rpgRand(rp) < JACK.rumour && leadsLeft(s) ? hearRumour(s) : null;
     toast(s, c?.door ? t('📟 The box leaks a way out: the 🚪 backdoor is {0}.', whereRumour(s, c)) : c ? t('📟 The box leaks a 📶 shard signal {0}.', c.d === s.d ? t('right here') : t('in {0}', CITY[c.d].name)) : t('📟 You are in. The good stuff sits deeper.'));
@@ -4760,6 +4762,7 @@ export const dealt = (s: SimState) => (s.rpg?.deals?.[s.d] ?? -1) >= dayOf(s.t);
 function pickFixers(s: SimState) {
   const rp = s.rpg!;
   rp.fixers = {};
+  if (hardcore(s)) return;
   for (const [d, ps] of s.people.entries()) {
     const pool = ps.filter((n) => n && n.role === 'local' && !n.staff && !n.contact && !n.informant);
     if (!pool.length) continue;
@@ -4836,7 +4839,7 @@ export function leaveTrade(s: SimState) { if (s.trade && !s.trade.prize) s.trade
 export const ELITE = { reach: 3, blind: 4.5, cone: 1.25, hold: 24, alarm: 20 };
 function pickElite(s: SimState) {
   const rp = s.rpg;
-  if (!rp || !s.hunters.length) return;
+  if (!rp || !s.hunters.length || hardcore(s)) return;
   for (const h of s.hunters) h.card = false;
   // An elite carries it (owner QA, Dec 2026): your nemesis if they hold the rank, else one of the elites.
   const elites = s.hunters.filter((h) => rankOf(h) === ELITE_RANK);
@@ -4889,7 +4892,8 @@ function runRewards(s: SimState, dt: number) {
     pickElite(s);
   }
   if (!rp.lockdown && exitOpen(s)) {
-    rp.lockdown = true; rp.picks++;
+    rp.lockdown = true;
+    if (!hardcore(s)) rp.picks++;
     let moved = 0;
     const to = s.exit.trail ?? s.exit.d;
     for (let i = 0; i < LOCKDOWN.hunters; i++) {

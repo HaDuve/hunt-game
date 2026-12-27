@@ -50,7 +50,7 @@ export function CorpBoard({ slim }: { slim?: boolean }) {
 /** A speedhunt is on: which ping, and how long the roads stay shut, or who it is after once you know. Red until you know that
  *  it is after somebody else. Nothing while none is on. */
 export function SpeedRow() {
-  const g = useGameObj(), h = useGame((x) => speedhunt(x.s));
+  const g = useGameObj(), h = useGame((x) => (x.hard ? null : speedhunt(x.s)));
   if (!h) return null;
   const hot = h.tone === T.danger, ink = hot ? RAW.white : T.ink;
   return (
@@ -63,7 +63,7 @@ export function SpeedRow() {
     </Info>
   );
 }
-const starNext = (g: ReturnType<typeof useGameObj>) => !!g.shown()?.step.preview?.star;
+const starNext = (g: ReturnType<typeof useGameObj>) => !g.hard && !!g.shown()?.step.preview?.star;
 export function Hud() {
   const stars = useGame((g) => g.s.wanted > 0 || starNext(g)), { width } = useViewport(), tight = stars && width < 400;
   return (

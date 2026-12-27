@@ -3,7 +3,7 @@
 // calls in at the moments that pay. It keeps its own dice (`rpg.rng`), so none of this reshuffles a run's seed.
 import type { Hunter, Need, SimState } from './sim';
 import { type Joker, JOKER_DEFS, JOKER_FX, buffOn } from './jokers';
-import type { FeatStat, PerkKey } from './meta';
+import { hardcore, type FeatStat, type PerkKey } from './meta';
 import { SKILL_NAME } from './names';
 import type { Pos } from './world';
 import { t, localize } from './i18n';
@@ -288,7 +288,7 @@ export function xpWorth(s: SimState, src?: XpSrc): number {
  *  what was paid. */
 export function gainXp(s: SimState, base: number, at?: Pos, text?: string, kind: RpgFx['kind'] = 'xp', extra: Partial<RpgFx> = {}): number {
   const rp = s.rpg;
-  if (!rp || s.result) return 0;
+  if (!rp || s.result || hardcore(s)) return 0;
   const src = extra.src as XpSrc | undefined;
   const v = Math.round(base * xpWorth(s, src) * (buffOn(s, 'focus') ? JOKER_FX.focus.xp : 1) * (1 + skill(s, 'cache')) * (implant(s, 'midas') ? IMPLANT_FX.midas.xp : 1));
   if (src && MUNDANE.includes(src)) {
@@ -392,7 +392,7 @@ export const offerText = (s: SimState, o: Offer) => {
 /** Staying in character banks minutes toward the streak; anything odd, or a chase, drops it to ×1. */
 export function runCover(s: SimState, dt: number, ctx: { ooc: boolean; chased: boolean; paused: boolean }) {
   const rp = s.rpg;
-  if (!rp) return;
+  if (!rp || hardcore(s)) return;
   settleLevel(s);
   const before = coverMult(s);
   if (ctx.ooc || ctx.chased) {
@@ -454,6 +454,7 @@ export function dealContracts(s: SimState, day: number) {
   rp.contractDay = day; rp.bonusPaid = false;
   const pool = (Object.keys(CONTRACTS) as ContractKey[]);
   rp.contracts = [];
+  if (hardcore(s)) return;
   const tierOf = Math.min(2, day - 1);
   while (rp.contracts.length < CONTRACTS_PER_DAY && pool.length) {
     const key = pool.splice(Math.floor(rpgRand(rp) * pool.length), 1)[0];
