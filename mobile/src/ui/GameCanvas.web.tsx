@@ -16,7 +16,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
   const ref = useRef<HTMLCanvasElement | null>(null);
   const ref3 = useRef<HTMLCanvasElement | null>(null);
   // Mouse controls (QA round 7): left click walks there, holding the left button walks toward the cursor for as long as it
-  // is held, right click does what the mark on screen says. A finger (and a pen) keeps the tap: one press moves or uses.
+  // is held, right click does what the mark on screen says, and so does a double left click on a person or an object. A finger (and a pen) keeps the tap: one press moves or uses.
   const mouse = useRef<{ on: boolean; x: number; y: number; at: number; held: boolean; timer: ReturnType<typeof setInterval> | null }>({ on: false, x: 0, y: 0, at: 0, held: false, timer: null });
   const lastKind = useRef<string>('');
   const skip = useCallback(() => lastKind.current === 'mouse', []);
@@ -66,7 +66,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
     if (ev.button !== 0) return;
     endHold();
     ref.current.setPointerCapture?.(ev.pointerId);
-    g.tap(p.x, p.y, 'move');
+    g.tap(p.x, p.y, 'move', ev.timeStamp);
     const m = mouse.current;
     Object.assign(m, { on: true, ...p, at: performance.now(), held: false });
     // Still down after MOUSE_HOLD.holdMs: steer at the cursor until the button comes up.

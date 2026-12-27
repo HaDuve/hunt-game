@@ -26,7 +26,7 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
   mouse: { icon: 'mouse', name: 'Mouse', binds: [
     { by: 'Left-click', icons: ['walk'], does: 'Walk there' },
     { by: 'Hold left button', icons: ['walk'], does: 'Walk toward the cursor' },
-    { by: 'Double-click', icons: ['shoe'], does: 'Sprint there' },
+    { by: 'Double-click', icons: ['shoe', 'hand'], does: 'Sprint there, or act on people and things' },
     { by: 'Right-click', icons: ['hand'], does: 'Do what the mark says' },
   ] },
   tap: { icon: 'tap', name: 'Touch', binds: [
@@ -84,7 +84,7 @@ function Row({ b, wide, fam, lit }: { b: Bind; wide: boolean; fam: PadFamily; li
           : <Text style={font('xs', '800', { color: lit ? T.amberInk : T.ink, ...monoFace('800'), paddingHorizontal: u(5), paddingVertical: u(2), borderRadius: u(r.xs), borderWidth: 1, borderColor: DOLL ? DP.ink : T.lineHi, ...(DOLL ? { boxShadow: `inset 0 1px 0 ${A.cream(0.3)}, 0 2px 0 ${DP.ink}` } as object : null), backgroundColor: lit ? T.amber : T.wellHi, overflow: 'hidden' })}>{b.by}</Text>}
       </View>
       <View style={{ flexDirection: 'row', gap: u(4) }}>{b.icons.map((e, i) => <Icon key={i} e={e} size="md" color={T.ink} />)}</View>
-      <Text style={[type.body('sm'), { flexShrink: 1 }]} numberOfLines={2}>{b.does}</Text>
+      <Text style={[type.body('sm'), { flexShrink: 1 }]}>{b.does}</Text>
     </View>
   );
 }
