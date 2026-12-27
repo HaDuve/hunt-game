@@ -139,7 +139,7 @@ export class Presenter {
     this.bubbles = []; this.saysLater.clear();
   }
   /** A hunter just spotted you: the alert bar, a sting and a buzz. No flash: for that moment the picture is the hunter's.
-   *  Again within SPOT_COOLDOWN_MS none of it repeats: the red edges of the chase (render.ts) say it alone. */
+   *  Again within SPOT_COOLDOWN_MS none of it repeats: the red flash around the hunter (game.ts `spotlight`) says it alone. */
   spotted() {
     if (this.signAt !== null && this.now - this.signAt < SPOT_COOLDOWN_MS) return;
     this.signAt = this.now;
