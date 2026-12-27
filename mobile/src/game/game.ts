@@ -8,7 +8,7 @@ import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src
 import { FILM, endFilm, filmFocus, filmMe } from '../../../src/survival/endfilm';
 import { artOn, drawGlyph, drawLabel, labelWidth } from '../../../src/survival/icons';
 import { STAIR_SECS, stairCell, stairShot, stairWalk } from '../../../src/survival/stairs';
-import { RIDE } from '../../../src/survival/traffic';
+import { RIDE, VEH } from '../../../src/survival/traffic';
 import { dollhouse } from '../../../src/survival/dollhouse/look';
 import { nightK } from '../../../src/survival/night';
 import * as float from '../../../src/survival/dollhouse/bubbles';
@@ -29,7 +29,7 @@ import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
-  CLUES, JACK, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
+  CLUES, JACK, MOVE_VERBS, inDanger, traversal, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, passerBy, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, loopPace, liftable, liftHolds, outOfCharacter,
@@ -190,8 +190,9 @@ export const HIT_PAD = { tap: 12, hover: 3 };
 const FINGER = 22;
 /** The mouse chooses by distance (owner, Dec 2026): of what you can use, the thing nearest to where the cursor lands on the
  *  ground. `around`: things out of your own reach count too when they are this close to it (tiles). `floor`: how far off a
- *  spot that is the ground itself counts while the cursor is on it, so a thing standing right there comes first. */
-export const MOUSE_PICK = { around: 8, floor: 1.5 };
+ *  spot that is the ground itself counts while the cursor is on it, so a thing standing right there comes first.
+ *  `rest`: a mouse that moved less than this (px) since you used something is not pointing at it again. */
+export const MOUSE_PICK = { around: 8, floor: 1.5, rest: 8 };
 /** How fast the right stick, pushed all the way, scrolls a menu (points a second); a light push is slower. */
 const SCROLL_PX_S = 1500;
 /** What a press on the city means: a finger's tap moves or uses (whatever is under it); a mouse's left click only moves,
@@ -227,6 +228,13 @@ const PART_REACH = 4;
 const WALKER_REACH = 6;
 /** Which of two things equally near comes first. Your part is last: a sidewalk is everywhere, and a door on it is not. */
 const ACT_RANK: Record<string, number> = { clue: 0, hunter: 0, bin: 1, npc: 2, rival: 9, part: 10, walker: 11 };
+/** Right in front of you (owner, Dec 2026: the first rule of the action button). `reach`: tiles from you to its edge;
+ *  `cos`: how squarely you face it (0.6: within 53 degrees); `on`: this near you stand on it, whichever way you look.
+ *  `turn`: tiles of walking that settle which way you face; `keep`: how much better another thing must be to take over. */
+export const FRONT = { reach: 3, cos: 0.6, on: 0.3, turn: 1.5, keep: 1 };
+/** Grass is only the ground: any object in reach comes before lying down on it (owner, Dec 2026). */
+const isGrass = (x: Thing) => x.kind === 'spot' && x.spot === 'park';
+const isObject = (x: Thing) => x.kind === 'spot' && OBJECT_SPOTS.has(x.spot);
 /** To keep the mark from hopping with every step, a thing takes it over only once it is this many tiles nearer. */
 export const ACT_HOLD = 2;
 /** The next step on the same thing ignores taps for this long, so a double tap never takes two. */
@@ -676,8 +684,11 @@ export class Game {
     for (const o of objs) { const d = groundGap(o, c) * SCALE; if (d <= MOUSE_PICK.around) add(this.spotThing({ p: o.p, spot: o.spot, obj: o }), d); }
     const floor = this.floorThing(tile);
     if (floor && this.floorInReach(floor)) { out.delete(thingKey(floor)); add(floor, MOUSE_PICK.floor, true); }
+    // Grass gives way to any object by the cursor, and what you just used to everything else.
+    const byObject = [...out.values()].some((q) => q.d <= MOUSE_PICK.around && isObject(q.x) && !this.justUsed(q.x) && markOf(s, q.x));
+    const late = (x: Thing) => (this.justUsed(x) ? 2 : byObject && isGrass(x) ? 1 : 0);
     const goal = gpsGoal(s), gd = goal && !goal.live ? gap(goal.at) : Infinity;
-    for (const q of [...out.values()].sort((a, b) => a.d - b.d)) {
+    for (const q of [...out.values()].sort((a, b) => late(a.x) - late(b.x) || a.d - b.d)) {
       if (gd < q.d) break;
       const m = this.markOn(q.x);
       if (m) return { ...m, ...(q.floor ? { hover: true } : { near: true }) };
@@ -687,7 +698,7 @@ export class Game {
   /** What you can point at from where you are (QA, Dec 2026: the object itself, not its tile): the street's props, ladders
    *  and the dead drops in sight from the street; your own roof's gear (ladder tops, cables) up there. */
   objectsHere(): HitObj[] {
-    const s = this.s, R = roofs(s), up = onRoof(s), room = this.roomHere();
+    const s = this.s, room = this.roomHere();
     // Indoors, only the room's own furniture (decision 223).
     if (room) {
       const list = roomObjects(spotsNear(s, centre(room))[0]?.spot ?? '', placeAt(district(s), room)!, room.x, room.y, doorFacing(grid(s).rows, room.x, room.y) ?? [1, 0]);
@@ -695,7 +706,11 @@ export class Game {
       for (const q of bagSpots(s)) if (this.inOwnRoom(q.bag)) list.push(bagObject(q.bag));
       return list;
     }
-    const list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
+    return this.outdoorObjects();
+  }
+  /** The street's objects, or your roof's: also what stands beside a doorway while you are in it. */
+  private outdoorObjects(): HitObj[] {
+    const s = this.s, R = roofs(s), up = onRoof(s), list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
     if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); }
     return list;
   }
@@ -710,7 +725,7 @@ export class Game {
   /** The outline a glowing spot gets: its object's own shape, or null for the floor (a cell outline). */
   private shapeOf(ref: ObjRef | undefined): { x: number; y: number }[][] | undefined {
     if (!ref) return undefined;
-    const o = findObject(this.objectsHere(), ref, this.s.clues.filter((c) => c.d === this.s.d).map((c) => c.at));
+    const clues = this.s.clues.filter((c) => c.d === this.s.d).map((c) => c.at), o = findObject(this.objectsHere(), ref, clues) ?? (this.roomHere() ? findObject(this.outdoorObjects(), ref, clues) : null);
     return o ? silhouette(this.view, o) : undefined;
   }
   /** The tile under a screen point on your own level (decision 174): roof tops while you're up there (the front-most roof
@@ -778,12 +793,16 @@ export class Game {
     if (goal) return (c.m = { ...this.goalMark(goal.at), hover: true });
     if (h?.kind === 'walker' || h?.kind === 'guest') { const m = this.markOn({ kind: h.kind, id: h.id }); if (m) return (c.m = { ...m, hover: true }); }
     if (h?.kind !== 'hunter') for (const q of this.drawnAt(pt)) {
-      const m = this.markOn(q.npc ? { kind: 'npc', id: q.npc.id } : this.spotThing({ p: q.obj!.p, spot: q.obj!.spot, obj: q.obj }));
+      const x: Thing = q.npc ? { kind: 'npc', id: q.npc.id } : this.spotThing({ p: q.obj!.p, spot: q.obj!.spot, obj: q.obj });
+      // The mouse still rests where you clicked the ladder: that is not pointing at it again.
+      if (this.justUsed(x) && this.used?.pt && Math.hypot(pt.x - this.used.pt.x, pt.y - this.used.pt.y) < MOUSE_PICK.rest) continue;
+      const m = this.markOn(x);
       if (m) return (c.m = { ...m, hover: true });
     }
     const r = s.runner, doing = r.current?.action ?? r.queue[0];
     if (r.sleep || r.hiding || r.idle || s.talk?.on || (doing && doing.kind !== 'walk')) return null;
-    return (c.m = this.nearestTo(pt));
+    // Pointing at nothing: what stands right in front of you comes before what is near the cursor.
+    return this.faced() ? null : (c.m = this.nearestTo(pt));
   }
   /** The one mark on screen: the one the mouse chooses, else on what Act would do. */
   shown(now = this.frameNow): GameMark | null { return this.hoverMark(now) ?? this.mark(now); }
@@ -1515,6 +1534,12 @@ export class Game {
   /** Everything within reach that has a next step, nearest first (held steady by orderNearby): people in sight, the crew,
    *  and each kind of spot once (a café's many cells are one thing). Fences and roads out aren't here: you run into them. */
   actTargets(): ActTarget[] {
+    const ts = this.inReach(), f = this.faced();
+    if (!f) return ts;
+    const k = thingKey(f), car = f.kind === 'spot' && f.spot === 'traffic';
+    return [f, ...ts.filter((x) => thingKey(x) !== k && !(car && x.kind === 'spot' && x.spot === 'traffic'))];
+  }
+  private inReach(): ActTarget[] {
     const s = this.s, r = s.runner;
     if (!this.started || s.result || s.travel || s.scout || s.escort || inputLocked(s)) return [];
     const out: ActTarget[] = [], g = grid(s), up = onRoof(s), room = this.roomHere();
@@ -1574,12 +1599,113 @@ export class Game {
     }
     const rank = (x: ActTarget) => ACT_RANK[x.kind === 'spot' ? x.spot : x.kind] ?? 5;
     const order = orderNearby(can.map((x) => ({ x, key: thingKey(x), d: x.d, rank: rank(x) })), prev);
-    // A shout to the crew, your part and a passer-by only when there is nothing else here.
-    const ts = [...order.filter((q) => rank(q.x) < 9), ...order.filter((q) => rank(q.x) >= 9)];
+    // What you just used comes after what you haven't, then the grass; a shout to the crew, your part and a passer-by only
+    // when there is nothing else here.
+    const late = (x: ActTarget) => (rank(x) >= 9 ? 3 : isGrass(x) ? 2 : this.justUsed(x) ? 1 : 0);
+    const ts = [...order].sort((a, b) => late(a.x) - late(b.x));
     const i = pal ? ts.findIndex((q) => q.x === pal) : -1;
     if (i > 0) ts.unshift(...ts.splice(i, 1));
     this.actPrev = { at: { ...r.pos }, keys: ts.map((q) => q.key) };
     return ts.map((q) => q.x);
+  }
+  /** Which way you face, as a unit vector in tiles: where you push, else where you last walked; null after a jump. */
+  private face: Pos | null = null;
+  private faceAt: Pos | null = null;
+  private onWay = false;
+  private facedKey = '';
+  private yawAt = -1e9;
+  private noteFace() {
+    const s = this.s, r = s.runner, at = glide(r), was = this.faceAt, m = traversal(s), d = was ? dist(was, at) : 0;
+    const unit = (x: number, y: number): Pos | null => { const l = Math.hypot(x, y); return l > 1e-6 ? { x: x / l, y: y / l } : null; };
+    this.faceAt = { ...at };
+    // Off a ladder or a cable you face the way it took you.
+    if (m) this.face = unit(m.to.x - m.from.x, m.to.y - m.from.y);
+    else if (d > 2.5) { if (!this.onWay) this.face = null; }
+    else if (r.drive) this.face = unit(r.drive.x, r.drive.y);
+    else if (was && d > 1e-3) {
+      // A tapped walk zigzags from tile to tile: the last bit of the way counts, not the last step.
+      const k = Math.min(1, d / FRONT.turn), f = this.face ?? { x: 0, y: 0 };
+      this.face = unit(f.x * (1 - k) + ((at.x - was.x) / d) * k, f.y * (1 - k) + ((at.y - was.y) / d) * k);
+    }
+    this.onWay = !!m;
+  }
+  /** What stands right in front of you and has a step to take: it always gets the button first (owner, Dec 2026). Not the
+   *  ground, and not the crew or passers-by, who only run past. */
+  private faced(): ActTarget | null {
+    const s = this.s, r = s.runner, f = this.face, was = this.facedKey;
+    this.facedKey = '';
+    if (!f || !this.started || s.result || s.travel || s.scout || s.escort || r.hiding || r.sleep || inputLocked(s)) return null;
+    const me = r.pos, g = grid(s), up = onRoof(s), room = this.roomHere();
+    let best: ActTarget | null = null, bs = Infinity;
+    const steps = new Map<string, boolean>(), has = (x: Thing) => { const k = thingKey(x); let q = steps.get(k); if (q === undefined) steps.set(k, q = !!markOf(s, x)); return q; };
+    /** `gap`: tiles to its edge; `to`: the way to it, or for a ladder or cable you stand at, the way it leads. */
+    const add = (x: Thing, gap: number, to: Pos, d: number) => {
+      const l = Math.hypot(to.x, to.y), cos = l < FRONT.on ? 1 : (to.x * f.x + to.y * f.y) / l;
+      if (gap > FRONT.reach || cos < FRONT.cos) return;
+      const k = gap + (1 - cos) * 3 - (thingKey(x) === was ? FRONT.keep : 0);
+      if (k < bs && has(x)) { bs = k; best = { ...x, d }; }
+    };
+    const c = { x: (me.x + 0.5) / SCALE, y: (me.y + 0.5) / SCALE }, R = roofs(s);
+    for (const o of [...this.objectsHere(), ...(room && !INDOOR.has(g.cellAt(me) as Cell) ? this.outdoorObjects() : [])]) {
+      if (groundGap(o, c) * SCALE > FRONT.reach + 1) continue;
+      const x = this.spotThing({ p: o.p, spot: o.spot, obj: o }), l = o.spot === 'ladder' ? R.ladders[o.dest ?? -1] : undefined, z = o.spot === 'cable' ? R.cables[o.dest ?? -1] : undefined;
+      if (up && (l || z)) {
+        const at = l ? l.top : z!.from, on = l ? l.foot : z!.to, d = dist(at, me);
+        add(x, d, d > 1 ? { x: at.x - me.x, y: at.y - me.y } : { x: on.x - at.x, y: on.y - at.y }, d);
+        continue;
+      }
+      const xs = o.parts[0].map((q) => q.x), ys = o.parts[0].map((q) => q.y);
+      // Any part of it ahead counts: pushing on, you slide round a bench's corner and still mean the bench.
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), near = groundGap(o, c) * SCALE;
+      for (const px of [0, 0.25, 0.5, 0.75, 1, (c.x - x0) / (x1 - x0)]) for (const py of [0, 0.25, 0.5, 0.75, 1, (c.y - y0) / (y1 - y0)]) {
+        const to = { x: (x0 + (x1 - x0) * Math.min(1, Math.max(0, px)) - c.x) * SCALE, y: (y0 + (y1 - y0) * Math.min(1, Math.max(0, py)) - c.y) * SCALE };
+        add(x, Math.hypot(to.x, to.y), to, near);
+      }
+    }
+    const body = (x: Thing, p: Pos) => { const d = dist(p, me); add(x, d, { x: p.x - me.x, y: p.y - me.y }, d); };
+    if (!up && !bare(s)) for (const n of s.npcs) if (n && dist(n.pos, me) <= FRONT.reach && !npcInBed(s, n) && this.tappable(n) && g.lineOfSight(me, n.pos)) body({ kind: 'npc', id: n.id }, n.pos);
+    if (room) for (const q of drawnGuests) { const x = { kind: 'guest' as const, id: q.id }, p = thingPos(s, x); if (p) body(x, p); }
+    const el = liftable(s);
+    if (el && g.lineOfSight(me, el.pos)) body({ kind: 'hunter', id: el.id }, el.pos);
+    if (!up && !room) for (const v of s.traffic?.cars ?? []) {
+      if (!v.parked || dist(v.pos, me) > FRONT.reach + VEH[v.kind].len) continue;
+      // The nearest point of its middle line, less half its width.
+      const ux = Math.cos(v.dir), uy = Math.sin(v.dir), h = VEH[v.kind].len / 2, a = Math.max(-h, Math.min(h, (me.x - v.pos.x) * ux + (me.y - v.pos.y) * uy));
+      const to = { x: v.pos.x + ux * a - me.x, y: v.pos.y + uy * a - me.y }, gap = Math.max(0, Math.hypot(to.x, to.y) - VEH[v.kind].wid / 2);
+      add({ kind: 'spot', spot: 'traffic', p: { x: Math.round(v.pos.x), y: Math.round(v.pos.y) } }, gap, to, gap);
+    }
+    if (best) this.facedKey = thingKey(best);
+    return best;
+  }
+  /** Which way the hero looks while they stand there: at the thing they face; up at a ladder or cable, the way it leads. */
+  private lookAt(): number | undefined {
+    const f = this.face, x = f && !this.s.runner.idle ? this.faced() : null, p = x && thingPos(this.s, x), me = this.s.runner.pos;
+    if (!f || !p) return undefined;
+    const to = onRoof(this.s) || dist(p, me) < 0.5 ? f : { x: p.x - me.x, y: p.y - me.y };
+    return Math.atan2(to.y, to.x);
+  }
+  /** The place you used last, where you stood and where the mouse was; forgotten once you are out of its reach. */
+  private used: { key: string; d: number; at: Pos; pt: { x: number; y: number } | null } | null = null;
+  /** After every tick: remembers the place you are using. */
+  private noteUse() {
+    const s = this.s, r = s.runner, a = r.current?.action, move = a?.kind === 'spot' && MOVE_VERBS.has(a.verb);
+    const key = move ? `${a.spot}:${a.dest}` : a?.kind === 'spot' || r.idle || r.sleep || r.hiding ? s.flow?.key : undefined;
+    if (key) this.used = { key, d: s.d, at: { ...r.pos }, pt: this.hoverPt };
+    else if (this.used && (this.used.d !== s.d || dist(this.used.at, r.pos) > ACT_REACH)) this.used = null;
+  }
+  /** Used already, so other things come first (owner, Dec 2026). With hunters after you a hiding place keeps its turn;
+   *  a ladder never leads straight back. A room counts as one place, and inside it what you need decides. */
+  private justUsed(x: Thing): boolean {
+    const u = this.used;
+    if (!u || x.kind !== 'spot' || this.roomHere() || thingKey(x).split('/')[0] !== u.key.split('/')[0]) return false;
+    return x.spot === 'ladder' || !inDanger(this.s);
+  }
+  /** Done with the thing whose flow you are in: it only offers the same again, or the ladder back. */
+  private flowOver(x: Thing): boolean {
+    const s = this.s;
+    if (busyNow(s) || !this.justUsed(x)) return false;
+    const m = markOf(s, x);
+    return !!m && ((x.kind === 'spot' && x.spot === 'ladder') || !!s.flow?.done.includes(m.step.id));
   }
   private tie(x: ActTarget) { return x.kind === 'npc' ? bond(this.s, this.s.npcs[x.id]) : 0; }
 
@@ -1634,7 +1760,7 @@ export class Game {
     const on = (x: Thing): GameMark | null => { const m = this.markOn(x); return !stay ? m : m && m.on === this.flowThing ? { ...m, stay } : { ...stay, on: this.flowThing ?? x }; };
     // The flow you are in keeps the mark, whoever steps closer: even when it has nothing left to offer.
     const at = this.flowThing && thingPos(s, this.flowThing);
-    if (this.flowThing && s.flow?.key === thingKey(this.flowThing) && (busyNow(s) || (at && dist(at, r.pos) <= ACT_REACH))) {
+    if (this.flowThing && s.flow?.key === thingKey(this.flowThing) && (busyNow(s) || (at && dist(at, r.pos) <= ACT_REACH)) && !this.flowOver(this.flowThing)) {
       const m = on(this.flowThing);
       if (m || busyNow(s)) return m;
     }
@@ -1649,7 +1775,7 @@ export class Game {
     }
     if (r.queue.length && r.queue[0].kind !== 'walk') return null;
     const near = this.actTargets()[0];
-    if (goal && !goal.live && (!near || dist(goal.at, r.pos) < near.d)) return this.goalMark(goal.at);
+    if (goal && !goal.live && !(near && this.facedKey === thingKey(near)) && (!near || dist(goal.at, r.pos) < near.d)) return this.goalMark(goal.at);
     return near ? on(near) : null;
   }
   /** Where the mark points on screen this frame: the top of the thing it is on. */
@@ -1916,7 +2042,7 @@ export class Game {
   /** A run's state takes the stage, new or saved: everything the last one left behind goes. */
   private startOn(s: SimState) {
     this.breakout = null; this.controlsOpen = false; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
-    this.s = s; this.speed = 0; this.leaveAsk = false; this.logOpen = false; this.jOpen = false; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.picked = null; this.flowThing = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
+    this.s = s; this.speed = 0; this.leaveAsk = false; this.logOpen = false; this.jOpen = false; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.picked = null; this.flowThing = null; this.used = null; this.face = this.faceAt = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = []; this.trade = null;
@@ -2800,6 +2926,7 @@ export class Game {
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);
         tick(s, slice);
+        this.noteUse(); this.noteFace();
         minutes -= slice;
       }
       // An upload takes real seconds whatever the speed. It waits while the game stands still.
@@ -3059,6 +3186,8 @@ export class Game {
     // Edge arrows only once the run is on: over the title and briefing they sat on top of the logo.
     this.view.marks = this.started && !this.breakout;
     this.view.calm = this.reducedMotion;
+    // The hero keeps looking at what the button is about, so you see why it chose it.
+    if (now - this.yawAt >= 100 || now < this.yawAt) { this.yawAt = now; this.view.meYaw = this.lookAt(); }
     this.view.over = !!this.s.result;
     this.view.held = now < this.spotFreezeUntil;
     this.view.spotter = this.alert && now < this.alert.until ? this.alert.hunter : null;
