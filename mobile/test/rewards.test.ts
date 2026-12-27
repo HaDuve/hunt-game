@@ -250,6 +250,15 @@ describe('rewards on screen', () => {
     clk.advance(MENU_CALM_MS + 100, g);
     expect(g.jOpen).toBe(true);
   });
+  it('the lockdown plate is read before the last pick opens over it', () => {
+    const { g, clk } = deployed();
+    g.cues.beatCard('wanted', 'The backdoor is open', 'LOCKDOWN', '', undefined, undefined, true);
+    g.s.rpg!.picks = 1;
+    clk.advance(HEAD_MS.big - 100, g);
+    expect(g.cues.beat?.title).toBe('LOCKDOWN'); expect(g.lvl).toBeNull();
+    clk.advance(400, g);
+    expect(g.cues.beat).toBeNull(); expect(g.lvl).not.toBeNull();
+  });
   it('a chat or a nap cannot start mid-chase', () => {
     const { g } = deployed();
     const n = g.s.npcs.find((x) => !x.staff && !x.fixer)!, bench = { kind: 'spot' as const, spot: 'laundry' as const, p: { ...g.s.runner.pos } };

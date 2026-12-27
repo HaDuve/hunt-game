@@ -1870,7 +1870,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (exitShown && inLid(s.exit.at)) {
     const cc = tileToCell(s.exit.at);
     // Locked, it says how long still: the hours are the thing to plan by.
-    if (L && !exitOpen(s)) sprites.push({ depth: cc.x + cc.y, draw: () => { const p = toScreen(v, cc.x, cc.y); float.tag(ctx, p.x, p.y - 30 * scale, fmtLeft(doorIn(s)), '#ffb02e', WORLD_SIGN.exitShut); } });
+    if (L && !exitOpen(s)) sprites.push({ depth: cc.x + cc.y, draw: () => { const D = backdoorOf(s), p = toScreen(v, D.x, D.y); float.tag(ctx, p.x, p.y - 47 * scale, fmtLeft(doorIn(s)), '#ffb02e', WORLD_SIGN.exitShut); } });
     else sprites.push({ depth: cc.x + cc.y, draw: () => { const p = toScreen(v, cc.x, cc.y); badge(ctx, p.x, p.y - 16 * scale, exitOpen(s) ? WORLD_SIGN.exitOpen : WORLD_SIGN.exitShut, 13 * scale, exitOpen(s) ? DOOR_COL : '#ffb02e'); } });
   }
   const overlays: (() => void)[] = [];
@@ -2230,7 +2230,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   RS.huntA += ((huntK && !v.held ? 1 : 0) - RS.huntA) * Math.min(1, dtMs / 200);
   RS.R3!.danger = L ? RS.huntA * 0.5 : 0;
   const eyes = eyesAt(s), sightAt = tileToCell(eyes === s.runner.pos ? anims.get('runner') ?? me.pos : eyes);
-  RS.R3!.frame(scene3D(d), {
+  RS.R3!.frame(scene3D(d, s.exit.d === d.id ? backdoorOf(s) : undefined), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
     sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0 } : null,
     booth: booth && { x: booth.x, y: booth.y, door: booth.door, held },
@@ -2591,8 +2591,9 @@ export function propBoxes(d: District, x: number, y: number): RecBox[] {
 /** How far a building cell stands this frame: 1 all of it, 0 sunk out of the way (walls down). */
 export const wallStands = (d: District, x: number, y: number) => RS.wallF.get(`${d.kind}:${x}:${y}`) ?? 1;
 /** Everything static in a district, described once: ground texture, buildings, and every box the prop functions draw. */
-function scene3D(d: District): Scene3D {
-  const key = `${d.id}|${d.key}|${Object.keys(d.gates).join('')}${dollhouse() ? '|dollhouse' : ''}`;
+/** `door`: this run's backdoor, if it is in this district: its wall is built bare, so no window or shop front runs into it. */
+function scene3D(d: District, door?: Backdoor): Scene3D {
+  const key = `${door ? `${door.x},${door.y}|` : ''}${d.id}|${d.key}|${Object.keys(d.gates).join('')}${dollhouse() ? '|dollhouse' : ''}`;
   if (RS.scene3?.key === key) return RS.scene3;
   const g = d.grid, rows = g.rows, th0 = THEMES[d.kind], CW = g.CW, CH = g.CH;
   // Ground: the 2D ground painter, un-projected so it lands top-down in a texture.
@@ -2675,7 +2676,7 @@ function scene3D(d: District): Scene3D {
     }
   RS.REC = null;
   const rf = roofsOf(d);
-  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; } } });
+  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: door && !door.shed ? { x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' : 'S' } : undefined } });
 }
 /**
  * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the

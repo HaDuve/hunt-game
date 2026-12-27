@@ -47,13 +47,14 @@ export class TownBuilder {
   boothAt: { x: number; y: number }[] = [];
   lidAt: { x: number; y: number; v0: number; n: number }[] = [];
   private cafe = new Map<string, number>(); private pads = 0;
-  /** Walls that carry a ladder or a neon sign: nothing else hangs there. */
+  /** Walls that carry a ladder, a neon sign or the backdoor: nothing else hangs there. */
   private q: Quarter; private quiet = new Set<string>(); private peak = '';
   private ladders = new Set<string>(); private signAt = new Map<string, Piece>();
   constructor(private sc: Scene3D, private town: Town, private st: (x: number, y: number) => number, private pieces: readonly Piece[]) {
     this.q = quarter(town.kind);
     this.k.edge = this.lids.edge = this.thin.edge = [0.05, 0.062, 0.115];
     for (const l of sc.gear?.ladders ?? []) this.ladders.add(`${l.cell.x},${l.cell.y},${l.face === 'S' ? 0 : 1}`);
+    const w = sc.gear?.bare; if (w) this.ladders.add(`${w.x},${w.y},${w.face === 'S' ? 0 : 1}`);
     for (const p of pieces) if (p.kind === 'sign' && p.glow) { const key = `${p.cell},${p.x0 >= p.cell[0] + 1 ? 1 : 0}`; if (!this.ladders.has(key)) this.signAt.set(key, p); }
     // Roofs with a way on or off keep their middle clear; the landmark takes the tallest of the others.
     const g = sc.gear; for (const c of [...(g?.ladders ?? []).map((l) => l.cell), ...(g?.cables ?? []).flatMap((c2) => [c2.fromCell, c2.toCell])]) this.quiet.add(`${c.x},${c.y}`);

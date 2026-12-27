@@ -908,7 +908,7 @@ export const DE: Record<string, string> = {
   "Alone on a night street: a hunter followed you": "Allein auf nächtlicher Straße: Ein Jäger folgte dir",
   "a lone figure out at night": "eine einsame Gestalt in der Nacht",
   "KEPT A COPY": "KOPIE BEHALTEN",
-  "KEY DECRYPTED": "SCHLÜSSEL ENTSCHLÜSSELT",
+  "KEY DECRYPTED": "SCHLÜSSEL KOMPLETT",
   "KEYCARD": "KEYCARD",
   "Keep away from hunters": "Jägern aus dem Weg gehen",
   "Keep this save": "Spielstand behalten",

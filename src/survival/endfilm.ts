@@ -3,7 +3,7 @@
 // the run is over and saved, so nothing here changes the sim. Everybody is moved from where the sim left them, by the clock.
 import { CATCH } from './catch';
 import { ease } from './pose';
-import { type Backdoor, backdoor, ladderOn } from './door';
+import { type Backdoor, backdoor, noDoorOn } from './door';
 import { roofsOf, storeysAt } from './roofs';
 import { type SimState, canEscape, grid, huntersHere, traversal } from './sim';
 import { type Pos, SCALE, dist } from './world';
@@ -37,7 +37,7 @@ const doors = new Map<string, { at: Pos; grid: unknown; door: Backdoor }>();
 export function backdoorOf(s: SimState): Backdoor {
   const g = CITY[s.exit.d].grid, key = `${s.exit.d}`, had = doors.get(key);
   if (had && had.grid === g && had.at.x === s.exit.at.x && had.at.y === s.exit.at.y) return had.door;
-  const door = backdoor(g.rows, s.exit.at, ladderOn(CITY[s.exit.d]));
+  const door = backdoor(g.rows, s.exit.at, noDoorOn(CITY[s.exit.d]));
   doors.set(key, { at: { ...s.exit.at }, grid: g, door });
   return door;
 }

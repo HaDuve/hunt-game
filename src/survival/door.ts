@@ -1,6 +1,7 @@
 // The backdoor out of the city: where it can be, and which wall it is in. It hides like the shards do: any house wall you
 // can see from the street can hold it, so there is no corner to learn by heart. What you know of it is in sim.ts (`doorLead`).
 import type { District } from './city';
+import { storiesAt } from './heights';
 import { roofsOf } from './roofs';
 import { type Pos, cellOf, centre } from './world';
 
@@ -18,14 +19,16 @@ export function backdoor(rows: readonly string[], at: Pos, taken: (x: number, y:
   if (!wall(x, y)) return { x: x + 0.5, y: y + 1, nx: 0, ny: 1, shed: true };
   return f === 'E' ? { x: x + 1, y: y + 0.5, nx: 1, ny: 0 } : { x: x + 0.5, y: y + 1, nx: 0, ny: 1 };
 }
-/** Is there a ladder on that side of that house? */
-export function ladderOn(d: District): (x: number, y: number, face: Face) => boolean {
+/** Is that side of that house no place for the door: a ladder hangs there, or the house is so low that the door would stand
+ *  taller than its roof? */
+export function noDoorOn(d: District): (x: number, y: number, face: Face) => boolean {
   const R = roofsOf(d);
-  return (x, y, f) => R.ladders.some((l) => l.cell.x === x && l.cell.y === y && l.face === f);
+  return (x, y, f) => storiesAt(d, x, y) < DOOR_STOREYS || R.ladders.some((l) => l.cell.x === x && l.cell.y === y && l.face === f);
 }
+const DOOR_STOREYS = 2;
 /** Every street tile of a district the backdoor can be beside: open street with a free house wall right next to it. */
 export function doorSpots(d: District): Pos[] {
-  const g = d.grid, out: Pos[] = [], taken = ladderOn(d);
+  const g = d.grid, out: Pos[] = [], taken = noDoorOn(d);
   for (let y = 1; y < g.CH; y++) for (let x = 1; x < g.CW; x++) {
     const at = centre({ x, y });
     if (g.rows[y][x] !== '.' || !g.walkable(at)) continue;

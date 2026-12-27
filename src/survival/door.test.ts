@@ -2,10 +2,11 @@
 // it opens are said out loud; and a false trail sends the lockdown somewhere else.
 import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
-import { doorSpots, ladderOn } from './door';
+import { backdoor, doorSpots, noDoorOn } from './door';
 import { escapePlan } from './escapePlan';
 import { fmtLeft, fmtTrip } from './timeLeft';
 import { CLUES, CLUE_HINT, DAY, DOOR_HUNT, START, SURVIVE_DAYS, type SimState, canTrail, doorIn, doorLead, doorWhen, hearRumour, newSim, noticesLeft, queue, spotsNear, tick, useJoker } from './sim';
+import { storiesAt } from './heights';
 import { dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
@@ -16,12 +17,16 @@ const OPENS = START + SURVIVE_DAYS * DAY;
 const said = (s: SimState) => s.toasts.map((x) => x.text).join('\n');
 
 describe('where the backdoor is', () => {
-  it('every district has many walls it can hide at, each on ground you can reach and with room for its ladder', () => {
+  it('every district has many walls it can hide at, each on ground you can reach and in a house taller than one storey', () => {
     for (const d of CITY) {
       const all = doorSpots(d);
       expect(all.length, d.name).toBeGreaterThan(8);
       for (const p of all) expect(d.grid.nearestWalkable(p), `${d.name} ${p.x},${p.y}`).toEqual(p);
-      expect(ladderOn(d)).toBeTruthy();
+      for (const p of all) {
+        const w = backdoor(d.grid.rows, p, noDoorOn(d));
+        expect(w.shed).toBeUndefined();
+        expect(storiesAt(d, Math.floor(w.x - w.nx), Math.floor(w.y - w.ny)), `${d.name} ${p.x},${p.y}`).toBeGreaterThan(1);
+      }
     }
   });
   it('is somewhere else from run to run, and never in sight of the start', () => {

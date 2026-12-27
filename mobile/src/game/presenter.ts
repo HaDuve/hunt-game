@@ -358,7 +358,7 @@ export class Presenter {
         this.beatCard('rival', t('Another hacker down'), t('{0} CAUGHT', e.text.split(' ')[0].toUpperCase()), left ? t('{0} still out there · fewer to split the hunt', left) : t('You are the last one they hunt'));
         this.snd.boom(0.4); this.snd.buzz([40, 30, 40]);
       }
-      if (e.kind === 'door') { this.beatCard('clue', t('Your way out'), t('BACKDOOR FOUND'), t('It {0}', doorWhen(s)), undefined, undefined, true); this.pulseFx('good'); this.snd.chime([392, 523, 659, 784]); this.snd.boom(0.5); this.snd.buzz(50); }
+      if (e.kind === 'door') { this.beatCard('door', t('Your way out'), t('BACKDOOR FOUND'), t('It {0}', doorWhen(s)), undefined, undefined, true); this.pulseFx('good'); this.snd.chime([392, 523, 659, 784]); this.snd.boom(0.5); this.snd.buzz(50); }
       if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('hack'); }
     }
     this.rewards(now);

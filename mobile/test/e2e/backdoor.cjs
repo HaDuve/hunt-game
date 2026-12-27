@@ -32,7 +32,7 @@ const [dir, out, scenes = ALL, W = 390, H = 844, lang = 'en', dpr = 2] = process
       s.clues.forEach((c, i) => { c.known = i === 0 && stage !== 'start'; });
       s.t = open - ({ start: 90, lead: 58, area: 58, found: 34, door: 34, last: 9, key: 20, lockdown: 0.02 }[stage] ?? 20) * 60 - 1;
       s.hunters.forEach((h, i) => { h.district = (s.d + 1 + (i % (city.length - 1))) % city.length; }); s.leads = []; s.wanted = 0; s.knownLook = null; s.ping.last = { t: s.t - 30, d: -1, at: { x: 0, y: 0 } }; s.ping.warned = false; s.ping.next = s.t + 503; s.hunters.forEach((h) => { h.mode = 'patrol'; }); s.npcs.forEach((n) => { if (street && n) { n.pos = { x: 100, y: 100 }; n.path = []; } });
-      if (s.rpg) { s.rpg.picks = 0; s.rpg.lockdown = false; s.rpg.contractDay = 9; s.rpg.leveledAt = s.t; s.rpg.xp = 0; }
+      if (s.rpg) { s.rpg.picks = 0; s.rpg.lockdown = false; s.rpg.contractDay = 9; s.rpg.leveledAt = s.t; s.rpg.xp = 0; s.rpg.contracts = []; }
       Object.assign(r, { look: 'worker', oocUntil: 0, current: null, idle: null, sleep: null, hiding: false, queue: [], path: [], needs: { hunger: 90, thirst: 90, energy: 90 }, emptySince: { hunger: null, thirst: null, energy: null } });
       if (street) r.pos = gr.nearestWalkable({ x: s.exit.at.x + (stage === 'area' ? 26 : 7), y: s.exit.at.y + (stage === 'area' ? -30 : 7) });
       g.cues.prev = null;
