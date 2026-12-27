@@ -4,7 +4,7 @@ import { roadToward } from '../../src/survival/gpsRoute';
 import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
-import { DAY, MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
+import { DAY, MIN_PER_SEC, START, UPLOAD_SEC, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
 import { islandAt, storeysAt } from '../../src/survival/roofs';
 import { CITY, GATES, ROADS, gateArrival, gateAt as roadAt, onStreetLine } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
@@ -61,6 +61,9 @@ const deployed = (dayCard = false) => {
   if (!dayCard) g.dayPending = null;
   return g;
 };
+
+/** Pick your first hack on the sheet, upload it and let it land. */
+const upload = () => { g.openJokers(); g.toggleUpload(0); g.confirmJoker(); g.uploadFrame(UPLOAD_SEC); };
 
 describe('entrance', () => {
   it('first tap shows the comic once, then the threat screen (first run: starter perks already on)', () => {
@@ -669,6 +672,58 @@ describe('hud', () => {
 
 });
 
+describe('uploading hacks (decision 272)', () => {
+  const sheet = (jokers: string[]) => {
+    deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    g.s.hunters = []; g.s.npcs = []; g.s.ping.next = 1e9; g.s.perks = []; g.s.jokers = jokers as never;
+    g.openJokers();
+  };
+  it('a tap picks a hack, another takes it out; the order is the order you tapped', () => {
+    sheet(['pills', 'coin', 'gloves']);
+    expect(g.jUp).toEqual([]);
+    g.confirmJoker(); expect(g.jOpen).toBe(true); // nothing picked: nothing happens
+    g.toggleUpload(2); g.toggleUpload(0); g.toggleUpload(1); g.toggleUpload(0);
+    expect(g.jUp).toEqual([2, 1]);
+    g.confirmJoker();
+    expect(g.jOpen).toBe(false);
+    expect(g.s.upload?.queue).toEqual(['gloves', 'coin']);
+    expect(g.s.jokers).toHaveLength(3);
+  });
+  it('each takes 5 real seconds, one after another, at any speed; a pause holds it', () => {
+    sheet(['pills', 'coin', 'gloves']);
+    g.toggleUpload(1); g.toggleUpload(0); g.confirmJoker();
+    g.setSpeed(3);
+    clk.advance(4800, g); expect(g.s.jokers).toHaveLength(3);
+    clk.advance(400, g); expect(g.s.jokers).toEqual(['pills', 'gloves']);
+    const left = g.s.upload!.left;
+    g.setSpeed(0); clk.advance(9000, g); expect(g.s.upload!.left).toBe(left);
+    g.setSpeed(1); clk.advance(4500, g); expect(g.s.jokers).toHaveLength(2);
+    clk.advance(500, g); expect(g.s.jokers).toEqual(['gloves']);
+    expect(g.s.upload).toBeUndefined();
+  });
+  it('opened again, the sheet shows what is on its way: add to it, or take everything out to stop', () => {
+    sheet(['pills', 'coin', 'gloves']);
+    g.toggleUpload(1); g.confirmJoker(); clk.advance(2000, g);
+    g.openJokers(); expect(g.jUp).toEqual([1]);
+    const left = g.s.upload!.left;
+    g.toggleUpload(2); g.confirmJoker();
+    expect(g.s.upload).toEqual({ queue: ['coin', 'gloves'], left });
+    g.openJokers(); g.toggleUpload(1); g.toggleUpload(2); g.confirmJoker();
+    expect(g.s.upload).toBeUndefined();
+    expect(g.s.jokers).toHaveLength(3);
+  });
+  it('with a new hack on offer you can still upload one to make room; back on the offer the pick is off', () => {
+    sheet(['pills', 'coin', 'gloves']); g.closeJokers();
+    g.s.draft = ['smoke', 'scan', 'mask']; g.openJokers();
+    g.toggleUpload(0); expect(g.jSel).toEqual({ kind: 'hand', i: 0 });
+    g.selectJoker('draft', 1); expect(g.jUp).toEqual([]);
+    g.toggleUpload(0); g.toggleUpload(0); expect(g.jSel).toEqual({ kind: 'draft', i: 0 });
+    g.toggleUpload(0); g.confirmJoker();
+    expect(g.s.upload?.queue).toEqual(['pills']);
+    expect(g.s.draft).toHaveLength(3);
+  });
+});
+
 describe('jokers', () => {
   it('📡 pauses, pulls back to you and the hunters around you, and flies back in on Continue', () => {
     deployed();
@@ -677,9 +732,8 @@ describe('jokers', () => {
     const search = g.s.hunters.find((h) => h.district === g.s.d)!;
     search.mode = 'investigate'; search.target = { ...g.s.runner.pos };
     g.s.jokers = ['reveal'];
-    g.openJokers(); g.selectJoker('hand', 0);
     const twBefore = g.view.tw;
-    g.confirmJoker();
+    upload();
     expect(g.overview?.phase).toBe('out');
     expect(search.mode).toBe('investigate'); // no search is called off
     const t0 = g.s.t;
@@ -725,7 +779,7 @@ describe('jokers', () => {
     g.skipTips(); g.tip = null;
     g.s.hunters = [];
     g.s.runner.needs.energy = 30;
-    g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
+    upload();
     expect(g.s.escort?.npc).toBeNull();
     expect(g.doing().icon).toBe('🏠');
     // First it pauses and pulls back to show where the safehouse is; Continue resumes.
@@ -751,7 +805,7 @@ describe('sleep and transport lock (owner, Dec 2026): nothing you press ends the
     g.skipTips(); g.tip = null;
     g.s.hunters = [];
     g.s.runner.needs.energy = 30;
-    g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
+    upload();
     clk.advance(50, g); g.endOverview();
     for (let i = 0; i < 2000 && !g.s.stay; i++) clk.advance(100, g);
     if (g.overview) { g.endOverview(); clk.advance(1500, g); }
@@ -1925,7 +1979,7 @@ describe('scout drone (decision 228)', () => {
   const launch = () => {
     deployed(); g.skipTips();
     const s = g.s; s.hunters = []; s.npcs = []; s.ping.next = 1e9;
-    s.jokers = ['scout']; g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
+    s.jokers = ['scout']; upload();
     clk.advance(600, g);
     return s;
   };
@@ -1971,7 +2025,7 @@ describe('scout drone (decision 228)', () => {
     deployed(true); clk.advance(1500, g); g.skipTips();
     const s = g.s; s.hunters = []; s.npcs = []; s.ping.next = 1e9;
     expect(g.dayCard).toBeTruthy();
-    s.jokers = ['scout']; g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
+    s.jokers = ['scout']; upload();
     clk.advance(3000, g);
     expect(s.scout).toBeTruthy();
     expect(g.dayCard).toBeNull();

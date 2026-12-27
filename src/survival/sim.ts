@@ -549,6 +549,8 @@ export type SimState = {
   /** What each hack you ran looks like on the street (hackFx.ts, owner QA Dec 2026): when it ran and until when its
    *  effect shows. Drawn only; the rules never read it. Optional for older saves. */
   hackFx?: Partial<Record<Joker, { at: number; until: number }>>;
+  /** Hacks on their way (`queueUpload`): the first one uploads, the rest wait their turn. `left`: real seconds it still needs. */
+  upload?: { queue: Joker[]; left: number };
   /** Packed lunch: needs hold still until then. */
   fedUntil: number;
   /** Three jokers to pick one from (after a clue), or null. */
@@ -4149,6 +4151,9 @@ const giftable = (s: SimState) => s.npcs.filter((n) => n && dist(n.pos, s.runner
 /** Why running this hack now would do nothing at all, or null: it is refused with the reason and stays on your deck. */
 function uselessNow(s: SimState, j: Joker): string | null {
   const gear = s.runner.look === 'hacker';
+  // Sitting down with a hunter after you is no plan.
+  if (j === 'scout' && s.scout) return t('🚁 Your drone is up already.');
+  if (j === 'scout' && inChase(s)) return t('🚁 Not with a hunter after you. Lose them first.');
   if (j === 'flashbang' && !flashable(s).length) return t('💥 No hunter is close enough to blind. You keep it.');
   if (j === 'blackout' && !blackoutWorks(s)) return t('🌑 The sun is up: no lights to kill. You keep it.');
   if (j === 'gift' && !giftable(s).length) return t('🎁 Nobody nearby to send a song to. You keep it.');
@@ -4156,14 +4161,39 @@ function uselessNow(s: SimState, j: Joker): string | null {
   if (j === 'mask' && gear) return t('👁 No use in hacker gear: put on a disguise first.');
   return null;
 }
-export function useJoker(s: SimState, i: number) {
+/** Real seconds a hack takes to upload before it runs, at any game speed (owner, Dec 2026). */
+export const UPLOAD_SEC = 5;
+/** Upload these hacks one after another, in this order, instead of whatever was queued. The one already on its way keeps
+ *  its progress if it still comes first; an empty list stops the upload. */
+export function queueUpload(s: SimState, list: readonly Joker[]) {
+  const left = s.upload?.queue[0] === list[0] ? s.upload?.left : undefined;
+  s.upload = list.length ? { queue: [...list], left: left ?? UPLOAD_SEC } : undefined;
+}
+/** `sec` real seconds of upload: the hack that lands runs at once and is returned. It waits while you can't act (on a trip,
+ *  asleep behind a door, stunned). A hack that left the deck is skipped, and so is one that has no use whatever the next
+ *  seconds bring; one that needs somebody near is only judged when it lands. */
+export function runUpload(s: SimState, sec: number): Joker | null {
+  const up = s.upload;
+  if (!up || s.result || inputLocked(s)) return null;
+  const next = () => { up.queue.shift(); up.left = UPLOAD_SEC; if (!up.queue.length) s.upload = undefined; };
+  const j = up.queue[0];
+  if (!s.jokers.includes(j) || jokerWait(s, j) > 0) { next(); return null; }
+  if (up.left === UPLOAD_SEC && j !== 'flashbang' && j !== 'gift') {
+    const no = uselessNow(s, j);
+    if (no) { toast(s, no); next(); return null; }
+  }
+  up.left -= sec;
+  if (up.left > 0) return null;
+  next();
+  return useJoker(s, s.jokers.indexOf(j)) ? j : null;
+}
+/** Run a hack now. False when it is refused and stays on your deck. */
+export function useJoker(s: SimState, i: number): boolean {
   const j = s.jokers[i];
-  if (!j || inputLocked(s) || s.result || jokerWait(s, j) > 0) return;
+  if (!j || inputLocked(s) || s.result || jokerWait(s, j) > 0) return false;
   const r = s.runner;
-  // Sitting down with a hunter after you is no plan: the hack stays on your deck.
-  if (j === 'scout' && (s.scout || inChase(s))) { toast(s, s.scout ? t('🚁 Your drone is up already.') : t('🚁 Not with a hunter after you. Lose them first.')); return; }
   const no = uselessNow(s, j);
-  if (no) { toast(s, no); return; }
+  if (no) { toast(s, no); return false; }
   note(s, 'joker', t('Ran {0} {1}', JOKER_INFO[j].icon, JOKER_INFO[j].name));
   if (j === 'reveal') {
     // You tap their radios: every hunter here shows on screen for a while. Nobody's orders change.
@@ -4178,7 +4208,7 @@ export function useJoker(s: SimState, i: number) {
     const homes = g.spots('H');
     const ring = homes.filter((h) => blocks(h) >= SAFEHOUSE_BLOCKS[0] && blocks(h) <= SAFEHOUSE_BLOCKS[1]);
     const pool = ring.length ? ring : homes.slice().sort((a, b) => Math.abs(blocks(a) - 2) - Math.abs(blocks(b) - 2)).slice(0, 3);
-    if (!pool.length) { toast(s, t('🏠 No safehouse in this district. Try another one.')); return; }
+    if (!pool.length) { toast(s, t('🏠 No safehouse in this district. Try another one.')); return false; }
     // It replaces whatever you were doing, like any order you give.
     if (r.sleep) wake(s, t('You got up.'));
     if (r.hiding) unhide(s);
@@ -4218,6 +4248,7 @@ export function useJoker(s: SimState, i: number) {
   }
   else if (s.rpg && rpgRand(s.rpg) < skill(s, 'mirror')) toast(s, t('💽 Mirror RAM kept a copy of {0}.', JOKER_INFO[j].name));
   else s.jokers.splice(i, 1);
+  return true;
 }
 /** One-shot hacks (and the first moment of every other) flash on screen this long: 3 s at 1×. */
 export const HACK_FLASH = 3 * MIN_PER_SEC;

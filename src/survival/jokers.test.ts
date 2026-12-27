@@ -1,7 +1,7 @@
 // The owner's QA-round hacks (jokers.ts): the table is whole, drafts lean on rarity and Luck, and each new one does what its card says.
 import { describe, expect, it } from 'vitest';
 import { ALL_JOKERS, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_GROUPS, START_JOKERS, activeBuffs, buffOn, drawJokers, type Joker } from './jokers';
-import { queue, breathMax, dayOf, hearsRadio, huntersHere, newSim, noticeRange, outfitKnown, pickJoker, skipDraft, tick, useJoker } from './sim';
+import { queue, breathMax, dayOf, hearsRadio, huntersHere, newSim, noticeRange, outfitKnown, pickJoker, queueUpload, runUpload, skipDraft, tick, UPLOAD_SEC, useJoker } from './sim';
 import { luck } from './rpg';
 import { glyphOf } from './icons';
 import { CITY } from './city';
@@ -191,5 +191,38 @@ describe('a hack that would do nothing (hacking audit, 2)', () => {
   it('one local alone is told apart from a crowd', () => {
     const s = newSim(3); calm(s); far(s); s.npcs[0].pos = { ...s.runner.pos }; play(s, 'gift');
     expect(s.toasts.some((x) => x.text.includes('the one phone near you'))).toBe(true);
+  });
+});
+
+describe('the upload queue (decision 272)', () => {
+  const calm = (...jokers: Joker[]) => { const s = newSim(3); s.runner.look = 'worker'; s.hunters = []; s.npcs = []; s.jokers = jokers; return s; };
+  it('runs hacks in order, UPLOAD_SEC each', () => {
+    const s = calm('pills', 'coin');
+    queueUpload(s, ['coin', 'pills']);
+    expect(runUpload(s, UPLOAD_SEC - 0.1)).toBeNull();
+    expect(runUpload(s, 0.2)).toBe('coin');
+    expect(s.upload).toEqual({ queue: ['pills'], left: UPLOAD_SEC });
+    expect(runUpload(s, UPLOAD_SEC)).toBe('pills');
+    expect(s.upload).toBeUndefined();
+    expect(s.jokers).toEqual([]);
+  });
+  it('a hack that has no use is skipped at once, one that needs somebody near only when it lands; both stay on the deck', () => {
+    const s = calm('mask', 'flashbang');
+    s.runner.look = 'hacker';
+    queueUpload(s, ['mask', 'flashbang']);
+    runUpload(s, 0.1); expect(s.upload).toEqual({ queue: ['flashbang'], left: UPLOAD_SEC });
+    runUpload(s, 1); expect(s.upload!.left).toBe(UPLOAD_SEC - 1);
+    expect(runUpload(s, UPLOAD_SEC)).toBeNull();
+    expect(s.upload).toBeUndefined();
+    expect(s.jokers).toEqual(['mask', 'flashbang']);
+  });
+  it('waits while you are stunned, and skips a hack that left the deck', () => {
+    const s = calm('pills', 'coin');
+    queueUpload(s, ['pills', 'coin']);
+    s.runner.stun = 5 as never;
+    runUpload(s, 3); expect(s.upload!.left).toBe(UPLOAD_SEC);
+    s.runner.stun = 0 as never;
+    s.jokers = ['coin'];
+    runUpload(s, 1); expect(s.upload).toEqual({ queue: ['coin'], left: UPLOAD_SEC });
   });
 });
