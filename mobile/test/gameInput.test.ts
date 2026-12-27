@@ -181,13 +181,15 @@ describe('thumb sticks and controllers (decision 116)', () => {
     // The hacks (owner, Dec 2026): Ⓐ takes the ringed card, Ⓑ closes the sheet, nothing else does anything there.
     g.s.draft = null; g.s.jokers = ['smoke', 'reveal', 'smoke'] as never;
     let moved = 0;
-    g.focusNav = { active: () => true, move: () => { moved++; g.selectJoker('hand', 1); return true; }, canMove: () => false, down: () => g.confirmJoker(), up: () => {}, show: () => {}, sync: () => {} };
+    g.focusNav = { active: () => true, move: () => { moved++; g.selectJoker('hand', 1); return true; }, canMove: () => false, down: () => (g.jUp.length ? g.confirmJoker() : g.toggleUpload(1)), up: () => {}, show: () => {}, sync: () => {} };
     press('rb'); expect(g.jOpen).toBe(true);
     for (const b of ['x', 'y', 'lb', 'rb', 'start', 'select'] as B[]) press(b);
     expect([g.jOpen, g.settingsOpen, g.s.jokers.length]).toEqual([true, false, 3]);
     press('b'); expect(g.jOpen).toBe(false); expect(jokerWait(g.s, 'smoke')).toBe(0);
     press('rb'); press('right'); expect(moved).toBe(1);
-    press('a'); expect(g.jOpen).toBe(false);
+    // Ⓐ on the card picks it, Ⓐ on the button uploads it.
+    press('a'); expect([g.jOpen, g.jUp]).toEqual([true, [1]]);
+    press('a'); expect(g.jOpen).toBe(false); g.uploadFrame(5);
     // Run: gone from the deck, or recharging with the burner mod.
     expect(g.s.jokers.filter((k) => k === 'reveal' && !jokerWait(g.s, k))).toEqual([]);
     expect(jokerWait(g.s, 'smoke')).toBe(0);

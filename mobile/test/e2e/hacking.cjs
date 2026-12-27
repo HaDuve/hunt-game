@@ -43,7 +43,7 @@ const [dir, out, W = 390, H = 844, lang = 'en', only = ''] = process.argv.slice(
   const shot = async (name) => { await G(() => { for (const a of document.getAnimations()) { const d = a.effect.getTiming().duration; if (d >= 1100 && d <= 1800 && a.effect.getTiming().iterations === 1) { a.pause(); a.currentTime = d * 0.45; } } }); await p.screenshot({ path: `${out}/${name}-${W}${lang === 'de' ? '-de' : ''}.jpg`, type: 'jpeg', quality: 88 }); console.log(name); };
   const verb = (v, dest) => G(([c, v, dest]) => { const s = window.__game.s, at = { x: c.x * 8 + 4, y: c.y * 8 + 7 }; s.runner.queue = [{ kind: 'spot', spot: 'phone', verb: v, dest, at }]; s.flow = { key: `phone:${c.x},${c.y}`, done: v === 'tip' ? ['tip'] : ['jack', 'stay', 'finish'].slice(0, dest), danger: false, at }; }, [c, v, dest]);
   const hunters = (at) => G((at) => { const s = window.__game.s, r = s.runner, g = window.__city[s.d].grid; at.forEach(([x, y, mode], i) => { const h = s.hunters[i]; if (!h) return; h.district = s.d; h.pos = g.nearestWalkable({ x: r.pos.x + x, y: r.pos.y + y }); h.blindUntil = 0; h.mode = mode ?? 'patrol'; h.path = []; h.target = { ...r.pos }; h.chaseStart = s.t; h.chaseUntil = h.giveUpAt = s.t + 60; h.repathAt = 0; h.z = 0; }); }, at);
-  const run = (j) => G((j) => { const g = window.__game, s = g.s; s.jokers = [j]; s.jokerReady = {}; g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker(); g.setSpeed(1); }, j);
+  const run = (j) => G((j) => { const g = window.__game, s = g.s; s.jokers = [j]; s.jokerReady = {}; g.openJokers(); g.toggleUpload(0); g.confirmJoker(); g.uploadFrame(5); g.setSpeed(1); }, j);
   const scenes = {
     jack: async () => {
       // The game's own taps, step after step: what you see is what a player sees.

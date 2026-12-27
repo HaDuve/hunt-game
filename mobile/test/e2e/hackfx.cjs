@@ -48,8 +48,8 @@ const LAST = ['datatape', 'implant'];
       // Two hunters near you (one chasing) and the walk trail behind you, for the looks that act on them.
             const hs = ['adrenaline', 'springs'].includes(j) ? [] : s.hunters.filter((h) => h.district === s.d).slice(0, 2);
       hs.forEach((h, i) => { h.pos = { x: r.pos.x + (i ? -14 : 16), y: r.pos.y + (i ? 10 : -6) }; h.mode = i && (j === 'caltrops') ? 'chase' : 'patrol'; h.suspicion = 0; h.blindUntil = j === 'flashbang' ? 0 : s.t + 1e5; });
-      if (j === 'decoy') { const at = { ...r.pos }; r.pos = { x: r.pos.x + 22, y: r.pos.y + 6 }; s.jokers = [j]; g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker(); g.speed = 0; s.ping.decoy.at = at; }
-      else { s.jokers = [j]; g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker(); g.speed = 0; }
+      if (j === 'decoy') { const at = { ...r.pos }; r.pos = { x: r.pos.x + 22, y: r.pos.y + 6 }; s.jokers = [j]; g.openJokers(); g.toggleUpload(0); g.confirmJoker(); g.uploadFrame(5); g.speed = 0; s.ping.decoy.at = at; }
+      else { s.jokers = [j]; g.openJokers(); g.toggleUpload(0); g.confirmJoker(); g.uploadFrame(5); g.speed = 0; }
       if (j === 'safehouse') { r.path = []; }
       s.t += extra; g.overview = null; g.lvl = null; g.lvlQueue = []; if (s.rpg) s.rpg.picks = 0;
       g.emit();
