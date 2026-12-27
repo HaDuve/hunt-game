@@ -42,6 +42,16 @@ _Avoid_: Reward window, cooldown
 Up to eight hours in which the hunters may ping one hacker four times while every way out of every district is shut. Only the boss calls one. It goes on when the hacker gets out of the district: every hunter follows the next ping. The German game says Speedhunt too.
 _Avoid_: Raid, lockdown (that is the night the backdoor opens), manhunt
 
+### Saves
+
+**Arcade**:
+A save played with everything the game has: hacks, mods, implants, hints and signs. The default.
+_Avoid_: Normal, easy, casual
+
+**Hardcore**:
+A save with none of those, in which the screen shows only stats and time. Chosen with a new save and kept for good.
+_Avoid_: Hard, nightmare, permadeath (every run already ends when you are caught)
+
 ### Finding the fun
 
 **Street test**:

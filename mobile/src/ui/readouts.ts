@@ -49,7 +49,7 @@ const NEED_HINT: Record<string, string> = localize({
 });
 export type NeedOut = Readout & { v: number; /** Time left until you collapse, when it is empty. */ left: string | null; /** Where the step on the mark would fill it to. */ to?: number };
 export function needs(g: Game): NeedOut[] {
-  const s = g.s, r = s.runner, mk = g.shown(), pv = mk && mk.progress === null ? mk.step.preview : undefined;
+  const s = g.s, r = s.runner, mk = g.shown(), pv = mk && !g.hard && mk.progress === null ? mk.step.preview : undefined;
   const one = (k: Need, icon: string, name: string, to?: number): NeedOut => {
     const v = Math.round(Math.max(0, r.needs[k])), since = r.emptySince[k], left = since === null ? null : fmtLeft(lethalFor(s, k) - (s.t - since));
     return { v, left, to, icon, tone: left ? T.danger : needTone(v), title: name, sub: left ? t('Empty · {0} left', left) : `${v}%`, text: NEED_HINT[icon], label: `${name} ${left ? t('empty, {0} left', left) : t('{0} percent', v)}` };

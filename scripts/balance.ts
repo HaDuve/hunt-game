@@ -6,6 +6,7 @@
 // Runs played before are reused (simPool.ts); FRESH=1 plays them again.
 // SPEED='{"chase":0.95}' and the like (KNOBS in simTasks.ts) change the sim's tables for this measurement only.
 // MIX=1: random four of all the districts, random start and wiring (decision 79). PERKS=a,b to bring perks.
+// HARD=1: hardcore runs.
 import { parseArgs } from 'node:util';
 import { DAY, START, SURVIVE_DAYS } from '../src/survival/sim';
 import { inOrder, SimPool, type Run } from './simPool';
@@ -15,7 +16,7 @@ const { values: opt, positionals } = parseArgs({ allowPositionals: true, options
 const FEWEST = 60, MOST = 2000;
 const exact = positionals[0] ? Number(positionals[0]) : null, base = Number(positionals[1] ?? 1000), within = Number(opt.within) / 100;
 if ((exact !== null && !(exact > 0)) || Number.isNaN(base) || !(within > 0)) throw new Error('usage: npm run balance -- [runs] [seedBase] [--vs <commit>] [--within <points>]');
-const mix = process.env.MIX ? { perks: (process.env.PERKS ?? '').split(',').filter(Boolean) } : undefined;
+const hard = process.env.HARD ? true as const : undefined, mix = process.env.MIX ? { perks: (process.env.PERKS ?? '').split(',').filter(Boolean) } : undefined;
 
 /** Runs that made it through day `d`. */
 const reachedBy = (rs: Run[], d: number) => rs.filter((r) => r.result === 'win' || r.day > d).length;
@@ -31,7 +32,7 @@ function daily(rs: Run[]) {
 const t0 = performance.now();
 const pool = await SimPool.open(), old = opt.vs ? await SimPool.open({ ref: opt.vs }) : null;
 const all: Run[] = [], before: Run[] = [];
-const tasks = Array.from({ length: exact ?? MOST }, (_, i) => ({ kind: 'run' as const, seed: base + i * 7919, mix }));
+const tasks = Array.from({ length: exact ?? MOST }, (_, i) => ({ kind: 'run' as const, seed: base + i * 7919, mix, hard }));
 for await (const [now, then] of inOrder(tasks, (t) => Promise.all([pool.run(t), old?.run(t)]))) {
   all.push(now);
   if (then) before.push(then);

@@ -9,6 +9,7 @@ import { guestCatch } from './brushoff';
 import { guestPos } from './guests';
 import { PIECES, ROOM_SPOTS, type PieceId } from './places';
 import { BOSS, ELITE_RANK } from './ranks';
+import { hardcore } from './meta';
 import { hasSet } from './rpg';
 import { bare } from './street';
 import { fmtTrip } from './timeLeft';
@@ -275,7 +276,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     : step('crowd', 'book', t('Sit with the students'), t('Hunters lose you in the crowd'), t('The lecture ends on the hour'), 'cover', a, { runs: true })));
   const jack = () => {
     const j = mine.find((q) => q.verb === 'jack');
-    if (!j || !s.rpg || (j.wait && !running && !done.includes('jack'))) return;
+    if (!j || !s.rpg || hardcore(s) || (j.wait && !running && !done.includes('jack'))) return;
     const at = (dest: number): Action => ({ kind: 'spot', at: j.at, spot: j.spot, verb: 'jack', dest, piece: j.piece });
     out.push(step('jack', 'terminal', t('Jack in'), t('Maybe find a lead'), crimeLoss(s), 'crime', at(1), { big: true }),
       step('stay', 'terminal', t('Stay in'), t('Get loot'), crimeLoss(s), 'crime', at(2)), step('finish', 'terminal', t('Finish'), canTrail(s) ? t('Leave the corp a false trail') : jackPings(s) ? t('Get full XP') : t('Get full XP, no trace'), finishLoss(s), 'crime', at(3), { big: true }));

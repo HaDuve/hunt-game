@@ -45,8 +45,9 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
     // The scout drone is up: the thumb lands it, and only the ways that still do something else are drawn.
     if (x.s.scout) return { flying: true, known: WAYS.filter((w) => w === 'sprint' || w === 'back' || x.profile.knowsSwipe(w)), step: { icon: JOKER_DEFS.scout.icon, word: t('Land'), seen: 'cover' as Seen, going: false, says: true } };
     const m = x.mark();
-    return { flying: false, known: WAYS.filter((w) => x.profile.knowsSwipe(w)), step: m && (m.progress === null || m.going || m.step.id === 'up' || m.step.id === 'flee') ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen, going: !!m.going } : null };
+    return { flying: false, known: WAYS.filter((w) => x.hard || x.profile.knowsSwipe(w)), step: m && (m.progress === null || m.going || m.step.id === 'up' || m.step.id === 'flee') ? { icon: m.step.icon, word: m.step.word, seen: x.hard ? 'neutral' : m.step.seen, going: !!m.going } : null };
   });
+  const hard = useGame((x) => x.hard);
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
   /** What the right thumb is doing, for the picture: down, or the swipe it became. */
   const [thumb, setThumb] = useState<Swipe | 'down' | null>(null);
@@ -144,7 +145,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
           </Animated.View>
         )}
       </View>
-      <SwipeArea style={area} step={ui.step} thumb={thumb} known={recall ? ui.flying ? ['sprint', 'back'] : [] : ui.known} onAct={() => g.act()} />
+      <SwipeArea style={area} step={ui.step} thumb={thumb} known={recall ? ui.flying ? ['sprint', 'back'] : [] : ui.known} noHacks={hard} onAct={() => g.act()} />
     </View>
   );
 }
@@ -153,10 +154,10 @@ const NO_SCROLL = (Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'n
 
 /** The right thumb's area: what a tap does in the middle, and faintly, what lies each way you don't know yet. The way you
  *  swiped lights up. With every way `known` only the circle is left, with no frame round it. */
-export function SwipeArea({ style, step, thumb, known, onAct }: { style: object; step: { icon: string; word: string; seen: Seen; /** Taken: you are walking up to it. */ going: boolean; /** Its word stands under the icon. */ says?: boolean } | null; thumb: Swipe | 'down' | null; known: readonly Swipe[]; onAct: () => void }) {
+export function SwipeArea({ style, step, thumb, known, noHacks, onAct }: { style: object; step: { icon: string; word: string; seen: Seen; /** Taken: you are walking up to it. */ going: boolean; /** Its word stands under the icon. */ says?: boolean } | null; thumb: Swipe | 'down' | null; known: readonly Swipe[]; /** Hardcore has none: that way is never drawn. */ noHacks?: boolean; onAct: () => void }) {
   const way = (s: Swipe, icon: string, arrow: string, at: ViewStyle, row: boolean) => {
     const lit = thumb === s;
-    if (!lit && known.includes(s)) return null;
+    if ((!lit && known.includes(s)) || (noHacks && s === 'hacks')) return null;
     return (
       <View key={s} style={[{ position: 'absolute', flexDirection: row ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: u(3), opacity: lit ? 1 : 0.6 }, at]}>
         <View style={arrow === 'up' ? { transform: [{ rotate: '180deg' }] } : null}><Icon e={arrow === 'up' ? 'chevD' : arrow} size="sm" color={lit ? T.amber : T.ink} /></View>
@@ -166,7 +167,7 @@ export function SwipeArea({ style, step, thumb, known, onAct }: { style: object;
   };
   const mid = (THUMB_ROW - 8) / 2, all = WAYS.every((w) => known.includes(w));
   return (
-    <View accessible accessibilityRole="button" accessibilityLabel={step ? step.word : t('Nothing in reach')} accessibilityHint={t('Swipe up and hold to sprint, left for hacks, right for the map, down to go back.')} onAccessibilityTap={onAct}
+    <View accessible accessibilityRole="button" accessibilityLabel={step ? step.word : t('Nothing in reach')} accessibilityHint={noHacks ? t('Swipe up and hold to sprint, right for the map, down to go back.') : t('Swipe up and hold to sprint, left for hacks, right for the map, down to go back.')} onAccessibilityTap={onAct}
       style={[style, all ? null : { borderRadius: u(24), backgroundColor: A.bg(thumb ? 0.42 : 0.26) }, NO_SCROLL]}>
       <View pointerEvents="none" style={{ flex: 1 }}>
         {way('sprint', 'shoe', 'up', { left: 0, right: 0, top: u(8) }, false)}
