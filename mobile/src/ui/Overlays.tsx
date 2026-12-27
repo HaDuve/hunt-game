@@ -8,7 +8,7 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-
 import { CITY } from '../../../src/survival/city';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
-import { JOKER_INFO, dayOf, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
+import { JOKER_INFO, stopsAhead, dayOf, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
 import { type Game } from '../game/game';
 import { JOKER_DEFS, JOKER_GROUPS } from '../../../src/survival/jokers';
 import { RARITY } from '../../../src/survival/rpg';
@@ -32,6 +32,7 @@ import { CityArt, DistrictLabel, YOU_GLOW, YouGlow, YouHere, mapCentre, metroPat
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { cityFrame, exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots } from './MapHotspots';
+import { StopList, useTripShare } from './StopList';
 import { t, untranslate } from '../../../src/survival/i18n';
 import { toastCue } from '../game/cues';
 import { contactsOf, dayGoals } from '../game/dayGoal';
@@ -307,7 +308,8 @@ export const cityMapData = (x: Game) => {
       // Your waypoint (pressing the map sets it).
       // Exactly where it was pressed (owner feedback: no rounding, no snapping to a street).
       pin: x.gpsPin ? { d: x.gpsPin.d, ...pinOnPlan(x.gpsPin) } : null,
-      // On the metro's loop: the station coming up, what staying on risks, and the way out.
+      // On the metro's loop: the next stops, what staying on risks, and the way out.
+      stops: stopsAhead(s),
       loop: tr?.loop && x.mark() ? viewOf(x.mark()!) : null,
     };
 };
@@ -406,6 +408,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
           {/* Every icon explains itself: hover, long-press or the ring. A press on one still sets a waypoint there. */}
           <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} />
         </View>
+        {m.stops.length ? <View style={{ paddingTop: u(12) }}><StopList stops={m.stops} /></View> : null}
         {m.loop ? <View style={{ alignItems: 'center', paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
           : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? m.pin?.d ?? m.d} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
@@ -526,15 +529,7 @@ function TransitRoute({ tr, W, H }: { tr: { mode: TravelMode; from: number; to: 
 }
 /** The moving part of a trip: you, as what you travel in. */
 function TransitMarker({ pts, icon }: { pts: { x: number; y: number }[]; icon: string }) {
-  const g = useGameObj();
-  const fNow = () => { const tr = g.s.travel; return tr ? routeProgress(Math.min(1, Math.max(0, (g.s.t - tr.depart) / (tr.arrive - tr.depart)))) : 1; };
-  const [f, setF] = useState(fNow);
-  useEffect(() => {
-    let id = 0;
-    const loop = () => { const v = Math.round(fNow() * 1000) / 1000; setF((o) => (o === v ? o : v)); id = requestAnimationFrame(loop); };
-    id = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(id);
-  }, [g]); // eslint-disable-line react-hooks/exhaustive-deps
+  const f = routeProgress(useTripShare());
   const p = pointAlong(pts, f);
   return (
     <G transform={`translate(${p.x},${p.y})`}>

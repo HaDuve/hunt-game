@@ -443,6 +443,8 @@ export const DE: Record<string, string> = {
   "Four hackers will be caught today.": "Heute werden vier Hacker gefasst.",
   "Get a lift": "Mitfahren",
   "Get off": "Aussteigen",
+  "Getting off": "Du steigst aus",
+  "Next stops: {0}": "Nächste Halte: {0}",
   "Go there, then do what its mark says": "Hingehen, dann tun, was die Markierung sagt",
   "Good. Eat, and we go back out.": "Gut. Iss was, und wir ziehen los.",
   "Duck": "Ducken",
