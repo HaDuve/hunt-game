@@ -354,7 +354,8 @@ export class Presenter {
     if (this.dayCard && now - this.dayCard.at >= DAY_CARD_MS) { this.dayCard = null; this.host.emit(); }
     this.runLane(now);
   }
-  pulseFx(kind: string) { if (!this.hard) this.fx = { id: this.host.nextId(), kind }; }
+  /** Hardcore keeps one of them: the ring of a ping (owner, Dec 2026). */
+  pulseFx(kind: string) { if (!this.hard || kind === 'ping') this.fx = { id: this.host.nextId(), kind }; }
   director(now: number) {
     const s = this.host.s;
     this.now = now;

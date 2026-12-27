@@ -18,6 +18,12 @@ const [dir, out, W = 390, H = 844, DPR = 1, LANG = 'en'] = process.argv.slice(2)
   await p.waitForFunction(() => !window.__game.breakout, null, { timeout: 15000 }); await wait(120); await shot('4-go');
   await wait(3500); await shot('5-street');
   await G(() => window.__game.toggleMap()); await wait(800); await shot('6-map'); await G(() => window.__game.closeMap());
+  // The street's pings: a regular one on you and one on another hacker, then the second of a speedhunt.
+  await G(() => { const g = window.__game, s = g.s, at = s.runner.pos, x = s.rivals[0]; s.ping.last = { d: s.d, at: { ...at }, r: 8, t: s.t }; x.last = { d: s.d, at: { x: at.x - 14, y: at.y + 10 }, r: 8, t: s.t }; });
+  await wait(250); await shot('6b-ping'); await wait(1500);
+  await G(() => { const g = window.__game, s = g.s; s.ping.last = null; s.rivals[0].last = null; s.speed = { ...s.speed, plan: null, hunt: { target: 'you', d: s.d, since: s.t - 60, until: s.t + 400, used: 1, hits: 1, next: s.t + 1 } }; s.wanted = 2; });
+  await p.waitForFunction(() => window.__game.s.speed.hunt.used > 1, null, { timeout: 15000 }); await wait(900); await shot('6c-speedhunt');
+  await G(() => { const s = window.__game.s; s.speed.hunt = null; s.ping.speed = undefined; s.wanted = 0; });
   // A chase: every hunter here close by and after you.
   await G(() => { const g = window.__game, s = g.s, at = s.runner.pos; s.wanted = 2; s.hunters.filter((h) => h.district === s.d).slice(0, 2).forEach((h, i) => { h.pos = { x: at.x + 14 + i * 5, y: at.y + (i ? 6 : 0) }; h.mode = 'chase'; h.suspicion = 100; }); s.spotted = { hunter: s.hunters.find((h) => h.district === s.d).id, t: s.t }; });
   await wait(700); await shot('7-chase');

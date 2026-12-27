@@ -33,15 +33,17 @@ export function Clock({ tight }: { tight?: boolean }) {
 /** What the corp is up to: wanted stars (only once one is lit, or the step on the mark would light one), shards, the next ping. */
 export function CorpBoard({ slim }: { slim?: boolean }) {
   const g = useGameObj();
-  const h = useGame((x) => ({ stars: x.s.wanted, next: starNext(x), found: x.s.runner.clues, wanted: wanted(x.s), shards: shards(x.s), door: hasKey(x.s) ? door(x.s) : null, ping: ping(x.s), pinged: pingShown(x.s, ping(x.s)) }));
-  const st = h.ping.state, ink = st === 'soon' ? T.amberInk : st === 'fired' || st === 'decoy' ? T.bg : st === 'calm' ? T.mint : T.ink, tap = () => g.openSigns();
+  const h = useGame((x) => ({ stars: x.s.wanted, next: starNext(x), found: x.s.runner.clues, wanted: wanted(x.s), shards: shards(x.s), door: hasKey(x.s) ? door(x.s) : null, ping: ping(x.s), pinged: pingShown(x.s, ping(x.s)), hunt: x.hard ? speedhunt(x.s) : null }));
+  const last = !h.pinged && !h.hunt, st = h.ping.state, ink = st === 'soon' ? T.amberInk : st === 'fired' || st === 'decoy' ? T.bg : st === 'calm' ? T.mint : T.ink, tap = () => g.openSigns();
   return (
     <View style={[well(), { flexDirection: 'row', alignItems: 'center' }]}>
       {h.stars || h.next ? <Info hint={h.wanted} label={h.wanted.label} onTap={tap}><Cell slim={slim}><Animated.View key={h.stars} style={motion.still ? null : popChip}><StarLamps wanted={h.stars} size={slim ? 12 : 14} next={h.next} /></Animated.View></Cell></Info> : null}
       {/* Once the key is whole its count says nothing any more: the hours to the backdoor take its place. */}
-      {h.door ? <Info hint={h.door} label={h.door.label} onTap={tap}><Cell last={!h.pinged} slim={slim}><Icon e="door" size="sm" color={h.door.tone} /><Text style={[type.num('md'), { color: h.door.tone }]}>{h.door.value}</Text></Cell></Info>
-        : <Info hint={h.shards} label={h.shards.label} onTap={tap}><Cell last={!h.pinged} slim={slim}><Icon e="shard" size="sm" color={T.cyan} /><Text style={type.num('md')}>{h.found}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Cell></Info>}
-      {h.pinged ? <Info hint={h.ping} label={h.ping.label} onTap={tap}><Animated.View style={st === 'soon' ? blink(1000) : null}><Cell last slim={slim} glow={st === 'fired' ? T.ink : st === 'decoy' ? T.mint : st === 'soon' ? T.amber : undefined}>
+      {h.door ? <Info hint={h.door} label={h.door.label} onTap={tap}><Cell last={last} slim={slim}><Icon e="door" size="sm" color={h.door.tone} /><Text style={[type.num('md'), { color: h.door.tone }]}>{h.door.value}</Text></Cell></Info>
+        : <Info hint={h.shards} label={h.shards.label} onTap={tap}><Cell last={last} slim={slim}><Icon e="shard" size="sm" color={T.cyan} /><Text style={type.num('md')}>{h.found}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Cell></Info>}
+      {/* Hardcore has no row for a speedhunt: its pings are counted here, in the next ping's place, lit right after each. */}
+      {h.hunt ? <View accessible accessibilityLabel={h.hunt.label}><Cell last slim={slim} glow={st === 'fired' ? T.ink : undefined}><Icon e={h.hunt.icon} size="sm" color={h.hunt.tone} /><Text style={[type.num('md'), { color: st === 'fired' ? T.bg : T.ink }]}>{h.hunt.count}</Text></Cell></View>
+        : h.pinged ? <Info hint={h.ping} label={h.ping.label} onTap={tap}><Animated.View style={st === 'soon' ? blink(1000) : null}><Cell last slim={slim} glow={st === 'fired' ? T.ink : st === 'decoy' ? T.mint : st === 'soon' ? T.amber : undefined}>
         <Icon e={h.ping.icon} size="sm" color={ink} /><Text style={[type.num('md'), { color: ink, minWidth: u(24), textAlign: 'center' }]}>{h.ping.value}</Text>
       </Cell></Animated.View></Info> : null}
     </View>
