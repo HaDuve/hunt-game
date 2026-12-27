@@ -40,7 +40,7 @@ import { C } from './theme';
 import { t } from '../../../src/survival/i18n';
 import { bare } from '../../../src/survival/street';
 
-/** Screen stays on during a run. Browsers may refuse a wake lock (no user gesture, hidden tab): that's fine. */
+/** Screen stays on during a run, not while it stands paused: a phone laid down on pause may go dark. Browsers may refuse a wake lock (no user gesture, hidden tab): that's fine. */
 function KeepAwake() {
   useEffect(() => {
     const tag = 'run';
@@ -93,7 +93,7 @@ export function GameScreen() {
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
   // German / English (i18n.ts): a new language re-mounts everything drawn over the city, so every word is rebuilt in it.
   const lang = useGame((x) => x.settings.lang);
-  const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn, test: bare(x.s) }));
+  const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn, test: bare(x.s), idle: x.settingsOpen || x.pausedOnStreet() }));
   // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. Wide screens put the sticks in the margins beside the dock; others give them a row.
   const side = !wide && (width - col) / 2 >= THUMB_SIDE;
   const frame: DockFrame | null = ui.thumbs ? { stage: 0, row: side || wide ? 0 : THUMB_ROW } : null;
@@ -142,7 +142,7 @@ export function GameScreen() {
       <CityMap maxWidth={width - 20} maxHeight={height - ins.top - ins.bottom - 20} />
       <Log maxWidth={sheetW} maxHeight={height} />
       <LeaveAsk maxWidth={Math.min(sheetW, 380)} />
-      {ui.started && ui.screen === 'none' ? <KeepAwake /> : null}
+      {ui.started && ui.screen === 'none' && !ui.idle ? <KeepAwake /> : null}
       {ui.screen === 'title' ? <Title insets={ins2} /> : null}
       {ui.screen === 'slots' ? <SlotPicker insets={ins2} /> : null}
       {ui.screen === 'intro' ? <IntroShots insets={ins2} now={() => { const n = g.introNow(); return n && { id: n.id, shot: n.shot, ms: n.ms, count: n.count, line: n.line, alarm: n.alarm, plan: n.plan }; }} next={() => g.introNext()} skip={() => g.introDone()} /> : null}
