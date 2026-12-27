@@ -24,7 +24,7 @@ import { FocusLevel, nav, Press } from './focus';
 import { MarkPill, plainView, viewOf } from './Mark';
 import { caughtStep } from '../../../src/survival/flow';
 import { FRAME } from './DollScene';
-import { A, DOLL, DP, font, grad, mix, panel, r, sans, T, tabular, TOUCH, TOUCH_SM, type, u, ut, word } from './theme';
+import { A, DOLL, DP, font, grad, panel, pingTone, r, sans, T, tabular, TOUCH, TOUCH_SM, type, u, ut, word } from './theme';
 import { Icon, IconG, IconText } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
 import { Btn, CloseBtn, IconBtn, MicroGrid, Paused, Section, SheetHead } from './kit';
@@ -418,7 +418,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
             {m.shut ? <ShutArt W={W} H={H} /> : null}
             {tr ? null : <YouGlow {...you} />}
             {/* Under the districts' names and signs, so it never crosses one out. */}
-            <PingTrail trail={m.trail} W={W} H={H} />
+            <YourPings trail={m.trail} W={W} H={H} />
             {m.nodes.map((c) => {
               const p = P(c.id), here = !tr && c.id === m.d;
               return (
@@ -440,8 +440,8 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
                     const text = x.names.length > 1 ? t('{0} crew', x.names.length) : x.names[0].toUpperCase(), w = text.length * 7.2 + 10, tone = crewTone(x.c);
                     return (
                       <G key={x.names.join()}>
-                        {/* The same white sign as a ping on you; only the name tag says whose it is. */}
-                        {x.at.map((q, i) => <PingDot key={i} x={q.cx} y={q.cy} k={x.fade} />)}
+                        {/* The same sign as a ping on you, in their own colour, grayer with age (owner, Dec 2026). */}
+                        {x.at.map((q, i) => <PingDot key={i} x={q.cx} y={q.cy} k={q.fade} hue={crewTone(q.c)} />)}
                         {/* A dark tag edged in their hoodie colour, so the name reads over any district plan. */}
                         <Rect x={x.cx - w / 2} y={x.cy - 26} width={w} height={14} rx={3} fill={T.void} stroke={tone} strokeWidth={1.2} />
                         <SvgText fontFamily={sans} x={x.cx} y={x.cy - 15.8} fontSize={10} fontWeight="800" fill={T.ink} textAnchor="middle">{text}</SvgText>
@@ -503,30 +503,20 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
     </SheetBackdrop>
   );
 }
-/** A ping's white, darker the older it is. */
-const pingTone = (k: number) => mix(PAL.ping, T.void, 0.7 * (1 - k));
-/** The latest ping on somebody, you or another hacker. */
-const PingDot = ({ x, y, k }: { x: number; y: number; k: number }) => <G><Circle cx={x} cy={y} r={8} fill={pingTone(k)} stroke={T.void} strokeWidth={1.6} /><IconG e="ping" x={x} y={y} size={11} color={T.void} weight={2.2} /></G>;
-/** The ping trail on the city map: a thin dotted line through your last three pings (solid lines are the
- *  metro's). The older, the darker, in solid colour: see-through, the old ones would vanish in the districts' own. */
-function PingTrail({ trail, W, H }: { trail: CityMapData['trail']; W: number; H: number }) {
-  const pts = trail.map((p) => { const o = mapCentre(p.d, W, H), b = planBox(p.d, W, H); return { x: o.x + (p.x - 0.5) * b.w, y: o.y + (p.y - 0.5) * b.h, k: p.k }; });
-  return (
-    <G>
-      {pts.slice(1).map((p, i) => [T.void, pingTone(p.k)].map((c, j) => <Path key={`${i}${j}`} d={`M${p.x},${p.y}L${pts[i].x},${pts[i].y}`} stroke={c} strokeWidth={j ? 2.4 : 4.8} strokeDasharray={j ? '0.1 4.4' : undefined} strokeLinecap="round" />))}
-      {pts.map((p, i) => i ? <Circle key={i} cx={p.x} cy={p.y} r={4.5} fill={pingTone(p.k)} stroke={T.void} strokeWidth={1.2} />
-        : <PingDot key={i} x={p.x} y={p.y} k={1} />).reverse()}
-    </G>
-  );
-}
+/** A ping on somebody, you or another hacker. */
+const PingDot = ({ x, y, k, r = 8, hue }: { x: number; y: number; k: number; r?: number; hue?: string }) => <G><Circle cx={x} cy={y} r={r} fill={pingTone(k, hue)} stroke={T.void} strokeWidth={1.6} /><IconG e="ping" x={x} y={y} size={r * 1.4} color={T.void} weight={2.2} /></G>;
+/** Your last three pings on the city map. No line between them (owner, Dec 2026): size and colour say which is the newest. */
+const YourPings = ({ trail, W, H }: { trail: CityMapData['trail']; W: number; H: number }) => (
+  <G>{trail.map((p, i) => { const o = mapCentre(p.d, W, H), b = planBox(p.d, W, H); return <PingDot key={i} x={o.x + (p.x - 0.5) * b.w} y={o.y + (p.y - 0.5) * b.h} k={p.k} r={i ? 6.5 : 8} />; }).reverse()}</G>
+);
 /** Pings of the crew that would print their names over each other become one: "2 crew". */
 type Ping = { name: string; c: string; fade: number; cx: number; cy: number };
-export function stackPings(pings: Ping[]): { names: string[]; c: string; fade: number; cx: number; cy: number; at: { cx: number; cy: number }[] }[] {
+export function stackPings(pings: Ping[]): { names: string[]; c: string; fade: number; cx: number; cy: number; at: { cx: number; cy: number; c: string; fade: number }[] }[] {
   const out: ReturnType<typeof stackPings> = [];
   for (const p of pings) {
     const near = out.find((q) => q.at.some((a) => Math.abs(a.cx - p.cx) < 56 && Math.abs(a.cy - p.cy) < 18));
-    if (near) { near.names.push(p.name); near.at.push({ cx: p.cx, cy: p.cy }); near.fade = Math.max(near.fade, p.fade); near.c = T.ink2; near.cx = near.at.reduce((n, a) => n + a.cx, 0) / near.at.length; near.cy = Math.min(...near.at.map((a) => a.cy)); }
-    else out.push({ names: [p.name], c: p.c, fade: p.fade, cx: p.cx, cy: p.cy, at: [{ cx: p.cx, cy: p.cy }] });
+    if (near) { near.names.push(p.name); near.at.push({ cx: p.cx, cy: p.cy, c: p.c, fade: p.fade }); near.fade = Math.max(near.fade, p.fade); near.c = T.ink2; near.cx = near.at.reduce((n, a) => n + a.cx, 0) / near.at.length; near.cy = Math.min(...near.at.map((a) => a.cy)); }
+    else out.push({ names: [p.name], c: p.c, fade: p.fade, cx: p.cx, cy: p.cy, at: [{ cx: p.cx, cy: p.cy, c: p.c, fade: p.fade }] });
   }
   return out;
 }
@@ -595,8 +585,8 @@ export function cityMarks(m: CityMapData, W: number, H: number): MapMark[] {
     const area = m.door?.d === c.id ? m.door.area : null;
     if (area) out.push({ key: `da${c.id}`, ...at(c.id, area.x, area.y), r: Math.max(3, area.r * sz.w), label: t('Backdoor area in {0}', c.name), card: MARK_CARD.area(c.name, m.door!.when), d: c.id, pad: true });
   }
-  m.trail.forEach((x, i) => { out.push({ key: `pt${i}`, ...at(x.d, x.x, x.y), r: i ? 5 : 8, label: i ? t('Earlier ping on you') : t('Last ping on you'), card: MARK_CARD.pinged(!i, x.when), d: x.d, pad: true }); });
-  for (const x of m.rivals) { const q = at(x.d, x.x, x.y); out.push({ key: `rv${x.name}`, ...q, r: 9, label: t('{0}, last ping', x.name), card: MARK_CARD.rival(x.name), d: x.d, pad: true }); }
+  m.trail.forEach((x, i) => { out.push({ key: `pt${i}`, ...at(x.d, x.x, x.y), r: i ? 6.5 : 8, label: i ? t('Earlier ping on you') : t('Last ping on you'), card: MARK_CARD.pinged(!i, x.when, x.k), d: x.d, pad: true }); });
+  for (const x of m.rivals) { const q = at(x.d, x.x, x.y); out.push({ key: `rv${x.name}`, ...q, r: 9, label: t('{0}, last ping', x.name), card: MARK_CARD.rival(x.name, crewTone(x.c)), d: x.d, pad: true }); }
   if (m.goal) { const q = at(m.goal.d, m.goal.x, m.goal.y); out.push({ key: 'goal', ...q, r: 13, label: t('GPS goal'), card: MARK_CARD.goal(m.goal.icon), d: m.goal.d, pad: true }); }
   else if (m.pin) { const q = at(m.pin.d, m.pin.x, m.pin.y); out.push({ key: 'pin', ...q, r: 12, label: t('Waypoint in {0}', CITY[m.pin.d].name), card: MARK_CARD.pin(CITY[m.pin.d].name), d: m.pin.d, pad: true }); }
   out.push(...baseMarks(W, H, null, true));

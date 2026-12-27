@@ -30,7 +30,7 @@ import type { DoorSide, IntroFrame, News, RunFrame } from './story';
 export type StageShot = Pick<IntroFrame, 'cam' | 'alarm' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'shards'>> & { news: News | null; id: RunFrame['id'] | IntroFrame['id'] };
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign, VehBox, VehFrame } from './render3d';
 import { pingRing } from './catch';
-import { pingTrail, type PingMark } from './trail';
+import type { PingMark } from './trail';
 import { smokeFx } from './smoke';
 import { smokeSprites } from './smoke2d';
 import type { TitleScene } from './titleScene';
@@ -1791,20 +1791,6 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // The last ping: where the hunters think you are.
   const pg = v.over || v.plain ? null : streetPing(s);
-  // The way there from the pings before it, as long as the newest one on you has its circle.
-  const trail = v.over || v.plain || lid || s.travel ? [] : pingTrail(s);
-  if (trail.length > 1) {
-    const pts = trail.map((q) => ({ ...tileToCell(q.at), k: q.k }));
-    if (L) { const near = nearView(v); sig.pingTrail(L, pts, (x, y) => x > 0 && y > 0 && x < grid(s).W / SCALE && y < grid(s).H / SCALE && near(x, y)); }
-    else pts.slice(1).forEach((q, i) => {
-      const a = toScreen(v, q.x, q.y), b = toScreen(v, pts[i].x, pts[i].y);
-      ctx.save();
-      ctx.strokeStyle = tint(PAL.ping, q.k); ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-      ctx.setLineDash([]); ctx.beginPath(); ctx.ellipse(a.x, a.y, v.tw * 0.14, th(v) * 0.14, 0, 0, 7); ctx.stroke();
-      ctx.restore();
-    });
-  }
   if (pg && fresh(pg) && !(pg === s.ping.speed && s.ping.speed.rival !== undefined)) ping(pg);
   for (const q of pings) {
     if (L) { sig.pingRing3(L, q.c, q.r, q.fade, now, !!v.calm); continue; }

@@ -1,11 +1,10 @@
-// The ping trail (owner, Dec 2026): the last three pings on you, joined by a line. You see it on the city map and on the
-// street; the hunters see the same three and guess from them where you go next. Straight on is what they expect, a turn is
+// The ping trail (owner, Dec 2026): the last three pings on you. You see them on the city map; the hunters see
+// the same three and guess from them where you go next. Straight on is what they expect, a turn is
 // what they don't. A ping that something fooled counts as well: it is what they believe.
 // Pure geometry, no dice: sim.ts and speedHunt.ts add the pings and send the hunters.
 import { CITY, CITY_SHAPE } from './city';
 import { alongStreets, PURSUIT, type Slot } from './pursuit';
 import { dist, type Pos } from './world';
-import { PING } from './simCore';
 import type { SimState } from './sim';
 
 /** One ping: where it put you, how vague it was (tiles) and when. `sweep`: a speedhunt's that was after somebody else. You
@@ -13,8 +12,8 @@ import type { SimState } from './sim';
 export type PingMark = { d: number; at: Pos; r: number; t: number; sweep?: boolean };
 export const TRAIL = {
   keep: 3,
-  /** How strong each ping is drawn, the newest first; the line between two takes the older one's. */
-  fade: [1, 0.6, 0.35],
+  /** How new each one looks on the map, the newest first: 1 yellow, 0 gray (`pingTone`). */
+  fade: [1, 0.5, 0],
   /** Pings nearer to each other than this (tiles) show no direction: a ping's own blur is about as large. */
   least: 12,
   /** The older leg and the newer one count as one way up to this angle between them. */
@@ -76,11 +75,3 @@ export function waitAhead(trail: readonly PingMark[] | undefined): Pos | null {
 export const fanAhead = (d: number, at: Pos, u: Pos): Slot[] => TRAIL.fan.map(([a, r]) => ({
   role: 'block', side: 'ahead', at: alongStreets(CITY[d].grid, at, u.x * Math.cos(a) - u.y * Math.sin(a), u.x * Math.sin(a) + u.y * Math.cos(a), r),
 }));
-
-/** The trail on the street you are on, the newest ping first, in this district's tiles: `k` is how strong to draw each. Only
- *  while the newest still has its circle. The city map shows it at any time. */
-export function pingTrail(s: SimState): { at: Pos; k: number }[] {
-  const t = shownTrail(s), last = t[t.length - 1], left = last ? 1 - (s.t - last.t) / PING.shown : 0;
-  if (!last || last.d !== s.d || left <= 0) return [];
-  return t.reverse().map((p, i) => ({ at: seenFrom(s.d, p), k: TRAIL.fade[i] * (0.5 + 0.5 * left) }));
-}

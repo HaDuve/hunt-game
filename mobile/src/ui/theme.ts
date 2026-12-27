@@ -21,6 +21,9 @@ export const mix = (hex: string, to: string, k: number): string => {
   const a = rgb(hex), b = rgb(to);
   return `#${a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join('')}`;
 };
+/** A ping's colour on the city map by how new it is: more and more gray with age. Yours are yellow, a colder one than your
+ *  own marker's; another hacker's have their own colour (`hue`). */
+export const pingTone = (k: number, hue = '#f4e04d') => mix(hue, '#8d8a99', 1 - Math.max(0, Math.min(1, k)));
 
 /** The dollhouse look (src/survival/dollhouse/STYLE.md, "Menus"): warm plum plastic, cream trims, round chunky keys. Tokens,
  *  radii and shadows below switch by themselves; ask this only where a layout differs. Fixed for the session. */

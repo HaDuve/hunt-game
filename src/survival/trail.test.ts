@@ -3,7 +3,7 @@ import { CITY } from './city';
 import { huntersHere, newSim, tick, type SimState } from './sim';
 import { PING, streetPing } from './simCore';
 import { SPEED_HUNT, speedSeen, type SpeedTarget } from './speedHunt';
-import { TRAIL, fanAhead, heading, joinTrail, pingTrail, seenFrom, shownTrail, waitAhead, type PingMark } from './trail';
+import { TRAIL, fanAhead, heading, joinTrail, seenFrom, shownTrail, waitAhead, type PingMark } from './trail';
 import { dist, type Pos } from './world';
 
 const mark = (x: number, y: number, d = 0, t = 0): PingMark => ({ d, at: { x, y }, r: 8, t });
@@ -102,7 +102,7 @@ describe('ping trail (owner, Dec 2026)', () => {
         for (let i = 0; i < 6; i++) tick(s, 0.25);
         expect(s.speed!.hunt!.used).toBe(1);
         const p = streetPing(s);
-        return { ring: p && { at: p.at, r: p.r, t: p.t }, street: pingTrail(s), map: shownTrail(s).map((q) => q.at), hunt: speedSeen(s), said: s.toasts.map((x) => x.text).filter((x) => x.includes('Speedhunt')), decoy: s.ping.decoy };
+        return { ring: p && { at: p.at, r: p.r, t: p.t }, map: shownTrail(s).map((q) => q.at), hunt: speedSeen(s), said: s.toasts.map((x) => x.text).filter((x) => x.includes('Speedhunt')), decoy: s.ping.decoy };
       };
       const you = seen('you');
       expect(you.said).toHaveLength(1);
@@ -128,16 +128,5 @@ describe('ping trail (owner, Dec 2026)', () => {
     expect(heading(s.ping.trail)).toEqual(way); expect(s.hunt ?? null).toBeNull();
     s.speed!.hunt!.heard = true; tick(s, 0.25);
     expect(s.ping.speed).toBeUndefined(); expect(shownTrail(s).some((p) => p.sweep)).toBe(false); expect(shownTrail(s)).toHaveLength(2);
-  });
-
-  it('shows on the street, newest first and paler with age, as long as the newest has its circle', () => {
-    const s = quiet(3);
-    straight(s, { x: 1, y: 0 });
-    s.ping.trail = joinTrail(s.ping.trail, { d: s.d, at: s.runner.pos, r: 8, t: s.t });
-    const pts = pingTrail(s);
-    expect(pts[0].at).toEqual(s.runner.pos);
-    expect(pts.map((p) => p.k)).toEqual(TRAIL.fade);
-    s.t += PING.shown;
-    expect(pingTrail(s)).toEqual([]);
   });
 });
