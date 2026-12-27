@@ -8,13 +8,13 @@ const [dir, out, W = 390, H = 844, lang = 'en', N = 8, dpr = 2] = process.argv.s
   const phone = +W < 900, srv = await serve(dir), b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await b.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: +dpr, hasTouch: phone, isMobile: phone });
   await ctx.addInitScript((l) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls: 'tap', lang: l })); } catch { /* private mode */ } }, lang);
-  // Virtual frame time (as in rides.cjs): every display frame moves the game 1/60 s however slowly it draws, and the clock
+  // Virtual frame time (as in rides.cjs): every display frame moves the game a fixed step however slowly it draws, and the clock
   // holds while a picture is taken.
   await ctx.addInitScript(() => {
     const raf = window.requestAnimationFrame.bind(window);
-    let last = -1; window.__vt = 0; window.__hold = false;
+    let last = -1; window.__vt = 0; window.__hold = false; window.__step = 50; // coarse until the ride
     performance.now = () => window.__vt;
-    window.requestAnimationFrame = (cb) => raf((t) => { if (t !== last) { last = t; if (!window.__hold) window.__vt += 1000 / 60; } cb(window.__vt); });
+    window.requestAnimationFrame = (cb) => raf((t) => { if (t !== last) { last = t; if (!window.__hold) window.__vt += window.__step; } cb(window.__vt); });
   });
   const p = await ctx.newPage(); p.on('pageerror', (e) => console.log('ERR', e.message));
   const G = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms), hold = (on) => G((x) => { window.__hold = x; }, on);
@@ -38,10 +38,11 @@ const [dir, out, W = 390, H = 844, lang = 'en', N = 8, dpr = 2] = process.argv.s
     g.skipTips(); g.closeControls(); g.tipsOff = true; g.tip = null; s.hunters = []; s.npcs = []; s.ping.next = 1e9; s.ticket = true;
     s.leads = []; if (s.rpg) s.rpg.picks = 0;
     s.runner.pos = gr.nearestWalkable(st); s.runner.path = []; s.runner.queue = []; g.take({ kind: 'spot', spot: 'subway', p: st }); });
-  const on = (f, a, ms = 60000) => p.waitForFunction(f, a, { timeout: ms, polling: 30 });
+  await G(() => { window.__game.worldDue = () => false; }); // the street behind the sheet stands still: it draws slowly here
+  const on = (f, a, ms = 60000) => p.waitForFunction(f, a, { timeout: ms, polling: 30 }).catch(async (e) => { await shot('stuck'); console.log('stuck', JSON.stringify(await G(() => { const g = window.__game, s = g.s; return { screen: g.screen, started: g.started, held: g.onHold(), departFx: !!g.departFx, over: !!g.overview, lvl: !!g.lvl, travel: !!s.travel, onboard: s.onboard?.phase, q: s.runner.queue, t: s.t, result: s.result, ts: g.timeScale, vt: window.__vt }; }))); throw e; });
   /** On the map, `k` of the way to the next stop. */
   const at = (k) => on((k) => { const g = window.__game, tr = g.s.travel; g.tip = null; return tr && !g.departFx && (g.s.t - tr.depart) / (tr.arrive - tr.depart) >= k; }, k);
-  await at(0.45); await shot('riding');
+  await at(0); await G(() => { window.__step = 1000 / 60; }); await at(0.45); await shot('riding');
   const order = await G(() => window.__game.s.travel.loop.order), names = await G(() => window.__city.map((c) => c.name));
   // How long is a stop? Then the leg that closes the ring.
   const turn = () => G(() => { const g = window.__game, from = g.s.travel.from; return new Promise((ok) => { const f = () => (g.s.travel.from !== from ? ok(window.__vt) : requestAnimationFrame(f)); f(); }); });
