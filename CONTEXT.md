@@ -42,6 +42,10 @@ _Avoid_: Reward window, cooldown
 Up to eight hours in which the hunters may ping one hacker four times while every way out of every district is shut. Only the boss calls one. It goes on when the hacker gets out of the district: every hunter follows the next ping. The German game says Speedhunt too.
 _Avoid_: Raid, lockdown (that is the night the backdoor opens), manhunt
 
+**Ping trail**:
+Your last three pings joined by a line. You and the hunters see the same three, and the hunters expect you to go straight on along it.
+_Avoid_: Trace, history
+
 ### Finding the fun
 
 **Street test**:

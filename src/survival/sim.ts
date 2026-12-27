@@ -27,6 +27,7 @@ import { type Buffs, type Joker, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS,
 import { t, N_, localize, lower, num } from './i18n';
 import { oddBefore, sawYou } from './casefile';
 import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, bossOf, eyesOn, goTo, grid, hhmm, hour, huntersHere, hz, inCell, inChase, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
+import { type PingMark, joinTrail, waitAhead } from './trail';
 import { ASSIST, type Open, lineAhead, wayRound } from './steer';
 import { STREET, type PartAct, type Slip, type Street, bare, checking, dressStreet, partNow, partOption, patrolGoal, runStreet, startActing, streetGoal, unwatch, watch } from './street';
 import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Rival } from './rivals';
@@ -531,7 +532,12 @@ export type SimState = {
   /** The district your map pin is in: where a friend drives you. */
   pin?: number | null;
   /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
-  ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean; /** It hit a decoy: where that stood. */ decoy?: Pos; /** Your Signal jammer did it. */ jammed?: boolean } | null; decoy: { d: number; at: Pos } | null; skipped?: number; /** Minutes the sweep has waited for a speedhunt to end. */ held?: number };
+  ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean; /** It hit a decoy: where that stood. */ decoy?: Pos; /** Your Signal jammer did it. */ jammed?: boolean } | null;
+    /** The last speedhunt ping, whoever it was after: the street shows it like any other. */
+    speed?: PingMark & { decoy?: Pos };
+    /** The last pings on you, oldest first (trail.ts). */
+    trail?: PingMark[];
+    decoy: { d: number; at: Pos } | null; skipped?: number; /** Minutes the sweep has waited for a speedhunt to end. */ held?: number };
   /** The other hackers the corp is hunting, and their own dice (so they never reshuffle your run). Absent in old saves. */
   rivals?: Rival[]; rivalRng?: number;
   /** People crossing your district between roads out (owner, Dec 2026, transit.ts): passers-by and hunters heading off
@@ -4310,7 +4316,7 @@ const SPEED_HOOKS: SpeedHooks = {
   locate: (s, radius): Fix | null => {
     if (offGridAt(s, s.t)) return null;
     const f = locate(s, radius);
-    return { d: f.d, at: f.at, r: f.r, fooled: f.jammed ? 'jammer' : f.decoyed ? 'decoy' : undefined };
+    return { d: f.d, at: f.at, r: f.r, fooled: f.jammed ? 'jammer' : f.decoyed ? 'decoy' : undefined, ...(f.decoyed ? { decoy: { ...f.truth } } : null) };
   },
   callOver: (s, d, at, n, until) => callOver(s, d, at, n, until).length,
   hears: (s) => hearsRadio(s),
@@ -4322,6 +4328,8 @@ const SPEED_HOOKS: SpeedHooks = {
     toast(s, t('🚗 The roads are shut. The lift is off.'));
   },
 };
+/** A hunter who goes where your last pings point. */
+const AHEAD = localize(['📻 They keep going one way. I\'ll wait ahead.', '📻 Same direction again. Cutting them off.']);
 function runPing(s: SimState, dt: number) {
   const p = s.ping;
   // The scanners are busy with the speedhunt: the sweep of the whole city waits, and goes on after it.
@@ -4342,6 +4350,7 @@ function runPing(s: SimState, dt: number) {
   const r = s.runner;
   const { d, at, r: R, truth, covered, jammed, decoyed } = locate(s, PING.radius);
   p.last = { d, at, r: R, t: s.t, ...(decoyed ? { decoy: { ...truth } } : null), ...(jammed ? { jammed } : null) };
+  p.trail = joinTrail(p.trail, p.last);
   p.next = s.t + pingEvery(s);
   p.warned = false;
   countFeat(s, 'pings');
@@ -4357,6 +4366,13 @@ function runPing(s: SimState, dt: number) {
     h.repathAt = 0;
     h.giveUpAt = s.t + PING.search;
     h.lead = decoyed ? null : 'a ping';
+  }
+  // Your last pings point one way: one of them waits further along it (trail.ts).
+  const ahead = hs.length > 1 ? waitAhead(p.trail) : null;
+  if (ahead) {
+    const h = hs.reduce((a, b) => (dist(b.pos, ahead) < dist(a.pos, ahead) ? b : a));
+    h.target = ahead;
+    if (d === s.d && !s.travel) toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, AHEAD));
   }
   if (!decoyed) {
     // What the ping tells them about how you hide (owner QA, Dec 2026).

@@ -106,6 +106,18 @@ export function goalPin(L: FxList, c: XY, now: number, pin: boolean) {
 export function leash(L: FxList, c: XY, r: number, k: number, now: number) { L.floor('dashes', c.x, c.y, 0, r, k > 0.5 ? NEON.danger : GOLD, 0.7 + 0.3 * k, Math.max(12, Math.round(r * 14)), now / 9000); }
 /** The ping: a fat cream ring where the hunters think you are (another hacker's: dashes in their colour). */
 export function pingRing3(L: FxList, c: XY, r: number, fade: number, now: number, col?: string) { if (!col) { col = PAL.cream; L.floor('ring', c.x, c.y, 0, r, col, 0.7 + 0.3 * fade, 5, 0.1); L.floor('shock', c.x, c.y, 0, r * (0.35 + 0.65 * ((now / 2600) % 1)), col, 0.7 * fade * (1 - ((now / 2600) % 1)), 2, 0.05); } else L.floor('dashes', c.x, c.y, 0, r, col, 0.35 + 0.65 * fade, Math.max(12, Math.round(r * 13)), now / 11000); }
+/** The ping trail (trail.ts): your last pings on this street, the newest first, `k` how strong each is. A line of small arrows
+ *  runs from each to the next, paler toward the older end, and a small ring marks each older one (the newest has its big ring).
+ *  Arrows, because cream dashes on a road are its lane marks. */
+export function pingTrail(L: FxList, pts: readonly (XY & { k: number })[], near: (x: number, y: number) => boolean) {
+  pts.forEach((p, i) => {
+    const q = pts[i - 1];
+    if (!q) return;
+    if (near(p.x, p.y)) L.floor('ring', p.x, p.y, 0, 0.2, PAL.cream, p.k, 3, 0.3);
+    const d = Math.hypot(q.x - p.x, q.y - p.y), rot = Math.atan2(q.y - p.y, q.x - p.x);
+    for (let s = 0.4; s < d - 0.3; s += 0.3) { const u = s / d, x = p.x + (q.x - p.x) * u, y = p.y + (q.y - p.y) * u; if (near(x, y)) L.floor('arrow', x, y, 0, 0.1, PAL.cream, p.k + (q.k - p.k) * u, 0, 0, rot); }
+  });
+}
 /** A rumoured shard (or, in its own colour, the backdoor): the search area with a radar arm turning in it. */
 export function signalArea(L: FxList, c: XY, r: number, now: number, col: string = NEON.cyan) { L.floor('wedge', c.x, c.y, 0, r, col, 0.95, 1.1, 0, now / 1400); }
 /** A shard in its case at the kerb. */

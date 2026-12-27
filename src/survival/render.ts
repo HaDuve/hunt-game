@@ -30,6 +30,7 @@ import type { DoorSide, IntroFrame, News, RunFrame } from './story';
 export type StageShot = Pick<IntroFrame, 'cam' | 'alarm' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'shards'>> & { news: News | null; id: RunFrame['id'] | IntroFrame['id'] };
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign, VehBox, VehFrame } from './render3d';
 import { pingRing } from './catch';
+import { pingTrail } from './trail';
 import { smokeFx } from './smoke';
 import { smokeSprites } from './smoke2d';
 import type { TitleScene } from './titleScene';
@@ -38,7 +39,7 @@ import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
 import { shutIn, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
-import { glide, hhmm, roadsShut, threat } from './simCore';
+import { glide, hhmm, roadsShut, streetPing, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
 import { JOKER_FX } from './jokers';
@@ -1792,7 +1793,21 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.restore();
   }
   // The last ping: a cream circle where hunters think you are.
-  const pg = v.over ? null : s.ping.last;
+  const pg = v.over ? null : streetPing(s);
+  // The way there from the pings before it, as long as the newest one on you has its circle.
+  const trail = v.over || lid || s.travel ? [] : pingTrail(s);
+  if (trail.length > 1) {
+    const pts = trail.map((q) => ({ ...tileToCell(q.at), k: q.k }));
+    if (L) { const near = nearView(v); sig.pingTrail(L, pts, (x, y) => x > 0 && y > 0 && x < grid(s).W / SCALE && y < grid(s).H / SCALE && near(x, y)); }
+    else pts.slice(1).forEach((q, i) => {
+      const a = toScreen(v, q.x, q.y), b = toScreen(v, pts[i].x, pts[i].y);
+      ctx.save();
+      ctx.strokeStyle = tint(PAL.cream, q.k); ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.setLineDash([]); ctx.beginPath(); ctx.ellipse(a.x, a.y, v.tw * 0.14, th(v) * 0.14, 0, 0, 7); ctx.stroke();
+      ctx.restore();
+    });
+  }
   if (pg && pg.d === s.d && s.t - pg.t < PING.shown && !lid) {
     const cc = tileToCell(pg.at), p = toScreen(v, cc.x, cc.y);
     const R = pg.r / SCALE, fade = 1 - (s.t - pg.t) / PING.shown;
@@ -1919,7 +1934,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Over the last ping: who the hunters are looking for (your outfit once they know it, a "?" before).
   if (pg && pg.d === s.d && s.t - pg.t < PING.shown && !lid && !s.travel) {
     const cc = tileToCell(pg.at), gp = toScreen(v, cc.x, cc.y), gf = 1 - (s.t - pg.t) / PING.shown;
-    const known = s.runner.look === 'hacker' ? 'hacker' : s.knownLook ?? null;
+    // A speedhunt's ping doesn't say who it hit.
+    const known = pg === s.ping.speed ? null : s.runner.look === 'hacker' ? 'hacker' : s.knownLook ?? null;
     if (L) {
       // The suspect stands in the ring as a red projection: you as they know you, or a dark stranger under a "?".
       people.push({ x: cc.x, y: cc.y, look: known ?? 'local', a: PING_POSE, seed: 0.31, o: { big: true, alpha: Math.min(0.97, 0.35 + gf), hood: known ? RS.runnerHood : undefined, holo: { c: known ? NEON.danger : NEON.dangerDeep } } });
@@ -2270,7 +2286,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         npcs: drawnNpcs.filter((n) => { const q = s.npcs[n.id]; return !!q && Math.hypot(q.pos.x - r.pos.x, q.pos.y - r.pos.y) <= JOKER_FX.gift.range; }).map((n) => ({ id: n.id, ...at({ kind: 'npc', id: n.id }, s.npcs[n.id].pos) })) }, s);
       white = o.white; dim = o.dim;
       // The decoy a ping just hit flares once, then it is gone.
-      const hit = s.ping.last, hu = hit?.decoy && hit.d === s.d ? (s.t - hit.t) / DECOY_FLARE : 1; if (hu < 1) sig.decoyHit(L, tileToCell(hit!.decoy!), hu);
+      const hit = streetPing(s), hu = hit?.decoy && hit.d === s.d ? (s.t - hit.t) / DECOY_FLARE : 1; if (hu < 1) sig.decoyHit(L, tileToCell(hit!.decoy!), hu);
       const dc = s.ping.decoy ?? (hu < 0.7 ? { d: s.d, at: hit!.decoy! } : null); if (dc && dc.d === s.d) { const q = tileToCell(dc.at); people.push({ x: q.x, y: q.y, look: r.look, a: DECOY_POSE, seed: 0.31, o: { big: true, hood: RS.runnerHood, holo: { c: NEON.magenta } } }); }
     }
   }

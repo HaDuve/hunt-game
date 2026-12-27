@@ -6,7 +6,8 @@
 //             from the other districts first (a plan), and gives it up if they come too late.
 //   Pings:    not while a hunter still sees the target. After that as soon as the last search came up empty.
 //   You left: it goes on. The next ping finds you wherever you went, and every hunter in the city follows it there.
-//   You see:  that one is on, "ping 2/4" and how long the roads stay shut. Not who it is after.
+//   You see:  that one is on, "ping 2/4" and how long the roads stay shut. Not who it is after. A ping in your district
+//             leaves the same circle on the street as a regular one, whoever it hit.
 //
 // sim.ts runs it once a tick and lends it what only the sim can do (`SpeedHooks`). Its decisions roll hashed dice, never the
 // game's, so a run without a speedhunt plays out as it always did. Cycles back to sim.ts are `import type` only.
@@ -16,6 +17,7 @@ import { backupSlots, assignBackup } from './pursuit';
 import { rivalsLeft, speedPing, turnBack, type Rival } from './rivals';
 import { earn, implant } from './rpg';
 import { hash } from './props';
+import { fanAhead, heading, joinTrail } from './trail';
 import { Pos, dist } from './world';
 import { t, N_, localize } from './i18n';
 
@@ -58,7 +60,7 @@ export type Speed = {
 };
 
 /** A scan's answer: the spot it gives the hunters. `fooled`: your decoy or your jammer sent it there. */
-export type Fix = { d: number; at: Pos; r: number; fooled?: 'decoy' | 'jammer' };
+export type Fix = { d: number; at: Pos; r: number; fooled?: 'decoy' | 'jammer'; /** Where the decoy stood. */ decoy?: Pos };
 /** What sim.ts does for the speedhunt. */
 export type SpeedHooks = {
   /** Scan for you with a circle of `radius` tiles. Null: off the grid. */
@@ -82,6 +84,7 @@ const RADIO = localize({
   follow: ['📻 Boss: They got out! Everybody, follow the ping.', '📻 Boss: New district, same target. All of you, move!'],
   fix: ['📻 Got a fix. Surround them!', '📻 New ping. Close in from all sides!'],
   copy: ['📻 Taking this side.', '📻 I hold the corner.'],
+  ahead: ['📻 They keep going one way. We wait ahead.', '📻 Same direction again. Blocking the streets ahead.'],
 });
 
 /** A die of its own per minute and question `i`. */
@@ -187,6 +190,8 @@ function pingYou(s: SimState, h: SpeedHunt, count: string, k: SpeedHooks) {
   toast(s, skin ? t('{0} Your Faraday skin blanks it.', count) : !f ? t('{0} It finds nothing: you’re off the grid.', count)
     : f.fooled === 'decoy' ? t('{0} It hits your 🎭 decoy.', count) : f.fooled ? t('{0} Your jammer sends it to the wrong street.', count) : count);
   if (!f) return;
+  s.ping.speed = { d: f.d, at: f.at, r: f.r, t: s.t, decoy: f.decoy };
+  s.ping.trail = joinTrail(s.ping.trail, s.ping.speed);
   if (!f.fooled) h.hits++;
   surround(s, f, h.until);
   // The roadblocks let hunters through. You got out of the district they had shut: all of them come after you.
@@ -195,20 +200,20 @@ function pingYou(s: SimState, h: SpeedHunt, count: string, k: SpeedHooks) {
   if (n < SPEED_HUNT.crew.want) k.callOver(s, f.d, f.at, SPEED_HUNT.crew.want - n, h.until);
 }
 
-/** Everyone in the district closes in on the spot: the nearest walks straight in, the others hold a ring round it, then all
- *  of them search (sim.ts runRole). */
+/** Everyone in the district closes in on the spot: the nearest walks straight in, the others hold a ring round it, or the
+ *  streets ahead if your pings point one way (trail.ts). Then all of them search (sim.ts runRole). */
 function surround(s: SimState, f: Fix, until: number) {
   if (f.d !== s.d) return;
-  const g = grid(s), at = g.nearestWalkable(f.at);
+  const g = grid(s), at = g.nearestWalkable(f.at), u = heading(s.ping.trail);
   const crew = huntersHere(s).filter((h) => h.mode !== 'chase' && h.prey === undefined && !hz(h) && !h.climb).sort((a, b) => dist(a.pos, at) - dist(b.pos, at));
-  s.hunt = { seen: at, at, eta: s.t, ux: 0, uy: 0, v: 0, d: f.d, since: s.t, phase: 'search', searchSince: s.t, until, cut: null };
-  const [first, ...rest] = crew, slots = assignBackup(backupSlots(g, s.hunt, []), rest);
+  s.hunt = { seen: at, at, eta: s.t, ux: u?.x ?? 0, uy: u?.y ?? 0, v: u ? 1 : 0, d: f.d, since: s.t, phase: 'search', searchSince: s.t, until, cut: null };
+  const [first, ...rest] = crew, slots = assignBackup(u ? fanAhead(f.d, at, u) : backupSlots(g, s.hunt, []), rest);
   for (const h of crew) {
     h.mode = 'investigate'; h.role = slots.has(h.id) ? 'block' : 'search'; h.target = slots.get(h.id)?.at ?? at;
     h.tz = 0; h.tail = undefined; h.repathAt = 0; h.path = []; h.giveUpAt = until; h.lead = f.fooled ? null : N_('a speedhunt ping');
   }
   if (first) say(s, first, RADIO.fix);
-  if (rest[0]) say(s, rest[0], RADIO.copy);
+  if (rest[0]) say(s, rest[0], u ? RADIO.ahead : RADIO.copy);
 }
 
 /** The target is caught or the time is up: the roads open, the crew goes home, and now you hear who it was after. */

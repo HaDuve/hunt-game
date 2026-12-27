@@ -58,6 +58,8 @@ export const hz = (h: Hunter): 0 | 1 => h.z ?? 0;
 export const rankOf = (h: Hunter): Rank => h.rank ?? ROOKIE;
 /** The boss, wherever they are. */
 export const bossOf = (s: SimState) => s.hunters.find((h) => rankOf(h) === BOSS) ?? null;
+/** The ping whose circle is on the street: the newest, regular or a speedhunt's. */
+export const streetPing = (s: SimState) => { const a = s.ping.last, b = s.ping.speed; return b && b.t > (a?.t ?? -1) ? b : a; };
 /** A speedhunt is on (speedHunt.ts): no road, metro or van leaves any district. Hunters still pass. */
 export const roadsShut = (s: SimState) => !!s.speed?.hunt;
 /** Whether someone at `p` (on level `pz`) has you in sight within `range` (from a roof a little further). */
