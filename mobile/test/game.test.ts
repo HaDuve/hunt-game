@@ -366,6 +366,47 @@ describe('loop', () => {
     expect(drawn(2010)).toBe(100);
   });
 
+  describe('a picture that stands still is not drawn again', () => {
+    /** City frames drawn in the next `ms`. */
+    const drawn = (ms: number) => { let n = 0; for (let i = 0; i < ms / 10; i++) { clk.t += 10; if (g.frame(clk.t) && g.worldDue(clk.t)) n++; } return n; };
+    const street = () => { deployed(); clk.advance(CINE.ms + 300, g); g.tip = null; g.skipTips(); g.setSpeed(1); };
+    it('paused on the street, behind the map and behind settings: one frame a second once it has settled', () => {
+      street(); expect(drawn(1000)).toBeGreaterThan(45);
+      for (const [hold, go] of [[() => g.setSpeed(0), () => g.setSpeed(1)], [() => g.toggleMap(), () => g.closeMap()], [() => g.openSettings(), () => g.closeSettings()]]) {
+        hold(); drawn(4000);
+        expect(drawn(10000)).toBeLessThanOrEqual(11);
+        go(); expect(drawn(1000)).toBeGreaterThan(45);
+      }
+    });
+    it('a change in it is drawn at once, on a city clock that has not moved', () => {
+      street(); g.setSpeed(0); drawn(4000);
+      const at = g.worldClock(clk.t, 16).now;
+      g.setLayout(500, 844, 90, 700);
+      expect(drawn(300)).toBeGreaterThan(12);
+      expect(g.worldClock(clk.t, 16).now).toBe(at);
+      g.setSpeed(1); drawn(20); expect(g.worldClock(clk.t, 16).now).toBe(clk.t);
+    });
+    it('another window in front: nothing at all, on the title too, until the player is back', () => {
+      g.titleLogo = { x: 100, y: 100, w: 190, h: 80 };
+      expect(drawn(1000)).toBeGreaterThan(45);
+      g.away(); drawn(6000); const cam = { ...g.view.cam };
+      expect(drawn(20000)).toBe(0); expect(g.settingsOpen).toBe(false);
+      g.awake(); drawn(20);
+      expect(Math.hypot(g.view.cam.x - cam.x, g.view.cam.y - cam.y)).toBeLessThan(0.05); // the title's camera goes on from where it stood
+      expect(drawn(1000)).toBeGreaterThan(45);
+      street(); g.away(); drawn(4000); expect(drawn(10000)).toBe(0); expect(g.settingsOpen).toBe(true);
+      g.awake(); expect(drawn(300)).toBeGreaterThan(12); // still behind settings, but drawn afresh
+    });
+    it('the opening keeps playing at normal pace, and waits while another window is in front', () => {
+      g.enter(); g.introDone(); g.deploy(); clk.advance(200 + 4 * DEPLOY.step + 1000, g); g.skipLineup();
+      expect(drawn(500)).toBeGreaterThan(20);
+      g.away(); expect(g.settingsOpen).toBe(true);
+      const at = clk.t - g.openingNow()!.ms; drawn(3000);
+      expect(clk.t - g.openingNow()!.ms - at).toBeGreaterThan(2700);
+      g.awake(); g.closeSettings(); g.breakoutStreet(); expect(drawn(500)).toBeGreaterThan(20);
+    });
+  });
+
   it('overlays pause the clock and the speed buttons show pause', () => {
     deployed();
     clk.advance(CINE.ms + 300, g);
