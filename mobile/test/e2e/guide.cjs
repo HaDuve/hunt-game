@@ -1,10 +1,10 @@
 // The how-to-play guide: the title with its key, the guide as it opens, a rule opened, the end of the list, and Esc out of it.
-// node guide.cjs <webDir> <outDir> [scale=1]
+// node guide.cjs <webDir> <outDir> [scale=1] [size, e.g. 360x640]
 const { chromium } = require('playwright');
 const fs = require('fs');
 const serve = require('./serve.cjs');
-const [dir, out, scale = 1] = process.argv.slice(2);
-const SIZES = [[390, 844, 'de'], [360, 640, 'de'], [390, 844, 'en', 2], [844, 390, 'de'], [820, 1180, 'en'], [1280, 800, 'de']];
+const [dir, out, scale = 1, only = ''] = process.argv.slice(2);
+const SIZES = [[390, 844, 'de'], [360, 640, 'de'], [390, 844, 'en', 2], [844, 390, 'de'], [820, 1180, 'en'], [1280, 800, 'de']].filter(([w, h]) => `${w}x${h}`.includes(only));
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const srv = await serve(dir), errs = [];
@@ -20,8 +20,8 @@ const SIZES = [[390, 844, 'de'], [360, 640, 'de'], [390, 844, 'en', 2], [844, 39
     const p = await ctx.newPage(), name = `${W}x${H}${ui > 1 ? `-ui${ui}` : ''}-${lang}`;
     p.setDefaultTimeout(60000);
     p.on('pageerror', (e) => errs.push(`${name}: ${e.message}`));
-    await p.goto(srv.url); await p.waitForFunction(() => window.__game); await p.waitForTimeout(2500);
-    const shot = async (n) => { await p.waitForTimeout(700); await p.screenshot({ path: `${out}/${name}-${n}.png` }); };
+    await p.goto(srv.url); await p.waitForFunction(() => window.__game); await p.waitForTimeout(1500);
+    const shot = async (n) => { await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/${name}-${n}.png` }); };
     /** Scrolls the sheet's own list, not the page under it. */
     const top = (x) => x.evaluate((e) => { let s = e.parentElement; while (s && getComputedStyle(s).overflowY !== 'auto') s = s.parentElement; s.scrollTop += e.getBoundingClientRect().top - s.getBoundingClientRect().top - 8; });
     const say = lang === 'de' ? { key: 'Spielanleitung', rule: /^Nicht auffallen/, last: /^Das große Ziel/ } : { key: 'How to play', rule: /^Blend in/, last: /^The big goal/ };
