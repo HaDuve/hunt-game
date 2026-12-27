@@ -47,6 +47,8 @@ export type Walker = {
   from?: Pos; born?: number;
   /** Came up the metro stairs (they rise out of them as they fade in). */
   up?: boolean;
+  /** When you last tried to chat with them: they brushed you off, and are off the mark for a while (sim.ts `hail`). */
+  askedAt?: number;
 };
 
 /** The next district on the road map from `from` toward `to` (shortest hops over the roads), or null if no road leads there. */

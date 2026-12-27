@@ -12,8 +12,9 @@ import { hash as hash3 } from './props';
 import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry, emptyBag, laundryGoal, runLaundry, settleLaundry, startLaundry, takeBag } from './laundry';
 import { CAT, DECK } from './names';
 import { type Facing, type Hours, type Job, PIECES, PLACES, ROOM_SPOTS, SPOT_OF, type PieceId, type PlaceKind, type RoomState, bedsFree, boxOf, kindOf, openAt, pieceFor, shiftOf, stateAt, turn, within } from './places';
-import { guestSeat } from './guests';
-import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
+import { type Guest, guestBy, guestPos, guestSeat } from './guests';
+import { guestLine, passerLine } from './brushoff';
+import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
 import { RUN_STYLES, runStyle, wantsSprint } from './stamina';
@@ -465,7 +466,7 @@ export type CatchScene = {
 /** `mob`: a hunter from another district answering a radio call, heading for `target` (decision 95). */
 export type Lead = { d: number; at: Pos; knownAt: number; why: string; mob?: boolean; target?: Pos };
 /** A notification; `who` + `say` put a speech bubble over someone in the current district. */
-export type Toast = { t: number; text: string; at?: Pos; who?: { kind: 'npc' | 'hunter' | 'rival'; id: number }; say?: string };
+export type Toast = { t: number; text: string; at?: Pos; who?: { kind: 'npc' | 'hunter' | 'rival' | 'walker' | 'guest'; id: number }; say?: string };
 export type SimState = {
   t: number; rng: number;
   /** The run's seed (looks and names come from it without touching the game's dice). */
@@ -524,6 +525,8 @@ export type SimState = {
   /** People crossing your district between roads out (owner, Dec 2026, transit.ts): passers-by and hunters heading off
    *  elsewhere. Drawn only; cleared when you leave. When the next passer-by comes, and a running count for their ids. */
   walkers?: Walker[]; walkerAt?: number; walkerSeq?: number;
+  /** Room guests you tried to chat with, by district and id: when. */
+  guestsAsked?: Record<string, number>;
   /** Cars, taxis, vans and bikes on your district's streets (owner QA, Dec 2026, traffic.ts): drawn and in the way, with
    *  their own dice. Cleared when you leave; filled again when you arrive. `honkAt`: the last honk near you (for sound). */
   traffic?: Traffic | null; honkAt?: number;
@@ -2370,6 +2373,40 @@ function runWalkers(s: SimState, dt: number) {
     if (gone) ws.splice(ws.indexOf(w), 1); else others[first + i] = w.pos;
   }
 }
+/** Somebody who brushed you off can be asked again after this long (game minutes). */
+export const HAIL_AGAIN = 120;
+/** The passer-by with this id; the hunters who walk off among them have nothing to say to you. */
+export const passerBy = (s: SimState, id: number): Walker | null => s.walkers?.find((w) => w.kind === 'npc' && w.id === id) ?? null;
+/** The guest of the room you are in with this id (guests.ts). */
+export function guestHere(s: SimState, id: number): Guest | null {
+  const q = guestBy(grid(s), id, hour(s.t)), c = q && roomIn(s);
+  return c && eq(q.room, c) ? q : null;
+}
+/** Can you speak to people at all right now? Not from a roof, a bin, a bed or a locked restroom, nor in a chase. */
+const canSpeak = (s: SimState) => !onRoof(s) && !inChase(s) && !bare(s) && !s.runner.hiding && !s.runner.sleep && !inRestroom(s);
+const guestKey = (s: SimState, id: number) => `${s.d}:${id}`;
+/** When you last asked them. */
+const askedAt = (s: SimState, who: Stranger) => (who.kind === 'walker' ? passerBy(s, who.id)?.askedAt : s.guestsAsked?.[guestKey(s, who.id)]);
+export type Stranger = { kind: 'walker'; id: number } | { kind: 'guest'; id: number };
+export const canHail = (s: SimState, who: Stranger) => canSpeak(s) && !!(who.kind === 'walker' ? passerBy(s, who.id) : guestHere(s, who.id)) && s.t - (askedAt(s, who) ?? -1e9) >= HAIL_AGAIN;
+/** A guest you just spoke to at a shelf turns to you while they answer. */
+export const turnedToYou = (s: SimState, q: Guest) => q.act === 'browse' && q.kind !== 'arcade' && s.t - (askedAt(s, { kind: 'guest', id: q.id }) ?? -1e9) < 12;
+/** You try to chat with a passer-by or a room's guest (owner, Dec 2026). They say why not and go on with what they do. It wins
+ *  nothing, costs nothing, hides you from no check and rolls no dice, so these people still change nothing in a run. */
+export function hail(s: SimState, who: Stranger): boolean {
+  if (!canHail(s, who)) return false;
+  const again = askedAt(s, who) !== undefined;
+  if (who.kind === 'walker') {
+    const w = passerBy(s, who.id)!;
+    w.askedAt = s.t;
+    toast(s, '', w.pos, who, again ? t('Still no.') : passerLine(w, CITY[w.to]?.name ?? null, hour(s.t)));
+  } else {
+    const q = guestHere(s, who.id)!;
+    (s.guestsAsked ??= {})[guestKey(s, who.id)] = s.t;
+    toast(s, '', guestPos(q), who, guestLine(q, again));
+  }
+  return true;
+}
 
 /** Set off a car's alarm (traffic, owner QA, Dec 2026). */
 function finishCar(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
@@ -3500,10 +3537,13 @@ function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos, dt: number
 }
 
 // ---------- hunters ----------
-const dark = (s: SimState) => (s.t < s.blackoutUntil ? BLACKOUT_SIGHT : 1);
+/** How far hunters see in a blackout (1 = as usual): only as much shorter as it is night, because the sun needs no grid (decision 268). */
+const dark = (s: SimState) => (blackout(s) ? 1 - (1 - BLACKOUT_SIGHT) * nightK(s.t) : 1);
 /** A thick smoke cloud in this district stands between a and b (decision 175). */
 export const smokedOut = (s: SimState, a: Pos, b: Pos) => smokeBlocks(s.smoke, s.d, a, b, s.t);
 export const BLACKOUT_SIGHT = 0.35;
+/** Dark enough for a blackout to be worth running: from about when flashlights come on (19:18) until 06:42. */
+export const blackoutWorks = (s: SimState) => nightK(s.t) > 0.15;
 /** The hunters know what you're wearing: they've seen it, or heard it described. Hacker clothes are on every hunter's screen. */
 export const outfitKnown = (s: SimState) => s.runner.look === 'hacker' || (s.knownLook === s.runner.look && !buffOn(s, 'jacket') && !implant(s, 'chameleon'));
 /** A hunter got a look at you, or a local described you: your outfit goes out to every hunter. */
@@ -4098,6 +4138,7 @@ const giftable = (s: SimState) => s.npcs.filter((n) => n && dist(n.pos, s.runner
 function uselessNow(s: SimState, j: Joker): string | null {
   const gear = s.runner.look === 'hacker';
   if (j === 'flashbang' && !flashable(s).length) return t('💥 No hunter is close enough to blind. You keep it.');
+  if (j === 'blackout' && !blackoutWorks(s)) return t('🌑 The sun is up: no lights to kill. You keep it.');
   if (j === 'gift' && !giftable(s).length) return t('🎁 Nobody nearby to send a song to. You keep it.');
   if (j === 'jacket' && gear) return t('🧥 In any colour it\'s still hacker gear. Swap clothes first.');
   if (j === 'mask' && gear) return t('👁 No use in hacker gear: put on a disguise first.');
@@ -4139,7 +4180,7 @@ export function useJoker(s: SimState, i: number) {
     toast(s, t('🔋 Battery out. Off the grid for {0} h.', JOKER_TIME.regen / 60));
   }
   if (j === 'decoy') { s.ping.decoy = { d: s.d, at: { ...r.pos } }; toast(s, t('🎭 Decoy planted here. The next ping will point to it.')); }
-  if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, nightK(s.t) > 0 ? t('🌑 Blackout! Streetlights die. For {0} min only flashlights can light you up.', JOKER_TIME.blackout) : t('🌑 Blackout! Hunters see a third as far for {0} min.', JOKER_TIME.blackout)); }
+  if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, t('🌑 Blackout! Streetlights die. For {0} min only flashlights can light you up.', JOKER_TIME.blackout)); }
   if (j === 'smoke') {
     const chasing = huntersHere(s).filter((h) => h.mode === 'chase');
     // They lose you in the cloud, but keep looking around where you were.
@@ -4158,7 +4199,7 @@ export function useJoker(s: SimState, i: number) {
   playNewJoker(s, j);
   markHackFx(s, j);
   // Burner phone: you keep it, and it recharges once its effect is over (owner QA, Dec 2026).
-  if (s.perks.includes('burner') || implant(s, 'compiler')) {
+  if (hacksRecharge(s)) {
     const end = jokerEffectEnd(s, j);
     if (end > s.t || jokerHolds(s, j)) (s.jokerLive ??= {})[j] = Math.max(end, s.t);
     s.jokerReady[j] = Math.max(end, s.t) + PERK_TUNING.jokerRecharge;
