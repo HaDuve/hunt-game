@@ -43,7 +43,7 @@ Up to eight hours in which the hunters may ping one hacker four times while ever
 _Avoid_: Raid, lockdown (that is the night the backdoor opens), manhunt
 
 **Ping trail**:
-Your last three pings, on the city map from yellow (the newest) to gray. You and the hunters see the same three, and the hunters expect you to go straight on along it.
+Your last three pings, as the hunters remember them. They expect you to go straight on along it. Nothing on your screen draws it.
 _Avoid_: Trace, history
 
 ### Saves
