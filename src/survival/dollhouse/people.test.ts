@@ -6,12 +6,12 @@ import { PLACES } from '../places';
 import { portraitKey } from '../portrait3d';
 import { defaultSetup, newSim } from '../sim';
 import { modelOf, posed, type Person } from './actors';
-import { AT_WORK, CAST, FOLKS, castOf, faceOf, unmasked, type Folk } from './casting';
+import { AT_WORK, CAST, FOLKS, castOf, cut, faceOf, unmasked, type Folk } from './casting';
 import { PHONE_DETAIL } from './clay';
 import { load, type FolkKey, type Scan } from './folk';
 import { FOLK } from './folk/index';
 import { CLIPS, N, sample } from '../pose';
-import { B, BONES, ITEM, SLOTS } from './people';
+import { B, BONES, ITEM, SLOT, SLOTS } from './people';
 
 const top = (a: ArrayLike<number>) => { let m = -Infinity; for (let i = 0; i < a.length; i++) m = Math.max(m, a[i]); return m; };
 const finite = (a: ArrayLike<number>) => Number.isFinite(Array.prototype.reduce.call(a, (x: unknown, y: unknown) => (x as number) + Math.abs(y as number), 0) as number);
@@ -49,6 +49,24 @@ describe('people', () => {
       expect(top(a.aBone)).toBeLessThan(BONES); expect(top(a.aSlot)).toBeLessThan(SLOTS);
       for (const p of [a.position, a.normal, a.color, a.aGlow]) expect(finite(p)).toBe(true);
     }
+  });
+  it('you keep your own head in every outfit: same place, same size, same colours, and nothing of the outfit on it', () => {
+    const you = (look: Person['look'], hood: string): Person => ({ x: 0, y: 0, look, a: { x: 0, y: 0, phase: 0, face: 1, moving: 0 }, seed: 0.31, o: { hood, big: true, me: true } });
+    const slot = (row: Float32Array, i: number) => Array.from(row.slice((BONES * 3 + i) * 4, (BONES * 3 + i) * 4 + 4)), size = (row: Float32Array) => [0, 1, 2].map((r) => Math.hypot(row[B.head * 12 + r], row[B.head * 12 + 4 + r], row[B.head * 12 + 8 + r]));
+    for (const h of HACKERS) {
+      const gear = posed(you('hacker', h.c)), head = cut(modelOf(h.key, 1)!.all, 'head'); expect(gear.own).toBeNull(); expect(head.length / 3, h.key).toBeGreaterThan(700);
+      for (const look of ['worker', 'cleaner', 'visitor', 'local'] as const) {
+        const w = posed(you(look, h.c)), name = `${h.key} as ${look}`; expect(w.own?.kind, name).toBe(h.key); expect(w.kind, name).not.toBe(h.key);
+        size(gear.row).forEach((v, i) => expect(size(w.row)[i], name).toBeCloseTo(v, 5));
+        for (const c of [SLOT.skin, SLOT.hair, SLOT.trim, SLOT.glow]) expect(slot(w.own!.row, c), name).toEqual(slot(gear.row, c));
+        // Your hands go with your face, and the outfit leaves its hat and its hair behind.
+        expect(slot(w.row, SLOT.skin), name).toEqual(slot(gear.row, SLOT.skin));
+        const { a, index } = modelOf(w.kind, 1)!.all; for (const i of cut({ a, index }, 'body')) { if (a.aUv[i * 3 + 2] > 0) expect(a.aSlot[i] === SLOT.hair, name).toBe(false); }
+        const body = cut({ a, index }, 'body'); let hats = 0; for (let t = 0; t < body.length; t += 3) if ([0, 1, 2].every((j) => a.aBone[body[t + j]] === B.head)) hats++; expect(hats, name).toBe(0);
+      }
+    }
+    // Everybody else's head still comes with their clothes, other hackers' and hunters' too.
+    expect(posed({ ...you('local', HACKERS[0].c), o: { app: app() } }).own).toBeNull(); expect(posed({ ...you('hunter', HACKERS[0].c) }).own).toBeNull(); expect(posed({ ...you('local', HACKERS[0].c), o: {} }).own).toBeNull();
   });
   it('whoever runs a place wears a uniform nobody walks the street in, women and men each their own', () => {
     const jobs = new Set<Folk>();

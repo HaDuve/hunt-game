@@ -12,7 +12,7 @@ import { type BoothView, deskJack, resetBooth } from './booth';
 import { HAIR, ROLE_COLOR, SHARD, SKIN, roundRect, shade } from './paint';
 import type { View } from './render';
 import { NEON } from './neon';
-import { Citizen, CitizenKey, GasMask, HACKERS, HUNTER_KITS, Hacker, HunterKit, citizenOf, hackerMask, hackerOf, hunterKitOf, hunterMask } from './cast';
+import { Citizen, CitizenKey, GasMask, HACKERS, HUNTER_KITS, Hacker, HunterKit, citizenOf, hackerMask, hackerOf, hunterKitOf, hunterMask, ownHead } from './cast';
 
 // ---------- the cast on the street (owner moodboards): each hacker and hunter kit by silhouette, colour and glow ----------
 type Who = { h?: Hacker; k?: HunterKit; c?: Citizen };
@@ -434,7 +434,7 @@ export function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y
   const body = WHO ? (WHO.h ? WHO.h.top : WHO.k ? WHO.k.armor : WHO.c!.top) : ROLE_COLOR[look as Exclude<Look, 'hunter'>];
   const legs = WHO ? (WHO.h ? WHO.h.legs : WHO.k ? WHO.k.legs : WHO.c!.legs) : look === 'worker' ? '#2a3442' : look === 'cleaner' ? '#3f5e8a' : '#394050';
   const app = opts.app;
-  const skin = SKIN[app ? app.skin % SKIN.length : Math.floor(seed * SKIN.length)];
+  const own = ownHead(look, opts), skin = own ? own.skin : SKIN[app ? app.skin % SKIN.length : Math.floor(seed * SKIN.length)];
   const hair = HAIR[app ? app.hair % HAIR.length : Math.floor(seed * 7.3 * 6) % 6];
   const len = app?.len ?? 1;
   ctx.lineCap = 'round';
@@ -638,7 +638,9 @@ function head(ctx: CanvasRenderingContext2D, s: number, bob: number, look: Look,
   ctx.beginPath(); ctx.arc(0, -21.5 * s - bob, 3.3 * s, 0, 7); ctx.fill();
   if (app?.beard && look !== 'hacker') { ctx.fillStyle = shade(hair, 0.9); ctx.beginPath(); ctx.arc(0.6 * s, -20.6 * s - bob, 2.6 * s, Math.PI * 0.05, Math.PI * 0.95); ctx.fill(); }
   // hair / hats
-  if (WHO && (WHO.h || WHO.c || WHO.k!.helmet || WHO.k!.key === 'handler' || WHO.k!.key === 'trench')) castHead(ctx, s, bob, WHO, hair, len);
+  const own = ownHead(look, opts);
+  if (own) castHead(ctx, s, bob, { h: own }, hair, len);
+  else if (WHO && (WHO.h || WHO.c || WHO.k!.helmet || WHO.k!.key === 'handler' || WHO.k!.key === 'trench')) castHead(ctx, s, bob, WHO, hair, len);
   else if (look === 'hacker') { /* not reached: every hacker is in the cast */ } else if (look === 'hunter') {
     // Bare-headed so you can tell them apart: hair, shades and an earpiece (decision 80).
     ctx.fillStyle = hair;
@@ -732,7 +734,7 @@ const part = (kind: HeadPartKind, shape: HeadPart['shape'], at: HeadPart['at'], 
 export function headParts(app: Appearance | undefined, nemesis: boolean, look: Look = 'hunter', hood?: string): HeadPart[] {
   const skin = SKIN[(app?.skin ?? 0) % SKIN.length], hair = HAIR[(app?.hair ?? 0) % HAIR.length], len = app?.len ?? 1;
   const out: HeadPart[] = [part('skull', 'sphere', [0, 0, 0], [1, 1, 1], skin)];
-  if (look === 'hacker') {
+  if (look === 'hacker' || ownHead(look, { app, hood })) {
     // The hackers (cast.ts): hair or beanie, visor, goggles, eyepiece or mask, in their own skin.
     const h = HACKERS[hackerOf(hood)];
     out[0] = part('skull', 'sphere', [0, 0, 0], [1, 1, 1], h.skin);

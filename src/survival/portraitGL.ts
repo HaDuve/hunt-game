@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { BODY, type PortraitModel } from './portrait3d';
 import { buildCast } from './castGL';
-import { hackerOf } from './cast';
+import { hackerOf, ownHead } from './cast';
 import { buildBust } from './dollhouse/bust';
 import { CAST, castOf, faceOf } from './dollhouse/casting';
 import { load, scan } from './dollhouse/folk';
@@ -30,7 +30,7 @@ export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
   if (doll) scene.add(doll.group);
   else if (m.look === 'hacker' || m.look === 'hunter' || m.citizen) {
     cast = buildCast(m.look === 'hacker' ? { look: 'hacker', hood: m.hood } : m.look === 'hunter' ? { look: 'hunter', kit: m.kit ?? 0, skin: m.skin, hair: m.hair ?? '#222', nemesis: !!m.nemesis }
-      : { look: 'citizen', c: m.citizen!, skin: m.skin, hair: m.hair ?? '#222', len: m.len ?? 1 }, hackerOf);
+      : { look: 'citizen', c: m.citizen!, skin: m.skin, hair: m.hair ?? '#222', len: m.len ?? 1, hood: m.hood }, hackerOf);
     // Head and shoulders: the same model, scaled up so the (six-heads-tall) figure's head fills the frame like the old head did.
     if (!m.full) { cast.group.scale.setScalar(1.3); cast.group.position.y = -cast.headY * 1.3; }
     scene.add(cast.group);
@@ -95,7 +95,7 @@ const look2 = (hex: string) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(he
 /** The person in this portrait may still be on their way (folk.ts): wait for them, then draw. Null once they are here. */
 export function awaited(m: PortraitModel): Promise<unknown> | null {
   if (!m.doll) return null;
-  const who = [CAST[castOf(m.look, m)].who, ...(m.unmasked && m.app ? [faceOf(m.app)] : [])].filter((k) => !scan(k));
+  const own = ownHead(m.look, m), who = [CAST[castOf(m.look, m)].who, ...(own ? [CAST[own.key].who] : []), ...(m.unmasked && m.app ? [faceOf(m.app)] : [])].filter((k) => !scan(k));
   return who.length ? Promise.all(who.map(load)) : null;
 }
 

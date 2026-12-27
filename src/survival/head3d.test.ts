@@ -66,6 +66,10 @@ describe('3D heads (#53)', () => {
     expect(e.color).toBe(NEMESIS_RED);
     expect(NEMESIS_RED).toBe(NEON.danger);
   });
+  it('an outfit keeps the head of the hacker in it; the people of the city keep theirs', () => {
+    for (const h of HACKERS) for (const look of ['worker', 'cleaner', 'visitor', 'local'] as const) expect(sig(headParts(undefined, false, look, h.c)), `${h.key} as ${look}`).toBe(sig(headParts(undefined, false, 'hacker', h.c)));
+    expect(sig(headParts(A, false, 'local', HACKERS[1].c))).toBe(sig(headParts(A, false, 'local')));
+  });
   it('every hacker has a head of their own', () => {
     expect(new Set(HACKERS.map((h) => sig(headParts(undefined, false, 'hacker', h.c)))).size).toBe(HACKERS.length);
   });
