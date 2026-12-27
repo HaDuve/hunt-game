@@ -6,7 +6,7 @@
 import React, { memo } from 'react';
 import { Circle, Defs, G, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { BARRIERS, Barrier, CITY, EDGE, ROADS, districtTags } from '../../../src/survival/city';
-import { CELL, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, plateText, roadCurve } from './mapGeom';
+import { CELL, labelScale, mapCentre, mapScale, metroLegs, metroStations, planAt, planBox, plateText, roadCurve } from './mapGeom';
 
 export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, spotAt, stationAt } from './mapGeom';
 import { IconG } from './Icon';
@@ -17,18 +17,11 @@ import { YOU_TAG_H, youTagText, youTagWidth } from './youTag';
 const ROOF = new Set('#HCOiclyz');
 const hash = (x: number, y: number, k: number) => { const h = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
 
-/** The metro line through every station, in district order, drawn like a transit map: straight runs and 45° bends only. */
+/** The metro line through every station and back to the first, drawn like a transit map: straight runs and 45° bends only. */
 export const metroPath = (W: number, H: number) => {
-  const st = metroStations(W, H);
-  return st.map((q, i) => {
-    if (!i) return `M${q.x},${q.y}`;
-    const p = st[i - 1], dx = q.x - p.x, dy = q.y - p.y, d = Math.min(Math.abs(dx), Math.abs(dy));
-    // Bend once: the straight run first, then the diagonal into the station.
-    const bx = q.x - Math.sign(dx) * d, by = q.y - Math.sign(dy) * d;
-    return `L${bx},${by} L${q.x},${q.y}`;
-  }).join(' ');
+  const legs = metroLegs(W, H), line = (legs.length > 2 ? legs : legs.slice(0, 1)).flat();
+  return line.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ') + (legs.length > 2 ? 'Z' : '');
 };
-
 
 /** The dollhouse look's district: a board-game tile seen from above, a little tilted. Pavement with streets cut in, roofs in the
  *  district's plaster colour with a sunlit back edge and a lit front wall, round trees. A few big paths, so it stays cheap. */

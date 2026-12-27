@@ -10,7 +10,7 @@ import { toastCue } from './cues';
 import { sayParts, splitLead } from '../../../src/survival/icons';
 import { CITY } from '../../../src/survival/city';
 import { Pos, dist } from '../../../src/survival/world';
-import { MIN_PER_SEC, Need, SimState, Travel, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
+import { loopPace, Need, SimState, Travel, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
 import { Lane, SPOT_QUIET_MS } from './lane';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
@@ -187,7 +187,7 @@ export class Presenter {
     if (loop && this.host.speed !== 0 && !this.host.paused()) {
       // Every stop sounds, so you can count them with your eyes closed; the train rolls in between.
       if (loop.passed !== this.stops) { this.stops = loop.passed; this.snd.sfx('subway'); this.railsAt = now + RAILS_MS + 500; }
-      else if (now >= this.railsAt && (s.travel!.arrive - s.t) / MIN_PER_SEC > RAILS_MS / 1000) { this.snd.sfx('rails'); this.railsAt = now + RAILS_MS; }
+      else if (now >= this.railsAt && (s.travel!.arrive - s.t) / loopPace(loop) > RAILS_MS / 1000) { this.snd.sfx('rails'); this.railsAt = now + RAILS_MS; }
     }
     if (s.travel || s.result || !this.host.started) { this.lastPos = null; return; }
     if (this.lastPos) this.stepAcc += dist(this.lastPos, r.pos);

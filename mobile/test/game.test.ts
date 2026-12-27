@@ -1968,11 +1968,18 @@ describe('one-tap metro and rides (QA round 7)', () => {
     clk.advance(UNDER_MS, g); expect(g.departFx).toBeNull();
     expect(g.mark()).toMatchObject({ on: null, step: { id: 'off' } });
     expect(g.mark()!.step.loss).toBe('Stay on: inspectors on this line');
-    const first = s.travel!.to;
+    // A stop takes 6 real seconds.
+    const first = s.travel!.to, frame = () => { g.tip = null; clk.advance(1000 / 60, g); };
+    let ms = 0;
+    for (const from = s.t; s.t < from + 6; ms += 1000 / 60) frame();
+    expect(ms).toBeGreaterThan(2800); expect(ms).toBeLessThan(3200);
     // Pause to think: nothing moves. Get off is the decision, so the clock runs again.
     g.setSpeed(0); const t0 = s.t; clk.advance(1000, g); expect(s.t).toBe(t0);
     g.act(); expect(g.speed).toBe(1); expect(s.travel!.loop!.off).toBe(true);
-    for (let i = 0; i < 1000 && s.travel; i++) { g.tip = null; clk.advance(1000 / 60, g); }
+    expect(g.mark()).toMatchObject({ on: null, going: true, step: { id: 'leaving' } });
+    // The train speeds up to the doors, but never jumps.
+    const share = () => (s.travel ? (s.t - s.travel.depart) / (s.travel.arrive - s.travel.depart) : 1);
+    for (let i = 0, was = share(); i < 1000 && s.travel; i++) { frame(); expect(share() - was).toBeLessThan(0.05); was = share(); }
     expect(s.travel).toBeNull();
     expect(s.d).toBe(first); expect(s.d).not.toBe(from);
   });

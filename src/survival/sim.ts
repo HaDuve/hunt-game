@@ -15,7 +15,7 @@ import { type Facing, type Hours, type Job, PIECES, PLACES, ROOM_SPOTS, SPOT_OF,
 import { type Guest, guestBy, guestPos, guestSeat } from './guests';
 import { guestLine, passerLine } from './brushoff';
 import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
-import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
+import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet, metroRing } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
 import { RUN_STYLES, runStyle, wantsSprint } from './stamina';
 import { ROOF, islandAt, nearestLadder, roofFov, roofsOf, storeysAt } from './roofs';
@@ -1896,25 +1896,32 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
 }
 
 // ---------- the metro's loop (decision 209) ----------
-/** Trains run in a circle through every district with a station. `leg`: game minutes between two stations. `risk`: the
- *  chance a ticket check gets you when you stay on past the first, second, … station. */
+/** Trains run in a circle through every district with a station. `leg`: game minutes between two stations, whenever you
+ *  press Get off. `risk`: the chance a ticket check gets you when you stay on past the first, second, … station. */
 export const LOOP = { leg: 12, risk: [0.05, 0.1, 0.2, 0.35, 0.55, 0.75] };
+/** Game minutes a real second takes on the train. Half the street's speed, so a stop gives you 6 seconds to choose; four
+ *  times that once you have pressed Get off, and the street's speed when an inspector has you: nothing left to choose. */
+export const loopPace = (l: NonNullable<Travel['loop']>) => MIN_PER_SEC * (l.off ? 2 : l.caught ? 1 : 0.5);
 /** The stations ahead of you, the one you stand at last. */
 export function loopOrder(s: SimState): number[] {
-  const all = CITY.filter((d) => d.hasSubway).map((d) => d.id), i = all.indexOf(s.d);
+  const all = metroRing(), i = all.indexOf(s.d);
   return [...all.slice(i + 1), ...all.slice(0, i + 1)];
+}
+/** The next stops of your ride, the one coming up first: three, or both when the line has only two. */
+export function stopsAhead(s: SimState): number[] {
+  const l = s.travel?.loop;
+  return l ? Array.from({ length: Math.min(3, l.order.length) }, (_, k) => l.order[(l.i + k) % l.order.length]) : [];
 }
 const stationOf = (d: number) => CITY[d].grid.nearestWalkable(CITY[d].grid.spots('S')[0]);
 /** The chance staying on past the next station gets you caught, or null off the metro. */
 export const loopRisk = (s: SimState): number | null => (s.travel?.loop ? s.ticket || s.perks.includes('transit') ? 0 : LOOP.risk[Math.min(s.travel.loop.passed, LOOP.risk.length - 1)] : null);
-/** Get off at the station the train is coming to. */
+/** Get off at the station the train is coming to. It gets there when it gets there: pressing early saves no time. */
 export function getOff(s: SimState) {
   const tr = s.travel;
   if (!tr?.loop || tr.loop.off || tr.loop.caught) return;
   tr.loop.off = true;
   // The machine sold you a way past the check, and it remembers where it took you.
-  if (s.ticket) { s.ticket = false; s.leads.push({ d: tr.to, at: tr.at, knownAt: s.t + TRACE_DELAY.transitLog, why: t('the ticket machine logged your trip') }); }
-  tr.arrive = Math.min(tr.arrive, s.t + 2);
+  if (s.ticket) { s.ticket = false; s.leads.push({ d: tr.to, at: tr.at, knownAt: tr.arrive + TRACE_DELAY.transitLog, why: t('the ticket machine logged your trip') }); }
 }
 /** The train pulls out again with you on board: a ticket check may get you, and then you're out at the next station. */
 function rideOn(s: SimState) {

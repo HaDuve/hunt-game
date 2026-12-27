@@ -8,7 +8,7 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-
 import { CITY } from '../../../src/survival/city';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
-import { JOKER_INFO, dayOf, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
+import { JOKER_INFO, stopsAhead, dayOf, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
 import { type Game } from '../game/game';
 import { JOKER_DEFS, JOKER_GROUPS } from '../../../src/survival/jokers';
 import { RARITY } from '../../../src/survival/rpg';
@@ -35,6 +35,7 @@ import { CityArt, DistrictLabel, YOU_GLOW, YouGlow, YouHere, mapCentre, metroPat
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { cityFrame, exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots } from './MapHotspots';
+import { StopList, useTripShare } from './StopList';
 import { t, untranslate } from '../../../src/survival/i18n';
 import { toastCue } from '../game/cues';
 import { contactsOf, dayGoals } from '../game/dayGoal';
@@ -311,7 +312,8 @@ export const cityMapData = (x: Game) => {
       // Your waypoint (pressing the map sets it).
       // Exactly where it was pressed (owner feedback: no rounding, no snapping to a street).
       pin: x.gpsPin ? { d: x.gpsPin.d, ...pinOnPlan(x.gpsPin) } : null,
-      // On the metro's loop: the station coming up, what staying on risks, and the way out.
+      // On the metro's loop: the next stops, what staying on risks, and the way out.
+      stops: stopsAhead(s),
       loop: tr?.loop && x.mark() ? viewOf(x.mark()!) : null,
       // What the ride's picture shows, in words.
       ride: tr?.loop ? rideLabel(x) : null,
@@ -345,8 +347,8 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
   const metro = metroPath(W, H);
   const tr = m.tr, ride = m.ride && !flat && rideShown() ? rideFrame(maxWidth, maxHeight) : null;
   const side = beside(maxWidth, maxHeight);
-  // The metro's title is the next stop itself, as a station display writes it: long names still fit a phone.
-  const title = tr?.mode === 'subway' ? CITY[tr.to].name : tr ? t('To {0}', CITY[tr.to].name) : t('City map');
+  // On the metro the list of stops names the next one.
+  const title = m.stops.length ? t('Metro') : tr ? t('To {0}', CITY[tr.to].name) : t('City map');
   const titleIcon = tr ? RIDE_ICON[tr.mode] : 'map';
   // A click and Ⓐ set the waypoint on the spot; a finger, which covers what it points at, picks it and the strip's button sets it.
   const set = (d: number, x: number, y: number) => { setSpot(null); g.setPin(d, x, y); };
@@ -357,7 +359,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
   return (
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={side ? (ride ?? F).w + SIDE_W + 16 : Math.max(Math.min(360, maxWidth), (ride ?? F).w + 16)}>
       <View style={[panel, { overflow: 'hidden' }]}>
-        <Head title={title} icon={titleIcon} note={!tr ? undefined : tr.mode === 'subway' ? t('in {0} min', tr.eta) : t('{0} min', tr.eta)} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} />} />
+        <Head title={title} icon={titleIcon} note={!tr ? undefined : tr.mode === 'subway' ? t('Stop in {0} min', tr.eta) : t('{0} min', tr.eta)} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} />} />
         <View style={side ? { flexDirection: 'row', alignItems: 'center', paddingLeft: u(8), paddingBottom: u(8) } : null}>
         {ride ? <View style={[{ alignSelf: 'center', width: u(ride.w), height: u(ride.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line, backgroundColor: PAL.ink }, DOLL ? FRAME : null]}><Carriage w={ride.w} h={ride.h} label={m.ride!} onFail={noRide} /></View> :
         <View style={[{ alignSelf: 'center', width: u(F.w), height: u(F.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
@@ -424,7 +426,9 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
           <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} />
         </View>}
         <View style={side ? { flex: 1, minWidth: 0 } : null}>
-        {m.loop ? <View style={{ alignItems: 'center', paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
+        {m.stops.length ? <View style={{ paddingTop: u(12) }}><StopList stops={m.stops} /></View> : null}
+        {/* As tall as the pill with all its lines, so nothing moves when you press it. */}
+        {m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(82), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
           : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? m.pin?.d ?? m.d} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
         {m.crew.length ? (
@@ -546,15 +550,7 @@ function TransitRoute({ tr, W, H }: { tr: { mode: TravelMode; from: number; to: 
 }
 /** The moving part of a trip: you, as what you travel in. */
 function TransitMarker({ pts, icon }: { pts: { x: number; y: number }[]; icon: string }) {
-  const g = useGameObj();
-  const fNow = () => { const tr = g.s.travel; return tr ? routeProgress(Math.min(1, Math.max(0, (g.s.t - tr.depart) / (tr.arrive - tr.depart)))) : 1; };
-  const [f, setF] = useState(fNow);
-  useEffect(() => {
-    let id = 0;
-    const loop = () => { const v = Math.round(fNow() * 1000) / 1000; setF((o) => (o === v ? o : v)); id = requestAnimationFrame(loop); };
-    id = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(id);
-  }, [g]); // eslint-disable-line react-hooks/exhaustive-deps
+  const f = routeProgress(useTripShare());
   const p = pointAlong(pts, f);
   return (
     <G transform={`translate(${p.x},${p.y})`}>

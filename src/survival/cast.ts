@@ -43,6 +43,11 @@ export function hackerOf(c?: string): number {
   return h % HACKERS.length;
 }
 export const hackerFor = (c?: string): Hacker => HACKERS[hackerOf(c)];
+/** Whose head is on this body: a hacker in somebody else's clothes keeps their own, so you always know yourself. Null for everybody whose
+ *  head comes with their look (`app`: a person of the city; no `hood`: nobody in particular). Pure. */
+export function ownHead(look: string, o: { app?: Appearance; hood?: string }): Hacker | null {
+  return look !== 'hacker' && look !== 'hunter' && !o.app && o.hood ? hackerFor(o.hood) : null;
+}
 
 /** One of the eight corp hunter kits. Palette: black, gold, red and amber; eyes and visors glow red or amber. */
 export type HunterKit = {

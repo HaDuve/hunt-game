@@ -386,3 +386,9 @@ export function loopStep(s: SimState): Step | null {
   if (!tr?.loop || tr.loop.off || tr.loop.caught || k === null) return null;
   return step('off', 'steps', t('Get off'), CITY[tr.to].edge, k ? inspectorAt(k) : '', 'neutral', null, k ? {} : { notes: [{ icon: 'ticket', text: s.perks.includes('transit') ? t('Your pass holds for every check') : t('Your ticket holds for this check') }] });
 }
+/** You pressed Get off: the mark stays, under way, until the doors open. */
+export function leaveMark(s: SimState): Mark | null {
+  const tr = s.travel;
+  if (!tr?.loop?.off) return null;
+  return { step: step('leaving', 'steps', t('Getting off'), CITY[tr.to].name, '', 'neutral', null), left: 0, progress: Math.max(0, Math.min(1, (s.t - tr.depart) / (tr.arrive - tr.depart))), going: true };
+}

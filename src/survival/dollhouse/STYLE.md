@@ -83,7 +83,7 @@ When a roof lifts, back walls stand tall (0.38), front walls are knee-high (0.10
 
 A block that sinks out of the way keeps a cream rim, roof seams and one flat fitting, like the lid of a toy house.
 
-You, and any hunter you can already see, show through whatever stands in front, in slightly dimmed colours with a lit outline. Lamps and parasols thin out while anyone stands behind them.
+You, and any hunter you can already see, show through whatever stands in front, in slightly dimmed colours with a lit outline. In an outfit you keep your own head: only the clothes change. Lamps and parasols thin out while anyone stands behind them.
 
 ## 9. Never
 
@@ -338,7 +338,7 @@ People are drawn like a street comic with chrome in it, and the city carries a l
 
 Pieces: `sculpt.ts` is the kit (lofts, straps), `fit.ts` puts it on a body, `wear.ts` the wardrobe, `crew.ts`, `corps.ts`, `crowd.ts` and `staff.ts` what each wears, `casting.ts` who plays whom. Not measured on a real phone.
 
-To add or change a person: `scripts/folk/people.json` says which avatar and what counts as cloth; `extract.py` reads the avatar (needs Blender's `bpy`), `bake.py` writes `folk/<name>.ts` and the index.
+To add or change a person: `scripts/folk/people.json` says which avatar and what counts as cloth; `extract.py` reads the avatar (needs Blender's `bpy`), `bake.py` writes `folk/<name>.ts` and the index. Bare arms need `"bare": ["hand", "neck", "arm"]`, or they keep the tone they were scanned in; `arms.py` lists who that is true for and mends a baked file without the avatar.
 
 ## 23. Laundry
 

@@ -5,7 +5,7 @@
 import type { Appearance } from './meta';
 import { HeadPart, Look, headParts } from './figure';
 import { HAIR, ROLE_COLOR, shade } from './paint';
-import { Citizen, citizenOf, hunterKitOf } from './cast';
+import { Citizen, citizenOf, hunterKitOf, ownHead } from './cast';
 import { NEON } from './neon';
 import { PAL, dollhouse } from './dollhouse/look';
 
@@ -38,7 +38,7 @@ export function portraitSource(available3D: boolean, failed = false): PortraitSo
  */
 export function portraitKey(look: Look, app: Appearance | undefined, o: PortraitOpts = {}): string {
   const a = app ? `${app.skin}.${app.hair}.${app.len}.${app.beard ? 1 : 0}${app.fem === undefined ? '' : app.fem ? 'w' : 'm'}${app.work ?? ''}${look === 'hunter' ? `.k${hunterKitOf(app)}` : ''}` : '-';
-  return [look, a, o.nemesis ? 'n' : '', o.full ? 'f' : '', o.bare ? 'b' : '', look === 'hacker' ? (o.hood ?? '') : '', o.rim ?? '', o.cctv ? 'c' : '', o.unmasked && !o.nemesis ? 'u' : '', ...(dollhouse() ? ['doll'] : [])].join('|');
+  return [look, a, o.nemesis ? 'n' : '', o.full ? 'f' : '', o.bare ? 'b' : '', look === 'hacker' || ownHead(look, { app, hood: o.hood }) ? (o.hood ?? '') : '', o.rim ?? '', o.cctv ? 'c' : '', o.unmasked && !o.nemesis ? 'u' : '', ...(dollhouse() ? ['doll'] : [])].join('|');
 }
 
 /** The colour of the body (hoodie, jacket) as the 2D figure paints it. */
@@ -59,7 +59,7 @@ export function portraitRim(look: Look, nemesis?: boolean): string {
 export type PortraitModel = {
   cctv: boolean;
   parts: HeadPart[]; body: string; skin: string; full: boolean; rim: string; rimGain: number; look: Look;
-  /** The cast model to build (castGL.ts): a hacker by colour, a hunter by kit. Bystanders have none and keep the plain body. */
+  /** The cast model to build (castGL.ts): a hacker by colour (in an outfit: whose head goes on it), a hunter by kit. Bystanders have none and keep the plain body. */
   hood?: string; kit?: number; hair?: string; nemesis?: boolean; citizen?: Citizen; len?: number;
   /** The dollhouse look: the street model instead (dollhouse/bust.ts), which needs the whole appearance. */
   doll?: boolean; app?: Appearance; unmasked?: boolean;
@@ -79,7 +79,7 @@ export function portraitModel(look: Look, app: Appearance | undefined, o: Portra
   return {
     parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, cctv: !!o.cctv, rim: o.rim ?? portraitRim(look, o.nemesis), rimGain: portraitRimGain(look, o.nemesis), look, top, bottom, ...(dollhouse() ? { doll: true, app, unmasked: look === 'hunter' && !!o.unmasked && !o.nemesis } : {}),
     ...(look === 'hacker' ? { hood: o.hood } : look === 'hunter' ? { kit: hunterKitOf(app), hair: HAIR[(app?.hair ?? 0) % HAIR.length], nemesis: !!o.nemesis }
-      : { citizen: citizenOf(look, app) ?? undefined, hair: HAIR[(app?.hair ?? 0) % HAIR.length], len: app?.len ?? 1 }),
+      : { hood: ownHead(look, { app, hood: o.hood })?.c, citizen: citizenOf(look, app) ?? undefined, hair: HAIR[(app?.hair ?? 0) % HAIR.length], len: app?.len ?? 1 }),
   };
 }
 
