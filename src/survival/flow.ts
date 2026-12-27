@@ -8,10 +8,11 @@ import { t } from './i18n';
 import { guestCatch } from './brushoff';
 import { guestPos } from './guests';
 import { PIECES, ROOM_SPOTS, type PieceId } from './places';
+import { BOSS, ELITE_RANK } from './ranks';
 import { hasSet } from './rpg';
 import { bare } from './street';
 import {
-  type Action, CALL, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canHail, canTrade, chatChance, crimeWitness, cupComing,
+  type Action, type Hunter, type Trace, CALL, boardStage, rankOf, tracesOf, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canHail, canTrade, chatChance, crimeWitness, cupComing,
   dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, guestHere, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
   queue, shareable, spotsNear, waiterAt,
 } from './sim';
@@ -69,6 +70,26 @@ const step = (id: string, icon: string, word: string, gain: string, loss: string
 });
 /** What a crime costs right here: who is watching, by name; nothing when nobody is. Read off the same rule that raises the alarm (sim.ts `crime`). */
 const crimeLoss = (s: SimState) => { const w = crimeWitness(s); return w ? t('{0} calls hunters', whoIs(w)) : ''; };
+/** A hunter by rank and name, as the plate over their head has it. */
+const hunterLabel = (h: Hunter) => (rankOf(h) === BOSS ? t('Boss {0}', h.name) : rankOf(h) === ELITE_RANK ? t('Elite {0}', h.name) : h.name);
+/** How close the inspectors are when you get on again too soon, by stage of LOOP.risk. */
+const inspectors = (stage: number) => (stage < 2 ? t('Inspectors on this line') : stage < 4 ? t('Inspector in the next carriage') : t('Inspector in your carriage'));
+/** A hunter this close (tiles) may see you get on even if a wall is between you now. */
+const CLOSE_BY = 14;
+/** What getting on the metro or into a van gives away right here: the worst of it as the loss, read off the traces leaving
+ *  really leaves (sim.ts `tracesOf`). Riding again soon after the last ride also means an inspector: beside a trace that is a plain note. */
+function rideCost(s: SimState, mode: 'subway' | 'van'): { loss: string; notes?: Note[] } {
+  const tr = tracesOf(s, mode), has = (k: Trace['kind']) => tr.find((x) => x.kind === k), by = has('seen')?.by;
+  // Out of sight round a corner isn't safe yet: getting in takes a moment, and they walk.
+  const near = huntersHere(s).filter((h) => s.t >= h.blindUntil && (h.mode === 'chase' || dist(h.pos, s.runner.pos) <= CLOSE_BY)).sort((a, b) => dist(a.pos, s.runner.pos) - dist(b.pos, s.runner.pos))[0];
+  const trace = by ? t('{0} sees you: hunters follow', hunterLabel(by))
+    : (!s.perks.includes('transit') && crimeLoss(s)) || (has('crime') ? t('A witness tells hunters')
+      : has('cameras') ? t('Cameras flag you: hunters follow')
+      : mode === 'subway' && s.ticket ? t('Your ticket tells hunters where you go')
+      : near ? t('{0} may see you get on', hunterLabel(near)) : '');
+  const stage = mode === 'subway' ? boardStage(s) : null, check = stage === null ? '' : inspectors(stage);
+  return trace && check ? { loss: trace, notes: [{ icon: 'ticket', text: check }] } : { loss: trace || check };
+}
 /** The last step of a jack-in calls a ping, unless the full Tech set or being off the grid keeps it away (sim.ts `jackIn`, `runPing`). */
 const jackPings = (s: SimState) => !hasSet(s, 'tech', 4) && !offGridAt(s, s.t + DURATION.jack + JACK.ping);
 const finishLoss = (s: SimState) => {
@@ -329,8 +350,8 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', oddLoss(s), 'odd', a), !outfitGood(s)); break;
     case 'bags': add(o('take'), stealStep(s), !outfitGood(s)); break;
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
-    case 'subway': add(o('go'), (a) => step('board', 'metro', t('Board'), t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), free ? '' : crimeLoss(s), free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
-    case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Escape the district'), free ? '' : crimeLoss(s), free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
+    case 'subway': { const cost = rideCost(s, 'subway'); add(o('go'), (a) => step('board', 'metro', t('Board'), t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), cost.loss, free ? 'neutral' : 'crime', a, { runs: true, big: true, notes: cost.notes })); break; }
+    case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Escape the district'), rideCost(s, 'van').loss, free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
     case 'traffic': add(o('alarm'), (a) => step('alarm', 'car', t('Set off alarm'), t('People look at the car'), t('Hunters come to look'), 'neutral', a)); break;
     case 'ladder': {
       add(o('climb'), (a) => step('climb', 'ladder', t('Climb'), t('Get away over the roofs'), oddLoss(s), 'odd', a));
@@ -382,6 +403,13 @@ export function loopStep(s: SimState): Step | null {
   const tr = s.travel, k = loopRisk(s);
   if (!tr?.loop || tr.loop.off || tr.loop.caught || k === null) return null;
   return step('off', 'steps', t('Get off'), CITY[tr.to].name, k ? t('Stay on: {0}% get caught', Math.round(k * 100)) : '', 'neutral', null);
+}
+/** An inspector got you: what happens at the next station. It stands where "Get off" stood and can't be pressed. */
+export function caughtStep(s: SimState): Step | null {
+  const tr = s.travel;
+  if (!tr?.loop?.caught) return null;
+  const name = CITY[tr.to].name, waits = s.hunters.some((h) => h.district === tr.to);
+  return step('caught', 'ticket', t('Ticket check'), '', waits ? t('Out at {0}, hunter waiting', name) : t('Out at {0}', name), 'crime', null);
 }
 /** You pressed Get off: the mark stays, under way, until the doors open. */
 export function leaveMark(s: SimState): Mark | null {
