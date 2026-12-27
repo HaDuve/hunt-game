@@ -7,7 +7,7 @@ import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt, roomDoorCell }
 import { guestsOf } from './guests';
 import { easeSight, dimBox, roomBox, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
-import { BOOTH, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
+import { BENCH, BOOTH, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance, stranger, rngOf } from './meta';
 import { drive, ease, playing, poseState, type PoseState, N as PN, WU as PWU, WL as PWL, LIFT as PLIFT, DROP as PDROP, SQ as PSQ, LEAN as PLEAN, LIE as PLIE, FX as PFX, FY as PFY, BX as PBX, BY as PBY, HX as PHX, HY as PHY } from './pose';
 import { BOOTH_ANIM, boothStep, deskJack, type BoothView } from './booth';
@@ -52,6 +52,7 @@ import type { Town } from './dollhouse/town';
 import { hackToys } from './dollhouse/hacks';
 import * as sig from './dollhouse/signals';
 import { npcPart } from './street';
+import { npcSeat, onSeat, seatStep, yourRest, type SeatView } from './seat';
 import { drawStreetSign, streetSign } from './streetSign';
 import { type FxList, STOREY } from './dollhouse/marks';
 import { yourBed } from './dollhouse/rooms';
@@ -1906,13 +1907,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const vk = `${s.d}:${n.id}`;
     stillInView.add(vk);
     if (!RS.inViewSince.has(vk)) RS.inViewSince.set(vk, now);
-    const staged = filmFolk(film, `n${n.id}`), a = animate(`n${s.d}:${n.id}`, staged?.pos ?? glide(n), dtMs);
-    const cc = tileToCell(a);
+    const staged = filmFolk(film, `n${n.id}`), nk = `n${s.d}:${n.id}`, part = npcPart(s, n), rest = L && part?.act === 'sit' && !staged ? npcSeat(s, n.id) : null;
+    const seat = staged || !L ? null : seatStep(nk, rest, glide(n), dtMs, n.path.length > 0), a = animate(nk, staged?.pos ?? seat?.stand ?? glide(n), dtMs);
     // The one you're talking to turns to you and listens.
     // Whoever is calling you in holds the receiver to their ear, and faces you.
     const calls = s.callWarn?.npc === n.id && s.callWarn.d === s.d;
     if (calls) faceTo(a, n.pos, r.pos);
-    const part = npcPart(s, n), acts = actingPose(vk, calls ? 'phone' : part?.act ?? null, a, now), np = acts ?? partnerFor(n);
+    // Whoever sits does so on the bench or the grass (seat.ts), once they are there.
+    const acts = actingPose(vk, calls ? 'phone' : L && part?.act === 'sit' && !(rest && seat?.ready) ? null : part?.act ?? null, a, now), np = acts ?? partnerFor(n);
+    const sat = onSeat(nk, acts, tileToCell(a), seat), cc = sat ?? tileToCell(a);
     // A friend pointing out a hunter turns that way; else the person you talk to faces you.
     const aim = np && !acts && s.talk?.npc === n.id ? pointing(s) : null;
     if (np && !acts) faceTo(a, n.pos, aim ?? r.pos);
@@ -1923,7 +1926,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
         const gl = glowFor('npc', n.id), pick = !L ? undefined : gl ? { c: gl.col, k: gl.k } : outlined.has(n.id) ? { c: CROWD_OUTLINE.color, k: 0.2 } : undefined;
-        people.push({ x: cc.x, y: cc.y, look: n.role, a, seed: hash(n.id, s.d, 1), o: { app: n.app, alpha: fa, pose: np, pick, yaw: aim ? Math.atan2(aim.y - n.pos.y, aim.x - n.pos.x) : staged?.yaw } });
+        people.push({ x: cc.x, y: cc.y, look: n.role, a, seed: hash(n.id, s.d, 1), o: { app: n.app, alpha: fa, pose: np, pick, perch: sat?.perch, yaw: sat?.yaw !== undefined ? sat.yaw : aim ? Math.atan2(aim.y - n.pos.y, aim.x - n.pos.x) : staged?.yaw } });
         if (fa > 0.5) drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, pose: np }, { ...gl, k: gl.k * fa }, now));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; float.over(`npc${n.id}`, p); f(); float.done(); ctx.restore(); });
@@ -2103,8 +2106,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Using a phone booth you are drawn going in and standing inside it (booth.ts).
     const at0 = filmed ? filmed.pos : me.pos === r.pos ? glide(r) : me.pos, high = filmed ? filmed.h : me.h;
     booth = L && !v.scene && !filmed ? boothStep(s, at0, now, dtMs) : null;
-    const a = animate('runner', booth?.pos ?? at0, dtMs, filmed ? filmed.run : runnerRuns(s));
-    const rp = runnerPose(s, a, now, booth, filmed && film!.ms >= FILM.act ? filmed.act : undefined), bk = booth?.inside ?? 0, bz = (bk * BOOTH.floor) / STOREY;
+    // Sitting or lying down you are drawn on the bench, or on the ground (seat.ts).
+    const rest = L && !v.scene && !filmed && !booth ? yourRest(s) : null, seat: SeatView | null = L && !v.scene && !filmed && !booth ? seatStep('runner', rest && { bench: rest.bench, u: BENCH.seats[0] }, at0, dtMs, r.path.length > 0 || !!r.drive || inChase(s)) : null;
+    const a = animate('runner', booth?.pos ?? seat?.stand ?? at0, dtMs, filmed ? filmed.run : runnerRuns(s));
+    const rp = runnerPose(s, a, now, booth, filmed && film!.ms >= FILM.act ? filmed.act : undefined, seat), sat = onSeat('runner', rp, tileToCell(a), seat), bk = booth?.inside ?? 0, bz = (bk * BOOTH.floor) / STOREY;
     // At the phone you face it; once the call is on you turn round to look out.
     const byaw = booth && booth.busy >= 0 ? (booth.verb === 'jack' || booth.busy < BOOTH_ANIM.lift ? -Math.PI / 2 : 0.75) : undefined;
     if (L && booth && booth.busy >= 0 && booth.verb === 'jack') sig.boothHack(L, booth, BOOTH.floor, now, !!v.calm, booth.step);
@@ -2120,7 +2125,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // In a dumpster (decision 173) you are drawn in it: your marker over it, and your head over the edge you peek over.
     const inBin = !filmed && r.hiding && r.bin && clip !== 'hideIn' ? r.bin : null;
     const peekK = inBin ? ease(0, RS.peekA.k) : 0, pe = inBin ? binEdge(inBin, RS.peekA.side) : null;
-    const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : tileToCell(a);
+    const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : sat ?? tileToCell(a);
     // Climbing into a bin you're already hidden, but we still see you sink in; popping out fades you back in.
     const hidden = runnerHidden(s) && clip !== 'hideIn' && !(filmed && film!.ms >= FILM.act);
     if (inBin && pe && peekK > 0.01) {
@@ -2152,11 +2157,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill();
           if (left > 0) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
           }
-          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && film?.kind !== 'win', yaw: byaw ?? dyaw ?? filmed?.yaw, lying: !!r.sleep && !filmed, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && film?.kind !== 'win', yaw: byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw, perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         // Feet to marker, as the canvas has it: 33 units over you, 20 lying down, over the rim in a dumpster.
         // Indoors the ring under you is enough (indoor audit): the arrow would be the first thing you see in every room.
-        if (L && !s.stay && !v.scene && !v.over && !(inside && !me.h)) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep ? 0.36 : inBin ? 0.56 + 0.1 * peekK : 0.72), danger, now, !!v.calm);
+        if (L && !s.stay && !v.scene && !v.over && !(inside && !me.h)) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep && r.sleep.until === undefined ? 0.36 + (sat?.perch.h ?? 0) : inBin ? 0.56 + 0.1 * peekK : 0.72), danger, now, !!v.calm);
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
           if (!s.stay && !L) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, danger === 'hunted' ? NEON.danger : danger === 'safe' ? '#3ddc84' : '#ffb02e', now);
