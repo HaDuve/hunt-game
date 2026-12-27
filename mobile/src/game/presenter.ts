@@ -30,6 +30,8 @@ export const POP_MS = 1100;
 /** Gains inside this many ms of each other climb the chime's ladder. */
 export const LADDER_MS = 2600;
 export const HIT_STOP_MS = 200, CLOSE_SLOW_MS = 650;
+/** How long the "Spotted! Run!" sign shows (ui/anim.ts `spotted`), and how long after one the next may come (decision 292). */
+export const SPOT_SIGN_MS = 1600, SPOT_COOLDOWN_MS = 10000;
 /** How long a headline holds the slot under the status bar (ms): one line, one with a second line, or the big plate. */
 export const HEAD_MS = { line: 1600, lost: 2500, big: 2400 } as const;
 export const headMs = (b: { kind: string; big: boolean }) => (b.big ? HEAD_MS.big : twoLines(b.kind) ? HEAD_MS.lost : HEAD_MS.line);
@@ -101,6 +103,8 @@ export class Presenter {
   /** The arrival card: `color` is the district's neon colour (`city.ts`), `crest` the district's icon, drawn as a neon crest (#63). */
   loccard: LocCard | null = null;
   alertbar = 0;
+  /** When the "Spotted! Run!" sign last came up (ms); null before a run's first. */
+  private signAt: number | null = null;
   /** Reward pops on screen, the last reward the screen has answered, and the chime ladder's step. */
   pops: Pop[] = [];
   private fxSeen = 0; private ladder = 0; private ladderAt = 0;
@@ -123,7 +127,7 @@ export class Presenter {
     this.bubbles = []; this.radio = null; this.saidAt.clear(); this.saysLater.clear();
     this.prev = null;
     this.pops = []; this.fxSeen = 0; this.ladder = 0; this.hitStopUntil = 0; this.slowUntil = 0; this.lostUntil = 0;
-    this.beat = null; this.fx = null; this.dayCard = null; this.dayPending = null; this.beatHeld = null; this.beatUntil = 0; this.lane.clear(); this.alarmSeen = this.alertbar;
+    this.beat = null; this.fx = null; this.dayCard = null; this.dayPending = null; this.beatHeld = null; this.beatUntil = 0; this.lane.clear(); this.alarmSeen = this.alertbar; this.signAt = null;
   }
 
   /** Lines from before you came back to a saved run: in the log already, so none of them pops up again. */
@@ -134,11 +138,16 @@ export class Presenter {
     this.alertbar = 0; this.fx = null; this.loccard = null; this.pops = []; this.lane.clear(); this.beatHeld = null;
     this.bubbles = []; this.saysLater.clear();
   }
-  /** A hunter just spotted you: the alert bar, a sting and a buzz. No flash: for that moment the picture is the hunter's. */
+  /** A hunter just spotted you: the alert bar, a sting and a buzz. No flash: for that moment the picture is the hunter's.
+   *  Again within SPOT_COOLDOWN_MS none of it repeats: the red edges of the chase (render.ts) say it alone. */
   spotted() {
+    if (this.signAt !== null && this.now - this.signAt < SPOT_COOLDOWN_MS) return;
+    this.signAt = this.now;
     this.alertbar = this.host.nextId();
     this.snd.sting(); this.snd.buzz([40, 30, 80]);
   }
+  /** The "Spotted! Run!" sign is up. */
+  signUp(now: number) { return !!this.alertbar && this.signAt !== null && now < this.signAt + SPOT_SIGN_MS; }
   /** Traffic (decision 188): every honk in your district sounds, the ones at you and the ones at someone else. */
   honk() {
     const s = this.host.s;
@@ -328,6 +337,7 @@ export class Presenter {
   /** A menu is open: the day card and what people say wait `ms` longer. */
   hold(ms: number) {
     if (this.dayCard) this.dayCard.at += ms;
+    if (this.signAt !== null) this.signAt += ms;
     this.lane.hold(ms); if (this.beatUntil) this.beatUntil += ms;
     for (const b of this.bubbles) { if (b.at !== undefined) b.at += ms; b.until += ms; }
     for (const q of this.saysLater.values()) q.at += ms;
