@@ -356,10 +356,10 @@ const ARC = { on: false, fx: 0, fy: 0, tx: 0, ty: 0, lx: 0, ly: 0 };
 let chaseWas = false;
 /** City people playing their part (street test): one pose each, kept while it fades out after they walk on. */
 const ACTING = new Map<string, PoseState>();
-export function actingPose(key: string, act: string | null, a: Anim, now: number): Float32Array | null {
+export function actingPose(key: string, act: string | null, a: Anim, now: number, moving = a.moving > 0.3): Float32Array | null {
   let ps = ACTING.get(key);
   if (!ps) { if (!act) return null; ACTING.set(key, (ps = poseState())); }
-  const P = drive(ps, act && (act === 'point' ? act : clipFor('act', act)), -1, now, a.moving > 0.3);
+  const P = drive(ps, act && (act === 'point' ? act : clipFor('act', act)), -1, now, moving);
   if (!P && !act) ACTING.delete(key);
   return P;
 }
@@ -371,13 +371,15 @@ export function faceTo(a: Anim, p: Pos, q: Pos) {
 }
 /** The piece of the room you are in that you turn to. */
 export const pieceSpot = (s: SimState, id: PieceId): Pos => { const c = roomIn(s); return c ? pieceMid(grid(s), c, id) : s.runner.pos; };
-/** `booth`: you are using a phone booth (booth.ts), which says when your hands are at the phone. `seat`: the bench or
- *  the ground you sit down on (seat.ts), once you have walked round to it. */
+/** `booth`: you are using a phone booth (booth.ts), which says when your hands are at the phone. `seat`: what you
+ *  sit, lie or climb on (seat.ts), once you have walked up to it. */
 export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView | null = null, film?: string | null, seat: SeatView | null = null): Float32Array | null {
   // An ending's film has its own say, whatever you were doing.
   if (film !== undefined) { chaseWas = false; ARC.on = false; return drive(RPS, film, -1, now, a.moving > 0.3); }
   const r = s.runner, cur = r.current;
   let want: string | null = null, u = -1;
+  // In a home for the night it is the figure in that room who sleeps (render.ts livingRoom); in the morning you stand at its door.
+  if (s.stay) { ARC.on = false; return drive(RPS, null, -1, now, true); }
   if (booth && (!cur || (cur.action.kind === 'spot' && cur.action.spot === 'phone'))) want = booth.busy >= 0 ? clipFor(booth.verb, 'phone') : null;
   else if (deskJack(s)) { want = 'jack:phone'; faceTo(a, r.pos, pieceSpot(s, deskJack(s)!.piece)); }
   else if (r.hiding && cur?.action.kind === 'spot' && cur.action.verb === 'sleep') want = 'hidden';
@@ -385,7 +387,7 @@ export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView |
     want = clipFor(cur.action.verb, cur.action.kind === 'spot' && cur.action.spot !== 'phone' ? cur.action.spot : undefined);
     u = Math.max(0, Math.min(1, 1 - cur.left / ((s.street && cur.of) || DURATION[cur.action.verb] || 1)));
     faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.kind === 'spot' && cur.action.piece ? pieceSpot(s, cur.action.piece) : cur.action.at);
-  } else if (r.sleep && !r.hiding) want = seat?.bench ? 'sleep:bench' : r.sleep.until !== undefined ? 'nap' : 'sleep';
+  } else if (r.sleep && !r.hiding) want = seat?.seat && seat.lie ? 'sleep:bench' : r.sleep.until !== undefined ? 'nap' : 'sleep';
   else if (r.hiding) want = 'hidden';
   else if (s.scout) want = 'sit:scout';
   else if (r.idle) { want = clipFor(r.idle.verb, r.idle.act ?? r.idle.spot); if (r.idle.piece) faceTo(a, r.pos, pieceSpot(s, r.idle.piece)); }
@@ -395,7 +397,7 @@ export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView |
   const chase = inChase(s);
   if (chase && !chaseWas && !r.sleep && !r.hiding) trigger(RPS, 'flinch', now);
   chaseWas = chase;
-  const P = drive(RPS, want, u, now, a.moving > 0.3);
+  const P = drive(RPS, want, u, now, seat?.still ? false : a.moving > 0.3);
   // The vault: the sim lands you over the fence at once; the drawing carries you there along the jump.
   if (playing(RPS) === 'vault') {
     if (!ARC.on) { ARC.on = true; ARC.fx = ARC.lx; ARC.fy = ARC.ly; ARC.tx = r.pos.x; ARC.ty = r.pos.y; faceTo(a, { x: ARC.fx, y: ARC.fy }, r.pos); }

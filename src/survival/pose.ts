@@ -235,20 +235,20 @@ const DEFS: Record<string, ClipDef> = {
   /** Into a dumpster: grab the rim, swing a leg in, drop out of sight (the sink happens in `hideIn`, while you're already hidden). */
   hide: {
     mode: 'sim', ms: 450, exit: 'hideIn',
-    keys: [{ u: 0 }, { u: 0.25, e: 'out', drop: 2.2, sq: 0.1, lean: 0.2, fx: 2.6, fy: 2, bx: 2, by: 2.2 },
-      { u: 0.6, e: 'out', lift: 3, drop: 1.2, sq: -0.08, ff: 2, lean: 0.45, fx: 3, fy: 3.2, bx: 2.6, by: 3.4 }, { u: 1, e: 'in', lift: 4, sq: 0, lean: 0.6, drop: 2 }],
+    keys: [{ u: 0 }, { u: 0.3, e: 'out', drop: 2.2, sq: 0.1, lean: 0.25, fx: 4, fy: 3, bx: 4, by: 3 },
+      { u: 0.7, e: 'out', lift: 9, drop: 1.6, sq: -0.06, ff: 1.6, lean: 0.4, fx: 3.2, fy: 5, bx: 3, by: 5 }, { u: 1, e: 'io', lift: 13.5, sq: 0, lean: 0.45, drop: 3.4, ff: 2, fx: 3, fy: 5.4, bx: 2.6, by: 5.4 }],
   },
   hideIn: {
-    mode: 'real', ms: 380, lock: true,
-    keys: [{ u: 0, lift: 4, lean: 0.6, drop: 2, ff: 2, fx: 3, fy: 3.2, bx: 2.6, by: 3.4 }, { u: 1, e: 'io', lift: -12, drop: 3 }],
+    mode: 'real', ms: 700, lock: true,
+    keys: [{ u: 0, lift: 13.5, lean: 0.45, drop: 3.4, ff: 2, fx: 3, fy: 5.4, bx: 2.6, by: 5.4 }, { u: 0.3, e: 'io', lift: 12.8, lean: 0.2, drop: 3.4 }, { u: 1, e: 'io', lift: -12, drop: 3 }],
   },
   /** While hidden: nothing to draw; leaving it pops you out of the bin. */
   hidden: { mode: 'idle', ms: 1, exit: 'emerge', keys: [{ u: 0, lift: -12, drop: 3 }] },
   emerge: {
-    mode: 'real', ms: 750,
+    mode: 'real', ms: 1120,
     keys: [{ u: 0, lift: -12, drop: 3, lean: 0.3, fx: 2, fy: -3, bx: 1.6, by: -3 },
-      { u: 0.45, e: 'io', lift: 3, drop: 0, sq: -0.12, lean: 0.1, fx: 2.6, fy: -2.5, bx: 2, by: -2 },
-      { u: 0.72, e: 'in', lift: 0, drop: 2, sq: 0.15, lean: 0.2, fx: 3, fy: 3, bx: 1.6, by: 3 }, { u: 1, e: 'io', ...REST, drop: 0, sq: 0, lean: 0 }],
+      { u: 0.46, e: 'io', lift: 13.5, drop: 3, sq: -0.08, lean: 0.2, fx: 2.6, fy: 4, bx: 2, by: 4 }, { u: 0.6, e: 'io', lift: 13, drop: 1.4, sq: -0.08, lean: 0.1, fx: 2.6, fy: -2.5, bx: 2, by: -2 },
+      { u: 0.84, e: 'io', lift: 0, drop: 2, sq: 0.15, lean: 0.2, fx: 3, fy: 3, bx: 1.6, by: 3 }, { u: 1, e: 'io', ...REST, drop: 0, sq: 0, lean: 0 }],
   },
   /** A fake tip: phone out, a glance at the screen, to the ear, other hand on the hip, weight shifting. */
   tip: {
@@ -406,7 +406,7 @@ export const CLIPS: Record<string, Clip> = Object.fromEntries(Object.entries(DEF
 /** Which clip a sim verb plays (several verbs share one). `spot` picks a variant (a cup at the café). */
 const ALIAS: Record<string, string> = {
   share: 'askFood', bag: 'swap', take: 'swap', couch: 'ask', lift: 'ask', order: 'askCup', leftovers: 'askFood',
-  tap: 'drink', sink: 'drink', dryer: 'search', bed: 'sleep',
+  tap: 'drink', sink: 'drink', dryer: 'search', bed: 'sleep:bench',
   jack: 'tip', pick: 'search', trade: 'ask',
   descend: 'climb',
   // The pieces of a room (decision 223).

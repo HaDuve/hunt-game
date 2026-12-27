@@ -8,10 +8,10 @@ import { type District, STARTER, buildCity } from './city';
 import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
 import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
 import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rideIn, rideOut, stepTraffic, trafficDice, under, vehicleAt } from './traffic';
-import { hash as hash3 } from './props';
+import { TERRACE, hash as hash3, terraceAt } from './props';
 import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry, emptyBag, laundryGoal, runLaundry, settleLaundry, startLaundry, takeBag } from './laundry';
 import { CAT, DECK } from './names';
-import { type Facing, type Hours, type Job, PIECES, PLACES, ROOM_SPOTS, SPOT_OF, type PieceId, type PlaceKind, type RoomState, bedsFree, boxOf, kindOf, openAt, pieceFor, shiftOf, stateAt, turn, within } from './places';
+import { type Facing, type Hours, type Job, PIECES, PLACES, ROOM_SPOTS, SPOT_OF, type PieceId, type PlaceKind, type RoomState, bedsFree, boxOf, kindOf, openAt, pieceFor, pieceFrom, shiftOf, stateAt, turn, within } from './places';
 import { type Guest, guestBy, guestPos, guestSeat } from './guests';
 import { guestLine, passerLine } from './brushoff';
 import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
@@ -32,7 +32,7 @@ import { STREET, type PartAct, type Slip, type Street, bare, checking, dressStre
 import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Rival } from './rivals';
 import { blameSomeone, blameable, runSpeedHunt, speedCaught, type Fix, type Speed, type SpeedHooks } from './speedHunt';
 // The kernel and the other hackers live in their own modules (architecture review #4); everything that was public here still is.
-export { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, bedtime, bossOf, clock, dayOf, district, doorOf, eyesOn, grid, hour, huntersHere, inChase, note, npcInBed, onRoof, rankOf, rgrid, roadsShut, roofs, runnerHidden, solidAt } from './simCore';
+export { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, bedtime, bossOf, clock, dayOf, district, doorOf, eyesOn, grid, hour, huntersHere, inChase, inRestroom, note, npcInBed, onRoof, rankOf, rgrid, roadsShut, roofs, runnerHidden, solidAt } from './simCore';
 export { BODY, CHATTER, RIVALS, RIVAL_HANDLES, colourRivals, inkOn, rivalColour, rivalsLeft, type Rival, type RivalBody, type RoofLeg, type RoofMove } from './rivals';
 
 // ---------- tuning ----------
@@ -71,6 +71,9 @@ export const EMPTY_SLOW: Record<Need, number> = { thirst: 0.85, hunger: 0.9, ene
 /** Each empty need makes you look rough: hunters notice your disguise from this much further. */
 export const EMPTY_NOTICE = 0.25;
 export const REACH = 6; // tiles: close enough to interact
+/** What you lay hands on you walk right up to first (owner, Dec 2026): nobody drinks, reads or climbs in from across the pavement. */
+export const TOUCH = 1.5;
+const HANDS_ON: ReadonlySet<SpotKind> = new Set<SpotKind>(['fountain', 'bin', 'bench', 'board', 'clothes', 'clue', 'bags', 'subway', 'van']);
 export const DISGUISED_RANGE = 13; // hunters only notice a disguised runner this close
 /** Once hunters know your outfit (a hunter saw you, or a local described you), they pick it out this much farther away, until you change clothes. */
 export const OUTFIT = { known: 1.15 };
@@ -676,7 +679,8 @@ export type BinSide = 0 | 1 | 2 | 3;
  *  peeking that way) climbs out over that edge. `light`: how far a stick must lean before it can climb you out. */
 export const PEEK = { half: 0.7, reach: 24, seen: 0.45, notice: 0.6, holdMs: 450, light: 0.7 };
 /** The dumpster's footprint in its cell (props.ts FOOT.dumpster), in cell units. */
-const BIN_FOOT = [0.23, 0.36, 0.9, 0.84] as const;
+/** Where a dumpster stands in its cell. */
+export const BIN_FOOT = [0.23, 0.36, 0.9, 0.84] as const;
 /** The edge a push `v` (tiles) points at. On screen each edge faces a diagonal, so a straight push (one key, a stick
  *  straight up) sits between two: it takes the next one clockwise on screen, the same one every time. */
 export function binSide(v: Pos): BinSide {
@@ -1519,7 +1523,7 @@ export function pieceTile(g: Grid, c: Pos, id: PieceId): Pos {
   if (!m) standing.set(g, (m = new Map()));
   const k = `${id}@${c.x},${c.y}`, hit = m.get(k);
   if (hit) return hit;
-  const { seat, turned } = PIECES[id], f = facing(g, c), q = seat && (turned ? turn(seat[0], seat[1], f) : seat);
+  const { turned } = PIECES[id], f = facing(g, c), q = pieceFrom(id, f, c.x);
   const mid = q ? { x: Math.floor((c.x + q[0]) * SCALE), y: Math.floor((c.y + q[1]) * SCALE) } : pieceMid(g, c, id), cells = turned ? [c, { x: c.x + f[0], y: c.y + f[1] }] : [c];
   let best = g.nearestWalkable(centre(c)), bd = Infinity;
   for (const o of cells) for (let y = o.y * SCALE; y < (o.y + 1) * SCALE; y++) for (let x = o.x * SCALE; x < (o.x + 1) * SCALE; x++) {
@@ -1670,6 +1674,8 @@ function streetSpots(s: SimState, p: Pos): SpotOption[] {
 export const PART_LABEL: Record<PartAct, string> = localize({ cup: '☕ Sit with a cup', phone: '📞 Stand on the phone', sweep: '🧹 Sweep the sidewalk', photo: '📷 Take photos', sit: '🪑 Sit for a while' });
 /** Where you use the phone booth under `p` from: the tile before its door, on the side the camera sees (booth.ts draws the rest). */
 export const boothDoor = (g: Grid, p: Pos): Pos => { const c = cellOf(p); return g.nearestWalkable({ x: c.x * SCALE + SCALE / 2, y: c.y * SCALE + SCALE - 1 }); };
+/** The tile before your stool at the terrace on cell `c`: you sit down from there (seat.ts). */
+const stoolTile = (c: Pos): Pos => { const q = terraceAt(c.x, c.y).stools[0]; return { x: Math.floor((c.x + q.u + Math.cos(q.yaw) * TERRACE.front) * SCALE), y: Math.floor((c.y + q.w + Math.sin(q.yaw) * TERRACE.front) * SCALE) }; };
 /** Spots the runner can use near a tapped tile. */
 export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const g = grid(s);
@@ -1688,11 +1694,11 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'T') { const door = boothDoor(g, p); out.push({ at: door, spot: 'phone', verb: 'tip' }); out.push({ at: door, spot: 'phone', verb: 'jack', label: t('📟 Jack in') }); }
   if (c === 'N') out.push({ at, spot: 'board', verb: 'read' });
   if (c === 'K') out.push({ at, spot: 'clothes', verb: 'swap' });
-  if (c === 'C') { out.push({ at: p, spot: 'cafe', verb: 'sit', label: t('☕ Take a table') }); out.push({ at: p, spot: 'cafe', verb: 'order' }); if (serving(s, 'leftovers')) out.push({ at: p, spot: 'cafe', verb: 'leftovers' }); }
+  if (c === 'C') { out.push({ at: stoolTile(cellOf(p)), spot: 'cafe', verb: 'sit', label: t('☕ Take a table') }); out.push({ at: p, spot: 'cafe', verb: 'order' }); if (serving(s, 'leftovers')) out.push({ at: p, spot: 'cafe', verb: 'leftovers' }); }
   if (INDOOR.has(c as Cell)) out.push(...roomSpots(s, cellOf(p)));
   if (c === 'B') { out.push({ at, spot: 'bench', verb: 'sit', label: t('🪑 Sit on the bench') }); out.push({ at, spot: 'bench', verb: 'sleep' }); }
   if (c === 'P') { out.push({ at: p, spot: 'park', verb: 'relax', label: t('🌳 Lie on the grass') }); out.push({ at: p, spot: 'park', verb: 'sleep' }); }
-  if (c === 'S' && loopOrder(s).length > 1) out.push({ at, spot: 'subway', verb: 'go' });
+  if (c === 'S' && loopOrder(s).length > 1) out.push({ at: stationTop(cellOf(p)), spot: 'subway', verb: 'go' });
   if (c === 'V') out.push({ at, spot: 'van', verb: 'go' });
   { const q = bagHere(s, p); if (q) out.push({ at: q.bag, spot: 'bags', verb: 'take' }); }
   for (const cl of s.clues) if (cl.d === s.d && dist(cl.at, p) < 6) out.push({ at: cl.at, spot: 'clue', verb: 'pickup' });
@@ -1930,7 +1936,7 @@ export function grabOnSteps(s: SimState, at: Pos): Hunter | null {
   const r = s.runner, g = grid(s), stop = g.nearestWalkable(at), me = g.nearestWalkable(r.pos), now = r.current?.action;
   const tiles = (from: Pos, path: Pos[]) => path.reduce((n, q, i) => n + stepLength(i ? path[i - 1] : from, q), 0);
   // You jump the barrier from where the steps come into reach, and go down from there.
-  const way = dist(me, at) <= REACH ? [] : g.path(me, stop), mine = way.slice(0, way.findIndex((q) => dist(q, at) <= REACH) + 1), stand = mine[mine.length - 1] ?? me;
+  const way = dist(me, stop) <= TOUCH ? [] : g.path(me, stop), mine = way.slice(0, way.findIndex((q) => dist(q, stop) <= TOUCH) + 1), stand = mine[mine.length - 1] ?? me;
   const jumped = now?.kind === 'spot' && now.verb === 'go' ? r.current!.left : tiles(me, mine) / (SPEED.runner * runnerSlow(s) * feet(s)) + DURATION.go, down = jumped + RIDE.board;
   const slow = (buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1), dt = 0.25;
   return chasing.find((h) => {
@@ -1959,7 +1965,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   // A station or van bay to arrive at; any street near the middle if the district has none.
   const stop = mode === 'subway' ? dest.grid.spots('S')[0] : mode === 'van' && dest.hasVans ? dest.grid.spots('V')[0] : undefined;
   const at = mode === 'walk' ? gateArrival(to, s.d, lane)
-    : stop ? dest.grid.nearestWalkable(stop)
+    : mode === 'subway' && stop ? stationTop(cellOf(stop)) : stop ? dest.grid.nearestWalkable(stop)
     : pick(s, dest.streets.filter((p) => dist(p, { x: dest.grid.W / 2, y: dest.grid.H / 2 }) < 60));
   // The trip takes TRAVEL_MIN door to door: the drive you see at either end comes off the time in between.
   const arrive = s.t + Math.max(RIDE_GAP, TRAVEL_MIN[mode] - rideSoFar(s, mode) - rideInEst(to, s.d, mode, at));
@@ -1996,7 +2002,9 @@ export function stopsAhead(s: SimState): number[] {
   const l = s.travel?.loop;
   return l ? Array.from({ length: Math.min(3, l.order.length) }, (_, k) => l.order[(l.i + k) % l.order.length]) : [];
 }
-const stationOf = (d: number) => CITY[d].grid.nearestWalkable(CITY[d].grid.spots('S')[0]);
+/** Before the first step of the metro entrance on cell `c`: you go down from there, and come up to it (stairs.ts). */
+export const stationTop = (c: Pos): Pos => ({ x: c.x * SCALE + SCALE / 2, y: c.y * SCALE + SCALE - 1 });
+const stationOf = (d: number) => stationTop(cellOf(CITY[d].grid.spots('S')[0]));
 /** Stops from earlier rides that the inspectors still remember: one is forgotten for each game hour off the trains. */
 export const stopsCarried = (s: SimState): number => (s.stops ? Math.max(0, s.stops.n - Math.floor((s.t - s.stops.at) / 60)) : 0);
 /** Game minutes left on the ticket that ticket.exe forged, 0 without one. */
@@ -3307,7 +3315,7 @@ function runRunner(s: SimState, dt: number) {
   // A vehicle that's gone calls the plan off; a car alarm is hacked from across the street.
   if (a.kind === 'spot' && a.veh !== undefined && !carOf(s, a.veh)) { r.queue.shift(); r.path = []; toast(s, t('🚗 It drove off.')); return; }
   const tp = targetPos(s, a);
-  const near = a.kind === 'spot' && a.verb === 'act' ? 0.5 : a.kind === 'spot' && a.verb === 'alarm' ? CARS.range : a.kind === 'spot' && MOVE_VERBS.has(a.verb) ? 1.2 : a.kind === 'spot' && a.spot === 'phone' ? 2 : a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : a.kind === 'lift' ? ELITE.reach : REACH;
+  const near = a.kind === 'spot' && a.verb === 'act' ? 0.5 : a.kind === 'spot' && a.verb === 'alarm' ? CARS.range : a.kind === 'spot' && MOVE_VERBS.has(a.verb) ? 1.2 : a.kind === 'spot' && a.spot === 'phone' ? 2 : a.kind === 'spot' && HANDS_ON.has(a.spot) ? Math.max(TOUCH, dist(g.nearestWalkable(tp), tp) + 0.5) : a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : a.kind === 'lift' ? ELITE.reach : REACH;
   // A walk to where someone stands ends next to them (people are solid).
   const close = a.kind === 'walk' ? eq(r.pos, g.nearestWalkable(tp)) || (dist(r.pos, g.nearestWalkable(tp)) < 1.5 && solidAt(s, g.nearestWalkable(tp), r)) : dist(r.pos, tp) <= near;
   if (!close) {

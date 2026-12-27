@@ -115,7 +115,7 @@ export function barRoom(k: Clay, kind: PlaceKind, look: number, lit: Lit, seed: 
     k.can(u - 0.02, 0.198, w - 0.03, 0.006, 0.05, lit(PAL.amber), 5); k.lathe(u - 0.02, w - 0.03, [[0.036, 0.24], [0.02, 0.28], [0, 0.28]], { c: '#ffe7bd', glow: '#ffcf8a', foot: 1 }, 9); cup(k, u + 0.045, 0.198, w + 0.03, PAL.cream, '#5a4a38');
     // Stools at the cup, chairs with a back at the heart, cushions on low boxes at the cat. Closed: they are up on the table.
     const chair = () => { if (own && look % 3 === 1) { for (const x of [-0.035, 0.035]) for (const z of [-0.035, 0.035]) k.can(x, 0, z, 0.007, 0.1, lit(PAL.cream, 0.5), 5); k.box(-0.05, 0.1, -0.05, 0.05, 0.13, 0.05, lit(c, 0.5, { r: 0.016 })); k.box(-0.05, 0.12, -0.056, 0.05, 0.25, -0.036, lit(c, 0.5, { r: 0.014 })); } else if (own && look % 3 === 2) { k.box(-0.055, 0, -0.055, 0.055, 0.075, 0.055, lit(PAL.woodDark, 0.6, { r: 0.008 })); k.ball(0, 0.095, 0, 0.06, 0.028, 0.06, lit(c, 0.45), 12, 7); } else stool(k, 0, 0, c, 0.13, blend(c, '#000000', 0.7)); };
-    up('open', () => { k.at([u - 0.01, 0, w + 0.15], chair, [0, Math.PI, 0]); k.at([u - 0.03, 0, w - 0.15], chair); });
+    up('open', () => { k.at([u - 0.01, 0, w + 0.15], chair, [0, Math.PI, 0]); k.at([u - 0.17, 0, w + 0.01], chair, [0, Math.PI / 2, 0]); });
     up('closed', () => k.at([u, 0.335, w], chair, [Math.PI, 0, 0]));
   }
 }
