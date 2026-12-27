@@ -5,7 +5,7 @@ import type { SimState } from './sim';
 // The normal game must not change by accident. These bot runs were recorded when rooms got opening hours, pieces, staff and furnished front areas (decision 223) and phone booths were used from their door (233), on top of rarer favours and acts that cost hearts (219, 222), and again when everyone got 10% faster (235) and when
 // rooms got guests, staff who stay in them and furniture you walk around (246), when hacks got an upload (272), and when a
 // lift's car came to stand one or two blocks away (273, seeds 1 and 4), and
-// when the metro became a ring whose legs always take their 12 minutes (277, seeds 1, 2 and 7, the ones that ride it):
+// when the metro became a ring whose legs always take their 12 minutes (278, seeds 1, 2 and 7, the ones that ride it):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
