@@ -6,7 +6,7 @@ import { HACKERS } from './cast';
 import { nextSkill, type CorpSkill } from './ranks';
 import { BOSS, Corps, ELITES, ELITE_RANK, KIT_BOSS, KIT_ELITE, Officer, Rank, RankChange, Reads, ROOKIE, kitFor, promote, rankIn, remember } from './ranks';
 import { CAT, JOKER_NAME, PERK_NAME } from './names';
-import { t, N_, localize } from './i18n';
+import { t, localize } from './i18n';
 
 // ---------- looks ----------
 /** How a person looks: indices into the renderer's palettes, plus hair length. */
@@ -68,30 +68,31 @@ export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }
   transit: { icon: '🎫', name: PERK_NAME.transit, text: 'A valid pass for metro and vans: nobody calls hunters, and no ticket check gets you.' },
   hobo: { icon: '🗑️', name: PERK_NAME.hobo, text: 'Sleep in dumpsters, where hunters can’t see you.' },
 });
-/** Perks you unlock with a feat in a single run (decision 275): never on offer before it, and the first card of the pick
- *  right after it. `stat`: what the run counts for it. */
-export type FeatStat = 'searches' | 'jacks' | 'couches';
-export const FEATS: Partial<Record<PerkKey, { stat: FeatStat; need: number }>> = {
-  hobo: { stat: 'searches', need: 10 }, burner: { stat: 'jacks', need: 3 }, safehouse: { stat: 'couches', need: 2 },
+/** Every perk is earned with a feat in a single run (decision 282), easiest first: the stronger the perk, the harder the
+ *  feat. `stat`: what the run counts for it (sim.ts countFeat). */
+export type FeatStat = 'looks' | 'chases' | 'pings' | 'searches' | 'hacks' | 'meals' | 'friends' | 'rides' | 'jacks' | 'couches';
+export const FEATS: Record<PerkKey, { stat: FeatStat; need: number }> = {
+  gobag: { stat: 'looks', need: 3 }, lightfeet: { stat: 'chases', need: 4 },
+  jammer: { stat: 'pings', need: 8 }, hobo: { stat: 'searches', need: 8 }, pockets: { stat: 'hacks', need: 5 },
+  bottle: { stat: 'meals', need: 4 }, streetsmarts: { stat: 'friends', need: 4 }, transit: { stat: 'rides', need: 4 },
+  burner: { stat: 'jacks', need: 3 }, safehouse: { stat: 'couches', need: 2 },
 };
-const FEAT_KEYS = Object.keys(FEATS) as PerkKey[];
 const FEAT_TEXT: Record<FeatStat, (n: number) => string> = {
-  searches: (n) => t('Search bins {0} times in one run.', n), jacks: (n) => t('Finish {0} jack-ins at terminals in one run.', n),
-  couches: (n) => t('Sleep {0} nights on a local’s couch in one run.', n),
+  looks: (n) => t('Change clothes {0} times', n), chases: (n) => t('Shake off {0} chases', n), pings: (n) => t('Get pinged {0} times', n),
+  searches: (n) => t('Search bins {0} times', n), hacks: (n) => t('Use {0} hacks', n), meals: (n) => t('Eat {0} meals, not from bins', n),
+  friends: (n) => t('Make {0} friends', n), rides: (n) => t('Change districts {0} times by metro or van', n),
+  jacks: (n) => t('Finish {0} jack-ins at terminals', n), couches: (n) => t('Sleep {0} nights on a local’s couch', n),
 };
-/** Can this perk come up in a pick: no feat to it, or the feat is done? */
-const featOpen = (m: Meta, k: PerkKey) => !FEATS[k] || !!m.feats?.includes(k);
-/** The feat still to do for a perk, for the locked list; null when it can come up like any other. */
-export function featText(m: Meta, k: PerkKey): string | null {
-  const f = FEATS[k];
-  return !f || featOpen(m, k) ? null : FEAT_TEXT[f.stat](f.need);
-}
-/** What a catch teaches you: the perk that answers it (decision 81). */
-export const SCAR: Record<string, PerkKey> = {
-  hacker: 'gobag', redhanded: 'streetsmarts', dumpster: 'streetsmarts', ping: 'jammer', wanted: 'jammer',
-  outrun: 'lightfeet', slow: 'lightfeet', surrounded: 'lightfeet', asleep: 'bottle', ratted: 'transit', traced: 'transit',
-  luck: 'pockets', collapsed: 'bottle', zapped: 'lightfeet', roof: 'lightfeet',
-};
+/** The perks you don't own yet, easiest feat first. */
+export const lockedPerks = (m: Meta) => (Object.keys(FEATS) as PerkKey[]).filter((k) => !m.perks.includes(k));
+/** What earns a perk. */
+export const featText = (k: PerkKey) => FEAT_TEXT[FEATS[k].stat](FEATS[k].need);
+/** The most you managed of it in one run so far; 0 once that was enough (you kept another perk that time). */
+export const featBest = (m: Meta, k: PerkKey) => { const n = m.tries?.[FEATS[k].stat] ?? 0; return n < FEATS[k].need ? n : 0; };
+/** The feats you are closest to in this run, at most `most`: what the Today sheet counts for you. */
+export const nextFeats = (todo: PerkKey[], stats: Partial<Record<FeatStat, number>>, most = 3) => todo
+  .map((k) => ({ k, need: FEATS[k].need, have: Math.min(FEATS[k].need, stats[FEATS[k].stat] ?? 0) }))
+  .sort((a, b) => b.have / b.need - a.have / a.need).slice(0, most);
 
 // ---------- nemesis ----------
 export type Trait = 'eagle' | 'nightowl' | 'bloodhound' | 'sprinter' | 'climber';
@@ -152,9 +153,9 @@ export const MAX_CONTACTS = 4;
 
 // ---------- the save ----------
 export type Reward =
-  | { kind: 'district'; key: DistrictKey; why?: string }
-  | { kind: 'perk'; key: PerkKey; why?: string }
-  | { kind: 'slot'; why?: string };
+  | { kind: 'district'; key: DistrictKey }
+  | { kind: 'perk'; key: PerkKey }
+  | { kind: 'slot' };
 export type Meta = {
   v: 1; runs: number; wins: number;
   unlocked: DistrictKey[]; perks: PerkKey[]; slots: number; loadout: PerkKey[];
@@ -177,8 +178,10 @@ export type Meta = {
   lastCrew: Escapee[];
   /** How the last run ended: the next one opens on it (story.ts runScene). Absent in saves from before it was kept. */
   last?: 'win' | 'caught' | 'collapsed';
-  /** Perks whose feat you have done (FEATS). */
-  feats?: PerkKey[];
+  /** The most of each feat you managed in one run (FEATS). */
+  tries?: Partial<Record<FeatStat, number>>;
+  /** A pick between perks took the place of new districts: they come after the next run. */
+  turfDue?: boolean;
   /** New Game+ cycle: 0 on the first playthrough, +1 each time the story breaks. */
   ng: number;
 };
@@ -278,7 +281,7 @@ export function planRun(m: Meta, seed: number): RunSetup {
     // Playtest feedback: after the first run, you drop in at a random time of day (in quarter hours).
     startAt: m.runs >= 1 ? Math.floor(r() * 96) * 15 : 8 * 60,
     ng: m.ng, crew: m.ng ? rivalCrew(m) : undefined,
-    feats: FEAT_KEYS.filter((k) => !m.feats?.includes(k) && !m.perks.includes(k)),
+    feats: lockedPerks(m),
   };
 }
 /** New Game+ (decision 151): the old crew as the other hackers, one per handle, never the handle you run as now. */
@@ -313,6 +316,8 @@ export type Settled = {
   /** What happened to your nemesis. */
   nemesis: { kind: 'new' | 'promoted' | 'replaced' | 'beaten'; rec: NemesisRec; old?: NemesisRec; learned?: Trait; change?: RankChange; successor?: Officer } | null;
   contacts: ContactRec[];
+  /** Yours without a pick: the one perk you earned, or the last district. */
+  got: Reward[];
   /** The third perk slot opened this run. */
   slot?: boolean;
   /** Records beaten this run, by how much (none on the first run: nothing to beat yet). */
@@ -390,16 +395,13 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   // Contacts: newest first, one per name and district.
   const fresh = sum.loyal.filter((c) => !m.contacts.some((o) => o.name === c.name && o.key === c.key));
   m.contacts = [...fresh, ...m.contacts].slice(0, MAX_CONTACTS);
-  // Always one pick out of (up to) three of a kind (playtest feedback).
-  const done = FEAT_KEYS.filter((k) => !m.feats?.includes(k) && (sum.feats?.[FEATS[k]!.stat] ?? 0) >= FEATS[k]!.need);
-  if (done.length) m.feats = [...(m.feats ?? []), ...done];
-  const earned = done.filter((k) => !m.perks.includes(k));
-  m.offer = { cards: rewards(m, sum, r, earned), picks: 1 };
-  if (!m.offer.cards.length) m.offer = null;
+  const { got, cards } = rewards(m, sum, r);
+  for (const c of got) claim(m, c);
+  m.offer = cards.length ? { cards, picks: 1 } : null;
   // From run 3 the third perk slot is yours, free (it used to take a pick).
   const slot = m.slots < 3 && m.runs >= 3;
   if (slot) m.slots = 3;
-  return { nemesis: nem, contacts: fresh, slot, best, ...(leak ? { leak, finale: leak >= LEAKS } : {}), ...(corpSkill ? { corpSkill } : {}) };
+  return { nemesis: nem, contacts: fresh, got, slot, best, ...(leak ? { leak, finale: leak >= LEAKS } : {}), ...(corpSkill ? { corpSkill } : {}) };
 }
 
 // ---------- the end (decision 151) ----------
@@ -418,23 +420,17 @@ export function newGamePlus(m: Meta): NemesisRec | null {
   return arrested;
 }
 
-/** One kind of thing to choose from each time (decision 92): three districts, or three perks, and you take one.
- *  Districts come up every other run while three are left; otherwise perks, led by the one this run taught you. */
-export function rewards(m: Meta, sum: RunSummary, r: () => number = Math.random, earned: PerkKey[] = []): Reward[] {
-  const scar = SCAR[sum.kind === 'collapsed' ? 'collapsed' : sum.cause ?? ''];
-  const lockedD = shuffle(KINDS.map((k) => k.key).filter((k) => !m.unlocked.includes(k)), r);
-  const lockedP = shuffle((Object.keys(PERKS) as PerkKey[]).filter((k) => !m.perks.includes(k) && k !== scar && !earned.includes(k) && featOpen(m, k)), r);
-  const learned = sum.kind !== 'win' && scar && !m.perks.includes(scar);
-  const perkCount = lockedP.length + earned.length + (learned ? 1 : 0);
-  // A real choice: three of one kind. Districts every other run, as long as three are left; otherwise
-  // whichever kind still has three; at the very end, whichever has more. A feat you just did always brings its perk.
-  const D = lockedD.length, P = perkCount;
-  const districts = !earned.length && D > 0 && ((m.runs % 2 === 0 && D >= 3) || (P < 3 && D >= 3) || (P < 3 && D > P));
-  if (districts) return lockedD.slice(0, 3).map((key) => ({ kind: 'district', key, why: t('New turf') }));
-  const cards: Reward[] = earned.map((key) => ({ kind: 'perk', key, why: t('Unlocked') }));
-  if (learned && cards.length < 3) cards.push({ kind: 'perk', key: scar, why: N_('Learned the hard way') });
-  while (cards.length < 3 && lockedP.length) cards.push({ kind: 'perk', key: lockedP.shift()!, why: t('New perk') });
-  return cards;
+/** What a run brings (decision 282). Perks: exactly the ones whose feat you did in it. One is simply yours (`got`), from
+ *  several you keep one (`cards`), none brings none. New districts come every other run, three to choose from; a pick
+ *  between perks pushes them back a run, so there is never more than one pick. */
+export function rewards(m: Meta, sum: RunSummary, r: () => number = Math.random): { got: Reward[]; cards: Reward[] } {
+  const done = (k: PerkKey) => sum.feats?.[FEATS[k].stat] ?? 0;
+  const perks = lockedPerks(m).filter((k) => done(k) >= FEATS[k].need).map((key): Reward => ({ kind: 'perk', key }));
+  for (const k of lockedPerks(m)) if (done(k)) m.tries = { ...m.tries, [FEATS[k].stat]: Math.max(m.tries?.[FEATS[k].stat] ?? 0, done(k)) };
+  const turf = m.runs % 2 === 0 || m.turfDue ? shuffle(KINDS.map((k) => k.key).filter((k) => !m.unlocked.includes(k)), r).slice(0, 3).map((key): Reward => ({ kind: 'district', key })) : [];
+  m.turfDue = perks.length > 1 && turf.length > 0;
+  if (perks.length > 1) return { got: [], cards: perks };
+  return turf.length > 1 ? { got: perks, cards: turf } : { got: [...perks, ...turf], cards: [] };
 }
 export function claim(m: Meta, c: Reward) {
   if (c.kind === 'district' && !m.unlocked.includes(c.key)) { m.unlocked.push(c.key); m.fresh = c.key; }
@@ -449,13 +445,11 @@ export const rewardInfo = (c: Reward): { icon: string; name: string; text: strin
   c.kind === 'district' ? { icon: KINDS.find((k) => k.key === c.key)!.icon, name: KINDS.find((k) => k.key === c.key)!.name, text: KINDS.find((k) => k.key === c.key)!.edge, tag: t('District') }
     : c.kind === 'perk' ? { ...PERKS[c.key], tag: CAT.perk.One }
       : { icon: '➕', name: t('Third {0} slot', CAT.perk.one), text: t('Bring three {0} into every run.', CAT.perk.many), tag: t('Upgrade') };
-/** The pick screen's hook, by what's on the table (decision 92). */
-export function offerTitle(cards: Reward[], picks: number): { title: string } {
-  if (!cards.length) return { title: t('Debrief') };
-  if (!picks) return { title: t('Unlocked') };
-  return cards[0].kind === 'district'
-    ? { title: picks > 1 ? t('Claim two turfs') : t('Claim new turf') }
-    : { title: picks > 1 ? t('Choose two edges') : t('Choose your edge') };
+/** The pick screen's hook, by what's on the table (decision 92), and what becomes of the cards you leave. */
+export function offerTitle(cards: Reward[]): { title: string; sub?: string } {
+  return cards[0]?.kind === 'perk'
+    ? { title: t('Keep one {0}', CAT.perk.one), sub: t('You can earn the others again in a later run.') }
+    : { title: t('Claim new turf') };
 }
 /** Where the end screens' button leads: the pick while one is open, otherwise the next run (its icon, not a sentence). */
 export function nextStep(cards: Reward[], picks: number): 'pick' | 'run' {

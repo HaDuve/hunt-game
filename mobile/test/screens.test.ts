@@ -18,7 +18,7 @@ import { T } from '../src/ui/theme';
 import { DEBRIEF_TONE, type DebriefKind } from '../src/ui/debrief';
 import { SPOILERS } from '../src/ui/ending';
 import { CITY, KINDS } from '../../src/survival/city';
-import { HOODS, PERKS } from '../../src/survival/meta';
+import { HOODS, PERKS, featText } from '../../src/survival/meta';
 import { lockBox, CATCH } from '../../src/survival/catch';
 import { LOOP } from '../../src/survival/sim';
 import { hostLook } from '../../src/survival/dollhouse/look';
@@ -43,8 +43,9 @@ let clk: FakeClock, g: Game;
 beforeEach(() => { motion.reduced = false; clk = new FakeClock(); g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700); });
 const render = (el: ReactElement) => renderToStaticMarkup(h(GameContext.Provider, { value: g }, el));
 const deployed = () => { g.enter(); g.introDone(); g.deploy(); clk.advance(200 + 4 * DEPLOY.step + 1000, g); g.skipLineup(); g.breakoutSkip(); g.closeControls(); };
-const ended = (kind: DebriefKind) => {
+const ended = (kind: DebriefKind, feats: Record<string, number> = {}) => {
   deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+  Object.assign(g.s.rpg!.stats, feats);
   g.s.result = kind === 'caught' ? { kind, by: g.s.hunters[0].id } as never : { kind } as never;
   clk.advance(150, g); clk.advance(kind === 'collapsed' ? 5000 : CINE.ms + 1500, g);
   expect(g.screen).toBe('result');
@@ -126,10 +127,12 @@ describe('the debrief renders for every ending (#61)', () => {
     const { Spoils } = await import('../src/ui/Covers');
     for (const kind of ['caught', 'win', 'collapsed'] as const) {
       beforeEachGame();
-      ended(kind); g.toSpoils();
+      // Two feats done: you pick. One: it is yours.
+      ended(kind, kind === 'win' ? { looks: 3 } : { looks: 3, jacks: 3 }); g.toSpoils();
       expect(g.screen).toBe('spoils');
-      const html = render(h(Spoils, { insets }));
-      expect(html.length).toBeGreaterThan(200);
+      const html = render(h(Spoils, { insets })), said = text(html);
+      expect(said).toContain('Civvies kit');
+      expect([said.includes('Keep one mod'), said.includes('New mod'), said.includes('Change clothes 3 times')]).toEqual(kind === 'win' ? [false, true, true] : [true, false, false]);
       expect(html).not.toContain('NaN'); expect(html).not.toContain('undefined');
     }
   });
@@ -201,10 +204,16 @@ describe('contact lore cards', () => {
     const { Brief } = await import('../src/ui/Covers');
     g.meta.runs = 2; g.meta.perks = ['bottle']; g.enter(); g.introDone();
     const n = Object.keys(PERKS).length - 1;
-    expect(text(render(h(Brief, { insets })))).toContain(`${n} locked`);
+    expect(text(render(h(Brief, { insets })))).toContain(`${n} to earn`);
+    g.meta.tries = { chases: 2, looks: 3 };
     g.showLocks(true);
     const list = text(render(h(Brief, { insets })));
-    for (const k of Object.keys(PERKS) as (keyof typeof PERKS)[]) if (k !== 'bottle') expect(list).toContain(PERKS[k].name);
+    for (const k of Object.keys(PERKS) as (keyof typeof PERKS)[]) if (k !== 'bottle') { expect(list).toContain(PERKS[k].name); expect(list).toContain(featText(k)); }
+    // Your best shows while it falls short, never as "3 of 3" next to a lock.
+    expect(list).toContain('Your best: 2'); expect(list).not.toContain('Your best: 3');
+    // With no mod at all the tile names the easiest one.
+    g.showLocks(false); g.meta.perks = [];
+    expect(text(render(h(Brief, { insets })))).toContain('Change clothes 3 times'); g.showLocks(true);
     expect(g.back()).toBe(true); expect(g.locksOpen).toBe(false); expect(g.screen).toBe('brief');
   });
   it('a card holds lore, what they do in a run, and how they helped from the save; the end screen shows the run you met them', async () => {
@@ -377,7 +386,7 @@ describe('New Game+ is a surprise until the credits roll (decision 182)', () => 
       g.meta.runs = 2 + n; g.meta.wins = n; g.meta.crew = crew(n); g.meta.you = { alias: 'Moth', hood: 2 };
       expect(html2(render(h(Title, { insets })))).not.toMatch(SPOIL);
       g.openSlots(); expect(html2(render(h(SlotPicker, { insets })))).not.toMatch(SPOIL); g.closeSlots();
-      g.meta.offer = { cards: [{ kind: 'district', key: KINDS[KINDS.length - 1].key, why: 'New turf' }], picks: 1 };
+      g.meta.offer = { cards: [{ kind: 'district', key: KINDS[KINDS.length - 1].key }], picks: 1 };
       g.screen = 'spoils';
       expect(html2(render(h(Spoils, { insets })))).not.toMatch(SPOIL);
       g.meta.offer = null; g.screen = 'title';

@@ -3,7 +3,7 @@
 // calls in at the moments that pay. It keeps its own dice (`rpg.rng`), so none of this reshuffles a run's seed.
 import type { Hunter, Need, SimState } from './sim';
 import { type Joker, JOKER_DEFS, JOKER_FX, buffOn } from './jokers';
-import type { PerkKey } from './meta';
+import type { FeatStat, PerkKey } from './meta';
 import { SKILL_NAME } from './names';
 import type { Pos } from './world';
 import { t, localize } from './i18n';
@@ -178,8 +178,8 @@ export type Rpg = {
   sets: string[];
   /** Today's crew contracts, the day they are for, and whether the all-three bonus was paid. */
   contracts: Contract[]; contractDay: number; bonusPaid?: boolean;
-  /** Tallies for the debrief and the board. */
-  stats: { close: number; nearest: number; grades: string[]; loot: number[]; jacks: number; contracts: number; deals: number; vaults: number; /** Bins searched and nights on a couch, for the feats (meta.ts); absent in runs saved before they counted. */ searches?: number; couches?: number };
+  /** Tallies for the debrief and the board, and what the feats count (meta.ts FEATS). */
+  stats: { close: number; nearest: number; grades: string[]; loot: number[]; jacks: number; contracts: number; deals: number; vaults: number } & Partial<Record<FeatStat, number>>;
   fx: RpgFx[]; fxN: number;
   /** When the last level-up or bonus pick landed (game minutes), and mundane deeds repeated lately (count, last time). */
   leveledAt?: number; wear?: Partial<Record<XpSrc, { n: number; t: number }>>;

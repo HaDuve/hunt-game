@@ -1,4 +1,4 @@
-// The backdoor hides like a shard (decision 282): a rough area first, then the door itself once you see it; the hours until
+// The backdoor hides like a shard (decision 283): a rough area first, then the door itself once you see it; the hours until
 // it opens are said out loud; and a false trail sends the lockdown somewhere else.
 import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
