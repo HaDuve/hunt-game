@@ -2676,7 +2676,9 @@ export class Game {
   /** Should the host draw the city on this frame? Behind a cover nobody sees it: a few times a second is enough to have the next
    *  district built and the picture fresh when the cover goes. The frame a screen changes always draws. */
   worldDue(now: number): boolean {
-    if (this.screen === this.worldOf && Game.COVERED.includes(this.screen) && now - this.worldAt < 200) return false;
+    // On the metro the ride's own picture moves (Carriage.tsx); the dimmed city behind the sheet can wait.
+    const every = Game.COVERED.includes(this.screen) ? 200 : this.s.travel?.loop && !this.arriveFx && !this.departFx ? 100 : 0;
+    if (this.screen === this.worldOf && now - this.worldAt < every) return false;
     this.worldAt = now; this.worldOf = this.screen;
     return true;
   }

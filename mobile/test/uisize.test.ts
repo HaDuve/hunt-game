@@ -13,6 +13,7 @@ vi.mock('react-native', async () => (await import('./rn-mock')).rn());
 vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reanimated());
 vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait());
+vi.mock('../src/ui/Carriage', async () => (await import('./rn-mock')).carriage());
 
 import { Game, parseSettings, snapUi, startUi, type Clock, type Store } from '../src/game/game';
 import { FS, IC, LAND_H, MIN_H, MIN_W, TOUCH, UI_MAX, UI_MIN, fitScale, font, maxFit, setUiScale, type, u, ut } from '../src/ui/theme';
