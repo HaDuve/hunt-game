@@ -374,7 +374,7 @@ The room: a wire cart with shirts on its rail, a folded stack and a box of powde
 
 ## 25. The metro's entrance
 
-`metro()` in `kerbside.ts` (decision 284) is a real stairwell: `stairs.ts` holds its shape and who stands how deep, `openGround` cuts the street open over it.
+`metro()` in `kerbside.ts` (decision 285) is a real stairwell: `stairs.ts` holds its shape and who stands how deep, `openGround` cuts the street open over it.
 
 - **Steps first.** They read by their amber edges. The wall beside them is one quiet tile; no pattern, no blue checker, or it wins over the steps.
 - **Warm at the bottom.** The street is cool, so the lit passage is where the eye goes, day and night.

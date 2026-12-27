@@ -1128,7 +1128,7 @@ describe('camera pull-backs (playtest feedback: no jumping)', () => {
 
   it('setting off for another district pulls back from where the camera is, not from the arrival spot', () => {
     settle();
-    // Out by road (set off inside the sim's own tick, as in play): the metro has its own shot down the steps (decision 284).
+    // Out by road (set off inside the sim's own tick, as in play): the metro has its own shot down the steps (decision 285).
     const s = g.s, side = (Object.keys(CITY[s.d].gates) as (keyof typeof GATES)[])[0], at = grid(s).nearestWalkable(centre(GATES[side][1]));
     s.runner.pos = { ...at }; queue(s, { kind: 'spot', at, spot: 'gate', verb: 'go', dest: CITY[s.d].gates[side]! });
     for (let i = 0; i < 400 && !g.departFx; i++) { if (g.tip) g.dismissTip(); clk.advance(1000 / 60, g); }
@@ -1139,7 +1139,7 @@ describe('camera pull-backs (playtest feedback: no jumping)', () => {
     expect(r.zoom).toBeLessThan(1.15);
   });
 
-  it('the metro cuts to its entrance once, then closes in smoothly on the steps until the dark (decision 284)', () => {
+  it('the metro cuts to its entrance once, then closes in smoothly on the steps until the dark (decision 285)', () => {
     settle();
     const s = g.s, st = grid(s).spots('S')[0];
     if (!st) return;

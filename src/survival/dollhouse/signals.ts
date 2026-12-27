@@ -106,8 +106,8 @@ export function goalPin(L: FxList, c: XY, now: number, pin: boolean) {
 export function leash(L: FxList, c: XY, r: number, k: number, now: number) { L.floor('dashes', c.x, c.y, 0, r, k > 0.5 ? NEON.danger : GOLD, 0.7 + 0.3 * k, Math.max(12, Math.round(r * 14)), now / 9000); }
 /** The ping: a fat cream ring where the hunters think you are (another hacker's: dashes in their colour). */
 export function pingRing3(L: FxList, c: XY, r: number, fade: number, now: number, col?: string) { if (!col) { col = PAL.cream; L.floor('ring', c.x, c.y, 0, r, col, 0.7 + 0.3 * fade, 5, 0.1); L.floor('shock', c.x, c.y, 0, r * (0.35 + 0.65 * ((now / 2600) % 1)), col, 0.7 * fade * (1 - ((now / 2600) % 1)), 2, 0.05); } else L.floor('dashes', c.x, c.y, 0, r, col, 0.35 + 0.65 * fade, Math.max(12, Math.round(r * 13)), now / 11000); }
-/** A rumoured shard: the search area with a radar arm turning in it. */
-export function signalArea(L: FxList, c: XY, r: number, now: number) { L.floor('wedge', c.x, c.y, 0, r, NEON.cyan, 0.95, 1.1, 0, now / 1400); }
+/** A rumoured shard (or, in its own colour, the backdoor): the search area with a radar arm turning in it. */
+export function signalArea(L: FxList, c: XY, r: number, now: number, col: string = NEON.cyan) { L.floor('wedge', c.x, c.y, 0, r, col, 0.95, 1.1, 0, now / 1400); }
 /** A shard in its case at the kerb. */
 export function shardCase(L: FxList, c: XY, k: number, now: number, seed: number) {
   const u = (now / 1600 + seed) % 1, bob = 0.03 * Math.sin(now / 420 + seed * 9);

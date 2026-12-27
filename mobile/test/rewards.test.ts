@@ -4,7 +4,7 @@ import { DAY_CARD_MS, Game, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { gainXp, levelNeed, skillOffer } from '../../src/survival/rpg';
 import { markOf } from '../../src/survival/flow';
-import type { SimState } from '../../src/survival/sim';
+import { DAY, START, SURVIVE_DAYS, type SimState } from '../../src/survival/sim';
 import type { Joker } from '../../src/survival/jokers';
 import { STEP_GUARD_MS, TRADE_SPIN_MS } from '../src/game/game';
 import { HEAD_MS } from '../src/game/presenter';
@@ -249,6 +249,17 @@ describe('rewards on screen', () => {
     expect(g.jOpen).toBe(false);
     clk.advance(MENU_CALM_MS + 100, g);
     expect(g.jOpen).toBe(true);
+  });
+  it('the lockdown plate is read before the last pick opens over it', () => {
+    const { g, clk } = deployed();
+    g.s.hunters = []; g.s.fedUntil = 1e9; g.s.ping.next = 1e9; g.s.rpg!.contractDay = SURVIVE_DAYS + 1;
+    g.s.t = START + SURVIVE_DAYS * DAY - 0.2; g.cues.dayPending = null;
+    for (let i = 0; i < 200 && !g.cues.beat; i++) { clk.advance(20, g); expect(g.lvl).toBeNull(); }
+    expect(g.s.rpg).toMatchObject({ lockdown: true, picks: 1 });
+    clk.advance(HEAD_MS.big - 300, g);
+    expect(g.cues.beat?.title).toBe('LOCKDOWN'); expect(g.lvl).toBeNull();
+    clk.advance(DAY_CARD_MS + 1500, g);
+    expect(g.cues.beat).toBeNull(); expect(g.lvl).not.toBeNull();
   });
   it('a chat or a nap cannot start mid-chase', () => {
     const { g } = deployed();

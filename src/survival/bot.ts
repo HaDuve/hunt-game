@@ -3,7 +3,7 @@
 import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
-  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
+  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   boothDoor, serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
   bagReady, cupComing, roomOffers, getOff, inChase, boardStage, loopOrder, loopPace, loopRisk, NEED_OK,
   setSprint, blackoutWorks, jokerWait,
@@ -189,7 +189,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   // Hunters searching for you nearby: tap their radios to see where they all are.
   if (huntersHere(s).some((h) => h.mode === 'investigate' && dist(h.pos, r.pos) < 40)) use('reveal');
   // The tracer pinpoints a known signal here, or finds one when no rumour has reached us yet.
-  const here = s.clues.find((c) => c.d === d && c.known && c.r > 4);
+  const here = s.clues.find((c) => c.d === d && c.known && c.r > 4) ?? (!s.clues.length && s.exit.d === d && doorLead(s) === 'signal' && s.exit.r! > 4);
   if ((here || (r.clues < CLUES && !s.clues.some((c) => c.known) && s.t - m.arrivedAt > 120)) && !night) use('scan');
   // A ping coming and nowhere safe to be: go off the grid.
   if (s.ping.warned && !r.sleep) use('regen');
@@ -348,8 +348,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (!b) return;
     return set('sleep', { kind: 'spot', at: b, spot: BENCHES[d].includes(b) ? 'bench' : 'park', verb: 'sleep' });
   }
-  // 6. Exit once it opens and we have the clues.
-  if (r.clues >= CLUES && exitOpen(s) && s.exit.d === d) {
+  // 6. Exit once it opens, we have the clues and we have found the door.
+  if (r.clues >= CLUES && exitOpen(s) && s.exit.d === d && doorLead(s) === 'found') {
     if (!busyWith('exit')) set('exit', { kind: 'spot', at: s.exit.at, spot: 'exit', verb: 'leave' });
     return;
   }
@@ -398,9 +398,10 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   }
   // 9. Explore for clues, or loiter.
   if (busyWith('explore')) return;
-  if (r.clues < CLUES || r01(m) < 0.3) {
-    // Search the rumoured area of a clue in this district, else wander.
-    const rumour = s.clues.find((c) => c.d === d && c.known);
+  const door = r.clues >= CLUES && s.exit.d === d && doorLead(s) === 'signal';
+  if (r.clues < CLUES || door || r01(m) < 0.3) {
+    // Search the rumoured area of a clue in this district, or of the backdoor once we have the key, else wander.
+    const rumour = door ? { hint: s.exit.hint!, r: s.exit.r! } : s.clues.find((c) => c.d === d && c.known);
     const p0 = rumour
       ? g.nearestWalkable({ x: rumour.hint.x + (r01(m) - 0.5) * rumour.r * 2, y: rumour.hint.y + (r01(m) - 0.5) * rumour.r * 2 })
       : g.FLOOR[Math.floor(r01(m) * g.FLOOR.length)];
