@@ -249,7 +249,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     }
     return;
   }
-  // Pings: plant a decoy and move off when warned; steer clear of the red circle after.
+  // Pings: plant a decoy and move off when warned; steer clear of the circle after.
   // A speedhunt's pings give no warning: they move off after each.
   const sh = s.speed?.hunt, pinged = sh && sh.used ? -sh.since - sh.used / 10 : s.ping.warned ? s.ping.next : null;
   if (sh) use('scapegoat');

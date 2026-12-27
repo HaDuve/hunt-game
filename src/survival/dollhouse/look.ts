@@ -38,6 +38,8 @@ export const PAL = {
   clay: '#c9583c', clayDark: '#93392c', teal: '#1f7f80', tealLight: '#37a69c', tealDark: '#145258',
   leaf: '#4f9f55', leafLight: '#86c65f', leafDark: '#2c6b48',
   rubber: '#26213a', glass: '#7fb4c9', glassDark: '#2b3f5c',
+  // Every ping, whoever it is on: circle, trail, hologram and pin. Red is a hunter's, amber and cyan are other signs'.
+  ping: '#eef4ff',
   // Light: lamps and rooms are warm, technology is neon.
   bulb: '#ffd08a', room: '#ff9f45',
   magenta: NEON.magenta, cyan: NEON.cyan, amber: NEON.amber, mint: NEON.mint, danger: NEON.danger,

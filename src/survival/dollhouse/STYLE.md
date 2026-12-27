@@ -25,6 +25,7 @@ This is the game's look, **on by default** wherever the device can draw it. The 
 | Bulb, room | `#ffd08a` `#ff9f45` | Lamps, lit rooms |
 | Neon: magenta, cyan, amber, mint | `#ff2bd6` `#2ee6ff` `#ffc847` `#4fe3a0` | Signs, screens, status lights (`neon.ts`) |
 | Danger | `#ff3b5c` | **Hunters and warnings only** |
+| Ping | `#eef4ff` | Every ping on the street, on anyone: circle, hologram, pin. Never on a person or a hunter. On the city map yours go from yellow (new) to gray (old), another hacker's have their own colour (`pingTone`) |
 | Asphalt, paver, warm paver, kerb | `#37344a` `#a497a9` `#c4ab9e` `#c6bac6` | Ground. Warm pavers only beside a shop |
 
 House walls keep their district's colour, pulled 42 % toward dusty plaster, so neighbours stay one family and the signs do the shouting.

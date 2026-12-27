@@ -104,8 +104,12 @@ export function goalPin(L: FxList, c: XY, now: number, pin: boolean) {
 }
 /** Stay with them: the leash round your host, from gold to red as you near its edge. */
 export function leash(L: FxList, c: XY, r: number, k: number, now: number) { L.floor('dashes', c.x, c.y, 0, r, k > 0.5 ? NEON.danger : GOLD, 0.7 + 0.3 * k, Math.max(12, Math.round(r * 14)), now / 9000); }
-/** The ping: a fat cream ring where the hunters think you are (another hacker's: dashes in their colour). */
-export function pingRing3(L: FxList, c: XY, r: number, fade: number, now: number, col?: string) { if (!col) { col = PAL.cream; L.floor('ring', c.x, c.y, 0, r, col, 0.7 + 0.3 * fade, 5, 0.1); L.floor('shock', c.x, c.y, 0, r * (0.35 + 0.65 * ((now / 2600) % 1)), col, 0.7 * fade * (1 - ((now / 2600) % 1)), 2, 0.05); } else L.floor('dashes', c.x, c.y, 0, r, col, 0.35 + 0.65 * fade, Math.max(12, Math.round(r * 13)), now / 11000); }
+/** A ping, on you or on another hacker: a fat white ring where it landed, and a ripple running out to it. */
+export function pingRing3(L: FxList, c: XY, r: number, fade: number, now: number, calm = false) {
+  const u = (now / 2600) % 1;
+  L.floor('ring', c.x, c.y, 0, r, PAL.ping, 0.7 + 0.3 * fade, 5, 0.1);
+  if (!calm) L.floor('shock', c.x, c.y, 0, r * (0.35 + 0.65 * u), PAL.ping, 0.7 * fade * (1 - u), 2, 0.05);
+}
 /** A rumoured shard (or, in its own colour, the backdoor): the search area with a radar arm turning in it. */
 export function signalArea(L: FxList, c: XY, r: number, now: number, col: string = NEON.cyan) { L.floor('wedge', c.x, c.y, 0, r, col, 0.95, 1.1, 0, now / 1400); }
 /** A shard in its case at the kerb. */

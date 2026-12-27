@@ -30,6 +30,7 @@ import type { DoorSide, IntroFrame, News, RunFrame } from './story';
 export type StageShot = Pick<IntroFrame, 'cam' | 'alarm' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'shards'>> & { news: News | null; id: RunFrame['id'] | IntroFrame['id'] };
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign, VehBox, VehFrame } from './render3d';
 import { pingRing } from './catch';
+import type { PingMark } from './trail';
 import { smokeFx } from './smoke';
 import { smokeSprites } from './smoke2d';
 import type { TitleScene } from './titleScene';
@@ -37,8 +38,8 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
-import { glide, hhmm, roadsShut, threat } from './simCore';
+import { shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
+import { glide, hhmm, roadsShut, streetPing, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
 import { JOKER_FX } from './jokers';
@@ -1079,11 +1080,11 @@ function deadDrop(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, sc
   ctx.restore();
 }
 
-// ---------- the ping's suspect picture (playtest feedback) ----------
-function ghostLayer(v: View, dpr: number, look: Look | null) {
+// ---------- the hologram in a ping (playtest feedback) ----------
+function ghostLayer(v: View, dpr: number) {
   const K = 1.7; // larger than life, so it reads as a projection, not a person
   const w = v.tw * 0.5 * K, h = v.tw * 0.62 * K;
-  const hood = look ? RS.runnerHood : undefined, key = `${v.tw.toFixed(2)}|${dpr}|${look ?? '?'}|${hood ?? ''}`;
+  const hood = RS.runnerHood, key = `${v.tw.toFixed(2)}|${dpr}|${hood ?? ''}`;
   if (RS.ghostCache?.key === key) return RS.ghostCache;
   const L = RS.ghostCache?.L ?? RS.makeLayer();
   (L as { isolate?: boolean }).isolate = true;
@@ -1092,22 +1093,18 @@ function ghostLayer(v: View, dpr: number, look: Look | null) {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, w, h);
   const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
-  figure(c, { ...v, tw: v.tw * K }, { x: w / 2, y: h * 0.97 }, look ?? 'local', still, 0.31, { big: true, hood });
+  figure(c, { ...v, tw: v.tw * K }, { x: w / 2, y: h * 0.97 }, 'hacker', still, 0.31, { big: true, hood });
   c.globalCompositeOperation = 'source-atop';
-  c.fillStyle = look ? `rgba(${dangerRGB},0.45)` : 'rgba(18,10,16,0.92)';
+  c.fillStyle = tint(PAL.ping, 0.6);
   c.fillRect(0, 0, w, h);
   c.globalCompositeOperation = 'source-over';
-  if (!look) {
-    c.font = `800 ${Math.round(v.tw * 0.16 * K)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillStyle = `rgba(${dangerRGB},0.95)`; c.fillText('?', w / 2, h * 0.32);
-  }
   RS.ghostCache = { key, L, w, h };
   return RS.ghostCache;
 }
-/** A glitching hologram of the suspect over the ping's centre: sliced, jittered and flickering, like a bad signal. */
-function pingGhost(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look | null, fade: number, now: number) {
+/** A glitching white hologram over a ping's centre: sliced, jittered and flickering, like a bad signal. */
+function pingGhost(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, fade: number, now: number) {
   const dpr = ctx.getTransform().a || 1;
-  const g = ghostLayer(v, dpr, look);
+  const g = ghostLayer(v, dpr);
   const x0 = p.x - g.w / 2, y0 = p.y - g.h + v.tw * 0.04;
   const tick = Math.floor(now / 90), burst = hash(tick, 3, 7) < 0.18;
   const bands = 5;
@@ -1123,7 +1120,7 @@ function pingGhost(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: nu
   }
   // Scanlines over it.
   ctx.globalAlpha = fade * 0.35;
-  ctx.fillStyle = `rgba(${dangerRGB},0.6)`;
+  ctx.fillStyle = tint(PAL.ping, 0.6);
   for (let yy = y0 + ((now / 40) % 4); yy < y0 + g.h; yy += 4) ctx.fillRect(x0 + g.w * 0.15, yy, g.w * 0.7, 1);
   ctx.restore();
 }
@@ -1782,49 +1779,23 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.restore();
   }
   if (dollhouse() && !s.travel) float.keepClear('runner', lifted(v, tileToCell(anims.get('runner') ?? me.pos), me.h));
-  // Other hackers' last pings (QA feedback): thin violet rings with their handle, quieter than yours.
-  if (!v.over) for (const x of s.rivals ?? []) {
-    const lp = x.last;
-    if (!lp || v.wide || indoors || lp.d !== s.d || x.caught !== null || s.t - lp.t >= RIVALS.shown || lid) continue;
-    const cc = tileToCell(lp.at), p = toScreen(v, cc.x, cc.y);
-    const R = lp.r / SCALE, fade = 1 - (s.t - lp.t) / RIVALS.shown;
-    ctx.save();
-    const k = 0.45 + 0.55 * fade, hex = rivalColour(x), n = parseInt(hex.slice(1), 16), rgb = `${n >> 16},${(n >> 8) & 255},${n & 255}`;
-    if (L) sig.pingRing3(L, cc, R, fade * 0.7, now, hex);
-    else {
-    ctx.setLineDash([5, 6]);
-    ctx.lineDashOffset = now / 80;
-    ctx.strokeStyle = `rgba(${rgb},${(0.9 * k).toFixed(3)})`; ctx.lineWidth = 2;
-    ctx.fillStyle = `rgba(${rgb},${(0.1 * k).toFixed(3)})`;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.setLineDash([]);
-    }
-    // A name tag in the middle (dollhouse: on the ring itself, clear of you): whose ping this was.
-    if (dollhouse()) {
-      const at = float.onRing(ctx, p, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, x.name, WORLD_SIGN.reveal, { x: 0, y: v.top, w: v.w, h: v.bottom - v.top });
-      ctx.globalAlpha = k; if (at) plate(ctx, at.x, at.y, x.name, v.tw / 64, hex, WORLD_SIGN.reveal);
-      ctx.restore(); continue;
-    }
-    const fs = Math.max(11, Math.round(v.tw * 0.17)), label = x.name.toUpperCase();
-    ctx.font = `800 ${fs}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const w = ctx.measureText(label).width + fs * 1.2, hh = fs * 1.5;
-    ctx.globalAlpha = k;
-    // Their hoodie colour as the tag, with ink that reads on it.
-    ctx.fillStyle = hex; ctx.strokeStyle = 'rgba(5,7,10,0.9)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.rect(p.x - w / 2, p.y - hh / 2, w, hh); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = inkOn(hex);
-    ctx.fillText(label, p.x, p.y + 0.5);
-    ctx.restore();
+  // Every ping reads the same (owner, Dec 2026): a white ring, a white hologram and a ping pin over it (below, with the
+  // people). Another hacker's has a tag with their name, and that is the only difference. A hardcore run shows none of them.
+  const pings: { c: { x: number; y: number }; r: number; fade: number; who?: Rival }[] = [];
+  const ping = (q: PingMark, who?: Rival) => { pings.push({ c: tileToCell(q.at), r: q.r / SCALE, fade: 1 - (s.t - q.t) / PING.shown, who }); };
+  const fresh = (q: PingMark) => q.d === s.d && s.t - q.t < PING.shown && !lid;
+  if (!v.over && !v.plain && !v.wide && !indoors) for (const x of s.rivals ?? []) {
+    const sp = s.ping.speed, last = sp?.rival === x.id && sp.t > (x.last?.t ?? -1) ? sp : x.last;
+    if (!last || x.caught !== null || !fresh(last)) continue;
+    ping(last, x);
   }
-  // The last ping: a cream circle where hunters think you are.
-  const pg = v.over || v.plain ? null : s.ping.last;
-  if (pg && pg.d === s.d && s.t - pg.t < PING.shown && !lid) {
-    const cc = tileToCell(pg.at), p = toScreen(v, cc.x, cc.y);
-    const R = pg.r / SCALE, fade = 1 - (s.t - pg.t) / PING.shown;
-    if (L) sig.pingRing3(L, cc, R, fade, now);
-    else {
+  // The last ping: where the hunters think you are.
+  const pg = v.over || v.plain ? null : streetPing(s);
+  if (pg && fresh(pg) && !(pg === s.ping.speed && s.ping.speed.rival !== undefined)) ping(pg);
+  for (const q of pings) {
+    if (L) { sig.pingRing3(L, q.c, q.r, q.fade, now, !!v.calm); continue; }
     // An outline with a soft edge and no fill, so the street under it stays readable (decision 163).
-    const ring = pingRing((R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, fade, now);
+    const p = toScreen(v, q.c.x, q.c.y), ring = pingRing((q.r * v.tw) / Math.SQRT2, (q.r * th(v)) / Math.SQRT2, q.fade, now);
     ctx.save();
     ctx.setLineDash(ring.dash); ctx.lineDashOffset = ring.dashOffset;
     ctx.strokeStyle = ring.stroke;
@@ -1832,7 +1803,6 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.globalAlpha = ring.edge.alpha; ctx.lineWidth = ring.edge.lineWidth; ctx.stroke();
     ctx.globalAlpha = ring.alpha; ctx.lineWidth = ring.lineWidth; ctx.stroke();
     ctx.restore();
-    }
   }
   // The hunt after they lost you (decision 176), in amber: a debug view only since the owner's QA round (the hero can't
   // see the hunters' plan). Closing in: a dashed line from where they last saw you to where they expect you, and a mark
@@ -1947,15 +1917,19 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const overlays: (() => void)[] = [];
   // What only says who somebody is or what they are up to: a hardcore run has none of it.
   const explain = (f: () => void) => { if (!v.plain) overlays.push(f); };
-  // Over the last ping: who the hunters are looking for (your outfit once they know it, a "?" before).
-  if (pg && pg.d === s.d && s.t - pg.t < PING.shown && !lid && !s.travel) {
-    const cc = tileToCell(pg.at), gp = toScreen(v, cc.x, cc.y), gf = 1 - (s.t - pg.t) / PING.shown;
-    const known = s.runner.look === 'hacker' ? 'hacker' : s.knownLook ?? null;
-    if (L) {
-      // The suspect stands in the ring as a red projection: you as they know you, or a dark stranger under a "?".
-      people.push({ x: cc.x, y: cc.y, look: known ?? 'local', a: PING_POSE, seed: 0.31, o: { big: true, alpha: Math.min(0.97, 0.35 + gf), hood: known ? RS.runnerHood : undefined, holo: { c: known ? NEON.danger : NEON.dangerDeep } } });
-      if (!known) overlays.push(() => badge(ctx, gp.x, gp.y - 38 * scale, WORLD_SIGN.look, 6 * scale, NEON.danger));
-    } else overlays.push(() => pingGhost(ctx, v, gp, known, gf, now));
+  // In each ping stands a white hologram of a hacker, never red: that is a hunter. The pin over it says what it is.
+  if (!s.travel) for (const q of pings) {
+    const p = toScreen(v, q.c.x, q.c.y), alpha = Math.min(0.97, 0.35 + q.fade);
+    if (L) people.push({ x: q.c.x, y: q.c.y, look: 'hacker', a: PING_POSE, seed: 0.31, o: { big: true, alpha, hood: q.who ? rivalColour(q.who) : RS.runnerHood, holo: { c: PAL.ping } } });
+    // Right where you stand, the pin goes above your own marker instead of over it.
+    const at = tileToCell(r.pos), y = p.y - (Math.hypot(at.x - q.c.x, at.y - q.c.y) < 0.6 ? 62 : 38) * scale;
+    overlays.push(() => {
+      if (!L) pingGhost(ctx, v, p, q.fade, now);
+      ctx.save(); ctx.globalAlpha *= alpha;
+      badge(ctx, p.x, y, WORLD_SIGN.reveal, 6 * scale, PAL.ping);
+      if (q.who) plate(ctx, p.x, y - 9 * scale, q.who.name, scale, rivalColour(q.who));
+      ctx.restore();
+    });
   }
   drawnNpcs.length = 0; drawnHunters.length = 0; drawnRivals.length = 0; drawnWalkers.length = 0; drawnGuests.length = 0;
   for (const gl of RS.glows) if (gl.kind === 'spot' && inLid(gl.p)) { if (L) { const c = cellOf(gl.p); if (gl.shape) overlays.push(() => sig.rimOutline(ctx, gl.shape!, gl.col, gl.k, v.tw / 64, now)); else L.floor('plate', c.x + 0.5, c.y + 0.5, me.h * STOREY, 0.48, gl.col, gl.k, gl.col === NEON.rim ? 0.6 : 2.4, 0.16); } else overlays.push(() => (gl.shape?.length ? rimShape(ctx, v, gl.shape, gl, now) : rimCell(ctx, v, gl.p, gl, now))); }
@@ -2308,7 +2282,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         npcs: drawnNpcs.filter((n) => { const q = s.npcs[n.id]; return !!q && Math.hypot(q.pos.x - r.pos.x, q.pos.y - r.pos.y) <= JOKER_FX.gift.range; }).map((n) => ({ id: n.id, ...at({ kind: 'npc', id: n.id }, s.npcs[n.id].pos) })) }, s);
       white = o.white; dim = o.dim;
       // The decoy a ping just hit flares once, then it is gone.
-      const hit = s.ping.last, hu = hit?.decoy && hit.d === s.d ? (s.t - hit.t) / DECOY_FLARE : 1; if (hu < 1) sig.decoyHit(L, tileToCell(hit!.decoy!), hu);
+      const hit = streetPing(s), hu = hit?.decoy && hit.d === s.d ? (s.t - hit.t) / DECOY_FLARE : 1; if (hu < 1) sig.decoyHit(L, tileToCell(hit!.decoy!), hu);
       const dc = s.ping.decoy ?? (hu < 0.7 ? { d: s.d, at: hit!.decoy! } : null); if (dc && dc.d === s.d) { const q = tileToCell(dc.at); people.push({ x: q.x, y: q.y, look: r.look, a: DECOY_POSE, seed: 0.31, o: { big: true, hood: RS.runnerHood, holo: { c: NEON.magenta } } }); }
     }
   }
@@ -2415,7 +2389,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // A hunter you can see needs no pin: it would land on their feet.
     const bodyInView = (h: Hunter) => { const c = tileToCell(anims.get(`h${h.id}`) ?? h.pos), q = toScreen(v, c.x, c.y), y = q.y - 14 * scale; return q.x > 0 && q.x < v.w && y > v.top && y < v.bottom; };
     const marks: { p: Pos; cell?: { x: number; y: number }; icon: string; col: string }[] = [];
-    if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: WORLD_SIGN.reveal, col: PAL.cream });
+    if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: WORLD_SIGN.reveal, col: PAL.ping });
     if (rev) for (const h of huntersHere(s)) if (v.wide || !seen(h.pos)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });
     if (!v.wide && !v.plain) for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos) && !bodyInView(h)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: WORLD_SIGN.clue, col: SHARD });

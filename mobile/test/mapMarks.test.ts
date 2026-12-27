@@ -132,8 +132,15 @@ describe('the in-run map', () => {
     g.toggleMap();
     const other = CITY.find((c) => c.id !== g.s.d)!.id;
     g.setPin(other, 0.3, 0.6);
+    const s = g.s, G = CITY[s.d].grid;
+    s.ping.trail = [0.2, 0.4, 0.6].map((k, i) => ({ d: s.d, at: { x: G.W * k, y: G.H * k }, r: 8, t: s.t - 200 + i * 100 }));
     const m = cityMapData(g)!;
+    // Your last three pings, the newest first and the strongest.
+    expect(m.trail.map((p) => p.x)).toEqual([0.6, 0.4, 0.2]); expect(m.trail[0].k).toBeGreaterThan(m.trail[2].k);
+    // A hardcore run only gets the last one: no trail to read.
+    s.setup.hard = true; expect(cityMapData(g)!.trail.map((p) => p.x)).toEqual([0.6]); s.setup.hard = undefined;
     const marks = cityMarks(m, W, H);
+    expect(marks.filter((x) => x.key.startsWith('pt'))).toHaveLength(3);
     const keys = marks.map((x) => x.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toContain('you');

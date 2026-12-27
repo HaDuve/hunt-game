@@ -153,16 +153,6 @@ const PILL = 'pill';
 /** A part of the frame something else covers (the action pill, decision 219): bubbles go round it. */
 export function reserve(box: Box) { taken.push({ box, key: PILL }); }
 
-/** Where on a ring (`rx` × `ry` round `c`) a tag can hang without covering you, another tag or the frame's edge; the top is best. Null: nowhere. */
-export function onRing(ctx: Ctx, c: P, rx: number, ry: number, text: string, icon: string, view: Box): P | null {
-  const k = unit(), { w, h } = tagSize(ctx, { kind: 'tag', text, bg: PAL.ink, icon }, k), pad = 5 * k;
-  for (const a of [0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2.1, -2.1, 3.14]) {
-    const p = { x: c.x + Math.sin(a) * rx, y: c.y - Math.cos(a) * ry + h / 2 }, b = { x: p.x - w / 2 - pad, y: p.y - h - pad, w: w + 2 * pad, h: h + 2 * pad };
-    if (b.x >= view.x && b.y >= view.y && b.x + b.w <= view.x + view.w && b.y + b.h <= view.y + view.h && !taken.some((t) => area(b, t.box))) return p;
-  }
-  return null;
-}
-
 /** A name tag, bottom centre at (x, y), or stacked over the current owner. */
 export function tag(ctx: Ctx, x: number, y: number, text: string, bg: string, icon?: string) {
   const t: Tag = { kind: 'tag', text, bg, icon };
