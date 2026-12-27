@@ -46,6 +46,16 @@ _Avoid_: Raid, lockdown (that is the night the backdoor opens), manhunt
 Your last three pings joined by a line. You and the hunters see the same three, and the hunters expect you to go straight on along it.
 _Avoid_: Trace, history
 
+### Saves
+
+**Arcade**:
+A save played with everything the game has: hacks, mods, implants, hints and signs. The default.
+_Avoid_: Normal, easy, casual
+
+**Hardcore**:
+A save with none of those, in which the screen shows only stats and time. Chosen with a new save and kept for good.
+_Avoid_: Hard, nightmare, permadeath (every run already ends when you are caught)
+
 ### Finding the fun
 
 **Street test**:

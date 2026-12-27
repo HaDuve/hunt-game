@@ -11,7 +11,7 @@ import { TRAIL, shownTrail } from '../../../src/survival/trail';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
 import { JOKER_INFO, stopsAhead, dayOf, doorIn, doorLead, exitAt, exitOpen, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
-import { type Game } from '../game/game';
+import { type Game, type GameMark } from '../game/game';
 import { JOKER_DEFS, JOKER_GROUPS } from '../../../src/survival/jokers';
 import { RARITY } from '../../../src/survival/rpg';
 /** A hack card's rarity line: common, rare, epic, legendary (same tones as the level-up cards). */
@@ -21,7 +21,7 @@ import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { fmtLeft, fmtTrip } from '../game/timeLeft';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, nav, Press } from './focus';
-import { MarkPill, viewOf } from './Mark';
+import { MarkPill, plainView, viewOf } from './Mark';
 import { caughtStep } from '../../../src/survival/flow';
 import { FRAME } from './DollScene';
 import { A, DOLL, DP, font, grad, mix, panel, r, sans, T, tabular, TOUCH, TOUCH_SM, type, u, ut, word } from './theme';
@@ -327,7 +327,7 @@ export function ShotPause({ bottom }: { bottom: number }) {
 /** What the city map shows, read from the game (redrawn only when it changes). */
 const stationAt = (d: number): Pos => CITY[d].grid.spots('S')[0];
 export const cityMapData = (x: Game) => {
-    const s = x.s, tr = s.travel;
+    const s = x.s, tr = s.travel, look = (m: GameMark) => (x.hard ? plainView(viewOf(m)) : viewOf(m));
     if (!(x.mapOpen || tr) || x.departFx) return null;
     return {
       held: x.onHold(),
@@ -336,8 +336,8 @@ export const cityMapData = (x: Game) => {
       // During a trip you're still where you set off (the sim moves you on arrival): the route starts there.
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 },
       tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, at: tr.at, start: tr.loop && tr.loop.passed ? stationAt(tr.from) : s.runner.pos, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
-      // Your last three pings, the newest first: what the hunters guess your way from (trail.ts).
-      trail: tr ? [] : shownTrail(s).reverse().map((p, i) => ({ d: p.d, x: Math.round(p.at.x / CITY[p.d].grid.W * 200) / 200, y: Math.round(p.at.y / CITY[p.d].grid.H * 200) / 200, k: TRAIL.fade[i], when: clock(p.t) })),
+      // Your last three pings, the newest first: what the hunters guess your way from (trail.ts). Hardcore: only the last.
+      trail: tr ? [] : shownTrail(s).reverse().slice(0, x.hard ? 1 : undefined).map((p, i) => ({ d: p.d, x: Math.round(p.at.x / CITY[p.d].grid.W * 200) / 200, y: Math.round(p.at.y / CITY[p.d].grid.H * 200) / 200, k: TRAIL.fade[i], when: clock(p.t) })),
       // Other hackers' last pings (QA feedback): where the corp last placed them; old pings fade.
       // A trip map leaves the crew out: they change nothing about where you get off (metro audit, 11).
       rivals: tr ? [] : (s.rivals ?? []).filter((x) => x.caught === null && x.last).map((x) => ({ name: x.name, c: rivalColour(x), d: x.last!.d, x: Math.round(x.last!.at.x / CITY[x.last!.d].grid.W * 200) / 200, y: Math.round(x.last!.at.y / CITY[x.last!.d].grid.H * 200) / 200, fade: Math.round(Math.max(0.35, 1 - (s.t - x.last!.t) / (RIVALS.shown * 2)) * 10) / 10 })),
@@ -358,11 +358,12 @@ export const cityMapData = (x: Game) => {
       // What you know of each of them, the same as on the city map.
       leads: stopsAhead(s).map((d): StopLeads => ({ shard: s.clues.some((c) => c.known && c.d === d), door: s.exit.d !== d || doorLead(s) === 'lost' ? null : doorLead(s) === 'found' ? 'found' : 'area' })),
       ends: !!(tr?.loop?.off || tr?.loop?.caught),
-      loop: tr?.loop && x.mark() ? viewOf(x.mark()!) : null,
+      loop: tr?.loop && x.mark() ? look(x.mark()!) : null,
       // An inspector got you: said where the way out was, until the doors open.
-      caught: ((c) => (c ? viewOf({ step: c, left: 0, progress: null, on: null }) : null))(caughtStep(s)),
+      caught: ((c) => (c ? look({ step: c, left: 0, progress: null, on: null }) : null))(caughtStep(s)),
       // What the ride's picture shows, in words.
       ride: tr?.loop ? rideLabel(x) : null,
+      hard: x.hard,
     };
 };
 /** What the map's sheet needs besides the drawing: its header, the strip and the crew's row. */
@@ -481,8 +482,8 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
         <View style={side ? { flex: 1, minWidth: 0 } : null}>
         {m.stops.length ? <View style={{ paddingTop: u(6) }}><StopList stops={m.stops} leads={m.leads} ends={m.ends} /></View> : null}
         {/* As tall as the pill with all its lines and one of them wrapped, so nothing moves when you press it. */}
-        {m.caught ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.caught} /></View>
-          : m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
+        {m.caught ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.caught} small={m.hard} /></View>
+          : m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} small={m.hard} onPress={() => g.act()} /></View>
           : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? m.pin?.d ?? m.d} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
         {m.crew.length ? (
@@ -557,7 +558,7 @@ function PlaceStrip({ m, d, spot, pointed, onSet }: { m: CityMapData; d: number;
           <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), flexShrink: i === facts.length - 1 ? 1 : 0 }}><Icon e={icon} size="sm" color={col} /><Text numberOfLines={1} style={font('sm', '700', { color: col, flexShrink: 1 })}>{text}</Text></View>
         ))}
       </View>
-      <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No lead yet. Chat with locals or read a notice board.') : c.edge}</Text>
+      {m.hard ? null : <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No lead yet. Chat with locals or read a notice board.') : c.edge}</Text>}
     </View>
   );
 }

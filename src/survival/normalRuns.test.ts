@@ -8,7 +8,7 @@ import type { SimState } from './sim';
 // when the metro became a ring whose legs always take their 12 minutes (278, seeds 1, 2 and 7, the ones that ride it), and when
 // rumours could be about the backdoor (284, seeds 3, 4 and 7), and when the boss could call a speedhunt (288, every seed that
 // lives to see one; with none called they still end as before), and when ticket.exe joined the hacks (291, seed 7), and
-// when hunters began to wait where your last pings point (296, every seed but 5 and 6):
+// when hunters began to wait where your last pings point (297, every seed but 5 and 6):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
