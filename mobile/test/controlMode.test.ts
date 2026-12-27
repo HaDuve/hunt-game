@@ -187,6 +187,46 @@ describe('the controls legend and the first run (decision 203)', () => {
     expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
   });
+  describe('asks a new player whether they want tutorial hints (decision 287)', () => {
+    it('no: the run starts and no tip ever comes up, after a restart too', () => {
+      const store = memStore(), { g, run } = firstRun(store, true);
+      expect(g.tipsAsk).toBe(true);
+      g.answerTips(false); g.dayPending = null;
+      expect(g.controlsOpen).toBe(false); expect(g.started).toBe(true);
+      const seen: string[] = []; for (let i = 0; i < 200; i++) { run(100); if (g.tip) seen.push(g.tip.key); }
+      expect(seen).toEqual([]);
+      expect(new Game(store, { now: () => 1000, seed: () => 1, setTimeout: () => {} }, true).tipsOff).toBe(true);
+    });
+    it('yes: the first tip comes up and pauses', () => {
+      const { g, run } = firstRun(memStore(), true);
+      g.answerTips(true); g.dayPending = null; run(400);
+      expect(g.tip?.key).toBe('you');
+    });
+    it('back means no', () => {
+      const { g } = firstRun(memStore(), true);
+      g.back();
+      expect(g.controlsOpen).toBe(false); expect(g.tipsOff).toBe(true);
+    });
+    it('with the answer already given in Settings the card shows the controls only', () => {
+      const store = memStore(); new Game(store, { now: () => 1000, seed: () => 1, setTimeout: () => {} }, true).toggleTips();
+      const { g } = firstRun(store, true);
+      expect(g.controlsOpen).toBe(true); expect(g.tipsAsk).toBe(false);
+      g.back(); expect(g.tipsOff).toBe(false);
+    });
+    it('a player from before the question is not asked, and hints are off until they turn them on', () => {
+      const store = memStore(); store.set('stc-tips-v1', '["you","controls"]');
+      const { g } = firstRun(store, true);
+      expect(g.controlsOpen).toBe(false); expect(g.tipsOff).toBe(true);
+      g.toggleTips(); expect(g.tipsOff).toBe(false);
+    });
+    it('turning tips off in Settings closes the one on screen; a new player in a slot is asked again', () => {
+      const { g, run } = firstRun(memStore(), true);
+      g.answerTips(true); g.dayPending = null; run(400); g.toggleTips();
+      expect(g.tip).toBe(null); expect(g.tipsOff).toBe(true);
+      g.eraseSlot(0); g.introDone(); g.skipLineup(); g.breakoutSkip();
+      expect(g.tipsAsk).toBe(true);
+    });
+  });
   it('on a computer the touch layouts stay hidden until a finger or thumb sticks play', () => {
     const g = new Game(memStore(), new FakeClock(), true);
     expect(g.touchLayouts).toBe(false);

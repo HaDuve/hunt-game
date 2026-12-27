@@ -38,7 +38,7 @@ const opening = () => {
   g.s.hunters = [x]; x.pos = { x: r.pos.x + 12, y: r.pos.y }; x.path = []; x.openUntil = g.s.t + 60;
 };
 const card = async () => { const { Dock } = await import('../src/ui/Dock'); return renderToStaticMarkup(h(GameContext.Provider, { value: g }, h(Dock, { frame: null }))); };
-beforeEach(() => { clk = new FakeClock(); st = memStore(); g = new Game(st, clk); g.setLayout(390, 844, 90, 700); });
+beforeEach(() => { clk = new FakeClock(); st = memStore(); g = new Game(st, clk); g.tipsOff = false; g.setLayout(390, 844, 90, 700); });
 
 describe('the acting tips in the normal game', () => {
   it('every tip has words', () => { for (const k of [...Object.keys(TIPS), ...Object.keys(STREET_TIPS)]) expect(tipFor(k)?.text).toBeTruthy(); });
@@ -50,7 +50,7 @@ describe('the acting tips in the normal game', () => {
   });
   it('the play key, the fast key and Space close it; the pause key leaves it up', () => {
     for (const go of [() => g.setSpeed(1), () => g.setSpeed(2), () => g.togglePause()]) {
-      g = new Game(st = memStore(), clk); g.setLayout(390, 844, 90, 700); opening(); clk.advance(400, g);
+      g = new Game(st = memStore(), clk); g.tipsOff = false; g.setLayout(390, 844, 90, 700); opening(); clk.advance(400, g);
       g.setSpeed(0); expect(g.tip?.key).toBe('opening');
       go(); expect(g.tip).toBeNull(); expect(g.speed).toBeGreaterThan(0);
     }
@@ -69,8 +69,8 @@ describe('the acting tips in the normal game', () => {
     opening(); clk.advance(400, g); g.dismissTip(true);
     expect(g.tipsOff).toBe(true);
     g = new Game(st, clk);
-    for (const k of Object.keys(STREET_TIPS)) expect(g.profile.streetTipsSeen.has(k)).toBe(true);
-    g.replayTips();
+    expect(g.tipsOff).toBe(true);
+    g.replayTips(); expect(g.tipsOff).toBe(false);
     expect(g.profile.streetTipsSeen.size).toBe(0); expect(g.tipsSeen.size).toBe(0);
   });
 });

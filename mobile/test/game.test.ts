@@ -49,7 +49,8 @@ const memStore = (init: Record<string, string> = {}) => { const m = new Map(Obje
 let clk: FakeClock;
 let store: ReturnType<typeof memStore>;
 let g: Game;
-beforeEach(() => { clk = new FakeClock(); store = memStore(); g = new Game(store, clk); g.setLayout(390, 844, 90, 700); });
+// With tutorial hints on, as the tests about them need (they are off by default, decision 287).
+beforeEach(() => { clk = new FakeClock(); store = memStore(); g = new Game(store, clk); g.tipsOff = false; g.setLayout(390, 844, 90, 700); });
 
 /** Title → intro → briefing → lineup → the crew's opening (skipped) → GO, the way a first-time player goes through it. */
 /** Into a run, on the street. `dayCard`: keep the day-1 goal card waiting (else it is cleared, so the older tests' tips and
@@ -432,12 +433,12 @@ describe('tips', () => {
     expect(JSON.parse(store.m.get('stc-tips-v1')!)).toContain('you');
   });
 
-  it('"skip all" marks every tip seen', () => {
+  it('"skip all" turns the tips off for good; "show tips again" brings them back', () => {
     deployed();
     clk.advance(400, g);
     g.dismissTip(true);
     expect(g.tipsOff).toBe(true);
-    expect(JSON.parse(store.m.get('stc-tips-v1')!).sort()).toEqual([...Object.keys(TIPS), 'controls'].sort());
+    expect(new Game(store, clk).tipsOff).toBe(true);
     g.replayTips();
     expect(g.tipsOff).toBe(false);
     expect(JSON.parse(store.m.get('stc-tips-v1')!)).toEqual([]);
@@ -1348,7 +1349,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
   it('controls default to tap, the choice is saved, and settings pause the run', () => {
     expect(g.settings.controls).toBe('tap');
     g.setControls('thumbs');
-    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', ui: 1, mode: 'twinstick', lang: 'en' });
+    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', ui: 1, mode: 'twinstick', lang: 'en', tips: true });
     // Read back by a fresh Game before the run starts: a Game builds its own city into the shared CITY, so one made
     // mid-run would swap the running game's districts out from under it (the flaky "threw inside Game.director").
     expect(new Game(store, clk).settings.controls).toBe('thumbs');

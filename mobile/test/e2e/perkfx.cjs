@@ -20,7 +20,7 @@ const [dir, out, W = 390, H = 844, lang = 'en'] = process.argv.slice(2);
   p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(srv.url); await p.waitForFunction(() => window.__game);
   const G = (f, a) => p.evaluate(f, a), shot = async (n, ms) => { await p.waitForTimeout(ms); await p.screenshot({ path: `${out}/${n}.png` }); };
-  await G(() => { const g = window.__game; g.tipsOff = true; g.enter(); if (g.screen === 'brief') g.deploy(); g.skipLineup(); }); await p.waitForTimeout(600);
+  await G(() => { const g = window.__game; g.skipTips(); g.enter(); if (g.screen === 'brief') g.deploy(); g.skipLineup(); }); await p.waitForTimeout(600);
   await p.waitForFunction(() => { const g = window.__game; if (g.breakout || g.screen === 'breakout') g.breakoutSkip(); return g.screen === 'none' && !g.breakout && g.started; }, null, { polling: 300 });
   await p.waitForTimeout(4000);
   await G(() => {
