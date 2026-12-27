@@ -465,7 +465,7 @@ export type CatchScene = {
 /** `mob`: a hunter from another district answering a radio call, heading for `target` (decision 95). */
 export type Lead = { d: number; at: Pos; knownAt: number; why: string; mob?: boolean; target?: Pos };
 /** A notification; `who` + `say` put a speech bubble over someone in the current district. */
-export type Toast = { t: number; text: string; at?: Pos; who?: { kind: 'npc' | 'hunter' | 'rival'; id: number }; say?: string };
+export type Toast = { t: number; text: string; at?: Pos; who?: { kind: 'npc' | 'hunter' | 'rival' | 'walker'; id: number }; say?: string };
 export type SimState = {
   t: number; rng: number;
   /** The run's seed (looks and names come from it without touching the game's dice). */
@@ -2369,6 +2369,29 @@ function runWalkers(s: SimState, dt: number) {
     const gone = stepWalker(g, w, dt, others, blocked);
     if (gone) ws.splice(ws.indexOf(w), 1); else others[first + i] = w.pos;
   }
+}
+/** A passer-by who brushed you off can be asked again after this long (game minutes). */
+export const HAIL_AGAIN = 120;
+/** The passer-by with this id; the hunters who walk off among them have nothing to say to you. */
+export const passerBy = (s: SimState, id: number): Walker | null => s.walkers?.find((w) => w.kind === 'npc' && w.id === id) ?? null;
+/** Can you try to chat with them right now? Not from a roof, a bin or a bed, nor in a chase. */
+export const canHail = (s: SimState, w: Walker) => !onRoof(s) && !inChase(s) && !bare(s) && !s.runner.hiding && !s.runner.sleep && s.t - (w.askedAt ?? -1e9) >= HAIL_AGAIN;
+/** You try to chat with a passer-by (owner, Dec 2026). They have somewhere to be: they say so and never stop walking. It wins
+ *  nothing, costs nothing, hides you from no check and rolls no dice, so passers-by still change nothing in a run. */
+export function hail(s: SimState, id: number): boolean {
+  const w = passerBy(s, id);
+  if (!w || !canHail(s, w)) return false;
+  const own: Partial<Record<Walker['look'], string[]>> = {
+    worker: [t('Can’t stop, my boss is waiting.'), t('I have a meeting. Email me.')],
+    cleaner: [t('My shift starts in five minutes.'), t('Another building to clean. Bye.')],
+    visitor: [t('Sorry, I’m not from here.'), t('My tour leaves without me!')],
+    local: [t('My dinner is getting cold.'), t('I only came out to walk.')],
+  };
+  const lines = w.askedAt !== undefined ? [t('You again? Still no.'), t('I’m still walking.')]
+    : [...(own[w.look] ?? []), t('Sorry, can’t stop.'), t('No time, sorry.'), t('Whatever it is, no thanks.')];
+  w.askedAt = s.t;
+  toast(s, '', w.pos, { kind: 'walker', id }, lines[(id + Math.floor(s.t)) % lines.length]);
+  return true;
 }
 
 /** Set off a car's alarm (traffic, owner QA, Dec 2026). */

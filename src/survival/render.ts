@@ -37,7 +37,7 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, type Onboard } from './sim';
+import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, passerBy, type Onboard } from './sim';
 import { glide, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -400,12 +400,14 @@ export const drawnHunters: { id: number; x: number; y: number; /** Their sign, h
 /** The biggest a hunter's sign gets (interface points), however close the camera is. */
 export const SIGN_MAX = 36;
 export const drawnRivals: { id: number; x: number; y: number }[] = [];
+/** The passers-by on screen; never the hunters who walk off among them. */
+export const drawnWalkers: { id: number; x: number; y: number }[] = [];
 /** What glows this frame (interactability pass, Dec 2026): a thin rim around a person's drawn body, or a lit outline on
  *  the ground around a spot. White for what Ⓐ would act on, red on a hovered hunter, a hacker's own colour on the crew.
  *  `k` 0..1 is its strength (a thing out of reach only outlines faintly). */
-export type Glow = ({ kind: 'npc' | 'hunter' | 'rival'; id: number } | { kind: 'spot'; p: Pos; shape?: { x: number; y: number }[][] }) & { col: string; k: number };
+export type Glow = ({ kind: 'npc' | 'hunter' | 'rival' | 'walker'; id: number } | { kind: 'spot'; p: Pos; shape?: { x: number; y: number }[][] }) & { col: string; k: number };
 export function setGlows(g: Glow[]) { RS.glows = g; }
-const glowFor = (kind: 'npc' | 'hunter' | 'rival', id: number) => RS.glows.find((g) => g.kind === kind && g.id === id) ?? null;
+const glowFor = (kind: 'npc' | 'hunter' | 'rival' | 'walker', id: number) => RS.glows.find((g) => g.kind === kind && g.id === id) ?? null;
 /** A rim light around a figure: the figure drawn off screen, grown by a pixel or two all round, the figure cut out of it,
  *  and what's left (the outline) laid over the scene with a soft bloom. */
 function rimFigure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, o: Parameters<typeof figure>[6], g: Glow, now: number) {
@@ -1254,7 +1256,7 @@ export const bubbleScale = (scale: number) => Math.min(BUBBLE_SCALE.max, Math.ma
 export const BUBBLE_FADE = 400;
 /** `catch`: the hunter's radio call when they grab you, louder than their other calls. `at`: when it was said (ms, the
  *  radio crackles in from then). A hunter's 📻 line and every `catch` are drawn as a radio card, not a chat bubble. */
-export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival' | 'runner'; id: number }; say: string; until: number; tone?: 'catch'; at?: number };
+export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival' | 'walker' | 'runner'; id: number }; say: string; until: number; tone?: 'catch'; at?: number };
 
 // ---------- frame ----------
 /** An offscreen 2D layer: a canvas in the browser, a recorded Skia picture in the React Native port. */
@@ -1871,7 +1873,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       if (!known) overlays.push(() => badge(ctx, gp.x, gp.y - 38 * scale, WORLD_SIGN.look, 6 * scale, NEON.danger));
     } else overlays.push(() => pingGhost(ctx, v, gp, known, gf, now));
   }
-  drawnNpcs.length = 0; drawnHunters.length = 0; drawnRivals.length = 0;
+  drawnNpcs.length = 0; drawnHunters.length = 0; drawnRivals.length = 0; drawnWalkers.length = 0;
   for (const gl of RS.glows) if (gl.kind === 'spot' && inLid(gl.p)) { if (L) { const c = cellOf(gl.p); if (gl.shape) overlays.push(() => sig.rimOutline(ctx, gl.shape!, gl.col, gl.k, v.tw / 64, now)); else L.floor('plate', c.x + 0.5, c.y + 0.5, me.h * STOREY, 0.48, gl.col, gl.k, gl.col === NEON.rim ? 0.6 : 2.4, 0.16); } else overlays.push(() => (gl.shape?.length ? rimShape(ctx, v, gl.shape, gl, now) : rimCell(ctx, v, gl.p, gl, now))); }
   const stillInView = new Set<string>();
   // A friend's car, waiting at the curb where you're both walking to (lift): a real car in the traffic (sim.ts liftCar),
@@ -2071,7 +2073,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const o = { app: w.app, nemesis: !!w.nemesis, alpha: fa }, sink = walkerSink(w);
     sprites.push({
       depth: cc.x + cc.y,
-      draw: () => { people.push({ x: cc.x, y: cc.y, z: sink, look: w.look, a, seed, o }); },
+      draw: () => {
+        const gl = w.kind === 'npc' ? glowFor('walker', w.id) : null;
+        people.push({ x: cc.x, y: cc.y, z: sink, look: w.look, a, seed, o: { ...o, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
+        if (w.kind !== 'npc') return;
+        const p = toScreen(v, cc.x, cc.y);
+        if (fa > 0.5) drawnWalkers.push({ id: w.id, x: p.x, y: p.y });
+        if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, w.look, a, seed, { app: w.app }, { ...gl, k: gl.k * fa }, now));
+      },
     });
   }
   // Traffic (decision 188): cars, taxis, vans and bikes on the streets, with their lights on at night.
@@ -2273,9 +2282,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   for (const b of bubbles) {
     if (now > b.until) continue;
     const rv = b.who.kind === 'rival' ? s.rivals?.[b.who.id] : undefined;
-    const who = b.who.kind === 'runner' ? r : b.who.kind === 'npc' ? s.npcs[b.who.id] : b.who.kind === 'rival' ? (rv?.d === s.d ? rv.body : null) : s.hunters.find((h) => h.id === b.who.id && h.district === s.d);
+    const who = b.who.kind === 'runner' ? r : b.who.kind === 'npc' ? s.npcs[b.who.id] : b.who.kind === 'rival' ? (rv?.d === s.d ? rv.body : null) : b.who.kind === 'walker' ? passerBy(s, b.who.id) : s.hunters.find((h) => h.id === b.who.id && h.district === s.d);
     if (!who || (b.who.kind !== 'runner' && !seen(who.pos)) || !inLid(who.pos)) continue;
-    const a = anims.get(b.who.kind === 'runner' ? 'runner' : b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : `h${b.who.id}`) ?? who.pos;
+    const a = anims.get(b.who.kind === 'runner' ? 'runner' : b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : b.who.kind === 'walker' ? `p${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
     // Sized like the interface, not the camera: the catch call under the end zoom and every line on a desktop window.
     const sc = bubbleScale(scale), fade = Math.min(1, (b.until - now) / BUBBLE_FADE);
