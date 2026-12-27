@@ -2,7 +2,7 @@
 // back from the rendered markup: tone colours, the CCTV figure's request, the stars, the radio flash, the catch lock.
 // Each screen is rendered to static markup (react-dom/server) with the real Game behind it; react-native, reanimated, svg and the portrait are
 // the small stand-ins in rn-mock.ts. (react-test-renderer is deprecated for React 19 and not installed.)
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement as h, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -10,6 +10,7 @@ vi.mock('react-native', async () => (await import('./rn-mock')).rn());
 vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reanimated());
 vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait());
+vi.mock('../src/ui/Carriage', async () => (await import('./rn-mock')).carriage());
 
 import { CINE, DEPLOY, Game, type Store } from '../src/game/game';
 import { GameContext } from '../src/ui/useGame';
@@ -19,6 +20,8 @@ import { SPOILERS } from '../src/ui/ending';
 import { CITY, KINDS } from '../../src/survival/city';
 import { HOODS, PERKS } from '../../src/survival/meta';
 import { lockBox, CATCH } from '../../src/survival/catch';
+import { LOOP } from '../../src/survival/sim';
+import { hostLook } from '../../src/survival/dollhouse/look';
 import { motion } from './rn-mock';
 import { setAudioPlatform } from '../../src/survival/audio';
 
@@ -279,6 +282,32 @@ describe('the threat screen and the city map render (#54)', () => {
   });
 });
 
+describe('the metro ride shows the train (metro audit, problem 5)', () => {
+  const aboard = (passed: number, caught = false) => {
+    if (!g.started) { deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; }
+    const s = g.s, order = CITY.filter((c) => c.hasSubway).map((c) => c.id);
+    s.travel = { mode: 'subway', from: order[0], to: order[1], at: 0, depart: s.t, arrive: s.t + LOOP.leg, loop: { order, i: 1, passed, start: order[0], caught } } as unknown as typeof s.travel;
+  };
+  const sheet = async () => render(h((await import('../src/ui/Overlays')).CityMap, { maxWidth: 370, maxHeight: 820 }));
+  /** The city map draws every district in its own colour. */
+  const plan = (html: string) => CITY.every((c) => html.toLowerCase().includes(c.color));
+  afterEach(() => hostLook(null));
+  it('the picture replaces the map and says in words how near the inspector is', async () => {
+    hostLook(() => true);
+    for (const [passed, words] of [[0, 'far away'], [2, 'in the next carriage'], [5, 'in your carriage']] as const) {
+      aboard(passed); const html = await sheet();
+      expect(html).toContain('<carriage'); expect(html).toContain(words); expect(plan(html)).toBe(false);
+    }
+    aboard(1, true); expect(await sheet()).toContain('has caught you');
+  });
+  it('without 3D the map is still there', async () => { aboard(0); const html = await sheet(); expect(html).not.toContain('<carriage'); expect(plan(html)).toBe(true); });
+  it('the city behind the sheet is drawn less often during the ride, and at once again after it', () => {
+    aboard(0); g.arriveFx = null; g.departFx = null; g.worldDue(1000);
+    expect(g.worldDue(1050)).toBe(false); expect(g.worldDue(1100)).toBe(true);
+    g.s.travel = null; expect(g.worldDue(1116)).toBe(true);
+  });
+});
+
 describe('the title, save slots and finale render in neon noir (#62)', () => {
   const crew = (n: number) => Array.from({ length: n }, (_, i) => ({ alias: ['Wren', 'Moth', 'Vex'][i], hood: i + 1, run: i + 2 }));
   it('the title renders the MANHUNT logo, the goal track and the play button', async () => {
@@ -473,6 +502,7 @@ describe('the level-up screen shows ranks and your build as paths (decision 179)
   it('your build is one quiet row: tag icons with two stars, the implants held, Luck; no bonus text', async () => {
     const { Build } = await import('../src/ui/Rewards');
     pick();
+    g.s.perks = ['bottle', 'burner']; // a runner and a tech perk count toward the stars
     const html = render(h(Build, {}));
     const t = text(html);
     expect(t).toContain('Your build');

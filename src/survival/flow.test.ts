@@ -302,7 +302,9 @@ describe('getting off and on again is no way round the ticket check (metro audit
     expect(markOf(s, S(s))!.step.loss).toBe('Inspector in the next carriage');
     s.ticket = true;
     expect(boardStage(s)).toBeNull();
-    s.ticket = false;
+    s.ticket = false; s.perks = ['transit'];
+    expect(boardStage(s)).toBeNull();
+    s.perks = [];
     takeStep(s, S(s));
     for (let i = 0; i < 200 && !s.travel; i++) tick(s, 0.25);
     expect(checkStage(s)).toBe(3);

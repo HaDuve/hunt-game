@@ -19,7 +19,8 @@ export const GRAB_RANGE = 2;
 export const GRAB_HEIGHT = 0.6;
 /** Pings (decision 149): every `every` min on day 1, `perDay` min sooner each day after (8h, 7h, 6h, 5h), `perStar` sooner per
  *  wanted ★, warned `warn` min ahead. At 1× that is about 2 real minutes between day-1 pings, about 1.5 by day 4. */
-export const PING = { every: 480, perDay: 60, perStar: 30, warn: 60, radius: 14, search: 30, shrinkPerStar: 0.2, minRadius: 8, hunters: 2, coveredMul: 2, shown: 60 };
+/** `least`: pings never come closer together than this, however late and however wanted. */
+export const PING = { every: 480, least: 60, perDay: 60, perStar: 30, warn: 60, radius: 14, search: 30, shrinkPerStar: 0.2, minRadius: 8, hunters: 2, coveredMul: 2, shown: 60 };
 
 // ---------- helpers ----------
 export function rand(s: SimState): number {

@@ -43,6 +43,8 @@ export const svg = () => {
 
 /** Portrait: its props, as an element a test can find. */
 export const portrait = () => ({ default: (p: Record<string, unknown>) => h('portrait', Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v !== 'object' && typeof v !== 'function').map(([k, v]) => [k.toLowerCase(), String(v)]))) });
+/** The metro ride's live 3D picture: only its words. */
+export const carriage = () => ({ default: (p: { label: string }) => h('carriage', { 'aria-label': p.label }), warmCarriage() {} });
 
 /** Every export is a no-op: the audio module, expo bits. */
 export const quiet = () => new Proxy({ default: {} }, { get: (t, k) => (k in t ? (t as never)[k] : typeof k === 'string' && k !== 'then' && k !== '__esModule' ? () => undefined : undefined) });
