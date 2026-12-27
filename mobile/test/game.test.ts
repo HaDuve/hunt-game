@@ -432,12 +432,12 @@ describe('tips', () => {
     expect(JSON.parse(store.m.get('stc-tips-v1')!)).toContain('you');
   });
 
-  it('"skip all" marks every tip seen', () => {
+  it('"skip all" turns the tips off for good; "show tips again" brings them back', () => {
     deployed();
     clk.advance(400, g);
     g.dismissTip(true);
     expect(g.tipsOff).toBe(true);
-    expect(JSON.parse(store.m.get('stc-tips-v1')!).sort()).toEqual([...Object.keys(TIPS), 'controls'].sort());
+    expect(new Game(store, clk).tipsOff).toBe(true);
     g.replayTips();
     expect(g.tipsOff).toBe(false);
     expect(JSON.parse(store.m.get('stc-tips-v1')!)).toEqual([]);

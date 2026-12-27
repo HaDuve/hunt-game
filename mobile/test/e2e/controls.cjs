@@ -71,7 +71,7 @@ const desk = { viewport: { width: 1280, height: 800 } }, phone = { viewport: { w
     console.log(name, JSON.stringify(res), errs.length ? JSON.stringify(errs) : '');
     await ctx.close();
   };
-  const cont = ({ p }) => p.getByRole('button', { name: /^(Continue|Weiter)$/ });
+  const cont = ({ p }) => p.getByRole('button', { name: /^(Show tips|Tipps zeigen)$/ });
   const jobs = [
     () => one('mouse', 'mouse', desk, 'tap', ({ p }) => p.mouse.click(5, 5), (x) => cont(x).click()),
     () => one('keyboard', 'keyboard', desk, 'tap', ({ p }) => p.keyboard.press('w'), ({ p }) => p.keyboard.press('e')),

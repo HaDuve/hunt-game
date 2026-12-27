@@ -69,8 +69,8 @@ describe('the acting tips in the normal game', () => {
     opening(); clk.advance(400, g); g.dismissTip(true);
     expect(g.tipsOff).toBe(true);
     g = new Game(st, clk);
-    for (const k of Object.keys(STREET_TIPS)) expect(g.profile.streetTipsSeen.has(k)).toBe(true);
-    g.replayTips();
+    expect(g.tipsOff).toBe(true);
+    g.replayTips(); expect(g.tipsOff).toBe(false);
     expect(g.profile.streetTipsSeen.size).toBe(0); expect(g.tipsSeen.size).toBe(0);
   });
 });

@@ -21,7 +21,7 @@ import { localize, t } from '../../../src/survival/i18n';
 // (`by`, not `on`: localize() leaves keys called `on` alone.)
 type Bind = { by: string; icons: string[]; does: string; lit?: PadBtn[]; glyphs?: PadBtn[] };
 /** The buttons every pointer scheme has on screen, as its last line. */
-const BAR: Bind = localize({ by: 'Bottom bar', icons: ['log', 'map', 'pause', CAT.joker.glyph], does: 'Log, map, speed, hacks' });
+const BAR: Bind = localize({ by: 'Bottom bar', icons: ['log', 'map', 'pause', CAT.joker.glyph], does: 'Log, map, speed, hacks' }, ['icons']);
 export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds: Bind[] }> = localize({
   mouse: { icon: 'mouse', name: 'Mouse', binds: [
     { by: 'Left-click', icons: ['walk'], does: 'Walk there' },
@@ -61,7 +61,7 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
     { by: 'D-pad ◀ ▶', icons: ['fast'], does: 'Speed', lit: ['left', 'right'] }, { by: '', glyphs: ['start'], icons: ['pause'], does: 'Pause', lit: ['start'] },
     { by: '', glyphs: ['select'], icons: ['gear'], does: 'Settings', lit: ['select'] },
   ] },
-});
+}, ['icons']);
 
 /** The controls of one scheme: the one asked for (a tab in Settings), else the one in use. Keys and buttons sit two to a row and light up while pressed, so a player can try each
  *  one; mouse and touch gestures take a row each. */
@@ -89,26 +89,47 @@ function Row({ b, wide, fam, lit }: { b: Bind; wide: boolean; fam: PadFamily; li
   );
 }
 
-/** The first run waits here, on the street just before GO, until you press Continue. */
+/** The first run waits here, on the street just before GO. A new player also says here whether they want tips (decision 286):
+ *  either answer starts the run. Asked once, so after that the card only has Continue. */
 export function ControlsCard({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
-  const st = useGame((x) => (x.controlsOpen ? { scheme: x.controlScheme } : null));
+  const st = useGame((x) => (x.controlsOpen ? { scheme: x.controlScheme, ask: x.tipsAsk } : null));
   if (!st) return null;
-  const s = SCHEMES[st.scheme];
+  // A low screen (a phone on its side) has the question beside the controls, so both show whole.
+  const s = SCHEMES[st.scheme], beside = st.ask && height < 560 && width > 640;
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.72), alignItems: 'center', justifyContent: 'center', paddingTop: u(insets.top + 10), paddingBottom: u(insets.bottom + 10), paddingHorizontal: u(10) }, fadeIn(200)]}>
       <FocusLevel.Provider value={2}>
-        <Animated.View style={[panel, rise(240), { width: u(Math.min(width - 20, 440)), maxHeight: u(height - insets.top - insets.bottom - 20), overflow: 'hidden', padding: u(16), gap: u(14) }]}>
+        <Animated.View style={[panel, rise(240), { width: u(Math.min(width - 20, beside ? 760 : 440)), maxHeight: u(height - insets.top - insets.bottom - 20), overflow: 'hidden', padding: u(16), gap: u(14) }]}>
           {DOLL ? null : <MicroGrid opacity={0.3} />}
           <SheetHead title={t('Controls')} icon={s.icon} paused />
-          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: u(12), paddingBottom: u(4) }}>
-            <ControlsLegend />
-            <Text style={type.body('sm')}>{t('You find this again in Settings.')}</Text>
-          </ScrollView>
-          <Btn tier="primary" size="lg" autoFocus stretch onPress={() => g.closeControls()}>{t('Continue')}</Btn>
+          <View style={{ flexDirection: beside ? 'row' : 'column', gap: u(beside ? 20 : 14), flexShrink: 1, minHeight: 0 }}>
+            <ScrollView style={beside ? { flex: 1 } : { flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: u(12), paddingBottom: u(4) }}>
+              <ControlsLegend />
+              {st.ask ? null : <Text style={type.body('sm')}>{t('You find this again in Settings.')}</Text>}
+            </ScrollView>
+            {st.ask ? <TipsAsk beside={beside} /> : null}
+          </View>
+          {st.ask ? null : <Btn tier="primary" size="lg" autoFocus stretch onPress={() => g.closeControls()}>{t('Continue')}</Btn>}
         </Animated.View>
       </FocusLevel.Provider>
     </Animated.View>
+  );
+}
+/** "Do you want tips?" and its two answers, one above the other where they don't fit side by side (a large interface size). */
+function TipsAsk({ beside }: { beside: boolean }) {
+  const g = useGameObj();
+  return (
+    <View style={[{ gap: u(12), borderColor: T.line }, beside ? { flex: 1, paddingLeft: u(20), borderLeftWidth: 1, justifyContent: 'center' } : { paddingTop: u(14), borderTopWidth: 1 }]}>
+      <View style={{ gap: u(4) }}>
+        <Text accessibilityRole="header" style={type.title('lg')}>{t('Do you want tips?')}</Text>
+        <Text style={type.body('md')}>{t('They pause the game the first time you meet something new. Tips and controls are in Settings too.')}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(8) }}>
+        <Btn size="lg" style={{ flexGrow: 1 }} onPress={() => g.answerTips(false)}>{t('No tips')}</Btn>
+        <Btn tier="primary" size="lg" autoFocus style={{ flexGrow: 1 }} onPress={() => g.answerTips(true)}>{t('Show tips')}</Btn>
+      </View>
+    </View>
   );
 }
