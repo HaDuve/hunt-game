@@ -105,6 +105,18 @@ describe('a hardcore run explains nothing', () => {
     expect(told).toEqual([]);
     g.toggleLog(); g.openSigns(); g.openJokers(); expect([g.logOpen, g.jOpen]).toEqual([false, false]);
   });
+  it('but every ping shows: its ring, and a count of a speedhunt\'s on the console', async () => {
+    hard();
+    const { CorpBoard } = await import('../src/ui/Hud'), s = g.s, at = { ...s.runner.pos }, board = () => text(h(CorpBoard));
+    clk.advance(50, g); expect(g.fx).toBeNull(); expect(board()).not.toContain('Speedhunt');
+    s.ping.last = { d: s.d, at, r: 8, t: s.t } as never; clk.advance(50, g); expect(g.fx?.kind).toBe('ping');
+    const was = g.fx!.id;
+    const hunt = { target: 'you', d: s.d, since: s.t, until: s.t + 400, used: 1, hits: 1, next: 1e9 } as const, on = (used: number) => { s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: used ? { ...hunt, used } : null }; };
+    on(1);
+    clk.advance(50, g); expect([g.fx!.id, g.beat]).toEqual([was, null]); expect(board()).toContain('1/4');
+    on(2); clk.advance(50, g); expect(g.fx!.id).not.toBe(was); expect(board()).toContain('2/4');
+    on(0); clk.advance(50, g); expect(board()).not.toContain('/4');
+  });
   it('the mark on a thing is its icon: no gain, cost, note, colour or hearts', () => {
     const v = plainView({ id: 'x', icon: 'water', word: 'Drink', gain: 'Water', loss: 'Crime', notes: [{ text: 'Nobody sees you' }], seen: 'crime', runs: false, going: false, chat: {} as never, stay: null, left: 0, progress: null });
     expect([v.icon, v.gain, v.loss, v.notes, v.seen, v.chat]).toEqual(['water', '', '', undefined, 'neutral', null]);

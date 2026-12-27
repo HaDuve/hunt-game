@@ -167,7 +167,7 @@ const PING_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** A hardcore run: nothing over the city explains it. No names, ranks, moods, alarm signs, ping mark or red edges. */ plain?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
+export type View = { /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** A hardcore run: nothing over the city explains it. No names, ranks, moods, alarm signs or red edges. */ plain?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
   /** The radar view: the screen between these is free, and names and plates stay off (hacking audit, 6). */ wide?: { top: number; bottom: number } | null;
   /** Standing in front of something you can use: which way you keep looking (radians, tiles). */ meYaw?: number;
   /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 175). */ calm?: boolean;
@@ -1780,17 +1780,17 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   if (dollhouse() && !s.travel) float.keepClear('runner', lifted(v, tileToCell(anims.get('runner') ?? me.pos), me.h));
   // Every ping reads the same (owner, Dec 2026): a white ring, a white hologram and a ping pin over it (below, with the
-  // people). Another hacker's has a tag with their name, and that is the only difference. A hardcore run shows none of them.
+  // people). Another hacker's has a tag with their name, and that is the only difference. A hardcore run leaves the name out.
   const pings: { c: { x: number; y: number }; r: number; fade: number; who?: Rival }[] = [];
   const ping = (q: PingMark, who?: Rival) => { pings.push({ c: tileToCell(q.at), r: q.r / SCALE, fade: 1 - (s.t - q.t) / PING.shown, who }); };
   const fresh = (q: PingMark) => q.d === s.d && s.t - q.t < PING.shown && !lid;
-  if (!v.over && !v.plain && !v.wide && !indoors) for (const x of s.rivals ?? []) {
+  if (!v.over && !v.wide && !indoors) for (const x of s.rivals ?? []) {
     const sp = s.ping.speed, last = sp?.rival === x.id && sp.t > (x.last?.t ?? -1) ? sp : x.last;
     if (!last || x.caught !== null || !fresh(last)) continue;
     ping(last, x);
   }
   // The last ping: where the hunters think you are.
-  const pg = v.over || v.plain ? null : streetPing(s);
+  const pg = v.over ? null : streetPing(s);
   if (pg && fresh(pg) && !(pg === s.ping.speed && s.ping.speed.rival !== undefined)) ping(pg);
   for (const q of pings) {
     if (L) { sig.pingRing3(L, q.c, q.r, q.fade, now, !!v.calm); continue; }
@@ -1927,7 +1927,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       if (!L) pingGhost(ctx, v, p, q.fade, now);
       ctx.save(); ctx.globalAlpha *= alpha;
       badge(ctx, p.x, y, WORLD_SIGN.reveal, 6 * scale, PAL.ping);
-      if (q.who) plate(ctx, p.x, y - 9 * scale, q.who.name, scale, rivalColour(q.who));
+      if (q.who && !v.plain) plate(ctx, p.x, y - 9 * scale, q.who.name, scale, rivalColour(q.who));
       ctx.restore();
     });
   }
