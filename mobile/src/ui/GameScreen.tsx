@@ -17,11 +17,9 @@ import { Effects } from './Effects';
 import { BoardSheet, LevelUp, Pops, RewardStrip } from './Rewards';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
 import { StreetHud, StreetResult } from './StreetTest';
-import { IntroShots, OpeningCaptions } from './Intro';
+import { IntroShots, OpeningCaptions, SkipBtn } from './Intro';
 import { worldText } from '../../../src/survival/render';
-import { Icon } from './Icon';
-import { Press } from './focus';
-import { A, DOLL, fitScale, r, ScaleContext, setUiScale, T, u, ut } from './theme';
+import { A, DOLL, fitScale, ScaleContext, setUiScale, u } from './theme';
 import { consolePad, plate } from './hudLook';
 import { useInsets } from './insets';
 import { Finale, SlotPicker } from './Campaign';
@@ -170,12 +168,7 @@ export function GameScreen() {
 /** The street part of the opening (decision 154) can be skipped too: straight to GO. */
 function SkipOpening({ top }: { top: number }) {
   const g = useGameObj();
-  return (
-    <Press accessibilityRole="button" accessibilityLabel={t('Skip')} onPress={() => g.breakoutSkip()} autoFocus tip={t('Skip to GO')}
-      style={(s) => ({ position: 'absolute', top: u(14 + top), right: u(14), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: (s as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (s as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, minHeight: ut(44), minWidth: ut(44), justifyContent: 'center', alignItems: 'center', cursor: 'pointer' }) as never}>
-      <Icon e="skip" size="md" color={T.ink} />
-    </Press>
-  );
+  return <SkipBtn top={14 + top} onSkip={() => g.breakoutSkip()} autoFocus tip={t('Skip to GO')} />;
 }
 
 /** Pushing a controller past a menu's edge: a soft gold glow builds on that side of the screen until it closes and

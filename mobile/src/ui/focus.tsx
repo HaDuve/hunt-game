@@ -2,7 +2,7 @@
 // shows in keyboard and controller modes only (controlMode.ts): never for a mouse or a finger.
 // Buttons register through `Press` (a Pressable) or `useFocusable`; overlays raise the layer, and only the top
 // layer's buttons take focus. The stick or d-pad moves the ring to the nearest button in that direction.
-import { createContext, useContext, useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Platform, Pressable, PressableProps, PressableStateCallbackType, StyleProp, View, ViewStyle } from 'react-native';
 import type { PadFamily } from '../game/pad';
 import type { ControlMode } from '../game/controlMode';
@@ -11,7 +11,7 @@ import { HINT, hints, useHint, type HintBody } from './hint';
 import { T, RAW, u } from './theme';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
-type Item = { id: string; level: number; seq: number; auto: boolean; node: () => unknown; press: () => void; hold?: { down: () => void; up: () => void }; onFocus?: () => void; tip?: () => HintBody | null | undefined; info?: boolean; locked?: boolean };
+type Item = { id: string; level: number; seq: number; auto: boolean; node: () => unknown; press: () => void; onFocus?: () => void; tip?: () => HintBody | null | undefined; info?: boolean; locked?: boolean };
 export type Rect = { x: number; y: number; w: number; h: number };
 
 /** Layers: 1 cover screens and in-run cards, 2 overlays (jokers, map, log, overview), 3 settings. */
@@ -30,7 +30,6 @@ class FocusNav {
   rect: Rect | null = null;
   private seq = 0;
   private subs = new Set<() => void>();
-  private held: Item | null = null;
   /** The ringed button's tooltip: waiting for the ring to rest there (`tm`), or showing (`on`). */
   private tip: { id: string; on: boolean; tm: ReturnType<typeof setTimeout> | null } | null = null;
   /** What the right stick scrolls, looked up once per push, and the part of a pixel still owed. */
@@ -131,7 +130,7 @@ class FocusNav {
     });
     return best;
   }
-  /** Ⓐ down: a hold button starts filling; any other button is pressed. */
+  /** Ⓐ down presses the ringed button. */
   down() {
     if (!this.visible) { this.show(); return; }
     const it = this.ensure();
@@ -139,10 +138,8 @@ class FocusNav {
     // Scrolled away from it: the first press brings it back, so nothing unseen is ever pressed.
     if (this.outOfView(it)) { this.reveal(it); void this.place(); return; }
     if (it.info) return;
-    if (it.hold) { this.held = it; it.hold.down(); } else it.press();
+    it.press();
   }
-  /** Ⓐ up: a hold button let go early cancels. */
-  up() { if (this.held) { this.held.hold?.up(); this.held = null; } }
   private reveal(it: Item) {
     if (Platform.OS !== 'web') return;
     const el = it.node() as HTMLElement | null;
@@ -220,7 +217,7 @@ export function measure(node: unknown): Promise<Rect | null> {
 export const nav = new FocusNav();
 
 /** Registers a focusable thing; returns its ref and whether the ring is on it. */
-export function useFocusable(opts: { press: () => void; hold?: { down: () => void; up: () => void }; autoFocus?: boolean; onFocus?: () => void; disabled?: boolean; level?: number; tip?: HintBody | null; /** Only informs: Ⓐ does nothing here. */ info?: boolean; /** Ⓐ only answers "no" for now, so it isn't offered. */ locked?: boolean }) {
+export function useFocusable(opts: { press: () => void; autoFocus?: boolean; onFocus?: () => void; disabled?: boolean; level?: number; tip?: HintBody | null; /** Only informs: Ⓐ does nothing here. */ info?: boolean; /** Ⓐ only answers "no" for now, so it isn't offered. */ locked?: boolean }) {
   const id = useId();
   const ctx = useContext(FocusLevel);
   const ref = useRef<unknown>(null);
@@ -230,7 +227,7 @@ export function useFocusable(opts: { press: () => void; hold?: { down: () => voi
   const off = !!opts.disabled;
   useEffect(() => {
     if (off) return;
-    nav.add({ id, level, auto: !!latest.current.autoFocus, node: () => ref.current, press: () => latest.current.press(), hold: latest.current.hold ? { down: () => latest.current.hold!.down(), up: () => latest.current.hold!.up() } : undefined, onFocus: () => latest.current.onFocus?.(), tip: () => latest.current.tip, info: !!latest.current.info, locked: !!latest.current.locked });
+    nav.add({ id, level, auto: !!latest.current.autoFocus, node: () => ref.current, press: () => latest.current.press(), onFocus: () => latest.current.onFocus?.(), tip: () => latest.current.tip, info: !!latest.current.info, locked: !!latest.current.locked });
     return () => nav.remove(id);
   }, [id, level, off]);
   // These can change while the panel stays open: the marked button in the hack sheet's replace step, a hack that has recharged.
@@ -253,17 +250,25 @@ type PressProps = PressableProps & {
   locked?: HintBody | null;
   /** `padPress` has nothing to do for now (a hack that still recharges): Ⓐ answers "no". */
   padLocked?: boolean;
+  /** Ignores presses for its first `SETTLE_MS`: it came up where the last button was, and a double tap must not run both. */
+  settle?: boolean;
   /** No shrink on press (the button moves itself). */
   noScale?: boolean;
 };
 const WEBP = Platform.OS === 'web';
+const SETTLE_MS = 400;
+/** When a press happened, on `performance.now()`'s clock. In a browser that is the finger's own time, so a slow frame that
+ *  handles a double tap late doesn't let its second tap through. */
+const pressedAt = (e?: unknown) => (WEBP && (e as { nativeEvent?: { timeStamp?: number } } | undefined)?.nativeEvent?.timeStamp) || performance.now();
 /** Browsers only read `aria-*`: react-native-web drops `accessibilityState`, so what is on or chosen is said both ways. */
 const ariaOf = (s?: PressableProps['accessibilityState']) => (WEBP && s ? { 'aria-checked': s.checked, 'aria-selected': s.selected, 'aria-expanded': s.expanded } : null);
 /** A Pressable a controller can reach: shows the ring when focused, Ⓐ presses it (or runs `padPress`). Every press
  *  sounds and buzzes, a hover ticks, a touch shrinks it a little, and a tip shows on hover, long press or focus. */
-export function Press({ autoFocus, onFocusPad, padPress, padLocked, noFocus, noRing, level, style, onPress, disabled, sound = 'tap', tip, locked, noScale, onHoverIn, onHoverOut, onLongPress, ...rest }: PressProps) {
+export function Press({ autoFocus, onFocusPad, padPress, padLocked, noFocus, noRing, level, style, onPress, disabled, sound = 'tap', tip, locked, settle, noScale, onHoverIn, onHoverOut, onLongPress, ...rest }: PressProps) {
   const h = useHint(locked ?? tip);
+  const [born] = useState(() => performance.now());
   const run = (e?: unknown) => {
+    if (settle && pressedAt(e) - born < SETTLE_MS) return;
     if (locked || (padLocked && !e)) { feel.locked(); if (e) void h.show(2600); return; }
     feel.press(sound);
     if (padPress && !e) padPress(); else onPress?.((e ?? {}) as never);
@@ -277,9 +282,4 @@ export function Press({ autoFocus, onFocusPad, padPress, padLocked, noFocus, noR
       onHoverOut={(e) => { h.hoverOut(); onHoverOut?.(e); }}
       onLongPress={onLongPress ?? (tip || locked ? () => h.touch() : undefined)} />
   );
-}
-
-/** Wraps a non-pressable (a hold button) so it gets the ring. */
-export function FocusRing({ focused, children, radius = 14 }: { focused: boolean; children: React.ReactNode; radius?: number }) {
-  return <View style={[{ borderRadius: u(radius) }, focused && RING]}>{children}</View>;
 }

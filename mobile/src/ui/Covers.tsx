@@ -33,7 +33,6 @@ import Portrait from './Portrait';
 import type { Look } from '../../../src/survival/render';
 import { CityArt, DistrictLabel, YouPin, mapCentre, metroPath, planBox, spotAt } from './CityPlan';
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
-import { HoldButton } from './HoldButton';
 import { MAP_INK } from './mapInk';
 import { dropFrame, type DropFrame } from './mapGeom';
 import { MapHotspots, districtCard } from './MapHotspots';
@@ -78,11 +77,11 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           <View pointerEvents="none" style={[fill, { overflow: 'hidden', borderRadius: u(DOLL ? 18 : 0) }]}><Animated.View style={[fill, grad(`linear-gradient(100deg, transparent 30%, ${A.white(0.28)} 50%, transparent 70%)`), sweep]} /></View>
           {go ? <Animated.View pointerEvents="none" style={[fill, { backgroundColor: A.white(0.9) }, fadeIn(80)]} /> : null}
         </Animated.View>
-        {/* The run you left (menu audit, 1): ▶ goes back to it, and a new one needs this one given up first, with a hold. */}
+        {/* The run you left (menu audit, 1): ▶ goes back to it, and a new one needs this one given up first, which asks again. */}
         {tm.run === null ? tm.lost ? <Text style={[type.body('sm'), { textAlign: 'center' }]}>{t('Your last run is from an older version and can’t go on.')}</Text> : null
           : tm.giveUp ? (
             <Animated.View style={[{ flexDirection: 'row', gap: u(8), alignItems: 'center' }, fadeIn(160)]}>
-              <View style={{ flex: 1 }}><HoldButton danger label={t('Give up run')} onDone={() => g.giveUpRun()} /></View>
+              <View style={{ flex: 1 }}><Btn tier="danger" size="lg" settle icon="trash" sound="none" label={t('Give up for good')} onPress={() => g.giveUpRun()} /></View>
               <CloseBtn onPress={() => g.askGiveUp(false)} label={t('Keep this run')} size={44} />
             </Animated.View>
           ) : <Btn tier="ghost" onPress={() => g.askGiveUp(true)} style={{ alignSelf: 'center' }}>{t('Give up run')}</Btn>}
@@ -703,7 +702,7 @@ function Hunters({ insets }: { insets: { top: number; bottom: number } }) {
     </View>
   );
 }
-/** Where you drop: the city map from edge to edge, the controls floating over it, then hold to deploy. A city too wide for
+/** Where you drop: the city map from edge to edge, the controls floating over it, then the button that starts the run. A city too wide for
  *  a tall screen opens close up on your start, to slide sideways; one press shows all of it. */
 function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj(), d = useDrop();
@@ -719,7 +718,7 @@ function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
   const slide = useRef<ScrollViewInstance>(null);
   const mid = f.pad.l + spotAt(at.d, at, f.W, f.H).x * f.k - w / 2;
   useEffect(() => { slide.current?.scrollTo({ x: Math.max(0, Math.min(f.canvas - w, mid)), animated: false }); }, [f.canvas, w]);
-  const hold = <Animated.View style={[{ opacity: 0 }, dealIn(300)]}><HoldButton onDone={() => g.skipLineup()} label={t('Hold to deploy')} /></Animated.View>;
+  const deploy = <Animated.View style={[{ opacity: 0 }, dealIn(300)]}><Btn tier="primary" size="lg" autoFocus settle sound="big" icon="play" label={t('Deploy')} onPress={() => g.skipLineup()} style={{ minHeight: u(60) }} /></Animated.View>;
   const step = d.back ? 3 : 2, title = <ScreenTitle right={f.side}>{t('City map')}</ScreenTitle>;
   return (
     <View style={[fill, { backgroundColor: MAP_INK.ground, overflow: 'hidden' }]} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -729,14 +728,14 @@ function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
       {f.side ? (
         <>
           <View style={{ position: 'absolute', right: u(18), top: u(top + HEAD_H + 6), width: u(260) }}>{title}</View>
-          <View style={{ position: 'absolute', right: u(18), bottom: u(low), width: u(260) }}>{hold}</View>
+          <View style={{ position: 'absolute', right: u(18), bottom: u(low), width: u(260) }}>{deploy}</View>
         </>
       ) : (
         <>
           <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), top: u(top + HEAD_H) }}>{title}</View>
           <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), bottom: u(low), gap: u(10), alignItems: 'center' }}>
             {close ? <View style={{ alignSelf: 'flex-end' }}><IconBtn icon={near ? 'minus' : 'plus'} label={near ? t('Show the whole city') : t('Zoom in')} onPress={() => setNear(!near)} size={48} /></View> : null}
-            <View style={{ width: '100%', maxWidth: u(400) }}>{hold}</View>
+            <View style={{ width: '100%', maxWidth: u(400) }}>{deploy}</View>
           </View>
         </>
       )}
