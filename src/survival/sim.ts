@@ -449,6 +449,8 @@ export type Travel = { mode: TravelMode; from: number; to: number; depart: numbe
  *  on the way in. `from` → `door`: the walk in; `door` → `from`: the step out. The driver of a lift gets in with you. */
 export type Onboard = {
   mode: 'lift' | 'van' | 'subway'; phase: 'in' | 'drive' | 'out'; since: number; started: number;
+  /** An inspector threw you out: a hunter waits up there, so the way up is shown from the street. */
+  thrown?: boolean;
   car?: number; to: number | null; from: Pos; door: Pos;
   driver?: number; driverFrom?: Pos; driverDoor?: Pos;
 };
@@ -503,7 +505,7 @@ export type SimState = {
   picked?: Record<string, { until: number; looked?: boolean }>;
   /** You are inside a closed place: which room, since when, whether you may still walk out (`grace`), whether the alarm went. */
   trespass?: { key: string; since: number; grace?: boolean; sent?: boolean } | null;
-  /** A ticket from the machine: no ticket check on your next metro ride, and a record of where it took you. */
+  /** A ticket from the machine: no ticket check on your next metro ride, until you get off, and a record of where it took you. */
   ticket?: boolean;
   /** Metro stops ridden and not forgotten yet, counted at `at`: see `stopsCarried`. */
   stops?: { n: number; at: number };
@@ -1916,6 +1918,36 @@ export function tracesOf(s: SimState, mode: TravelMode, driver?: Npc): Trace[] {
   if (mode === 'lift' && driver && !['friendly', 'loyal'].includes(mood(s, driver))) out.push({ kind: 'driver', delay: TRACE_DELAY.driverTalks, why: t('your driver talked') });
   return out.sort((a, b) => a.delay - b.delay);
 }
+/** A hunter on your heels who gets to you before you are down the metro's steps at `at`, or null. Getting on takes the walk there, the
+ *  barrier and the steps, and a grab lands on all of it. Their run is counted out with the sprint their style and breath allow. */
+export function grabOnSteps(s: SimState, at: Pos): Hunter | null {
+  const chasing = huntersHere(s).filter((h) => h.mode === 'chase');
+  if (!chasing.length) return null;
+  const r = s.runner, g = grid(s), stop = g.nearestWalkable(at), me = g.nearestWalkable(r.pos), now = r.current?.action;
+  const tiles = (from: Pos, path: Pos[]) => path.reduce((n, q, i) => n + stepLength(i ? path[i - 1] : from, q), 0);
+  // You jump the barrier from where the steps come into reach, and go down from there.
+  const way = dist(me, at) <= REACH ? [] : g.path(me, stop), mine = way.slice(0, way.findIndex((q) => dist(q, at) <= REACH) + 1), stand = mine[mine.length - 1] ?? me;
+  const jumped = now?.kind === 'spot' && now.verb === 'go' ? r.current!.left : tiles(me, mine) / (SPEED.runner * runnerSlow(s) * feet(s)) + DURATION.go, down = jumped + RIDE.board;
+  const slow = (buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1), dt = 0.25;
+  return chasing.find((h) => {
+    const max = 100 * RUN_STYLES[runStyle(h)].size, pace = chaseSpeed(s, h) * slow, sees = g.lineOfSight(h.pos, r.pos);
+    /** Can they be within a grab of `p` by then? */
+    const gets = (p: Pos, by: number) => {
+      // Too far off even at a full sprint: no path to look for.
+      if (dist(h.pos, p) - GRAB_RANGE > pace * SPRINT.hunter * by) return false;
+      const from = g.nearestWalkable(h.pos), path = g.path(from, p);
+      if (!path.length && !eq(from, p)) return false;
+      let gap = tiles(from, path), breath = h.breath ?? max, sprint = !!h.sprint;
+      for (let u = Math.max(0, (h.reelUntil ?? 0) - s.t); u < by && gap > GRAB_RANGE; u += dt) {
+        sprint = !h.winded && breath > 0 && wantsSprint(runStyle(h), { mode: 'chase', role: h.role, tailing: false, gap, toGo: gap, sees, youSprint: sprinting(s), breath: breath / max, on: sprint });
+        if (sprint) breath -= (100 / SPRINT.lasts) * dt;
+        gap -= pace * (sprint ? SPRINT.hunter : 1) * dt;
+      }
+      return gap <= GRAB_RANGE;
+    };
+    return gets(stand, jumped + RIDE.board / 2) || gets(stop, down);
+  }) ?? null;
+}
 /** Leave the district. Hunters only follow if something gives you away. */
 function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 1) {
   const r = s.runner;
@@ -1990,8 +2022,6 @@ export function getOff(s: SimState) {
   const tr = s.travel;
   if (!tr?.loop || tr.loop.off || tr.loop.caught) return;
   tr.loop.off = true;
-  // The machine sold you a way past the check, and it remembers where it took you.
-  if (s.ticket) { s.ticket = false; s.leads.push({ d: tr.to, at: tr.at, knownAt: tr.arrive + TRACE_DELAY.transitLog, why: t('the ticket machine logged your trip') }); }
 }
 /** The train pulls out again with you on board: a ticket check may get you, and then you're out at the next station. */
 function rideOn(s: SimState) {
@@ -2089,7 +2119,7 @@ function rideInto(s: SimState, tr: Travel) {
   if (tr.mode === 'subway') {
     const st = stairsNear(s.d, tr.at);
     if (!st) return;
-    s.onboard = { mode: 'subway', phase: 'out', since: s.t, started: s.t, to: null, from: { ...tr.at }, door: st };
+    s.onboard = { mode: 'subway', phase: 'out', since: s.t, started: s.t, to: null, from: { ...tr.at }, door: st, ...(tr.loop?.caught ? { thrown: true } : {}) };
     r.pos = { ...st };
     return;
   }
@@ -2141,6 +2171,8 @@ function arrive(s: SimState) {
   if (tr.loop) {
     s.stops = { n: Math.min(LOOP.risk.length, (tr.loop.carried ?? 0) + tr.loop.passed + 1), at: s.t };
     if (tr.loop.trace) s.leads.push({ d: tr.to, at: tr.at, knownAt: s.t + tr.loop.trace.delay, why: tr.loop.trace.why });
+    // The machine sold you a way past every check until the doors open, and it remembers where it took you.
+    if (s.ticket) { s.ticket = false; s.leads.push({ d: tr.to, at: tr.at, knownAt: s.t + TRACE_DELAY.transitLog, why: t('the ticket machine logged your trip') }); }
     note(s, 'move', t('{0} to {1}', t('Took the metro'), CITY[tr.to].name));
   }
   if (!tr.loop || tr.loop.start !== tr.to) { bump(s, 'travel'); if (tr.mode === 'subway' || tr.mode === 'van') countFeat(s, 'rides'); }
@@ -2769,7 +2801,7 @@ function finishInner(s: SimState, a: Action) {
       toast(s, a.verb === 'snack' ? t('🥨 Into your sleeve and out of sight.') : a.verb === 'trays' ? t('🍟 Half a plate of noodles. Still warm.') : t('🍞 "First batch. Careful, it\'s hot."'));
     }
     if (a.verb === 'play') { earn(s, 'arcade', r.pos); toast(s, t('🕹️ Somebody left a credit in. New high score. The initials are not yours.')); }
-    if (a.verb === 'ticket') { s.ticket = true; toast(s, t('🎫 Somebody forgot their day ticket in the tray. The next ticket check can\'t touch you.')); }
+    if (a.verb === 'ticket') { s.ticket = true; toast(s, t('🎫 Somebody forgot their day ticket in the tray. No ticket check can touch you on your next ride.')); }
     if (a.verb === 'records') { s.wanted = Math.max(0, s.wanted - 1); s.calmSince = s.t; toast(s, t('🗄️ Your file slips behind the cabinet. One wanted star less.')); }
     if (a.verb === 'jacket') {
       crime(s, 20, N_('stealing a jacket'));

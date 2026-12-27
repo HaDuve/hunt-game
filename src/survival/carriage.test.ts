@@ -1,7 +1,7 @@
 // The metro ride's picture (metro audit, problem 5): what it says must be what the rules say.
 import { describe, expect, it } from 'vitest';
 import { INSPECTOR_AT, LEG, TRAIN, YOUR_SEAT, inspectorStage, rideNow, run } from './carriage';
-import { LOOP, type SimState, checkStage, newSim } from './sim';
+import { LOOP, type SimState, checkStage, getOff, newSim } from './sim';
 
 /** One game per seed: the picture only reads it. */
 const sims = new Map<number, SimState>(), sim = (seed: number) => { let s = sims.get(seed); if (!s) sims.set(seed, (s = newSim(seed))); return s; };
@@ -37,6 +37,9 @@ describe('the inspector', () => {
   it('keeps away while a ticket or a pass covers you', () => {
     const held = on(4, 0.8), pass = on(4, 0.8); held.ticket = true; pass.perks = ['transit'];
     for (const s of [held, pass]) expect(rideNow(s)!.inspector.x).toBe(INSPECTOR_AT[0]);
+    // Pressing Get off changes nothing about it: the ticket is used up when the doors open.
+    getOff(held); expect(held.travel!.loop!.off).toBe(true);
+    expect(rideNow(held)!.inspector.x).toBe(INSPECTOR_AT[0]); expect(held.ticket).toBe(true);
   });
   it('comes for you when you are caught, from any step, and you leave together without hiding each other', () => {
     for (let passed = 0; passed < 6; passed++) {

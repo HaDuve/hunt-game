@@ -2,7 +2,7 @@
 import { setDollhouse } from '../../src/survival/dollhouse/look';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { roadToward } from '../../src/survival/gpsRoute';
-import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, UNDER_MS, ZOOMS } from '../src/game/game';
+import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, UP_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, UNDER_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { DAY, MIN_PER_SEC, START, UPLOAD_SEC, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
@@ -2007,6 +2007,11 @@ describe('one-tap metro and rides (QA round 7)', () => {
     for (let i = 0, was = share(); i < 1000 && s.travel; i++) { frame(); expect(share() - was).toBeLessThan(0.05); was = share(); }
     expect(s.travel).toBeNull();
     expect(s.d).toBe(first); expect(s.d).not.toBe(from);
+    // Coming up is going down backwards: dark for a moment, no flight over the city, and the camera is already on the steps.
+    const door = s.onboard!.door, near = () => Math.hypot(g.view.cam.x - (door.x + 0.5) / SCALE, g.view.cam.y - (door.y + 0.5) / SCALE);
+    expect(g.arriveFx?.under).toBe(true);
+    for (let ms = 0; ms < UP_MS + 60; ms += 1000 / 60) { frame(); expect(near()).toBeLessThan(1); }
+    expect(g.arriveFx).toBeNull(); expect(s.onboard).toMatchObject({ phase: 'out' });
   });
 });
 

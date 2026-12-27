@@ -1191,8 +1191,8 @@ export class Renderer3D {
       sg.s.visible = !sg.cell || this.facData[sg.cell[1] * CW + sg.cell[0]] > 153;
       if (inRoom && overRoom(inRoom, sg.s.position.x, sg.s.position.y, sg.s.position.z, sg.size)) { sg.s.visible = false; continue; }
       // A place's icon steps back while somebody stands in front of it: a head would stick out of it.
-      // One on a pole (the metro's M) turns to glass while it hangs over you, so you find yourself coming up the stairs.
-      const hid = !sg.s.visible ? 0 : sg.place ? ((f.people ?? []).some((p) => inFront(p, sg.s.position, sg.size)) ? 1 : 0) : (f.people ?? []).some((p) => p.o.me && signCovers(p, sg.s.position, sg.size)) ? 0.75 : 0;
+      // One on a pole (the metro's M) turns to glass while it hangs over you or a hunter: you find yourself coming up the stairs, and whoever waits there.
+      const hid = !sg.s.visible ? 0 : sg.place ? ((f.people ?? []).some((p) => inFront(p, sg.s.position, sg.size)) ? 1 : 0) : (f.people ?? []).some((p) => (p.o.me || p.look === 'hunter') && signCovers(p, sg.s.position, sg.size)) ? 0.75 : 0;
       sg.away += (hid - sg.away) * Math.min(1, f.dt / 90); if (Math.abs(hid - sg.away) < 0.02) sg.away = hid;
       (sg.s.material as THREE.SpriteMaterial).opacity = 1 - sg.away; if (sg.away === 1) sg.s.visible = false;
       (sg.s.material as THREE.SpriteMaterial).color.setScalar(this.lightAt(sg.s.position.x, sg.s.position.z, sc) * (sg.place ? signLevel(sg.place, this.U.uHour.value, f.now) * (f.blackout ? 0.45 : 1) : 1));
