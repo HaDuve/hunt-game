@@ -10,7 +10,7 @@ import { toastCue } from './cues';
 import { sayParts, splitLead } from '../../../src/survival/icons';
 import { CITY } from '../../../src/survival/city';
 import { Pos, dist } from '../../../src/survival/world';
-import { Need, SimState, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
+import { loopPace, Need, SimState, Travel, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
 import { Lane, SPOT_QUIET_MS } from './lane';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
@@ -71,6 +71,9 @@ export interface PresenterHost {
 
 type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number };
 
+/** How long the metro's rolling sound lasts (audio.ts `rails`). */
+const RAILS_MS = 1800;
+
 export class Presenter {
   constructor(private host: PresenterHost, private snd: SoundPort) {}
 
@@ -106,7 +109,9 @@ export class Presenter {
   private seenToast = new WeakSet<object>();
   private prev: Prev | null = null;
   private nextCooAt = 0; private flockSeen: { key: string; st: string } | null = null;
-  private stepAcc = 0; private lastStepAt = 0; private lastPos: Pos | null = null; private lastCell = ''; private lastTravel: unknown = null;
+  private stepAcc = 0; private lastStepAt = 0; private lastPos: Pos | null = null; private lastCell = ''; private lastTravel: Travel | null = null;
+  /** The metro: stations passed so far, and when the rails sound again (real ms). */
+  private stops = 0; private railsAt = 0;
   private honkHeard: number | undefined;
   private torchesOn = new Set<number>();
   private warned: unknown = null;
@@ -176,7 +181,15 @@ export class Presenter {
     const s = this.host.s, r = s.runner;
     if (s.travel !== this.lastTravel) {
       if (s.travel) this.snd.sfx(({ walk: 'gate', subway: 'subway', lift: 'lift', van: 'van' } as const)[s.travel.mode]);
-      this.lastTravel = s.travel;
+      // Up at your station: its two notes once more, without the train.
+      else if (this.lastTravel?.loop && !s.result) this.snd.sfx('station');
+      this.lastTravel = s.travel; this.stops = 0; this.railsAt = now + RAILS_MS + 500;
+    }
+    const loop = s.travel?.loop;
+    if (loop && this.host.speed !== 0 && !this.host.paused()) {
+      // Every stop sounds, so you can count them with your eyes closed; the train rolls in between.
+      if (loop.passed !== this.stops) { this.stops = loop.passed; this.snd.sfx('subway'); this.railsAt = now + RAILS_MS + 500; }
+      else if (now >= this.railsAt && (s.travel!.arrive - s.t) / loopPace(loop) > RAILS_MS / 1000) { this.snd.sfx('rails'); this.railsAt = now + RAILS_MS; }
     }
     if (s.travel || s.result || !this.host.started) { this.lastPos = null; return; }
     if (this.lastPos) this.stepAcc += dist(this.lastPos, r.pos);

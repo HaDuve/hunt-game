@@ -6,7 +6,7 @@
 import React, { memo } from 'react';
 import { Circle, Defs, G, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { BARRIERS, Barrier, CITY, EDGE, ROADS, districtTags } from '../../../src/survival/city';
-import { CELL, labelScale, mapCentre, mapScale, metroLegs, metroStations, planAt, planBox, roadCurve } from './mapGeom';
+import { CELL, labelScale, mapCentre, mapScale, metroLegs, metroStations, planAt, planBox, plateText, roadCurve } from './mapGeom';
 
 export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, spotAt, stationAt } from './mapGeom';
 import { IconG } from './Icon';
@@ -218,8 +218,8 @@ export function YouHere({ x, y, tag, tone = T.amber }: { x: number; y: number; t
 
 /** A district's name plate under its plan, with how it plays as a row of small glyphs (decision 130). `tone` colours
  *  the plate for "you are here" or "you start here". */
-export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; H: number; tone?: string; ink?: string }) {
-  const c = CITY[id], box = planBox(id, W, H), k = labelScale(W, H), tags = districtTags(c);
+export function DistrictLabel({ id, W, H, tone, ink, scale = 1 }: { id: number; W: number; H: number; tone?: string; ink?: string; /** Screen pixels a map unit covers. */ scale?: number }) {
+  const c = CITY[id], box = planBox(id, W, H), k = labelScale(W, H), tags = districtTags(c), say = plateText(c.name, k * scale);
   const plate = signTint(tone), iconInk = DOLL ? K.signInk : tone ?? c.color, nameInk = DOLL ? K.signInk : ink ?? T.ink;
   return (
     <G>
@@ -239,8 +239,8 @@ export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; 
           <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={tone ?? c.color} opacity={0.14} stroke={tone ?? c.color} strokeWidth={tone ? 1.6 : 1} />
         </>
       )}
-      <IconG e={c.icon} x={-40} y={-1} size={13} color={iconInk} />
-      <SvgText fontFamily={sans} x={6} y={3.5} fontSize={c.name.length > 13 ? 10.5 : 11.5} fontWeight="800" fill={nameInk} textAnchor="middle">{c.name}</SvgText>
+      {say.icon ? <IconG e={c.icon} x={-40} y={-1} size={13} color={iconInk} /> : null}
+      <SvgText fontFamily={sans} x={say.x} y={say.size * 0.36 - 0.64} fontSize={say.size} fontWeight="800" fill={nameInk} textAnchor="middle">{c.name}</SvgText>
     </G>
     </G>
   );

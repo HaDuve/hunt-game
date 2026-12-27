@@ -10,12 +10,14 @@ vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait());
 vi.mock('../src/ui/Carriage', async () => (await import('./rn-mock')).carriage());
 
-import { CINE, DEPLOY, Game, type Store } from '../src/game/game';
+import { CINE, DEPLOY, Game, UNDER_MS, type Store } from '../src/game/game';
+import { place } from '../src/ui/readouts';
 import { GameContext } from '../src/ui/useGame';
 import { BARRIERS, CITY, CITY_SHAPE } from '../../src/survival/city';
 import { setAudioPlatform } from '../../src/survival/audio';
+import { DE } from '../../src/survival/i18n.de';
 import { MARK_CARD, MARK_MIN, baseMarks, markOnPlan, markRect, type MapMark } from '../src/ui/MapMarks';
-import { dropFrame, mapCentre, mapScale, planRect, spotAt } from '../src/ui/mapGeom';
+import { dropFrame, mapCentre, mapScale, planRect, plateText, spotAt } from '../src/ui/mapGeom';
 import { T } from '../src/ui/theme';
 import { YOU_TAG_H, youTagAt, youTagText, youTagWidth } from '../src/ui/youTag';
 
@@ -164,6 +166,35 @@ describe('every map icon explains itself', () => {
     // Same frame as the districts' own hotspots.
     const pr = planRect(0, W, H, box.w, box.h);
     expect(pr.width).toBeGreaterThan(0);
+  });
+  it('a name plate never writes over its own icon or past its edges, in either language', () => {
+    // About as wide as the letters come out in the browser's extra bold.
+    const real = (n: string, size: number) => n.length * 0.6 * size;
+    for (const en of ['Old Town', 'Downtown', 'Harbor', 'Riverside', 'Market', 'Campus', 'Central Station', 'Rail Yards', 'Suburbs', 'Neon Strip', 'Civic Quarter', 'Underpass']) for (const n of [en, DE[en]]) {
+      const p = plateText(n), w = real(n, p.size);
+      expect(p.x + w / 2, n).toBeLessThan(51); expect(p.x - w / 2, n).toBeGreaterThan(p.icon ? -33 : -51);
+      expect(p.size, n).toBeGreaterThan(9.5);
+    }
+    // A map drawn at half size: short names reach 10 px by growing in their plates, and still fit.
+    const small = plateText('Harbor', 0.56); expect(small.size * 0.56).toBeCloseTo(10, 1); expect(real('Harbor', small.size) / 2 + small.x).toBeLessThan(51);
+    expect(plateText('Old Town').icon).toBe(true); expect(plateText('Hauptbahnhof').icon).toBe(false);
+  });
+  it('a trip map names no crew; a phone on its side keeps the drawing at full height', async () => {
+    const { CityMap, mapFrame } = await import('../src/ui/Overlays');
+    toLineup(); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    const s = g.s, to = CITY.find((c) => c.hasSubway && c.id !== s.d)!, crew = s.rivals![0];
+    crew.last = { d: s.d, at: { ...s.runner.pos }, r: 5, t: s.t };
+    g.toggleMap();
+    const map = () => render(h(CityMap, { maxWidth: 370, maxHeight: 820 }));
+    expect(map()).toContain(crew.name);
+    g.closeMap();
+    s.travel = { mode: 'subway', from: s.d, to: to.id, depart: s.t, arrive: s.t + 12, at: { x: 1, y: 1 }, loop: { order: [to.id, s.d], i: 0, passed: 0, start: s.d } };
+    clk.advance(UNDER_MS + 100, g);
+    const html = map();
+    expect(html).toContain('in 12 min'); expect(html).not.toContain(crew.name); expect(html).toContain(`+ ${to.edge}`);
+    // The status bar keeps the district you left until you step out.
+    expect(place(s).name).toBe(CITY[s.d].name);
+    expect(mapFrame(824, 370).h).toBeGreaterThan(250);
   });
   it('the barrier cards name each kind of barrier', () => {
     for (const k of ['canal', 'rail', 'highway'] as const) expect((MARK_CARD.barrier(k, 'A', 'B') as { title: string }).title.length).toBeGreaterThan(3);

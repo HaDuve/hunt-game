@@ -1,5 +1,6 @@
 // The flows behind the one mark (decision 209): what the next tap does on each thing, what is skipped, and what danger changes.
 import { describe, expect, it } from 'vitest';
+import { setLang } from './i18n';
 import { caughtStep, chatNow, flowOf, leaveMark, loopStep, markOf, takeStep, talkMark, type Thing } from './flow';
 import { CITY } from './city';
 import { boardStage, checkStage, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
@@ -185,12 +186,27 @@ describe('the metro runs in a circle', () => {
     for (let i = 0; i < 200 && !s.travel; i++) tick(s, 0.25);
     return s;
   };
-  it('the risk of a ticket check rises with every station, and the mark says so', () => {
+  it('you get on and get off, in German too (it once said "Bestenliste")', () => {
+    const s = calm(9); at(s, 'S', 'subway');
+    const word = () => markOf(s, { kind: 'spot', spot: 'subway', p: CITY[s.d].grid.spots('S')[0] })!.step.word;
+    expect(word()).toBe('Get on');
+    setLang('de');
+    try { expect(word()).toBe('Einsteigen'); } finally { setLang('en'); }
+  });
+  it('the mark says why to get off, not where; a ticket covers you and shows no risk', () => {
+    const s = aboard(9), d = CITY[s.travel!.to];
+    expect(loopStep(s)).toMatchObject({ word: 'Get off', gain: d.edge }); expect(loopStep(s)!.gain).not.toContain(d.name);
+    s.ticket = true;
+    expect(loopStep(s)).toMatchObject({ loss: '', notes: [{ icon: 'ticket', text: 'Your ticket holds for this check' }] });
+    s.ticket = false; s.perks = ['transit'];
+    expect(loopStep(s)).toMatchObject({ loss: '', notes: [{ icon: 'ticket', text: 'Your pass holds for every check' }] });
+  });
+  it('the risk of a ticket check rises with every station, and the mark says so without a number', () => {
     const s = aboard(9), shown: number[] = [];
     expect(s.travel?.loop).toBeTruthy();
     for (let i = 0; i < 400 && s.travel && !s.travel.loop!.caught && !s.travel.loop!.off && shown.length < 4; i++) {
       const k = loopRisk(s)!;
-      if (k !== shown[shown.length - 1]) { shown.push(k); expect(loopStep(s)!.loss).toContain(`${Math.round(k * 100)}%`); }
+      if (k !== shown[shown.length - 1]) { shown.push(k); expect(loopStep(s)!.loss).toBe(`Stay on: ${k <= 0.1 ? 'inspectors on this line' : k <= 0.35 ? 'inspector in the next carriage' : 'inspector in your carriage'}`); }
       tick(s, 0.25);
     }
     expect(shown).toEqual(LOOP.risk.slice(0, shown.length));

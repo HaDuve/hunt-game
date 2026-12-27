@@ -73,7 +73,7 @@ export const VERB_ICON: Record<string, string> = {
   snack: '🍔', watch: '👁️', restroom: '🚻', ticket: '🎫', play: '🎮', bread: '🥐', trays: '🍔', jacket: '🧥', crowd: '🎵', records: '📁', picklock: '🔒',
 };
 export const SPOT_TITLE: Record<string, string> = localize({
-  fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
+  fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Metro', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
   ladder: '🪜 Ladder', cable: '🧗 Cable', traffic: '🚗 Parked car', bags: '🧺 Laundry bag', part: '🎭 Your part',
@@ -120,6 +120,8 @@ export const BED_LOOK_MS = 2200;
 /** Leaving a district (playtest feedback): pause, pull back, drift toward where you're going, fade to the map.
  *  Owner feedback: the whole trip at 66% of its old length (2.2 s pull-back + 3 s map). */
 export const DEPART_MS = 1450;
+/** Setting off underground: you are down the stairs already, so the picture only goes dark. */
+export const UNDER_MS = 500;
 /** Real time the transit map shows a trip, whatever its game minutes. */
 export const TRANSIT_MS = 1980;
 /** Arriving: the departure shot in reverse, out of the dark, in from the side you came from, onto you. */
@@ -396,7 +398,7 @@ export class Game {
   overview: { phase: 'out' | 'hold' | 'in'; t0: number; kind?: 'radio' | 'bed' } | null = null;
   private escortShown: unknown = null;
   /** The departure shot: from where, which way (cells per unit), the zoom it started at, and the label. */
-  departFx: { t0: number; cam: Pos; cy: number; tw: number; dir: Pos; screenDir: Pos; label: string } | null = null;
+  departFx: { t0: number; cam: Pos; cy: number; tw: number; dir: Pos; screenDir: Pos; label: string; /** Down the metro stairs: no pull-back and no compass, only the dark. */ under: boolean } | null = null;
   /** The arrival shot: `dir` points from the district you left to this one, in cells. */
   arriveFx: { t0: number; dir: Pos } | null = null;
   private departSeen: unknown = null;
@@ -1750,7 +1752,9 @@ export class Game {
     if (!this.started || s.result || this.screen !== 'none') return;
     if (s.travel) {
       if (s.travel.loop?.caught) { sfx.sfx('locked'); return; }
-      if (!loopStep(s) || this.onHold()) return;
+      if (!loopStep(s) || this.paused()) return;
+      // Paused to think it over: getting off is the decision, so the clock runs again.
+      if (this.speed === 0) this.speed = 1;
       getOff(s); sfx.sfx('tap'); sfx.buzz(20); this.look(); this.emit(); return;
     }
     if (this.overview) { this.endOverview(); return; }
@@ -2747,13 +2751,13 @@ export class Game {
         const { dir, screenDir } = tripDir(s.travel.from, s.travel.to);
         const icon = ({ walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' } as const)[s.travel.mode];
         // Start from exactly what's on screen now, so the pull-back never jumps (playtest feedback).
-        this.departFx = { t0: now, cam: { ...this.view.cam }, cy: this.view.cy, tw: this.view.tw, dir, screenDir, label: s.travel.loop ? t('🚇 Metro') : `${icon} ${CITY[s.travel.to].icon} ${CITY[s.travel.to].name}` };
+        this.departFx = { t0: now, cam: { ...this.view.cam }, cy: this.view.cy, tw: this.view.tw, dir, screenDir, label: `${icon} ${CITY[s.travel.to].icon} ${CITY[s.travel.to].name}`, under: !!s.travel.loop };
         this.mapOpen = false; this.logOpen = false;
-        sfx.whoosh(1.8);
+        if (!s.travel.loop) sfx.whoosh(1.8);
         this.emit();
       }
     }
-    if (this.departFx && now - this.departFx.t0 >= DEPART_MS) { this.departFx = null; this.emit(); }
+    if (this.departFx && now - this.departFx.t0 >= (this.departFx.under ? UNDER_MS : DEPART_MS)) { this.departFx = null; this.emit(); }
     if (this.arriveFx && now - this.arriveFx.t0 >= ARRIVE_MS) { this.arriveFx = null; this.emit(); }
     const riding = s.travel;
     this.runOpening();
@@ -2863,6 +2867,7 @@ export class Game {
       return;
     }
     const d = this.departFx;
+    if (d?.under) { view.tw = d.tw; view.cam = { ...d.cam }; view.cy = d.cy; return; }
     if (d) {
       const k = Math.min(1, (now - d.t0) / DEPART_MS), g = grid(s);
       const z = ease(Math.min(1, k / 0.45)), p = ease(Math.min(1, Math.max(0, (k - 0.3) / 0.7)));
@@ -3074,6 +3079,11 @@ export class Game {
   /** The departure shot's compass: which way you're heading and where, then a fade into the map. */
   private departCompass(ctx: CanvasRenderingContext2D, now: number) {
     const d = this.departFx;
+    // Underground there is no street to see: dark from the last stair until you come up again.
+    if (this.s.travel?.loop && (!d || d.under)) {
+      ctx.save(); ctx.globalAlpha = d ? Math.min(1, (now - d.t0) / (UNDER_MS * 0.8)) : 1; ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, this.view.w, this.view.h); ctx.restore();
+      return;
+    }
     if (!d) return;
     const k = Math.min(1, (now - d.t0) / DEPART_MS), view = this.view;
     const show = Math.min(1, Math.max(0, (k - 0.25) / 0.2)) * (1 - Math.max(0, (k - 0.85) / 0.15));
