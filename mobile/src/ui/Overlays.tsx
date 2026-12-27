@@ -333,7 +333,8 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
   const F = mapFrame(maxWidth, maxHeight), { W, H } = F, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
   const tr = m.tr;
-  const title = tr ? t('To {0}', CITY[tr.to].name) : t('City map');
+  // On the metro the list of stops names the next one.
+  const title = m.stops.length ? t('Metro') : tr ? t('To {0}', CITY[tr.to].name) : t('City map');
   const titleIcon = tr ? RIDE_ICON[tr.mode] : 'map';
   // A click and Ⓐ set the waypoint on the spot; a finger, which covers what it points at, picks it and the strip's button sets it.
   const set = (d: number, x: number, y: number) => { setSpot(null); g.setPin(d, x, y); };
@@ -409,7 +410,8 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
           <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} />
         </View>
         {m.stops.length ? <View style={{ paddingTop: u(12) }}><StopList stops={m.stops} /></View> : null}
-        {m.loop ? <View style={{ alignItems: 'center', paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
+        {/* As tall as the pill with all its lines, so nothing moves when you press it. */}
+        {m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(82), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
           : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? m.pin?.d ?? m.d} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
         {m.crew.length ? (

@@ -896,6 +896,7 @@ export const DE: Record<string, string> = {
   "Marked": "Markiert",
   "Market": "Markt",
   "Medic": "Sanitäterin",
+  "Metro": "U-Bahn",
   "Metro and vans never look odd, and leave no trace.": "U-Bahn und Lieferwagen wirken nie seltsam und hinterlassen keine Spur.",
   "Metro hub, shelters and vans": "U-Bahn-Knoten, Unterkünfte und Lieferwagen",
   "Metro station": "U-Bahn-Station",
