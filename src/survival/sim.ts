@@ -2001,7 +2001,7 @@ export const forgedLeft = (s: SimState) => (buffOn(s, 'ticket') ? s.buffs!.ticke
 /** No jumping the barrier: the Cloned pass opens it, and so does a forged ticket. */
 export const barrierOpen = (s: SimState) => s.perks.includes('transit') || forgedLeft(s) > 0;
 /** A found ticket, a forged one that still runs `mins` from now or the Cloned pass: no inspector can touch you. */
-const covered = (s: SimState, mins = 0) => !!s.ticket || s.perks.includes('transit') || forgedLeft(s) > mins;
+const covered = (s: SimState, mins = 0) => !!s.ticket || s.perks.includes('transit') || forgedLeft(s) > Math.max(0, mins);
 const stageOf = (stops: number) => Math.min(stops, LOOP.risk.length) - 1;
 /** The stops of this ride that count against you: not those you had a ticket for, so they start far off when it runs out. */
 export const stopsSeen = (l: NonNullable<Travel['loop']>): number => l.passed - (l.free ?? 0);

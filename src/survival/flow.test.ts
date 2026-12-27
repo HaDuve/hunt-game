@@ -253,6 +253,11 @@ describe('the metro runs in a circle', () => {
       expect(warned).toBeLessThanOrEqual(ends); expect(s.travel!.arrive).toBeGreaterThanOrEqual(ends); expect(s.travel!.arrive - warned).toBeGreaterThan(LOOP.leg - 1);
       expect(loopStep(s)!.loss).toBe('Stay on: inspectors on this line'); expect(loopRisk(s)).toBe(LOOP.risk[0]);
     });
+    it('without one the inspectors still count every stop, also when a frame brings the train in a moment late', () => {
+      const s = aboard(9); s.buffs = {}; s.ticket = false;
+      for (let i = 0; i < 4000 && s.travel && !s.travel.loop!.caught && s.travel.loop!.passed < 6; i++) { expect(loopRisk(s)).toBeGreaterThan(0); expect(s.travel.loop!.free ?? 0).toBe(0); tick(s, 0.07); }
+      expect(s.travel!.loop!.passed + (s.travel!.loop!.caught ? 1 : 0)).toBeGreaterThan(0);
+    });
     it('no machine sold it: nobody learns where you got off, and a found ticket stays in your pocket', () => {
       const s = held(aboard(9)); s.ticket = true; s.travel!.loop!.trace = undefined;
       expect(loopStep(s)!.loss).toBe('');
