@@ -1,5 +1,9 @@
 // German translations, keyed by the English source text. Checked by mobile/test/i18n.test.ts.
 export const DE: Record<string, string> = {
+  "On the metro. The inspector has caught you.": "In der U-Bahn. Die Kontrolle hat dich erwischt.",
+  "On the metro. The inspector is in your carriage.": "In der U-Bahn. Die Kontrolle ist in deinem Wagen.",
+  "On the metro. The inspector is in the next carriage.": "In der U-Bahn. Die Kontrolle ist im nächsten Wagen.",
+  "On the metro. The inspector is far away.": "In der U-Bahn. Die Kontrolle ist weit weg.",
   "30 min more between pings; a jack-in calls no ping": "30 Min. mehr zwischen Pings; Einklinken löst keinen Ping aus",
   "A valid pass for metro and vans: nobody calls hunters, and no ticket check gets you.": "Ein gültiger Pass für U-Bahn und Lieferwagen: Niemand ruft Jäger, und keine Kontrolle erwischt dich.",
   "ALIBI HOLDS": "ALIBI HÄLT",
