@@ -182,7 +182,7 @@ export function parseMeta(raw: string | null): Meta {
       if (!Array.isArray(out.lastCrew)) out.lastCrew = [];
       out.crew = out.crew.map((c) => ({ ...c, hood: foldHood(c.hood) })); out.lastCrew = out.lastCrew.map((c) => ({ ...c, hood: foldHood(c.hood) }));
       if (typeof out.ng !== 'number') out.ng = 0;
-      // Perks are only earned by ending runs (decision 270): a save that never finished one gives back the old starter perks.
+      // Perks are only earned by ending runs (decision 271): a save that never finished one gives back the old starter perks.
       if (!out.runs) { out.perks = []; out.loadout = []; }
       // Saves from before the chain of command: the old four nemesis ranks fold onto three, and the corps is drawn.
       if (!out.corps) {
