@@ -17,7 +17,6 @@ import { beatMeaning } from './slamPlan';
 import { bin, blink, dealIn, fadeIn, glitchCut, popChip, slam } from './anim';
 import { TWIST_MS, credits, epilogue, hijack } from './ending';
 import Portrait from './Portrait';
-import { HoldButton } from './HoldButton';
 import { CountStat, CoverScroll, FigureArt, NemesisCard, STAT_HINT, TopBar, fill, runClock } from './Covers';
 import { Info, type HintBody } from './hint';
 import { GoalTrack } from './GoalTrack';
@@ -29,7 +28,7 @@ type Insets = { insets: { top: number; bottom: number } };
 const hoodOf = (i: number) => (HOODS[i] ?? HOODS[0]).c;
 
 // ---------- save slots ----------
-/** Three saves. Tap one to play it; the slot in use wears the amber edge. Erasing takes the trash can, then a 2 s hold. */
+/** Three saves. Tap one to play it; the slot in use wears the amber edge. Erasing takes the trash can, then a second button. */
 export function SlotPicker({ insets }: Insets) {
   const g = useGameObj();
   const slots = useGame((x) => (x.screen === 'slots' ? x.slotList() : []));
@@ -44,7 +43,7 @@ export function SlotPicker({ insets }: Insets) {
           <SlotCard s={s} erasing={erasing === s.i} onPick={() => { g.useSlot(s.i); g.openSlots(); }} onErase={() => g.askErase(s.i)} />
           {erasing === s.i ? (
             <Animated.View style={[{ flexDirection: 'row', gap: u(8), alignItems: 'center' }, fadeIn(160)]}>
-              <View style={{ flex: 1 }}><HoldButton danger label={t('Hold to erase')} onDone={() => g.eraseSlot(s.i)} /></View>
+              <View style={{ flex: 1 }}><Btn tier="danger" size="lg" settle icon="trash" sound="none" label={t('Erase for good')} onPress={() => g.eraseSlot(s.i)} /></View>
               <CloseBtn onPress={() => g.askErase(null)} label={t('Keep this save')} size={44} />
             </Animated.View>
           ) : null}

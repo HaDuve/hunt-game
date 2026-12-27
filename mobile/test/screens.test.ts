@@ -259,7 +259,7 @@ describe('the threat screen and the city map render (#54)', () => {
     const lineup = render(h(Lineup, { insets }));
     expect(lineup.length).toBeGreaterThan(200);
     expect(lineup).toContain('<portrait');
-    expect(lineup).not.toContain('Hold to deploy');
+    expect(lineup).not.toContain('Deploy');
     // Top down: the boss, then the elites, then one badge of rookies per squad (or a nemesis by name) that adds up to everyone.
     const l = g.lineup!;
     expect(lineup).toContain('The hunters');
@@ -267,7 +267,7 @@ describe('the threat screen and the city map render (#54)', () => {
     expect(l.cast.length + [...lineup.matchAll(/>\+(\d+) rookies?</g)].reduce((a, m) => a + +m[1], 0)).toBe(l.total);
     g.showDropMap();
     const drop = render(h(Lineup, { insets }));
-    expect(drop).toContain('Hold to deploy');
+    expect(drop).toContain('Deploy');
     expect(drop).toContain('City map');
     expect(drop).not.toContain('<portrait');
     expect(drop).not.toContain('NaN');

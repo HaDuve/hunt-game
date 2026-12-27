@@ -62,7 +62,6 @@ export type Command =
   | { t: 'ringSync' }
   | { t: 'ringMove'; dir: Dir; closable: boolean }
   | { t: 'ringDown' }
-  | { t: 'ringUp' }
   | { t: 'edge'; dir: Dir | null }
   | { t: 'closeAtEdge' }
   | { t: 'back' }
@@ -134,8 +133,8 @@ export class InputRouter {
     let dirHit: Dir | null = null;
     if (dir !== this.padDir) { this.padDir = dir; this.padRepeat = now + STEER.repeatMs; dirHit = dir; }
     else if (dir && now >= this.padRepeat) { this.padRepeat = now + STEER.repeatEveryMs; dirHit = dir; }
-    // Cover screens and overlays: the stick or d-pad moves the gold focus ring between buttons; Ⓐ presses the ringed one
-    // (holding it on the hold-to-deploy button); Ⓑ backs out (decision 118).
+    // Cover screens and overlays: the stick or d-pad moves the gold focus ring between buttons; Ⓐ presses the ringed one;
+    // Ⓑ backs out (decision 118).
     if (c.padUsed) yield { t: 'ringShow' };
     const uiUp = c.screen !== 'none' || c.settingsOpen || c.controlsOpen || c.leaving || c.levelUp || c.jokersOpen || c.mapOpen || c.logOpen || c.overview || c.tip || c.opening;
     if (uiUp && !this.uiWas && dirWas) this.carried = true;
@@ -156,7 +155,6 @@ export class InputRouter {
       // The ring's move tells whether it hit the layer's edge; Game then checks whether it's at the edge now.
       if (dirHit) yield { t: 'ringMove', dir: dirHit, closable: edgeClosable(c) };
       if (aDown && !aWas) yield { t: 'ringDown' };
-      if (!aDown && aWas) yield { t: 'ringUp' };
       if (hit('b') || (c.pad && !hacks && hit('lb'))) yield { t: 'back' };
       else if (hacks) { /* nothing else */ }
       else if (hit('select')) yield { t: c.settingsOpen ? 'closeSettings' : 'openSettings' };
