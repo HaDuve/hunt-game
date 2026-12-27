@@ -1,5 +1,9 @@
 // German translations, keyed by the English source text. Checked by mobile/test/i18n.test.ts.
 export const DE: Record<string, string> = {
+  "On the metro. The inspector has caught you.": "In der U-Bahn. Die Kontrolle hat dich erwischt.",
+  "On the metro. The inspector is in your carriage.": "In der U-Bahn. Die Kontrolle ist in deinem Wagen.",
+  "On the metro. The inspector is in the next carriage.": "In der U-Bahn. Die Kontrolle ist im nächsten Wagen.",
+  "On the metro. The inspector is far away.": "In der U-Bahn. Die Kontrolle ist weit weg.",
   "Breath": "Atem",
   "Day {0} of {1}": "Tag {0} von {1}",
   "Get a new outfit": "Du bekommst ein neues Outfit",

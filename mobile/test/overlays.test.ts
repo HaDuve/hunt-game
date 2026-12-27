@@ -6,6 +6,7 @@ vi.mock('react-native', async () => (await import('./rn-mock')).rn());
 vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reanimated());
 vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait());
+vi.mock('../src/ui/Carriage', async () => (await import('./rn-mock')).carriage());
 
 import { CINE, DEPLOY, Game, type Store } from '../src/game/game';
 import { LANE_MS, LANE_WAIT_MS, Lane } from '../src/game/lane';

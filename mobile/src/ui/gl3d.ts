@@ -78,17 +78,30 @@ const FIG_EVERY_MS = 30;
 /** Sun shadow map: 2048² cost a phone GPU 19–29 ms whenever it was redrawn (walls fading, the sun moving). */
 const SHADOW_MAP = 1024;
 
+/** expo-gl only knows UNPACK_FLIP_Y_WEBGL and UNPACK_ALIGNMENT and console.logs a warning for every other parameter.
+ *  Three.js sets two more on every texture upload, so drop them here: expo-gl ignores them anyway. */
+function quiet(gl: GL) {
+  const pixelStorei = gl.pixelStorei.bind(gl);
+  gl.pixelStorei = (pname: number, param: number | boolean) => {
+    if (pname === 0x9240 /* UNPACK_FLIP_Y_WEBGL */ || pname === 0x0cf5 /* UNPACK_ALIGNMENT */) pixelStorei(pname, param as number);
+  };
+}
+/** A plain Three.js renderer that fills a small expo-gl view of its own (the metro ride, Carriage.tsx). */
+export function rendererOn(gl: GL): import('three').WebGLRenderer {
+  quiet(gl); hostPeople();
+  const THREE = require('three') as typeof import('three'), width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
+  const canvas = { width, height, clientWidth: width, clientHeight: height, style: {}, addEventListener() {}, removeEventListener() {}, getContext: () => gl } as unknown as HTMLCanvasElement;
+  const r = new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, stencil: false });
+  r.setPixelRatio(1); r.setSize(width, height, false);
+  return r;
+}
+
 /**
  * Start the 3D world on an expo-gl context. `width` is the view's layout width: the world is drawn at the
  * drawing buffer's own scale, since expo-gl's buffer can't be resized. Throws when the device can't do it.
  */
 export function startNative3D(gl: GL, width: number, env: SkiaEnv): Running3D {
-  // expo-gl only knows UNPACK_FLIP_Y_WEBGL and UNPACK_ALIGNMENT and console.logs a warning for every other parameter.
-  // Three.js sets two more on every texture upload, so drop them here: expo-gl ignores them anyway.
-  const pixelStorei = gl.pixelStorei.bind(gl);
-  gl.pixelStorei = (pname: number, param: number | boolean) => {
-    if (pname === 0x9240 /* UNPACK_FLIP_Y_WEBGL */ || pname === 0x0cf5 /* UNPACK_ALIGNMENT */) pixelStorei(pname, param as number);
-  };
+  quiet(gl);
   // Three.js is only loaded when 3D is switched on.
   const THREE = require('three') as typeof import('three');
   const { Renderer3D, setHost3D } = require('../../../src/survival/render3d') as typeof import('../../../src/survival/render3d');
