@@ -1,7 +1,7 @@
 // Every readout on the console, named: what the HUD draws and the one card that explains it (HUD audit, problems 2, 4 and 14)
 // both read it from here, so they always say the same. Plain data, so a component re-renders only when a value changes.
 import { CITY } from '../../../src/survival/city';
-import { CLUES, MIN_PER_SEC, Need, SURVIVE_DAYS, checksOn, clock, dayOf, exitOpen, hour, inChase, lethalFor, outfitKnown } from '../../../src/survival/sim';
+import { CLUES, MIN_PER_SEC, Need, SURVIVE_DAYS, checksOn, clock, dayOf, doorIn, doorLead, doorWhen, exitAt, exitOpen, shardsNeeded, hour, inChase, lethalFor, outfitKnown } from '../../../src/survival/sim';
 import { N_, localize, t } from '../../../src/survival/i18n';
 import { JOKER_DEFS, JOKER_FX, type Joker, activeBuffs } from '../../../src/survival/jokers';
 import { partState } from '../../../src/survival/street';
@@ -63,15 +63,26 @@ export function needs(g: Game): NeedOut[] {
 export function place(s: Game['s']) {
   const id = s.travel ? s.travel.to : s.d, hr = hour(s.t);
   return {
-    sun: hr >= 21 || hr < 6 ? 'moon' : hr >= 18 ? 'dusk' : hr < 8 ? 'dawn' : 'sun', time: clock(s.t).split(' · ')[1], exit: exitOpen(s),
+    sun: hr >= 21 || hr < 6 ? 'moon' : hr >= 18 ? 'dusk' : hr < 8 ? 'dawn' : 'sun', time: clock(s.t).split(' · ')[1], exit: exitOpen(s) && !hasKey(s), // with the key the board says it
     day: dayOf(s.t) > SURVIVE_DAYS ? t('Day {0}', dayOf(s.t)) : t('Day {0} of {1}', dayOf(s.t), SURVIVE_DAYS), name: CITY[id].name,
-    card: { ...districtCard(id, { here: !s.travel, signal: s.clues.some((c) => c.known && c.d === s.d), exit: s.runner.clues >= CLUES && s.exit.d === s.d }) as Card, label: CITY[id].name } as Readout,
+    card: { ...districtCard(id, { here: !s.travel, signal: s.clues.some((c) => c.known && c.d === s.d), door: s.exit.d === s.d ? doorLead(s) : undefined }) as Card, label: CITY[id].name } as Readout,
   };
 }
 export const wanted = (s: Game['s']): Readout => ({
   icon: 'star', tone: T.danger, title: t('Wanted'), sub: t('{0} of 3 stars', s.wanted), label: t('Wanted level {0} of 3', s.wanted),
   text: t('How hard the corp is looking. Stars rise when hunters see you do something odd or chase you, and fade while nobody does.'),
 });
+export const hasKey = (s: Game['s']) => s.runner.clues >= shardsNeeded(s);
+/** The way out: how long until it opens, and what you know of where it is. Mint once you could just walk there. */
+export function door(s: Game['s']): Readout & { value: string } {
+  const lead = doorLead(s), name = CITY[s.exit.d].name, open = exitOpen(s), when = open ? t('Open now') : t('Opens in {0}', fmtLeft(doorIn(s)));
+  return {
+    icon: 'door', value: open ? t('OPEN') : fmtLeft(doorIn(s)), tone: lead === 'found' ? T.mint : T.amber, title: t('Backdoor'), sub: when, label: t('Backdoor: {0}', when),
+    text: lead === 'found' ? t('It is in {0} and opens at {1}. Be there with the whole key and walk through.', name, exitAt())
+      : lead === 'signal' ? t('It is somewhere in {0} and opens at {1}. Search the circle on the map until you see it.', name, exitAt())
+      : t('Your way out opens at {0}. Find it first: boards, chats and café gossip know more, and the whole key points to it.', exitAt()),
+  };
+}
 export const shards = (s: Game['s']): Readout => ({
   icon: 'shard', tone: T.cyan, title: t('Shards'), sub: t('{0} of {1} recovered', s.runner.clues, CLUES), label: t('{0} of {1} shards', s.runner.clues, CLUES),
   text: t('Find all {0} to open the backdoor out. Leads come from boards, chats and café gossip; a signal circle on the map narrows one down.', CLUES),
@@ -120,6 +131,6 @@ export function foot(g: Game) {
 /** Everything the console shows, in the order it shows it: the card behind a tap on it, and behind a button in the log. */
 export function allReadouts(g: Game): Readout[] {
   const s = g.s, f = foot(g);
-  return [outfit(s), ...needs(g), ping(s), wanted(s), shards(s), ...(f ? [...f.hacks, f.coverCard, f.level, f.breathCard] : [])]
+  return [outfit(s), ...needs(g), ping(s), wanted(s), shards(s), door(s), ...(f ? [...f.hacks, f.coverCard, f.level, f.breathCard] : [])]
     .map(({ icon, tone, title, sub, text, label }) => ({ icon, tone, title, sub, text, label }));
 }

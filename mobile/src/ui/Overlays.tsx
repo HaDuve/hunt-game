@@ -8,7 +8,7 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-
 import { CITY } from '../../../src/survival/city';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
-import { JOKER_INFO, dayOf, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, inkOn, rivalColour } from '../../../src/survival/sim';
+import { JOKER_INFO, dayOf, doorIn, doorLead, exitAt, exitOpen, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, inkOn, rivalColour } from '../../../src/survival/sim';
 import { type Game } from '../game/game';
 import { JOKER_DEFS, JOKER_GROUPS, type Joker } from '../../../src/survival/jokers';
 import { RARITY } from '../../../src/survival/rpg';
@@ -16,7 +16,7 @@ import { RARITY } from '../../../src/survival/rpg';
 const HACK_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
 import { GPS } from '../../../src/survival/render';
 import { pinOnPlan } from '../../../src/survival/gpsPin';
-import { fmtLeft } from '../game/timeLeft';
+import { fmtLeft, fmtTrip } from '../game/timeLeft';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, nav, Press } from './focus';
 import { MarkPill, viewOf } from './Mark';
@@ -32,6 +32,7 @@ import { CityArt, DistrictLabel, YOU_GLOW, YouGlow, YouHere, mapCentre, metroPat
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { cityFrame, exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots } from './MapHotspots';
+import { escapePlan } from '../../../src/survival/escapePlan';
 import { t, untranslate } from '../../../src/survival/i18n';
 import { toastCue } from '../game/cues';
 import { contactsOf, dayGoals } from '../game/dayGoal';
@@ -164,6 +165,39 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
 }
 const H4 = ({ children, flush }: { children: string; flush?: boolean }) => <Section flush={flush}>{children}</Section>;
 
+/** One thing to do, ticked off once it is done. `note`: a quiet word after it. */
+const Tick = ({ text, done, note }: { text: string; done: boolean; note?: string }) => (
+  <View accessible accessibilityLabel={done ? t('{0}, done', text) : text} style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
+    <View style={{ width: u(20), height: u(20), borderRadius: u(6), borderWidth: 2, borderColor: done ? T.mint : T.ink2, alignItems: 'center', justifyContent: 'center' }}>{done ? <Icon e="check" size="sm" color={T.mint} weight={2.6} /> : null}</View>
+    <Text style={font('lg', '700', { flex: 1, color: done ? T.muted : T.ink, textDecorationLine: done ? 'line-through' : 'none' })}>{text}{note ? <Text style={font('md', '600', { color: T.muted })}>{`  ${note}`}</Text> : null}</Text>
+  </View>
+);
+/** The way out: the hours until the backdoor opens lead, then what is still missing, then how long the walk there takes. */
+type PlanView = ReturnType<typeof escapePlan> & { when: string; pinned: boolean };
+function Plan({ p, first }: { p: PlanView; first: boolean }) {
+  const g = useGameObj();
+  return (
+    <View style={{ gap: u(8) }}>
+      <Section flush={first}>{t('Escape plan')}</Section>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
+        <Icon e="door" size="xl" color={T.mint} />
+        <Text style={word('xl', '800', { color: T.mint })}>{p.when}</Text>
+        {p.open ? null : <Text style={font('md', '600', { color: T.ink2, flexShrink: 1 })}>{exitAt()}</Text>}
+      </View>
+      {p.steps.map((x) => <Tick key={x.id} text={x.text} done={x.done} note={x.extra && !x.done ? t('optional') : undefined} />)}
+      {p.go ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
+          <Icon e="walk" size="md" color={T.ink2} />
+          <View style={{ flex: 1 }}>
+            {p.leave ? <Text style={font('lg', '700', { color: T.ink })}>{t('Leave by {0}', p.leave)}</Text> : null}
+            <Text style={font('md', '600', { color: T.ink2 })}>{t('{0} on foot', fmtTrip(p.way!))}</Text>
+          </View>
+          {p.pinned ? null : <Btn icon="pin" sound="none" onPress={() => g.pinDoor()}>{t('Set waypoint')}</Btn>}
+        </View>
+      ) : null}
+    </View>
+  );
+}
 /** What the run is about right now (overlay audit, 8): today's goals, the crew's jobs, the people you can count on and the
  *  last things that happened. Behind the clipboard in the dock. */
 const LAST_LINES = 5;
@@ -173,7 +207,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
     if (!x.logOpen || x.logView !== 'log') return null;
     const s = x.s, street = !!s.setup.street;
     return {
-      goals: street ? [] : dayGoals(dayOf(s.t), s), contacts: street ? [] : contactsOf(s), bare: street,
+      goals: street ? [] : dayGoals(dayOf(s.t), s).filter((q) => !q.plan), plan: street ? null : { ...escapePlan(s), when: exitOpen(s) ? t('Open now') : t('Opens in {0}', fmtLeft(doorIn(s))), pinned: x.gpsPin?.d === s.exit.d }, contacts: street ? [] : contactsOf(s), bare: street,
       // Only what happened: what people said was in their bubbles. A warning is red, as it was when it came.
       rows: s.toasts.filter((tm) => tm.text).slice(-LAST_LINES).reverse().map((tm) => { const c = toastCue(untranslate(tm.text)); return { time: clock(tm.t).split(' · ')[1], text: tm.text, bad: c?.tone === 'bad' && !!c.big }; }),
     };
@@ -186,12 +220,8 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
       <View style={[panel, { maxHeight: u(maxHeight * 0.92), overflow: 'hidden' }]}>
         <Head title={t('Today')} icon="log" paused right={<RoundX onPress={() => g.closeLog()} />} />
         <ScrollView style={{ paddingHorizontal: u(14), flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingBottom: u(12), gap: u(8) }}>
-          {l.goals.map((x) => (
-            <View key={x.text} accessible accessibilityLabel={x.done ? t('{0}, done', x.text) : x.text} style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
-              <View style={{ width: u(20), height: u(20), borderRadius: u(6), borderWidth: 2, borderColor: x.done ? T.mint : T.ink2, alignItems: 'center', justifyContent: 'center' }}>{x.done ? <Icon e="check" size="sm" color={T.mint} weight={2.6} /> : null}</View>
-              <Text style={font('lg', '700', { flex: 1, color: x.done ? T.muted : T.ink, textDecorationLine: x.done ? 'line-through' : 'none' })}>{x.text}</Text>
-            </View>
-          ))}
+          {l.goals.map((x) => <Tick key={x.text} text={x.text} done={x.done} />)}
+          {l.plan ? <Plan p={l.plan} first={!l.goals.length} /> : null}
           <Jobs />
           {l.contacts.length ? <>
             <Section>{t('Contacts')}</Section>
@@ -287,9 +317,12 @@ export const cityMapData = (x: Game) => {
       crew: (s.rivals ?? []).map((x) => ({ name: x.name, c: rivalColour(x), out: x.caught !== null })),
       // Each known signal's search area, in the district's plan (0..1 of its width and height).
       signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, x: Math.round(c.hint.x / CITY[c.d].grid.W * 400) / 400, y: Math.round(c.hint.y / CITY[c.d].grid.H * 400) / 400, r: Math.round(c.r / CITY[c.d].grid.W * 400) / 400 })),
+      // The backdoor: its search area until you have seen it, and how long until it opens.
+      door: doorLead(s) === 'lost' ? null : { d: s.exit.d, when: exitOpen(s) ? t('open now') : t('opens in {0}', fmtLeft(doorIn(s))), left: exitOpen(s) ? t('open now') : fmtLeft(doorIn(s)), key: s.runner.clues >= shardsNeeded(s),
+        area: doorLead(s) === 'signal' ? { x: Math.round(s.exit.hint!.x / CITY[s.exit.d].grid.W * 400) / 400, y: Math.round(s.exit.hint!.y / CITY[s.exit.d].grid.H * 400) / 400, r: Math.round(s.exit.r! / CITY[s.exit.d].grid.W * 400) / 400 } : null },
       // Where you're headed (decision 138): the same gold pin as on the street.
       goal: (() => { const e = tr ? null : gpsGoal(s); return e ? { d: s.d, icon: goalIcon(e), x: Math.round(e.at.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(e.at.y / CITY[s.d].grid.H * 200) / 200 } : null; })(),
-      nodes: CITY.map((c) => ({ friends: contactsOf(s).filter((k) => k.d === c.id).map((k) => k.name), id: c.id, icon: c.icon, name: c.name, exit: s.runner.clues >= shardsNeeded(s) && s.exit.d === c.id ? { x: s.exit.at.x, y: s.exit.at.y } : null, sub: c.hasSubway, van: c.hasVans, sig: s.clues.some((k) => k.known && k.d === c.id), seen: c.id === s.d ? huntersHere(s).length : undefined })),
+      nodes: CITY.map((c) => ({ friends: contactsOf(s).filter((k) => k.d === c.id).map((k) => k.name), id: c.id, icon: c.icon, name: c.name, exit: doorLead(s) === 'found' && s.exit.d === c.id ? { x: s.exit.at.x, y: s.exit.at.y } : null, sub: c.hasSubway, van: c.hasVans, sig: s.clues.some((k) => k.known && k.d === c.id), seen: c.id === s.d ? huntersHere(s).length : undefined })),
       // Your waypoint (pressing the map sets it).
       // Exactly where it was pressed (owner feedback: no rounding, no snapping to a street).
       pin: x.gpsPin ? { d: x.gpsPin.d, ...pinOnPlan(x.gpsPin) } : null,
@@ -328,7 +361,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
   return (
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={Math.max(Math.min(360, maxWidth), F.w + 16)}>
       <View style={[panel, { overflow: 'hidden' }]}>
-        <Head title={title} icon={titleIcon} note={tr ? t('{0} min', tr.eta) : undefined} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} />} />
+        <Head title={title} icon={titleIcon} note={tr ? t('{0} min', tr.eta) : m.door ? t('Backdoor · {0}', m.door.left) : undefined} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} />} />
         <View style={[{ alignSelf: 'center', width: u(F.w), height: u(F.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%">
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
@@ -338,14 +371,14 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
               return (
                 <G key={c.id} transform={`translate(${p.x},${p.y})`}>
                   <DistrictLabel id={c.id} W={W} H={H} tone={here ? T.mint : undefined} />
-                  {m.signals.filter((x) => x.d === c.id).map((x, i) => {
+                  {[...m.signals.map((x) => ({ ...x, e: 'shard', col: T.cyan })), ...(m.door?.area ? [{ ...m.door.area, d: m.door.d, e: 'door', col: T.mint }] : [])].filter((x) => x.d === c.id).map((x) => {
                     const w = planBox(c.id, W, H).w, h = planBox(c.id, W, H).h, R = Math.max(3, x.r * w);
                     const cx = (x.x - 0.5) * w, cy = (x.y - 0.5) * h;
                     return (
-                      <G key={i}>
-                        <Circle cx={cx} cy={cy} r={R} fill={T.cyan} fillOpacity={0.2} stroke={T.cyan} strokeWidth={1.8} strokeDasharray="3 2.5" />
-                        <Circle cx={cx} cy={cy} r={8} fill={T.cyan} stroke={T.void} strokeWidth={1.6} />
-                        <IconG e="shard" x={cx} y={cy} size={10} color={T.void} weight={2.2} />
+                      <G key={`${x.e}${cx},${cy}`}>
+                        <Circle cx={cx} cy={cy} r={R} fill={x.col} fillOpacity={0.2} stroke={x.col} strokeWidth={1.8} strokeDasharray="3 2.5" />
+                        <Circle cx={cx} cy={cy} r={8} fill={x.col} stroke={T.void} strokeWidth={1.6} />
+                        <IconG e={x.e} x={cx} y={cy} size={10} color={T.void} weight={2.2} />
                       </G>
                     );
                   })}
@@ -427,9 +460,9 @@ const crewTone = (c: string) => (hueGap(c, T.amber) < 60 ? DP.wood : c);
  *  then what makes it worth going. With no lead at all it says how to get one. */
 function PlaceStrip({ m, d, spot, pointed, onSet }: { m: CityMapData; d: number; spot: { d: number } | null; pointed: boolean; onSet: () => void }) {
   const g = useGameObj(), n = m.nodes[d], c = CITY[d], tone = readable(c.color);
-  const lost = !pointed && !m.tr && !m.nodes.some((x) => x.sig || x.exit);
+  const lost = !pointed && !m.tr && !m.door && !m.nodes.some((x) => x.sig);
   const facts: [string, string, string][] = [];
-  if (n.exit) facts.push(['door', t('The backdoor'), T.mint]);
+  if (m.door?.d === d) facts.push(['door', m.door.area ? t('Backdoor area · {0}', m.door.left) : t('Backdoor · {0}', m.door.left), T.mint]);
   if (n.sig) facts.push(['shard', t('Shard signal'), T.cyan]);
   if (n.seen !== undefined) facts.push(['eye', n.seen ? t('{0} hunter{1}', n.seen, n.seen === 1 ? '' : 's') : t('No hunters seen'), n.seen ? T.dangerSoft : T.ink2]);
   if (n.friends.length) facts.push(['smile', n.friends.join(', '), T.mint]);
@@ -448,7 +481,7 @@ function PlaceStrip({ m, d, spot, pointed, onSet }: { m: CityMapData; d: number;
           <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), flexShrink: i === facts.length - 1 ? 1 : 0 }}><Icon e={icon} size="sm" color={col} /><Text numberOfLines={1} style={font('sm', '700', { color: col, flexShrink: 1 })}>{text}</Text></View>
         ))}
       </View>
-      <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No shard lead yet. Chat with locals or read a notice board.') : c.edge}</Text>
+      <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No lead yet. Chat with locals or read a notice board.') : c.edge}</Text>
     </View>
   );
 }
@@ -480,7 +513,9 @@ export function cityMarks(m: CityMapData, W: number, H: number): MapMark[] {
   for (const c of m.nodes) {
     const p = mapCentre(c.id, W, H), sz = planBox(c.id, W, H);
     m.signals.filter((x) => x.d === c.id).forEach((x, i) => { const q = at(c.id, x.x, x.y); out.push({ key: `sg${c.id}-${i}`, ...q, r: Math.max(3, x.r * sz.w), label: t('Shard signal in {0}', c.name), card: MARK_CARD.signal(c.name), d: c.id, pad: true }); });
-    if (c.exit) { const q = exitOnPlan(c.id, c.exit, W, H); out.push({ key: `ex${c.id}`, x: p.x + q.x, y: p.y + q.y, r: 12, label: t('Backdoor in {0}', c.name), card: MARK_CARD.exit(c.name), d: c.id, pad: true }); }
+    if (c.exit) { const q = exitOnPlan(c.id, c.exit, W, H); out.push({ key: `ex${c.id}`, x: p.x + q.x, y: p.y + q.y, r: 12, label: t('Backdoor in {0}', c.name), card: MARK_CARD.exit(c.name, m.door!.when, m.door!.key), d: c.id, pad: true }); }
+    const area = m.door?.d === c.id ? m.door.area : null;
+    if (area) out.push({ key: `da${c.id}`, ...at(c.id, area.x, area.y), r: Math.max(3, area.r * sz.w), label: t('Backdoor area in {0}', c.name), card: MARK_CARD.area(c.name, m.door!.when), d: c.id, pad: true });
   }
   for (const x of m.rivals) { const q = at(x.d, x.x, x.y); out.push({ key: `rv${x.name}`, ...q, r: 9, label: t('{0}, last ping', x.name), card: MARK_CARD.rival(x.name, x.c), d: x.d, pad: true }); }
   if (m.goal) { const q = at(m.goal.d, m.goal.x, m.goal.y); out.push({ key: 'goal', ...q, r: 13, label: t('GPS goal'), card: MARK_CARD.goal(m.goal.icon), d: m.goal.d, pad: true }); }

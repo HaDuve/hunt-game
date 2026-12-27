@@ -19,6 +19,6 @@ describe('contact lore cards', () => {
     expect(contactHistory({ since: 2, help: { runs: 1 } })).toBe('On your side since run 2. No favours yet: ask for one.');
     expect(contactHistory({ since: 1, help: { runs: 1, food: 1 } })).toBe('On your side since run 1. 1 meal.');
     expect(contactHistory({ since: 1, help: { runs: 3, tips: 2, water: 1, couch: 2, lift: 1 } }))
-      .toBe('On your side since run 1, in 3 runs. 2 shard rumours, 1 bottle of water, 2 nights on their couch and 1 lift.');
+      .toBe('On your side since run 1, in 3 runs. 2 rumours, 1 bottle of water, 2 nights on their couch and 1 lift.');
   });
 });

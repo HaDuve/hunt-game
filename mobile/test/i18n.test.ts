@@ -84,11 +84,13 @@ function scan() {
     const file = relative(ROOT, f), code = readFileSync(f, 'utf8');
     const src = ts.createSourceFile(f, code, ts.ScriptTarget.Latest, true, f.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const at = (n: ts.Node) => src.getLineAndCharacterOfPosition(n.getStart()).line + 1;
+    let inTable = 0;
     const visit = (n: ts.Node): void => {
       if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n) || ts.isLiteralTypeNode(n)) return;
       if (ts.isCallExpression(n)) {
         const callee = n.expression.getText(src);
-        if (/^console\./.test(callee) || callee === 'localize') return; // localized tables are checked from the loaded values
+        if (/^console\./.test(callee)) return;
+        if (callee === 'localize') { inTable++; ts.forEachChild(n, visit); inTable--; return; } // its strings are checked from the loaded values, its t() calls here
         if ((callee === 't' || callee === 'N_') && n.arguments[0]) {
           const a = n.arguments[0];
           if (ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a)) { if (!keys.has(a.text)) keys.set(a.text, { file, line: at(a), text: a.text }); }
@@ -100,8 +102,8 @@ function scan() {
       let s: string | null = null, tpl = false;
       if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) s = n.text;
       else if (ts.isTemplateExpression(n)) { s = n.head.text + n.templateSpans.map((x, i) => `{${i}}${x.literal.text}`).join(''); tpl = true; }
-      else if (ts.isJsxText(n)) { const x = n.text.trim(); if (/[A-Za-z]{2,}/.test(x)) loose.push({ file, line: at(n), text: x }); return; }
-      if (s !== null && !NEVER_SHOWN.test(file) && !KEEP_FILE.test(file) && !KEEP.has(s) && prose(s, tpl)) {
+      else if (ts.isJsxText(n)) { const x = n.text.trim(); if (/[A-Za-z]{2,}/.test(x) && !inTable) loose.push({ file, line: at(n), text: x }); return; }
+      if (s !== null && !inTable && !NEVER_SHOWN.test(file) && !KEEP_FILE.test(file) && !KEEP.has(s) && prose(s, tpl)) {
         const p = n.parent;
         const key = (ts.isPropertyAssignment(p) && p.name === n) || (ts.isElementAccessExpression(p) && p.argumentExpression === n);
         const listName = NAMES.test(s) && ts.isArrayLiteralExpression(p) && p.elements.length > 6; // a list of names

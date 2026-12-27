@@ -10,7 +10,7 @@ import { hasSet } from './rpg';
 import { bare } from './street';
 import {
   type Action, CALL, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canTrade, chatChance, crimeWitness, cupComing,
-  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, placeAt, roomCell, roomIn, shareChance, whoIs,
+  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, canTrail, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, placeAt, roomCell, roomIn, shareChance, whoIs,
   queue, shareable, spotsNear, waiterAt,
 } from './sim';
 import { type Pos, cellOf, dist } from './world';
@@ -102,7 +102,7 @@ export function markOf(s: SimState, x: Thing): Mark | null {
 /** What talking on with them may bring, in the words of the street: a consequence, never a number. */
 function mayBring(s: SimState, n: Npc): string {
   const h = n.loyal ? 3 : Math.min(3, Math.max(0, n.affinity)), to = Math.min(3, h + heartsWon(s)), night = hour(s.t) >= 20 || hour(s.t) < 6;
-  if (h === 3) return mayGossip(s, n) ? t('May know of a shard') : hunterSeen(s, n) ? t('May spot a hunter') : t('Told you everything');
+  if (h === 3) return mayGossip(s, n) ? t('May have a lead') : hunterSeen(s, n) ? t('May spot a hunter') : t('Told you everything');
   if (to === 3) return t('Lies to hunters for you');
   if (to === 1) return chatChance(s, n) < 0.6 ? t('Might share lunch') : t('Will share lunch');
   if (!n.staff && (n.bigAt ?? 0) <= s.t && night && n.stock.couch > 0) return t('May offer a couch');
@@ -238,8 +238,8 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     const j = mine.find((q) => q.verb === 'jack');
     if (!j || !s.rpg || (j.wait && !running && !done.includes('jack'))) return;
     const at = (dest: number): Action => ({ kind: 'spot', at: j.at, spot: j.spot, verb: 'jack', dest, piece: j.piece });
-    out.push(step('jack', 'terminal', t('Jack in'), t('Maybe learn where a shard is'), crimeLoss(s), 'crime', at(1), { big: true }),
-      step('stay', 'terminal', t('Stay in'), t('Get loot'), crimeLoss(s), 'crime', at(2)), step('finish', 'terminal', t('Finish'), jackPings(s) ? t('Get full XP') : t('Get full XP, no trace'), finishLoss(s), 'crime', at(3), { big: true }));
+    out.push(step('jack', 'terminal', t('Jack in'), t('Maybe find a lead'), crimeLoss(s), 'crime', at(1), { big: true }),
+      step('stay', 'terminal', t('Stay in'), t('Get loot'), crimeLoss(s), 'crime', at(2)), step('finish', 'terminal', t('Finish'), canTrail(s) ? t('Leave the corp a false trail') : jackPings(s) ? t('Get full XP') : t('Get full XP, no trace'), finishLoss(s), 'crime', at(3), { big: true }));
   };
   // A closed place (decision 223): only its lock. With hunters on your heels it only says so.
   const c = ROOM_SPOTS.has(x.spot) ? mine.find((q) => q.verb === 'picklock') : null;
@@ -297,7 +297,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       rest('sit', 'sit', 'bench', t('Sit'));
       doze('nap'); break;
     case 'library':
-      add(o('news'), (a) => step('papers', 'news', t('Papers'), t('Learn where a shard is'), '', 'cover', a), noticesLeft(s, true, x.p));
+      add(o('news'), (a) => step('papers', 'news', t('Papers'), t('Find a lead'), '', 'cover', a), noticesLeft(s, true, x.p));
       crowd();
       add(o('sit'), (a) => step('read', 'book', t('Read'), t('Blend in and rest'), '', 'cover', a, { runs: true, preview: fills(s, 'energy', 8) }));
       doze('nap');
@@ -314,7 +314,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       jack();
       break;
     }
-    case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Learn where a shard is'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
+    case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Find a lead'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', oddLoss(s), 'odd', a), !outfitGood(s)); break;
     case 'bags': add(o('take'), stealStep(s), !outfitGood(s)); break;
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;

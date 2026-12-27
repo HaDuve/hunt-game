@@ -304,7 +304,7 @@ export const INTRO_SHOTS: IntroBeat[] = localize([
     { who: 'corp', at: 200, to: 2100, text: 'Then make it true. Get all four.' },
     { who: 'sub', at: 2600, to: 6000, text: 'So you wait for daylight, and a crowd to vanish into.' } ] },
   { id: 'plan', ms: 5400, link: 'therefore', lines: [
-    { who: 'sub', at: 400, to: 5200, text: `${CLUES} key shards open the way out. Stay free until ${exitAt()}.` } ] },
+    { who: 'sub', at: 400, to: 5200, text: `Find ${CLUES} key shards and the hidden backdoor. It opens at ${exitAt()}.` } ] },
 ]);
 /** The intro's words on the screen: the hack, the forecast, their money gone, and then the way out closing. */
 export const INTRO_NEWS: Record<'hack' | 'arrest' | 'broke' | 'lock', [string, string]> = localize({ hack: ['EVIDENCE', 'FOUND'], arrest: ['4 HACKERS WILL BE', 'ARRESTED TONIGHT'], broke: ['ALL ACCOUNTS', 'FROZEN'], lock: ['WHOLE CITY', 'LOCKED DOWN'] });
@@ -413,7 +413,7 @@ const STAGE_HOUR_ = 23.8;
 
 // ---------- outro: the case file ----------
 const ICON: Record<LogEntry['kind'], string> = {
-  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '💽', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁', rumour: '📶', rival: '🕶️',
+  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '💽', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁', rumour: '📶', rival: '🕶️', door: '🚪',
 };
 const time = (tm: number) => `${String(hour(tm)).padStart(2, '0')}:${String(Math.floor(tm % 60)).padStart(2, '0')}`;
 const where = (e: LogEntry) => CITY[e.d]?.name ?? '';

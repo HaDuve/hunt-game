@@ -17,6 +17,8 @@ import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implan
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
 import { RUN_STYLES, runStyle, wantsSprint } from './stamina';
+import { doorSpots } from './door';
+import { fmtLeft } from './timeLeft';
 import { ROOF, islandAt, nearestLadder, roofFov, roofsOf, storeysAt } from './roofs';
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } from './fixer';
@@ -448,7 +450,7 @@ export type Onboard = {
   driver?: number; driverFrom?: Pos; driverDoor?: Pos;
 };
 /** The run's case file: what happened, for the outro debrief. */
-export type LogKind = 'spotted' | 'escaped' | 'ping' | 'called' | 'questioned' | 'tracked' | 'clue' | 'joker' | 'move' | 'couch' | 'empty' | 'end' | 'rumour' | 'rival';
+export type LogKind = 'spotted' | 'escaped' | 'ping' | 'called' | 'questioned' | 'tracked' | 'clue' | 'joker' | 'move' | 'couch' | 'empty' | 'end' | 'rumour' | 'rival' | 'door';
 export type Clue = { d: number; at: Pos; hint: Pos; r: number; known: boolean };
 export type LogEntry = { t: number; d: number; kind: LogKind; text: string; why?: string[]; lead?: string; near?: number; mins?: number; doing?: string; scene?: CatchScene; grade?: number };
 /** How the run ended, for the debrief's verdict (decision 76). */
@@ -599,7 +601,10 @@ export type SimState = {
   lastCall: Record<number, number>;
   /** When a local last reacted out loud to you (bubbles only). */
   reactAt?: number;
-  exit: { d: number; at: Pos };
+  /** The backdoor: where it is, and what you know of it (`doorLead`). `hint`, `r`: the search area, drawn once `known`; `found`:
+   *  you have seen the door itself. `trail`: the district your false trail leads the lockdown to. `called`: the last countdown
+   *  said out loud (hours). Runs saved before you had to look for it, and the street test, have only `d` and `at`. */
+  exit: { d: number; at: Pos; hint?: Pos; r?: number; known?: boolean; found?: boolean; trail?: number; called?: number };
   travel: Travel | null;
   leads: Lead[];
   /** A mob hunt in district `d` (decision 95): who came over, and when they split up again. */
@@ -631,6 +636,17 @@ export const shardsNeeded = (s: SimState) => s.setup.shards ?? CLUES;
 export const exitOpen = (s: SimState) => s.t >= (s.setup.exitFrom ?? START + SURVIVE_DAYS * DAY);
 /** When the exit opens, as players read it (in the current language). */
 export const exitAt = () => t('08:00 on day {0}', SURVIVE_DAYS + 1);
+/** Game minutes until the backdoor opens (0 once it has). */
+export const doorIn = (s: SimState) => Math.max(0, (s.setup.exitFrom ?? START + SURVIVE_DAYS * DAY) - s.t);
+/** What the door does, for the end of a sentence: "opens in 20h", "is open now". */
+export const doorWhen = (s: SimState) => (exitOpen(s) ? t('is open now') : t('opens in {0}', fmtLeft(doorIn(s))));
+/** What you know of the backdoor: nothing yet, the area to search, or the door itself. */
+export type DoorLead = 'lost' | 'signal' | 'found';
+export const doorLead = (s: SimState): DoorLead =>
+  s.exit.found || (!s.exit.hint && s.runner.clues >= shardsNeeded(s)) ? 'found' : s.exit.known ? 'signal' : 'lost';
+/** Looking for the backdoor. `seen`: you find it once you stand this close (tiles) with a clear line to it. `call`: the hours
+ *  before it opens at which the game says so. */
+export const DOOR_HUNT = { seen: 24, call: [12, 3, 1] } as const;
 
 // ---------- peeking out of a dumpster (decision 173) ----------
 /** The four edges of a dumpster: 0 east (+x), 1 south (+y), 2 west (-x), 3 north (-y). */
@@ -1034,8 +1050,9 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.hackFx = {};
   s.torchNight = -1; s.callWarn = null; s.lastCall = {};
   const ed = pick(s, CITY.map((c) => c.id));
-  const eg = CITY[ed].grid;
-  s.exit = { d: ed, at: pick(s, [eg.nearestWalkable({ x: IN + 4, y: IN + 4 }), eg.nearestWalkable({ x: eg.W - IN - 4, y: IN + 4 }), eg.nearestWalkable({ x: IN + 4, y: eg.H - IN - 4 }), eg.nearestWalkable({ x: eg.W - IN - 4, y: eg.H - IN - 4 })]) };
+  // The backdoor hides like a shard: any free house wall, never in sight of where you start, and nobody tells you where.
+  const at = pick(s, doorSpots(CITY[ed]).filter((p) => ed !== st || dist(p, s.runner.pos) > 50));
+  s.exit = { d: ed, at, ...doorHint(s, at), known: false, found: false };
   s.wanted = 0;
   s.calmSince = s.t;
   s.travel = null;
@@ -1053,6 +1070,11 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   pickElite(s);
   startLaundry(s);
   return s;
+}
+/** The search area round the backdoor, on dice of its own. */
+function doorHint(s: SimState, at: Pos): { hint: Pos; r: number } {
+  const k = rngOf((Math.imul(s.rng0, 0x85ebca6b) ^ 0xd00d) >>> 0), a = k() * Math.PI * 2, r = k() * CLUE_HINT * 0.7;
+  return { hint: { x: Math.round(at.x + Math.cos(a) * r), y: Math.round(at.y + Math.sin(a) * r) }, r: CLUE_HINT };
 }
 /** New Game+ (decision 151): after the story broke, the city picked sides. Fans start friendly; informants stay wary
  *  (🤨) for good, so they call on anything odd and turn hostile once you're wanted. Own dice: the run itself is unchanged. */
@@ -1684,40 +1706,57 @@ export const endTalk = (s: SimState, why?: string, say?: string) => {
   if (n && why) toast(s, why, n.pos, say ? { kind: 'npc', id: n.id } : undefined, say);
 };
 
+/** Something you heard: a shard's rough place, or the backdoor's. */
+export type Heard = { d: number; door?: boolean };
+/** The search area moves halfway to what it hides and shrinks to half its size. */
+function narrow(c: { at: Pos; hint?: Pos; r?: number }) {
+  const h = c.hint ?? c.at;
+  c.hint = { x: Math.round(c.at.x + (h.x - c.at.x) / 2), y: Math.round(c.at.y + (h.y - c.at.y) / 2) };
+  c.r = Math.max(MIN_HINT, (c.r ?? CLUE_HINT) / 2);
+}
+/** Is there a rough area for the backdoor in this district that still can get smaller? */
+const doorRough = (s: SimState) => doorLead(s) === 'signal' && s.exit.d === s.d && (s.exit.r ?? 0) > MIN_HINT;
 /** Notice board or library papers: narrow down a rumour here, or pick up a new one (once per board or paper rack). */
 function readNotices(s: SimState, papers: boolean, at: Pos) {
-      const here = s.clues.filter((c) => c.known && c.d === s.d && c.r > MIN_HINT);
-      for (const c of here) {
-        c.hint = { x: Math.round(c.at.x + (c.hint.x - c.at.x) / 2), y: Math.round(c.at.y + (c.hint.y - c.at.y) / 2) };
-        c.r = Math.max(MIN_HINT, c.r / 2);
-      }
-      if (here.length) { toast(s, papers ? t('📰 A story about odd interference on the radio narrows the 📶 signal down.') : t('📌 A crew tag scrawled on a flyer narrows the 📶 signal down.')); return; }
-      const k = `rumour@${useKey(s, papers ? 'news' : 'read', at)}`;
-      const c = s.used[k] ? null : hearRumour(s);
-      if (c) {
-        s.used[k] = 1;
-        toast(s, papers ? t('📰 A small item on radio interference: a 📶 shard signal {0}.', whereRumour(s, c)) : t('📌 A crew tag hidden in the flyers: a 📶 shard signal {0}.', whereRumour(s, c)));
-        return;
-      }
-      toast(s, rumoured(s, s.d) ? t('📌 Nothing new: you already know where to look here.') : papers ? t('📰 Nothing in the papers you don\'t already know.') : t('📌 Just flyers for lost cats.'));
-    }
-/** Is there anything left to read here: shards not on the map yet (each board and paper rack knows one), or a rough area
- *  in this district to narrow down? */
-export const noticesLeft = (s: SimState, papers: boolean, at: Pos) => s.clues.some((c) => c.known && c.d === s.d && c.r > MIN_HINT) || (s.clues.some((c) => !c.known) && !s.used[`rumour@${useKey(s, papers ? 'news' : 'read', at)}`]);
-/** A shard you didn't know about: its district and rough area go on the map. Null when you know of every shard. */
-export function hearRumour(s: SimState): Clue | null {
-  const left = s.clues.filter((c) => !c.known);
+  const here = s.clues.filter((c) => c.known && c.d === s.d && c.r > MIN_HINT), door = doorRough(s);
+  for (const c of here) narrow(c);
+  if (door) narrow(s.exit);
+  if (here.length) { toast(s, papers ? t('📰 A story about odd interference on the radio narrows the 📶 signal down.') : t('📌 A crew tag scrawled on a flyer narrows the 📶 signal down.')); return; }
+  if (door) { toast(s, papers ? t('📰 An old street plan narrows the 🚪 backdoor down.') : t('📌 An arrow scrawled on a flyer narrows the 🚪 backdoor down.')); return; }
+  const k = `rumour@${useKey(s, papers ? 'news' : 'read', at)}`;
+  const c = s.used[k] ? null : hearRumour(s);
+  if (c) {
+    s.used[k] = 1;
+    toast(s, c.door ? papers ? t('📰 A small item on a steel door nobody owns: the 🚪 backdoor is {0}.', whereRumour(s, c)) : t('📌 A crew tag shows a door: the 🚪 backdoor is {0}.', whereRumour(s, c))
+      : papers ? t('📰 A small item on radio interference: a 📶 shard signal {0}.', whereRumour(s, c)) : t('📌 A crew tag hidden in the flyers: a 📶 shard signal {0}.', whereRumour(s, c)));
+    return;
+  }
+  toast(s, rumoured(s, s.d) || (doorLead(s) === 'signal' && s.exit.d === s.d) ? t('📌 Nothing new: you already know where to look here.') : papers ? t('📰 Nothing in the papers you don\'t already know.') : t('📌 Just flyers for lost cats.'));
+}
+/** Is there anybody left to ask about: a shard or the backdoor you know nothing of. */
+export const leadsLeft = (s: SimState) => s.clues.some((c) => !c.known) || doorLead(s) === 'lost';
+/** Is there anything left to read here: a shard or the backdoor not on the map yet (each board and paper rack knows one), or
+ *  a rough area in this district to narrow down? */
+export const noticesLeft = (s: SimState, papers: boolean, at: Pos) => s.clues.some((c) => c.known && c.d === s.d && c.r > MIN_HINT) || doorRough(s) || (leadsLeft(s) && !s.used[`rumour@${useKey(s, papers ? 'news' : 'read', at)}`]);
+/** A shard or the backdoor, if you know nothing of it yet: its district and rough area go on the map. The first thing you
+ *  ever hear is about a shard. Null when there is nothing left to hear. */
+export function hearRumour(s: SimState): Heard | null {
+  const left: (Clue | null)[] = s.clues.filter((c) => !c.known), first = !s.runner.clues && !s.clues.some((c) => c.known);
+  if (doorLead(s) === 'lost' && (!first || !left.length)) left.push(null);
   if (!left.length) return null;
   const c = pick(s, left);
-  c.known = true;
-  note(s, 'rumour', t('Heard of a shard signal in {0}', CITY[c.d].name));
+  if (c) c.known = true; else s.exit.known = true;
+  const d = c ? c.d : s.exit.d;
+  note(s, 'rumour', c ? t('Heard of a shard signal in {0}', CITY[d].name) : t('Heard of the backdoor in {0}', CITY[d].name));
   earn(s, 'rumour'); bump(s, 'rumour');
-  return c;
+  return { d, door: !c };
 }
-const whereRumour = (s: SimState, c: Clue) => c.d === s.d ? t('right here in this district') : t('in {0} {1}', CITY[c.d].icon, CITY[c.d].name);
-const rumourLine = (s: SimState, c: Clue) => pick(s, c.d === s.d
-  ? [t('Radios round here keep crackling. Weird.'), t('My phone glitches on the next block over.'), t('Something round here jams the wifi.')]
-  : [t('The radios in {0} keep crackling.', CITY[c.d].name), t('Weird static over in {0} lately.', CITY[c.d].name), t('My cousin says phones die in {0}.', CITY[c.d].name)]);
+const whereRumour = (s: SimState, c: Heard) => c.d === s.d ? t('right here in this district') : t('in {0} {1}', CITY[c.d].icon, CITY[c.d].name);
+const rumourLine = (s: SimState, c: Heard) => c.door
+  ? c.d === s.d ? t('There is a steel door round here. Nobody knows whose.') : t('There is a steel door in {0}. Nobody knows whose.', CITY[c.d].name)
+  : pick(s, c.d === s.d
+    ? [t('Radios round here keep crackling. Weird.'), t('My phone glitches on the next block over.'), t('Something round here jams the wifi.')]
+    : [t('The radios in {0} keep crackling.', CITY[c.d].name), t('Weird static over in {0} lately.', CITY[c.d].name), t('My cousin says phones die in {0}.', CITY[c.d].name)]);
 /** What made you easier to spot right now, beyond what you were doing: whole sentences, for the debrief (none: they just got close). */
 function spottedWhy(s: SimState): string[] {
   const r = s.runner, w: string[] = [];
@@ -2529,7 +2568,9 @@ function finishInner(s: SimState, a: Action) {
         note(s, 'clue', t('Key shard {0}/{1} recovered', r.clues, shardsNeeded(s)));
         if (bare(s)) { toast(s, t('💾 You have it. The exit is open: walk out.')); return; }
         earn(s, 'shard'); loot(s, 1);
-        toast(s, r.clues >= CLUES ? t('💾 Key decrypted! The backdoor is in {0}. It opens at {1}.', CITY[s.exit.d].name, exitAt()) : t('💾 Key shard {0}/{1} recovered. Decrypting… {2}%', r.clues, CLUES, Math.round((r.clues / CLUES) * 100)));
+        // The whole key always points at the door: you never end up with nowhere to look.
+        if (r.clues >= CLUES && doorLead(s) !== 'found') { if (doorLead(s) === 'signal') narrow(s.exit); s.exit.known = true; }
+        toast(s, r.clues >= CLUES ? doorLead(s) === 'found' ? t('💾 Key decrypted! The backdoor in {0} {1}.', CITY[s.exit.d].name, doorWhen(s)) : t('💾 Key decrypted! The backdoor is somewhere in {0}. It {1}.', CITY[s.exit.d].name, doorWhen(s)) : t('💾 Key shard {0}/{1} recovered. Decrypting… {2}%', r.clues, CLUES, Math.round((r.clues / CLUES) * 100)));
         // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 184).
         // A full deck gets the offer too: the new hack replaces an old one, or you skip it (decision 215).
         const k = Math.pow(LUCK_STEP, luck(s)), first = drawJokers(JOKERS.filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
@@ -2539,7 +2580,7 @@ function finishInner(s: SimState, a: Action) {
     }
     if (a.verb === 'leave') {
       if (canEscape(s)) escape(s);
-      else toast(s, t('🚪 Sealed until {0}.', exitAt()));
+      else toast(s, t('🚪 Sealed until {0}.', exitAt())); // only the bot asks
     }
     if (a.verb === 'hop' && a.land) {
       const g = grid(s), land = g.nearestWalkable(a.land);
@@ -2743,7 +2784,7 @@ function tellHunter(s: SimState, n: Npc) {
   toast(s, t('👀 A friend saw a hunter to the {0}.', way), n.pos, { kind: 'npc', id: n.id }, pick(s, [t('Saw a hunter that way, to the {0}.', way), t('Careful. One of them went {0}.', way), t('See there? A hunter, {0} of here.', way)]));
 }
 /** They may still have a rumour for you. */
-export const mayGossip = (s: SimState, n: Npc) => !n.tipped && s.clues.some((q) => !q.known);
+export const mayGossip = (s: SimState, n: Npc) => !n.tipped && leadsLeft(s);
 /** One bubble of the chat you are in, with today's luck and risk. */
 function chatBubble(s: SimState) {
   const tk = s.talk!, n = s.npcs[tk.npc], m = mood(s, n), who = { kind: 'npc' as const, id: n.id }, icon = MOOD_ICON[m];
@@ -2787,7 +2828,7 @@ function chatBubble(s: SimState) {
   if (n.loyal && hunterSeen(s, n) && rand(s) < LOOKOUT.odds) { tellHunter(s, n); return; }
   // Small talk turns up gossip now and then: once per person, and a contact from an earlier run always has some.
   const c = mayGossip(s, n) && (n.contact || rand(s) < (n.affinity >= 2 ? RUMOUR.friend : RUMOUR.chat) * (1 + skill(s, 'gossip'))) ? hearRumour(s) : null;
-  if (c) { n.tipped = true; favour(n, 'tips'); toast(s, t('💬 A rumour: a 📶 shard signal {0}.', whereRumour(s, c)), n.pos, who, rumourLine(s, c)); }
+  if (c) { n.tipped = true; favour(n, 'tips'); toast(s, c.door ? t('💬 A rumour: the 🚪 backdoor is {0}.', whereRumour(s, c)) : t('💬 A rumour: a 📶 shard signal {0}.', whereRumour(s, c)), n.pos, who, rumourLine(s, c)); }
   else toast(s, was < 2 && n.affinity >= 2 ? t('{0} A friend.', icon) : '', n.pos, who, pick(s, [t('Ha, good one!'), t('Nice talking to you.'), t('Lovely day, huh?'), t('So, what brings you here?')]));
 }
 /** What this person could give you now: they have some left, and you could do with it. */
@@ -2978,10 +3019,10 @@ function runIdle(s: SimState) {
   if (!i.heard && ear && s.t - i.since >= RUMOUR.overhearAfter) {
     i.heard = true;
     const k = `overhear@${useKey(s, i.verb, i.at)}`, day = dayOf(s.t);
-    if (s.used[k] !== day && s.clues.some((c) => !c.known) && rand(s) < RUMOUR.overhear) {
+    if (s.used[k] !== day && leadsLeft(s) && rand(s) < RUMOUR.overhear) {
       s.used[k] = day;
       const c = hearRumour(s)!;
-      toast(s, `${ear} ${whereRumour(s, c)}.`);
+      toast(s, c.door ? t('👂 Two people talk about a steel door nobody owns: the 🚪 backdoor is {0}.', whereRumour(s, c)) : `${ear} ${whereRumour(s, c)}.`);
     }
   }
   const k = s.t - i.since;
@@ -3869,6 +3910,26 @@ function walkThrough(s: SimState) {
   r.queue = []; r.path = [];
   escape(s);
 }
+/** The backdoor as you play: you find it by seeing it up close, and the last hours are counted out loud. */
+function runDoor(s: SimState) {
+  const r = s.runner, e = s.exit;
+  // A run saved before the door had to be found: whoever had the key knew where it is, everybody else starts looking.
+  if (!e.hint) { const had = doorLead(s) === 'found'; Object.assign(e, doorHint(s, e.at), { known: had, found: had }); }
+  if (!e.found && e.d === s.d && !s.travel && !s.onboard && !r.hiding && !r.sleep && !onRoof(s) && dist(r.pos, e.at) <= DOOR_HUNT.seen && grid(s).lineOfSight(r.pos, e.at)) {
+    e.known = e.found = true;
+    note(s, 'door', t('Found the backdoor in {0}', CITY[e.d].name));
+    earn(s, 'door', e.at);
+    toast(s, t('🚪 You found the backdoor! It {0}.', doorWhen(s)), e.at);
+  }
+  const left = doorIn(s) / 60, call = DOOR_HUNT.call.find((h) => left <= h && left > h - 0.5 && (e.called ?? 99) > h);
+  if (call === undefined) return;
+  e.called = call;
+  const when = t('opens in {0}', `${call}h`), at = CITY[e.d].name;
+  toast(s, doorLead(s) === 'lost' ? t('🚪 The backdoor {0}. You still have to find it.', when) : t('🚪 The backdoor in {0} {1}.', at, when));
+}
+/** Could a jack-in here still lay a false trail (`exit.trail`)? You know the door, it is in another district, and the
+ *  lockdown has not begun. */
+export const canTrail = (s: SimState) => !!s.rpg && !s.rpg.lockdown && doorLead(s) === 'found' && s.exit.d !== s.d && s.exit.trail !== s.d;
 function walkOut(s: SimState) {
   const r = s.runner;
   if (s.escort || s.onboard || r.sleep || r.current || r.hiding || s.result) return;
@@ -3930,6 +3991,7 @@ export function tick(s: SimState, dt: number) {
   runRunner(s, dt);
   const r = s.runner, still = !r.path.length && !r.drive && !r.current;
   s.stillSince = still ? s.stillSince ?? s.t : undefined;
+  runDoor(s);
   walkThrough(s);
   if (s.result) return;
   if (!s.travel) walkOut(s);
@@ -4154,7 +4216,8 @@ export function useJoker(s: SimState, i: number) {
   }
   if (j === 'scan') {
     const c = s.clues.slice().sort((a, b) => (a.d === s.d ? 0 : 1) - (b.d === s.d ? 0 : 1) || dist(a.at, r.pos) - dist(b.at, r.pos))[0];
-    if (!c) { toast(s, t('📶 No shard signals left to trace.')); }
+    if (!c && doorLead(s) !== 'found') { Object.assign(s.exit, { hint: { ...s.exit.at }, r: 4, known: true }); toast(s, s.exit.d === s.d ? t('📶 No shards left, so it traced the 🚪 backdoor: it is close.') : t('📶 No shards left, so it traced the 🚪 backdoor: it is in {0}.', CITY[s.exit.d].name)); }
+    else if (!c) { toast(s, t('📶 No shard signals left to trace.')); }
     else { c.hint = { ...c.at }; c.r = 4; if (!c.known) { c.known = true; note(s, 'rumour', t('Traced a shard signal in {0}', CITY[c.d].name)); } toast(s, c.d === s.d ? t('📶 Signal locked: the dead drop is close.') : t('📶 Signal locked: a dead drop in {0}.', CITY[c.d].name)); }
     // The sweep also picks up hunters' radios for a while.
     s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal * jokerDayK(s, 'scan'));
@@ -4368,13 +4431,14 @@ function jackIn(s: SimState, at: Pos, step: number) {
   const rp = s.rpg;
   if (!rp) return;
   if (step === 1) {
-    const c = rpgRand(rp) < JACK.rumour && s.clues.some((q) => !q.known) ? hearRumour(s) : null;
-    toast(s, c ? t('📟 The box leaks a 📶 shard signal {0}.', c.d === s.d ? t('right here') : t('in {0}', CITY[c.d].name)) : t('📟 You are in. The good stuff sits deeper.'));
+    const c = rpgRand(rp) < JACK.rumour && leadsLeft(s) ? hearRumour(s) : null;
+    toast(s, c?.door ? t('📟 The box leaks a way out: the 🚪 backdoor is {0}.', whereRumour(s, c)) : c ? t('📟 The box leaks a 📶 shard signal {0}.', c.d === s.d ? t('right here') : t('in {0}', CITY[c.d].name)) : t('📟 You are in. The good stuff sits deeper.'));
     return;
   }
   if (step === 2) { loot(s, 1, at); return; }
   rp.stats.jacks++;
   earn(s, 'jack', at); bump(s, 'jack');
+  if (canTrail(s)) { s.exit.trail = s.d; note(s, 'joker', t('Left a false trail in {0}', CITY[s.d].name)); toast(s, t('🎭 False trail laid. When the backdoor opens, the corp searches {0}.', CITY[s.d].name)); }
   if (hasSet(s, 'tech', 4)) toast(s, t('📟 In and out. No trace on the line.'));
   else { s.ping.next = Math.min(s.ping.next, s.t + JACK.ping); s.ping.warned = true; toast(s, t('📟 The box trips an alarm. The ping comes right away: move.')); }
 }
@@ -4495,7 +4559,8 @@ function finishLift(s: SimState, id: number) {
 }
 
 // ---------- lockdown, dawns, the daily deal ----------
-/** The finale: when the backdoor opens the corp throws everything at its district and pings twice as often. */
+/** The finale: when the backdoor opens the corp sends hunters to its district, or to where your false trail leads, and pings
+ *  twice as often. */
 export const LOCKDOWN = { hunters: 2, ping: 120 };
 function runRewards(s: SimState, dt: number) {
   const rp = s.rpg;
@@ -4515,11 +4580,12 @@ function runRewards(s: SimState, dt: number) {
   if (!rp.lockdown && exitOpen(s)) {
     rp.lockdown = true; rp.picks++;
     let moved = 0;
+    const to = s.exit.trail ?? s.exit.d;
     for (let i = 0; i < LOCKDOWN.hunters; i++) {
-      const n = headcount(s), from = n.map((c, d) => (d === s.exit.d ? -1 : c)).reduce((best, c, d, a) => (c > a[best] ? d : best), 0);
-      if (from !== s.exit.d && n[from] > 1 && splitOne(s, from, s.exit.d)) moved++;
+      const n = headcount(s), from = n.map((c, d) => (d === to ? -1 : c)).reduce((best, c, d, a) => (c > a[best] ? d : best), 0);
+      if (from !== to && n[from] > 1 && splitOne(s, from, to)) moved++;
     }
     rfx(s, { kind: 'lockdown', v: moved });
-    toast(s, t('🚨 Lockdown. The corp pulls {0} hunter{1} to {2}.', moved || 'its', moved === 1 ? '' : 's', CITY[s.exit.d].name));
+    toast(s, to === s.exit.d ? t('🚨 Lockdown. The corp pulls {0} hunter{1} to {2}.', moved || 'its', moved === 1 ? '' : 's', CITY[to].name) : t('🚨 Lockdown. The corp falls for your false trail and searches {0}.', CITY[to].name));
   }
 }

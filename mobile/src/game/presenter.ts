@@ -10,7 +10,7 @@ import { toastCue } from './cues';
 import { sayParts, splitLead } from '../../../src/survival/icons';
 import { CITY } from '../../../src/survival/city';
 import { Pos, dist } from '../../../src/survival/world';
-import { Need, SimState, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
+import { Need, SimState, doorLead, doorWhen, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
 import { Lane, SPOT_QUIET_MS } from './lane';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
@@ -342,7 +342,7 @@ export class Presenter {
     if (day > o.day) this.dayPending = day;
     if (p.clues > o.clues) {
       const need = shardsNeeded(s);
-      this.beatCard('clue', t('Key shard'), p.clues >= need ? t('KEY DECRYPTED') : t('SHARD RECOVERED'), p.clues >= need ? t('Backdoor: {0} {1}', CITY[s.exit.d].icon, CITY[s.exit.d].name) : '', undefined, p.clues >= need ? undefined : { n: p.clues, of: need }, p.clues >= need);
+      this.beatCard('clue', t('Key shard'), p.clues >= need ? t('KEY DECRYPTED') : t('SHARD RECOVERED'), p.clues >= need ? doorLead(s) === 'found' ? t('The backdoor {0}', doorWhen(s)) : t('Backdoor somewhere in {0}, {1}', CITY[s.exit.d].name, doorWhen(s)) : '', undefined, p.clues >= need ? undefined : { n: p.clues, of: need }, p.clues >= need);
       this.pulseFx('data'); this.snd.chime(p.clues >= need ? [523, 659, 784, 1047, 1319] : undefined); this.snd.buzz(50);
       this.hitStopUntil = now + HIT_STOP_MS; this.snd.boom(0.6);
     }
@@ -358,6 +358,7 @@ export class Presenter {
         this.beatCard('rival', t('Another hacker down'), t('{0} CAUGHT', e.text.split(' ')[0].toUpperCase()), left ? t('{0} still out there · fewer to split the hunt', left) : t('You are the last one they hunt'));
         this.snd.boom(0.4); this.snd.buzz([40, 30, 40]);
       }
+      if (e.kind === 'door') { this.beatCard('clue', t('Your way out'), t('BACKDOOR FOUND'), t('It {0}', doorWhen(s)), undefined, undefined, true); this.pulseFx('good'); this.snd.chime([392, 523, 659, 784]); this.snd.boom(0.5); this.snd.buzz(50); }
       if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('hack'); }
     }
     this.rewards(now);
@@ -427,7 +428,7 @@ export class Presenter {
     if (e.kind === 'coverLost' && (e.v ?? 1) >= 3) { this.popAt(e, t('COVER LOST'), 'bad'); this.snd.sfx('locked'); }
     if (e.kind === 'contract') { this.rewardLine(`✅ ${e.text}`, t('JOB DONE')); this.snd.chime([784, 988, 1175]); this.snd.buzz([15, 30, 15]); }
     if (e.kind === 'set') { this.rewardLine(e.text ?? '', t('SET ×{0}', e.v ?? 2)); this.snd.chime([523, 784, 1047]); }
-    if (e.kind === 'lockdown') { this.beatCard('wanted', t('The backdoor is open'), t('LOCKDOWN'), t('Every hunter is coming'), undefined, undefined, true); this.snd.alarm(); this.snd.slam(); this.pulseFx('spot'); this.snd.buzz([80, 40, 80, 40, 120]); }
+    if (e.kind === 'lockdown') { this.beatCard('wanted', t('The backdoor is open'), t('LOCKDOWN'), this.host.s.exit.trail === undefined ? t('Hunters are sent to {0}', CITY[this.host.s.exit.d].name) : t('They search {0}: your false trail works', CITY[this.host.s.exit.trail].name), undefined, undefined, true); this.snd.alarm(); this.snd.slam(); this.pulseFx('spot'); this.snd.buzz([80, 40, 80, 40, 120]); }
     this.host.emit();
   }
 }

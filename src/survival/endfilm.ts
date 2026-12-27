@@ -3,9 +3,10 @@
 // the run is over and saved, so nothing here changes the sim. Everybody is moved from where the sim left them, by the clock.
 import { CATCH } from './catch';
 import { ease } from './pose';
+import { type Backdoor, backdoor, ladderOn } from './door';
 import { roofsOf, storeysAt } from './roofs';
 import { type SimState, canEscape, grid, huntersHere, traversal } from './sim';
-import { type Pos, SCALE, cellOf, dist } from './world';
+import { type Pos, SCALE, dist } from './world';
 import { CITY } from './city';
 
 /** Milliseconds from the end of the run. `act`: the freeze is over, everybody moves. `placed`: they stand where they belong.
@@ -13,10 +14,9 @@ import { CITY } from './city';
 export const FILM = { act: CATCH.freeze, placed: 850, through: 1350, shut: CATCH.freeze + CATCH.grade + CATCH.lock - 50, word: CATCH.freeze + CATCH.grade + CATCH.lock } as const;
 /** Facing the camera, as a body's yaw. */
 export const TO_CAMERA = Math.PI / 4;
-/** The backdoor: the middle of its threshold on the wall (cells) and which way it opens (east or south, the two sides you see). */
-export type Backdoor = { x: number; y: number; nx: 0 | 1; ny: 0 | 1; /** No house stands there: it comes with a shed of its own. */ shed?: boolean };
 /** Half the opening's width and its height, in cells and world units. */
 export const DOOR = { half: 0.23, h: 0.84 } as const;
+export { backdoor, type Backdoor };
 type Move = { from: Pos; to: Pos; yaw: number };
 export type Film = {
   kind: 'caught' | 'win';
@@ -32,22 +32,12 @@ export type Film = {
 const Q = Math.SQRT1_2, RIGHT = { x: Q, y: -Q }, BACK = { x: -Q, y: -Q };
 const off = (p: Pos, side: number, back: number): Pos => ({ x: p.x + RIGHT.x * side + BACK.x * back, y: p.y + RIGHT.y * side + BACK.y * back });
 
-/** Which wall the backdoor of this district is in. The exit is on a corner of the outer streets, so there is a house to the
- *  west or north of it, or round the corner from both; where that corner is a lawn, the door has a shed of its own at its edge. */
-export function backdoor(rows: readonly string[], at: Pos, taken: (x: number, y: number, face: 'S' | 'E') => boolean = () => false): Backdoor {
-  const c = cellOf(at), wall = (x: number, y: number) => rows[y]?.[x] === '#';
-  const spots: [number, number, 'S' | 'E'][] = [[c.x - 1, c.y, 'E'], [c.x, c.y - 1, 'S'], [c.x - 1, c.y - 1, 'S'], [c.x - 1, c.y - 1, 'E']];
-  const open = spots.filter(([x, y, f]) => wall(x, y) && !wall(f === 'E' ? x + 1 : x, f === 'S' ? y + 1 : y));
-  const [x, y, f] = open.find((q) => !taken(...q)) ?? open[0] ?? [c.x - 1, c.y - 1, 'S'];
-  if (!wall(x, y)) return { x: x + 0.5, y: y + 1, nx: 0, ny: 1, shed: true };
-  return f === 'E' ? { x: x + 1, y: y + 0.5, nx: 1, ny: 0 } : { x: x + 0.5, y: y + 1, nx: 0, ny: 1 };
-}
 const doors = new Map<string, { at: Pos; grid: unknown; door: Backdoor }>();
 /** This run's backdoor, whatever district you are in. */
 export function backdoorOf(s: SimState): Backdoor {
   const g = CITY[s.exit.d].grid, key = `${s.exit.d}`, had = doors.get(key);
   if (had && had.grid === g && had.at.x === s.exit.at.x && had.at.y === s.exit.at.y) return had.door;
-  const R = roofsOf(CITY[s.exit.d]), door = backdoor(g.rows, s.exit.at, (x, y, f) => R.ladders.some((l) => l.cell.x === x && l.cell.y === y && l.face === f));
+  const door = backdoor(g.rows, s.exit.at, ladderOn(CITY[s.exit.d]));
   doors.set(key, { at: { ...s.exit.at }, grid: g, door });
   return door;
 }

@@ -84,7 +84,7 @@ export const SKILLS: Record<SkillKey, SkillDef> = localize({
   grip: { icon: '🦎', name: SKILL_NAME.grip, tag: 'runner', per: 0.12, cap: 0.48, text: (v) => t('Climbs are {0} quicker', pct(v)) },
   grit: { icon: '🩸', name: SKILL_NAME.grit, tag: 'runner', per: 0.25, cap: 1, text: (v) => t('Running on empty, you hold out {0} longer before you collapse', pct(v)) },
   charm: { icon: '😎', name: SKILL_NAME.charm, tag: 'talker', per: 0.08, cap: 0.32, text: (v) => t('Chats land {0} more often', pct(v)) },
-  gossip: { icon: '👂', name: SKILL_NAME.gossip, tag: 'talker', per: 0.4, cap: 1.6, text: (v) => t('Shard rumours {0} more likely', pct(v)) },
+  gossip: { icon: '👂', name: SKILL_NAME.gossip, tag: 'talker', per: 0.4, cap: 1.6, text: (v) => t('Rumours {0} more likely', pct(v)) },
   quick: { icon: '🎭', name: SKILL_NAME.quick, tag: 'talker', per: 0.15, cap: 0.6, text: (v) => t('Odd behaviour is forgotten {0} sooner', pct(v)) },
   warm: { icon: '🫶', name: SKILL_NAME.warm, tag: 'talker', per: 0.5, cap: 2, text: (v) => t('+{0} patience in every chat', num(v)) },
   luck: { icon: '🍀', name: SKILL_NAME.luck, tag: 'tech', per: 1, cap: 5, text: (v) => t('+{0} Luck', num(v)) },
@@ -154,7 +154,7 @@ export const CONTRACTS: Record<ContractKey, { icon: string; need: number[]; text
   lose: { icon: '💨', need: [1, 1, 2], text: (n) => (n === 1 ? t('Lose a chase') : t('Lose {0} chases', n)) },
   jack: { icon: '📟', need: [1, 1, 2], text: (n) => (n === 1 ? t('Jack in at a terminal') : t('Jack in {0} times', n)) },
   cover: { icon: '🎭', need: [3, 4, 5], text: (n) => t('Hold cover ×{0}', n) },
-  rumour: { icon: '📶', need: [1, 1, 2], text: (n) => (n === 1 ? t('Hear a shard rumour') : t('Hear {0} shard rumours', n)) },
+  rumour: { icon: '📶', need: [1, 1, 2], text: (n) => (n === 1 ? t('Hear a rumour') : t('Hear {0} rumours', n)) },
 };
 export type Contract = { key: ContractKey; need: number; have: number; done: boolean };
 
@@ -192,7 +192,7 @@ export type Rpg = {
 /** XP each deed pays (owner QA, Dec 2026: "levelups are roughly happening every 30 seconds", risky and cool things pay
  *  more than mundane and easy ones). Mundane deeds (`MUNDANE`) pay little and wear off when repeated; risky ones
  *  (`RISKY`, plus close calls and chase grades) pay most, and only they ride the cover streak. */
-export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, shard: 180, dawn: 70, jack: 100, contract: 45, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120, arcade: 15 };
+export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, door: 90, shard: 180, dawn: 70, jack: 100, contract: 45, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120, arcade: 15 };
 export type XpSrc = keyof typeof XP | 'close' | 'grade' | 'datatape';
 export const MUNDANE: readonly XpSrc[] = ['chat', 'friend', 'loyal', 'look', 'vault', 'deal', 'rumour'];
 export const RISKY: readonly XpSrc[] = ['close', 'grade', 'jack', 'lift', 'shard'];

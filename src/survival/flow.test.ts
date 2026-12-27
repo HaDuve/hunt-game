@@ -252,10 +252,10 @@ describe('a chat keeps its mark (decision 218)', () => {
 
   it('a loyal friend with no rumour left is not worth staying for', () => {
     const s = calm(4), { n, x } = person(s);
-    n.affinity = 3; n.loyal = true; talkTo(s, n.id, 99);
+    n.affinity = 3; n.loyal = true; s.exit.known = true; talkTo(s, n.id, 99);
     expect(chatNow(s, x)).toMatchObject({ hearts: 3, spent: true, risk: '' });
     n.tipped = false; s.clues[0].known = false;
-    expect(chatNow(s, x)).toMatchObject({ spent: false, next: 'May know of a shard' });
+    expect(chatNow(s, x)).toMatchObject({ spent: false, next: 'May have a lead' });
   });
 
   it('never puts a number in what a chat may bring or cost, whoever they are (decision 219)', () => {

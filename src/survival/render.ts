@@ -37,7 +37,7 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, type Onboard } from './sim';
+import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, MIN_PER_SEC, breathMax, sprinting, type Onboard } from './sim';
 import { glide, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -48,6 +48,7 @@ import { PAL, dollhouse } from './dollhouse/look';
 import { kerbs, paintGround } from './dollhouse/ground';
 import type { Extras, Fowl, Person, Van } from './dollhouse/actors';
 import * as float from './dollhouse/bubbles';
+import { fmtLeft } from './timeLeft';
 import type { Town } from './dollhouse/town';
 import { hackToys } from './dollhouse/hacks';
 import * as sig from './dollhouse/signals';
@@ -1240,6 +1241,9 @@ function plumbob(ctx: CanvasRenderingContext2D, x: number, y: number, size: numb
   ctx.beginPath(); ctx.moveTo(0, -size); ctx.lineTo(w * (spin > 0 ? 1 : -1), -size * 0.15); ctx.lineTo(0, -size * 0.15); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
+/** The way out's own colour, on the street, the map and the console. */
+export const DOOR_COL = '#3ddc84';
+const tint = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a.toFixed(3)})`; };
 /** The world's fixed signs and badges, as glyph names. */
 export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', exitOpen: 'door', exitShut: 'lock', lift: 'car', reveal: 'ping', revealed: 'shield', chase: 'bang', look: 'ask', clue: 'signal', rival: 'walk', call: 'phone', contact: 'star', fixer: 'chat', card: 'shard', nemesis: 'skull', boss: 'crown', elite: 'rank' } as const;
 
@@ -1687,27 +1691,29 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // A copy: headlights (decision 188) join the district's lamps for this frame.
   const lights = nightK > 0 && !RS.blackoutNow ? [...districtLight(s.d, s.t).sources] : [];
   // Rumoured clue areas, path preview, fog on the ground.
-  for (const c of s.clues) {
-    if (c.d !== s.d || !c.known || lid || v.over) continue;
+  // The backdoor's area looks and works the same, in the colour of the way out.
+  const areas = s.clues.filter((c) => c.d === s.d && c.known).map((c) => ({ hint: c.hint, r: c.r, col: SHARD }));
+  if (s.exit.d === s.d && doorLead(s) === 'signal') areas.push({ hint: s.exit.hint!, r: s.exit.r!, col: DOOR_COL });
+  if (!lid && !v.over) for (const c of areas) {
     const cc = tileToCell(c.hint), p = toScreen(v, cc.x, cc.y);
     const R = c.r / SCALE;
-    if (L) { sig.signalArea(L, cc, R, now); continue; }
+    if (L) { sig.signalArea(L, cc, R, now, c.col); continue; }
     // A shard's signal: a cyan search area with a radar sweep turning inside it.
     const rx = (R * v.tw) / Math.SQRT2, ry = (R * th(v)) / Math.SQRT2;
     ctx.save();
-    ctx.fillStyle = 'rgba(46,230,255,0.08)';
+    ctx.fillStyle = tint(c.col, 0.08);
     ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, 7); ctx.fill();
     ctx.save();
     ctx.translate(p.x, p.y); ctx.scale(1, ry / rx);
     const a0 = (now / 1400) % (Math.PI * 2);
     for (let k = 0; k < 6; k++) {
-      ctx.fillStyle = `rgba(46,230,255,${(0.16 * (1 - k / 6)).toFixed(3)})`;
+      ctx.fillStyle = tint(c.col, 0.16 * (1 - k / 6));
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, rx, a0 - (k + 1) * 0.12, a0 - k * 0.12); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
     ctx.setLineDash([6, 6]);
     ctx.lineDashOffset = -now / 60;
-    ctx.strokeStyle = 'rgba(46,230,255,0.85)'; ctx.lineWidth = 2;
+    ctx.strokeStyle = tint(c.col, 0.85); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, 7); ctx.stroke();
     ctx.restore();
   }
@@ -1812,7 +1818,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
 
   // People.
   const scale = v.tw / 64;
-  const exitShown = !v.over && r.clues >= shardsNeeded(s) && s.exit.d === s.d;
+  const exitShown = !v.over && doorLead(s) === 'found' && s.exit.d === s.d;
   if (!v.over) for (const c of s.clues) if (c.d === s.d && inLid(c.at)) {
     const fa = fadeOf(`c${s.d}:${c.at.x},${c.at.y}`, seen(c.at), now, dtMs);
     if (fa <= 0.01) continue;
@@ -1846,8 +1852,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     } else sprites.push({ depth: b.x + b.y + (b.z > 0.3 ? 1 : 0), draw: () => { ctx.save(); ctx.globalAlpha = fa; pigeon(ctx, v, b, now); ctx.restore(); } });
   }
   let doorBoxes: VehBox[] | null = null;
-  // The backdoor itself, in the wall by the exit, from the moment you know where it is (endfilm.ts).
-  if (r.clues >= shardsNeeded(s) && s.exit.d === s.d && !s.travel && !lid) {
+  // The backdoor itself, in the wall by the exit, from the moment you have seen it (endfilm.ts).
+  if ((v.over ? r.clues >= shardsNeeded(s) : doorLead(s) === 'found') && s.exit.d === s.d && !s.travel && !lid) {
     const D = backdoorOf(s), open = doorOpen(film), way = exitOpen(s);
     if (L) {
       more.door = { ...D, open, way };
@@ -1858,7 +1864,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   if (exitShown && inLid(s.exit.at)) {
     const cc = tileToCell(s.exit.at);
-    sprites.push({ depth: cc.x + cc.y, draw: () => { const p = toScreen(v, cc.x, cc.y); badge(ctx, p.x, p.y - 16 * scale, exitOpen(s) ? WORLD_SIGN.exitOpen : WORLD_SIGN.exitShut, 13 * scale, exitOpen(s) ? '#3ddc84' : '#ffb02e'); } });
+    // Locked, it says how long still: the hours are the thing to plan by.
+    if (L && !exitOpen(s)) sprites.push({ depth: cc.x + cc.y, draw: () => { const p = toScreen(v, cc.x, cc.y); float.tag(ctx, p.x, p.y - 30 * scale, fmtLeft(doorIn(s)), '#ffb02e', WORLD_SIGN.exitShut); } });
+    else sprites.push({ depth: cc.x + cc.y, draw: () => { const p = toScreen(v, cc.x, cc.y); badge(ctx, p.x, p.y - 16 * scale, exitOpen(s) ? WORLD_SIGN.exitOpen : WORLD_SIGN.exitShut, 13 * scale, exitOpen(s) ? DOOR_COL : '#ffb02e'); } });
   }
   const overlays: (() => void)[] = [];
   // Over the last ping: who the hunters are looking for (your outfit once they know it, a "?" before).
@@ -2305,7 +2313,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (rev) for (const h of huntersHere(s)) if (v.wide || !seen(h.pos)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });
     if (!v.wide) for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos) && !bodyInView(h)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: WORLD_SIGN.clue, col: SHARD });
-    if (r.clues >= shardsNeeded(s) && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: WORLD_SIGN.exitOpen, col: '#3ddc84' });
+    // The backdoor: the middle of its search area, and once you have seen it the door, as soon as you hold the key to it.
+    if (s.exit.d === s.d && (doorLead(s) === 'signal' || (doorLead(s) === 'found' && r.clues >= shardsNeeded(s)))) marks.push({ p: doorLead(s) === 'found' ? s.exit.at : s.exit.hint!, icon: WORLD_SIGN.exitOpen, col: DOOR_COL });
     if (goal) marks.push({ p: goal.at, icon: goalIcon(goal), col: GPS });
     // Your map waypoint off screen: the arrow points at the exact spot. In another district the street arrows do it.
     else if (RS.pin?.at) marks.push({ p: RS.pin.at, cell: spotToCell(RS.pin.at), icon: 'pin', col: GPS });

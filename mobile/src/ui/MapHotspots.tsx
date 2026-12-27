@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { GestureResponderEvent, Platform, View, ViewStyle } from 'react-native';
 import { CITY, districtTags } from '../../../src/survival/city';
+import type { DoorLead } from '../../../src/survival/sim';
 import { DISTRICT_LORE } from '../../../src/survival/lore';
 import { planRect, pressFraction } from './mapGeom';
 import { Press } from './focus';
@@ -13,7 +14,7 @@ import { A, u } from './theme';
 import { t } from '../../../src/survival/i18n';
 
 /** What the card says about one district right now. */
-export type DistrictNow = { here?: boolean; hunters?: number; nemesis?: boolean; signal?: boolean; rumour?: boolean; exit?: boolean; friends?: boolean; fresh?: boolean; pin?: boolean };
+export type DistrictNow = { here?: boolean; hunters?: number; nemesis?: boolean; signal?: boolean; rumour?: boolean; door?: DoorLead; friends?: boolean; fresh?: boolean; pin?: boolean };
 export function districtCard(id: number, now: DistrictNow, pick?: string): HintBody {
   const c = CITY[id];
   const rows: [string, string][] = [['star', c.edge], ...districtTags(c).map((tm) => [tm.icon, tm.label] as [string, string])];
@@ -22,7 +23,8 @@ export function districtCard(id: number, now: DistrictNow, pick?: string): HintB
   if (now.nemesis) rows.push(['skull', t('Your nemesis patrols here')]);
   if (now.signal) rows.push(['signal', t('A shard signal: sweep the circle')]);
   else if (now.rumour) rows.push(['signal', t('Rumours of a shard here')]);
-  if (now.exit) rows.push(['door', t('The backdoor out is here')]);
+  if (now.door === 'found') rows.push(['door', t('The backdoor out is here')]);
+  if (now.door === 'signal') rows.push(['door', t('The backdoor is here somewhere')]);
   if (now.friends) rows.push(['star', t('Friends of yours live here')]);
   if (now.fresh) rows.push(['bulb', t('New: never run here before')]);
   if (pick) rows.push(['compass', pick]);

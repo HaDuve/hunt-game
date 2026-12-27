@@ -14,6 +14,7 @@ import { CITY, KINDS, onStreetLine } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { type PartPlace, bare, inPart, partNow, partOption, streetSetup } from '../../../src/survival/street';
 import { roadToward } from '../../../src/survival/gpsRoute';
+import { escapePlan } from '../../../src/survival/escapePlan';
 import { pocketEnd } from '../../../src/survival/transit';
 import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
@@ -26,7 +27,7 @@ import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
-  CLUES, JACK, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
+  CLUES, JACK, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
@@ -58,7 +59,7 @@ import { clearOfCard, type CardBox } from './dayGoal';
 export { STREET_TIPS, TIPS, TIP_CALM_MS, tipFor } from './tips';
 export type { Tip } from './tips';
 import { sceneFor, titleFrame } from '../../../src/survival/titleScene';
-import { GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { DOOR_COL, GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 import { LANGS, type Lang, N_, localize, setLang, t } from '../../../src/survival/i18n';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
@@ -799,6 +800,8 @@ export class Game {
     this.s.toasts.push({ t: this.s.t, text: t('📍 Waypoint set{0}', d === this.s.d ? '' : t(' in {0}', CITY[d].name)) });
     this.emit();
   }
+  /** The waypoint on the backdoor, or on the middle of its search area (the escape plan's button). */
+  pinDoor() { const go = escapePlan(this.s).go; if (go) this.setPin(go.d, (go.at.x + 0.5) / CITY[go.d].grid.W, (go.at.y + 0.5) / CITY[go.d].grid.H); }
   clearPin() { if (this.gpsPin) { this.gpsPin = null; this.emit(); } }
   /** Where the waypoint's route ends in the district you're in: the street tile at the pin, or the road out toward it. */
   pinHere(): Pos | null { return this.pinShown()?.walk ?? null; }
@@ -1116,8 +1119,9 @@ export class Game {
     if (r.clues < CLUES && rumoured(s, s.d)) return t('📶 Signal close. Sweep the area');
     if (r.clues < CLUES && s.clues.some((c) => c.known)) return t('No signal here. Check the 🗺️ map');
     if (r.clues < CLUES) return t('Find a lead: a 📌 board, a chat, ☕ café gossip');
-    if (s.exit.d !== s.d) return t('Get to {0} by {1}', CITY[s.exit.d].name, exitAt());
-    return exitOpen(s) ? t('The backdoor is open. Walk through 🚪') : t('Hold out till {0} 🚪', exitAt());
+    if (s.exit.d !== s.d) return t('Get to {0}: the 🚪 backdoor {1}', CITY[s.exit.d].name, doorWhen(s));
+    if (doorLead(s) !== 'found') return t('Search the area for the 🚪 backdoor. It {0}', doorWhen(s));
+    return exitOpen(s) ? t('The backdoor is open. Walk through 🚪') : t('Hold out: the 🚪 backdoor {0}', doorWhen(s));
   }
   /** What you're doing right now, for the dock line. */
   doing(): { icon: string; label: string; idle: boolean; stoppable: boolean } {
@@ -2895,10 +2899,12 @@ export class Game {
   /** Every shard signal in this district, outlined at its true size, so a zoom-out never loses it; says where, for its name. */
   private signalRings(ctx: CanvasRenderingContext2D, a: number): { x: number; y: number; R: number }[] {
     const s = this.s, view = this.view;
-    return s.clues.filter((c) => c.d === s.d && c.known).map((c) => {
+    const areas = s.clues.filter((c) => c.d === s.d && c.known).map((c) => ({ hint: c.hint, r: c.r, col: NEON.cyan as string }));
+    if (s.exit.d === s.d && doorLead(s) === 'signal') areas.push({ hint: s.exit.hint!, r: s.exit.r!, col: DOOR_COL });
+    return areas.map((c) => {
       const h = tileToCell(c.hint), p = toScreen(view, h.x, h.y), R = c.r / SCALE;
       const rx = Math.max(14, (R * view.tw) / Math.SQRT2), ry = Math.max(7, rx / 2);
-      ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = NEON.cyan;
+      ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = c.col;
       ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
       return { ...p, R: ry };
     });

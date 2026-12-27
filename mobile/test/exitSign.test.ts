@@ -11,7 +11,7 @@ vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 const W = 340, H = 500;
 
 describe('backdoor sign on the city map', () => {
-  it('sits on the exit tile, for every run seed, district and corner it can be in', async () => {
+  it('sits on the exit tile, for every run seed, district and wall it can be in', async () => {
     const { newSim } = await import('../../src/survival/sim');
     const { CITY } = await import('../../src/survival/city');
     const { exitOnPlan, mapCentre, spotAt, planBox } = await import('../src/ui/mapGeom');
@@ -27,12 +27,12 @@ describe('backdoor sign on the city map', () => {
       const b = planBox(id, W, H);
       expect(Math.abs(sign.x)).toBeLessThan(b.w / 2);
       expect(Math.abs(sign.y)).toBeLessThan(b.h / 2);
-      const right = at.x > g.W / 2, down = at.y > g.H / 2;
+      const right = at.x + 0.5 > g.W / 2, down = at.y + 0.5 > g.H / 2;
       expect(sign.x > 0).toBe(right);
       expect(sign.y > 0).toBe(down);
       corners.add(`${right ? 'R' : 'L'}${down ? 'B' : 'T'}`);
     }
-    // Not stuck in the top left any more: the runs above put the backdoor in every corner.
+    // Not stuck in the top left any more: the runs above put the backdoor on every side of a plan.
     expect([...corners].sort()).toEqual(['LB', 'LT', 'RB', 'RT']);
   });
 
