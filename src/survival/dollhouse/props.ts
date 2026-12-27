@@ -41,7 +41,7 @@ export function dumpsterLid(k: Clay, x: number, y: number) {
   if (hash(x, y, 803) < 0.6) k.at([0.4, SHUT + 0.046, 0.52], () => { k.lathe(0, 0, [[0.02, 0], [0.026, 0.05], [0.023, 0.055], [0, 0.05]], { c: PAL.cream, foot: 0.9 }, 8); }, [0, 0, 0]);
 }
 
-/** Bench: worn slats on cast legs, somebody's coffee still on it. */
+/** Bench: worn slats on cast legs, somebody's coffee still on it, past the armrest so there is room to sit (seat.ts). */
 export function bench(k: Clay, x: number, y: number) {
   const iron = metal(PAL.plum, { hi: 0.4 });
   for (const u of [0.29, 0.71]) {
@@ -51,7 +51,7 @@ export function bench(k: Clay, x: number, y: number) {
   const tone = [PAL.wood, PAL.woodLight, '#a96a38'];
   for (let i = 0; i < 4; i++) k.box(0.235, 0.128, 0.445 + i * 0.047, 0.765, 0.15, 0.485 + i * 0.047, wood(tone[(i + x) % 3], { r: 0.008, hi: 0.35 }));
   for (let i = 0; i < 3; i++) k.at([0.5, 0.185 + i * 0.045, 0.435 - i * 0.012], () => k.box(-0.265, 0, -0.01, 0.265, 0.036, 0.01, wood(tone[(i + y) % 3], { hi: 0.4, foot: 0.95 })), [-0.22, 0, 0]);
-  if (hash(x, y, 804) < 0.7) { k.can(0.66, 0.15, 0.55, 0.019, 0.05, { c: PAL.cream, foot: 0.9 }, 8, 0.023); k.can(0.66, 0.165, 0.55, 0.0225, 0.018, { c: PAL.teal, foot: 1 }, 8, 0.0235); k.can(0.66, 0.2, 0.55, 0.025, 0.01, { c: PAL.plum }, 8); }
+  if (hash(x, y, 804) < 0.7) { k.can(0.737, 0.15, 0.47, 0.019, 0.05, { c: PAL.cream, foot: 0.9 }, 8, 0.023); k.can(0.737, 0.165, 0.47, 0.0225, 0.018, { c: PAL.teal, foot: 1 }, 8, 0.0235); k.can(0.737, 0.2, 0.47, 0.025, 0.01, { c: PAL.plum }, 8); }
   k.at([0.38, 0.151, 0.53], () => { k.box(-0.055, 0, -0.035, 0.055, 0.006, 0.035, { c: PAL.cream, r: 0.002 }); k.panel([-0.04, 0.0075, 0.02], [0.0, 0.0075, 0.02], [0.0, 0.0075, -0.02], [-0.04, 0.0075, -0.02], { c: PAL.clay, out: [0, 1, 0] }); }, [0, 0.5, 0]);
 }
 
