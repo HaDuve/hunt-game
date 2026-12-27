@@ -21,7 +21,7 @@ Single-player. You're a hacker on the run in a city of districts, the most extre
 | Look | Isometric pseudo-3D in our own flat-shaded style, animated people, speech bubbles, see-through buildings in front of you, glass HUD and one mark that says what the next tap does |
 | Places | Shops, cafés, laundromats, libraries and night shelters with opening hours (what glows works, what is dark gives nothing; `places.ts`), somebody at work in each, up to three things to use from the back wall to the window, dancers in the club and students in the lecture hall, and a lock to pick at night; the roof lifts when you enter, fenced gardens, hop-able fences, doors/gates that block sight |
 | Interactables | One flow per thing, tap to continue: fountain, bin (search, hide), bench, park, café, shop, library, laundromat, shelter, phone booth, notice board, clothes bin, the laundromat's laundry bag, parked cars, roads, metro (a loop: get off before the ticket check), vans |
-| Onboarding | First-time tips: time eases to a stop, spotlight and a short card the first time you see each thing. The first run asks whether you want them; Settings has the switch |
+| Onboarding | Tutorial hints: time eases to a stop, spotlight and a short card the first time you see each thing. Off unless you say yes on the first run or in Settings |
 
 ### Game code (`src/survival/`, shared by the app in [`mobile/`](mobile/README.md))
 | File | What |

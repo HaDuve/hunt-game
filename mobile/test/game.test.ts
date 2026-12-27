@@ -49,7 +49,8 @@ const memStore = (init: Record<string, string> = {}) => { const m = new Map(Obje
 let clk: FakeClock;
 let store: ReturnType<typeof memStore>;
 let g: Game;
-beforeEach(() => { clk = new FakeClock(); store = memStore(); g = new Game(store, clk); g.setLayout(390, 844, 90, 700); });
+// With tutorial hints on, as the tests about them need (they are off by default, decision 287).
+beforeEach(() => { clk = new FakeClock(); store = memStore(); g = new Game(store, clk); g.tipsOff = false; g.setLayout(390, 844, 90, 700); });
 
 /** Title → intro → briefing → lineup → the crew's opening (skipped) → GO, the way a first-time player goes through it. */
 /** Into a run, on the street. `dayCard`: keep the day-1 goal card waiting (else it is cleared, so the older tests' tips and
@@ -1348,7 +1349,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
   it('controls default to tap, the choice is saved, and settings pause the run', () => {
     expect(g.settings.controls).toBe('tap');
     g.setControls('thumbs');
-    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', ui: 1, mode: 'twinstick', lang: 'en' });
+    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', ui: 1, mode: 'twinstick', lang: 'en', tips: true });
     // Read back by a fresh Game before the run starts: a Game builds its own city into the shared CITY, so one made
     // mid-run would swap the running game's districts out from under it (the flaky "threw inside Game.director").
     expect(new Game(store, clk).settings.controls).toBe('thumbs');
@@ -1744,10 +1745,44 @@ describe('the end of the campaign (decision 151)', () => {
     winRun();
     expect(g.spoils?.settled.leak).toBe(1);
     expect(g.resultStep()).not.toBe('finale');
-    expect(g.resultStep()).toBe('next');
+    expect(g.resultStep()).toBe('again');
     g.afterResult();
     expect(g.screen).toBe('title');
     expect(g.meta.runs).toBe(1);
+  });
+});
+
+describe('"Run again" and "Back to menu" on the end screens (decision 286)', () => {
+  it('nothing new: the case file itself starts the next run at its briefing, or goes to the title', () => {
+    winRun();
+    const seed = g.runSeed;
+    g.runAgain();
+    expect([g.screen, g.spoils, g.s.result]).toEqual(['brief', null, null]);
+    expect(g.runSeed).not.toBe(seed);
+    g.deploy(); expect(g.screen).toBe('deploy');
+    g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700);
+    winRun(); g.toMenu();
+    expect(g.screen).toBe('title');
+  });
+  it('neither works before the case file could be read, nor in the street', () => {
+    deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    g.runAgain(); g.toMenu(); expect(g.screen).toBe('none');
+    g.s.result = { kind: 'win' } as never;
+    for (let i = 0; i < 600 && (g.screen as string) !== 'result'; i++) clk.advance(1000 / 60, g);
+    g.runAgain(); g.toMenu(); expect(g.screen).toBe('result');
+  });
+  it('something new: it is shown first, and an open pick holds "Run again" but not the menu', () => {
+    winRun();
+    g.meta.offer = { cards: [{ kind: 'perk', key: 'bottle' }, { kind: 'perk', key: 'burner' }], picks: 1 } as never;
+    expect(g.resultStep()).toBe('next');
+    g.runAgain(); expect(g.screen).toBe('result');
+    g.afterResult(); expect(g.screen).toBe('spoils');
+    g.runAgain(); expect(g.screen).toBe('spoils');
+    // The menu keeps the pick: the title leads back to it, and from there on to the next run.
+    g.toMenu(); expect(g.screen).toBe('title');
+    g.enter(); expect(g.screen).toBe('spoils');
+    g.claimCard(0); expect(g.meta.offer).toBeNull();
+    g.runAgain(); expect(g.screen).toBe('brief');
   });
 });
 

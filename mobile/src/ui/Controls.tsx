@@ -89,7 +89,7 @@ function Row({ b, wide, fam, lit }: { b: Bind; wide: boolean; fam: PadFamily; li
   );
 }
 
-/** The first run waits here, on the street just before GO. A new player also says here whether they want tips (decision 287):
+/** The first run waits here, on the street just before GO. A new player also says here whether they want tutorial hints (decision 287):
  *  either answer starts the run. Asked once, so after that the card only has Continue. */
 export function ControlsCard({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
@@ -117,18 +117,18 @@ export function ControlsCard({ insets }: { insets: { top: number; bottom: number
     </Animated.View>
   );
 }
-/** "Do you want tips?" and its two answers, one above the other where they don't fit side by side (a large interface size). */
+/** "Do you want tutorial hints?" and its two answers, no being the default, one above the other where they don't fit side by side (a large interface size). */
 function TipsAsk({ beside }: { beside: boolean }) {
   const g = useGameObj();
   return (
     <View style={[{ gap: u(12), borderColor: T.line }, beside ? { flex: 1, paddingLeft: u(20), borderLeftWidth: 1, justifyContent: 'center' } : { paddingTop: u(14), borderTopWidth: 1 }]}>
       <View style={{ gap: u(4) }}>
-        <Text accessibilityRole="header" style={type.title('lg')}>{t('Do you want tips?')}</Text>
-        <Text style={type.body('md')}>{t('They pause the game the first time you meet something new. Tips and controls are in Settings too.')}</Text>
+        <Text accessibilityRole="header" style={type.title('lg')}>{t('Do you want tutorial hints?')}</Text>
+        <Text style={type.body('md')}>{t('They pause the game the first time you meet something new. You can turn them on later in Settings.')}</Text>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(8) }}>
-        <Btn size="lg" style={{ flexGrow: 1 }} onPress={() => g.answerTips(false)}>{t('No tips')}</Btn>
-        <Btn tier="primary" size="lg" autoFocus style={{ flexGrow: 1 }} onPress={() => g.answerTips(true)}>{t('Show tips')}</Btn>
+        <Btn size="lg" style={{ flexGrow: 1 }} onPress={() => g.answerTips(true)}>{t('Show hints')}</Btn>
+        <Btn tier="primary" size="lg" autoFocus style={{ flexGrow: 1 }} onPress={() => g.answerTips(false)}>{t('No hints')}</Btn>
       </View>
     </View>
   );

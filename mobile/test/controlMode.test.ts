@@ -187,7 +187,7 @@ describe('the controls legend and the first run (decision 203)', () => {
     expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
   });
-  describe('asks a new player whether they want tips (decision 287)', () => {
+  describe('asks a new player whether they want tutorial hints (decision 287)', () => {
     it('no: the run starts and no tip ever comes up, after a restart too', () => {
       const store = memStore(), { g, run } = firstRun(store, true);
       expect(g.tipsAsk).toBe(true);
@@ -211,12 +211,13 @@ describe('the controls legend and the first run (decision 203)', () => {
       const store = memStore(); new Game(store, { now: () => 1000, seed: () => 1, setTimeout: () => {} }, true).toggleTips();
       const { g } = firstRun(store, true);
       expect(g.controlsOpen).toBe(true); expect(g.tipsAsk).toBe(false);
-      g.back(); expect(g.tipsOff).toBe(true);
+      g.back(); expect(g.tipsOff).toBe(false);
     });
-    it('a player from before the question keeps their tips and is not asked', () => {
+    it('a player from before the question is not asked, and hints are off until they turn them on', () => {
       const store = memStore(); store.set('stc-tips-v1', '["you","controls"]');
       const { g } = firstRun(store, true);
-      expect(g.controlsOpen).toBe(false); expect(g.tipsOff).toBe(false);
+      expect(g.controlsOpen).toBe(false); expect(g.tipsOff).toBe(true);
+      g.toggleTips(); expect(g.tipsOff).toBe(false);
     });
     it('turning tips off in Settings closes the one on screen; a new player in a slot is asked again', () => {
       const { g, run } = firstRun(memStore(), true);

@@ -95,9 +95,9 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
             </View>
           </>) : null}
           <Rule />
-          <Toggle icon="bulb" label={t('Tips that pause the game')} on={st.tips} onPress={() => g.toggleTips()} />
+          <Toggle icon="bulb" label={t('Tutorial hints')} on={st.tips} onPress={() => g.toggleTips()} />
           {st.tips && st.tipsSeen ? (
-            <Btn tier="secondary" icon="bulb" onPress={() => g.replayTips()}>{t('Show first-time tips again')}</Btn>
+            <Btn tier="secondary" icon="bulb" onPress={() => g.replayTips()}>{t('Show all hints again')}</Btn>
           ) : null}
         </ScrollView>
       </Animated.View>
