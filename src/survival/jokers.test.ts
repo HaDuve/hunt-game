@@ -194,7 +194,7 @@ describe('a hack that would do nothing (hacking audit, 2)', () => {
   });
 });
 
-describe('the upload queue (decision 271)', () => {
+describe('the upload queue (decision 272)', () => {
   const calm = (...jokers: Joker[]) => { const s = newSim(3); s.runner.look = 'worker'; s.hunters = []; s.npcs = []; s.jokers = jokers; return s; };
   it('runs hacks in order, UPLOAD_SEC each', () => {
     const s = calm('pills', 'coin');

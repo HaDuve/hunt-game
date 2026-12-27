@@ -57,7 +57,7 @@ const RoundX = ({ onPress, label = t('Close') }: { onPress: () => void; label?: 
 /** A phone on its side: the new hacks and your deck sit side by side, and the buttons share a row. */
 const SHORT = 560;
 /** Joker overlay (decision 71): pauses the game and lays out your hand; tap the hacks to upload in the order
- *  they should run, tap one again to take it out (decision 271). The cards scroll if they must; the buttons always show. */
+ *  they should run, tap one again to take it out (decision 272). The cards scroll if they must; the buttons always show. */
 export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: number; height: number }) {
   const g = useGameObj();
   const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, up: x.jUp, now: x.s.upload ? { i: x.s.jokers.indexOf(x.s.upload.queue[0]), sec: Math.ceil(x.s.upload.left) } : null, skip: x.canSkip(), burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)), live: x.s.jokers.map((k) => jokerRunning(x.s, k)) } : null);
