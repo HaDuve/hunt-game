@@ -89,6 +89,8 @@ const RULES: Rule[] = localize([
   [/Lazarus loop/u, hack('LAZARUS', true)],
   [/ping sweeps the city and finds nothing|Battery out\. Off the grid/u, good('OFF THE GRID', true)],
   [/PING! It hits your 🎭 decoy/u, good('DECOY HIT', true)],
+  [/PING! Your jammer/u, good('WRONG STREET', true)],
+  [/^🧠 Your alibi holds/u, good('ALIBI HOLDS', true)],
   [/hunter heads off the other way/u, good('HUNTER SENT AWAY', true)],
   [/You are in\. The good stuff/u, hack('YOU ARE IN')],
   [/In and out\. No trace/u, good('NO TRACE')],

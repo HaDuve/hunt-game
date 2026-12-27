@@ -2379,7 +2379,7 @@ export class Game {
     const settled = settle(this.meta, {
       kind, cause: kind === 'caught' ? mainCause(s) : null, start: CITY[this.setup.start].key,
       catcher: h ? { name: h.name, app: h.app, nemesis: !!h.nemesis, rank: h.rank ?? 0 } : null, habits: s.habits,
-      nemesisInPlay: !!this.setup.nemesis, ...runTally(s), searches: s.rpg?.stats.searches,
+      nemesisInPlay: !!this.setup.nemesis, ...runTally(s), feats: s.rpg?.stats,
       loyal: s.people.flat().filter((n) => n.loyal && !n.contact).map((n) => ({ name: n.name, role: n.role, app: n.app, key: CITY[n.district].key, since: this.meta.runs + 1, help: addHelp(undefined, n.favours) })),
       met: s.people.flat().filter((n) => n.contact).map((n) => ({ name: n.name, key: CITY[n.district].key, favours: n.favours })),
     }, this.runSeed);

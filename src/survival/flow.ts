@@ -381,5 +381,5 @@ export function fleeMark(s: SimState): (Mark & { npc: number }) | null {
 export function loopStep(s: SimState): Step | null {
   const tr = s.travel, k = loopRisk(s);
   if (!tr?.loop || tr.loop.off || tr.loop.caught || k === null) return null;
-  return step('off', 'steps', t('Get off'), CITY[tr.to].name, t('Stay on: {0}% get caught', Math.round(k * 100)), 'neutral', null);
+  return step('off', 'steps', t('Get off'), CITY[tr.to].name, k ? t('Stay on: {0}% get caught', Math.round(k * 100)) : '', 'neutral', null);
 }

@@ -84,18 +84,18 @@ describe('Hobo: unlocked by searching bins', () => {
   it('is never on offer before the feat', () => {
     const m = newMeta();
     for (let i = 0; i < 60; i++) {
-      const cards = rewards(m, ended({ searches: NEED - 1 }), () => (i * 0.137) % 1);
+      const cards = rewards(m, ended({ feats: { searches: NEED - 1 } }), () => (i * 0.137) % 1);
       expect(cards.some((c) => c.kind === 'perk' && c.key === 'hobo')).toBe(false);
     }
   });
   it('leads the pick right after the run you did it in, even when districts were due', () => {
     const m = newMeta();
     settle(m, ended(), 1); claim(m, m.offer!.cards[0]);
-    settle(m, ended({ searches: NEED }), 2); // the second run would bring districts
+    settle(m, ended({ feats: { searches: NEED } }), 2); // the second run would bring districts
     expect(m.offer!.cards[0]).toMatchObject({ kind: 'perk', key: 'hobo' });
     expect(m.offer!.cards.map((c) => c.kind)).toEqual(['perk', 'perk', 'perk']);
     expect(m.feats).toEqual(['hobo']);
-    expect(planRun(m, 3).feats).toEqual([]);
+    expect(planRun(m, 3).feats).toEqual(['burner', 'safehouse']);
     claim(m, m.offer!.cards[0]);
     expect(m.perks).toContain('hobo');
   });
@@ -104,7 +104,8 @@ describe('Hobo: unlocked by searching bins', () => {
     m.runs = 1;
     const seen = Array.from({ length: 6 }, (_, i) => rewards({ ...m, runs: i }, ended(), Math.random)).flat();
     expect(seen.every((c) => c.kind !== 'perk' || c.key === 'hobo')).toBe(true);
-    expect(featText('hobo')).toBe(`Search bins ${NEED} times in one run.`);
-    expect(featText('gobag')).toBeNull();
+    expect(featText(newMeta(), 'hobo')).toBe(`Search bins ${NEED} times in one run.`);
+    expect(featText(m, 'hobo')).toBeNull();
+    expect(featText(m, 'gobag')).toBeNull();
   });
 });
