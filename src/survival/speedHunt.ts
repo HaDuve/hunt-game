@@ -17,7 +17,7 @@ import { backupSlots, assignBackup } from './pursuit';
 import { rivalsLeft, speedPing, turnBack, type Rival } from './rivals';
 import { earn, implant } from './rpg';
 import { hash } from './props';
-import { dropSweeps, fanAhead, heading, joinTrail } from './trail';
+import { fanAhead, heading, joinTrail } from './trail';
 import { Pos, dist } from './world';
 import { t, N_, localize } from './i18n';
 
@@ -172,7 +172,7 @@ function runHunt(s: SimState, sp: Speed, h: SpeedHunt, k: SpeedHooks) {
   if (!left || x?.doomAt != null) return;
   // You know it is after somebody else: from here on its pings are theirs alone.
   const notYou = !!h.heard && h.target !== 'you';
-  if (notYou) dropSweeps(s);
+  if (notYou) dropSweep(s);
   // Somebody has you in sight: a ping would tell them nothing new. The same when it is after somebody else, or one that
   // comes right then would give it away.
   if (!notYou && s.track && s.track.t > h.since && s.t - s.track.t < SPEED_HUNT.lost) h.next = Math.max(h.next, s.track.t + SPEED_HUNT.lost);
@@ -197,14 +197,16 @@ function sweep(s: SimState, h: SpeedHunt, count: string, k: SpeedHooks): Fix | n
     : f.fooled === 'decoy' ? t('{0} It hits your 🎭 decoy.', count) : f.fooled ? t('{0} Your jammer sends it to the wrong street.', count) : count);
   if (!f) return null;
   s.ping.speed = { d: f.d, at: f.at, r: f.r, t: s.t, decoy: f.decoy, sweep: h.target !== 'you' };
-  s.ping.trail = joinTrail(s.ping.trail, s.ping.speed);
   return f;
 }
+/** You learn that it is not after you, or it ends: its ping goes from your street. */
+function dropSweep(s: SimState) { if (s.ping.speed?.sweep) s.ping.speed = undefined; }
 
 /** What the hunters do with a ping on you. */
 function pingYou(s: SimState, h: SpeedHunt, f: Fix | null, k: SpeedHooks) {
   note(s, 'ping', f && !f.fooled ? t('Speedhunt ping {0} found you', h.used) : t('Speedhunt ping {0} missed you', h.used));
   if (!f) return;
+  s.ping.trail = joinTrail(s.ping.trail, { ...f, t: s.t });
   if (!f.fooled) h.hits++;
   surround(s, f, h.until);
   // The roadblocks let hunters through. You got out of the district they had shut: all of them come after you.
@@ -233,7 +235,7 @@ function surround(s: SimState, f: Fix, until: number) {
 function over(s: SimState, sp: Speed, h: SpeedHunt) {
   const x = rival(s, h.target);
   sp.hunt = null; sp.ready = s.t + SPEED_HUNT.gap;
-  dropSweeps(s);
+  dropSweep(s);
   if (s.mob) s.mob.until = Math.min(s.mob.until, s.t);
   if (h.target === 'you') { if (s.hunt) s.hunt.until = Math.min(s.hunt.until, s.t); earn(s, 'speedhunt'); }
   note(s, 'speed', h.target === 'you' ? t('You outlasted a speedhunt') : t('The speedhunt ended'));

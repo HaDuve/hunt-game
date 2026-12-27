@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
 import { huntersHere, newSim, tick, type SimState } from './sim';
-import { PING, streetPing } from './simCore';
+import { streetPing } from './simCore';
 import { SPEED_HUNT, speedSeen, type SpeedTarget } from './speedHunt';
-import { TRAIL, fanAhead, heading, joinTrail, seenFrom, shownTrail, waitAhead, type PingMark } from './trail';
+import { TRAIL, fanAhead, heading, joinTrail, waitAhead, type PingMark } from './trail';
 import { dist, type Pos } from './world';
 
 const mark = (x: number, y: number, d = 0, t = 0): PingMark => ({ d, at: { x, y }, r: 8, t });
@@ -29,8 +29,7 @@ describe('ping trail (owner, Dec 2026)', () => {
     let t: PingMark[] = [];
     for (let i = 0; i < 5; i++) t = joinTrail(t, mark(i * 20, 10, 0, i));
     expect(t.map((p) => p.t)).toEqual([2, 3, 4]);
-    expect(TRAIL.fade).toHaveLength(TRAIL.keep);
-    expect([...TRAIL.fade].sort((a, b) => b - a)).toEqual(TRAIL.fade);
+    expect(t).toHaveLength(TRAIL.keep);
   });
 
   it('points straight on, and nowhere once you turn, stand still or have one ping', () => {
@@ -48,9 +47,6 @@ describe('ping trail (owner, Dec 2026)', () => {
     const a = CITY.find((c) => c.gates.E !== undefined && c.gates.E !== null)!, b = CITY[a.gates.E!], y = a.grid.H / 2;
     const u = heading([mark(a.grid.W - 30, y, a.id), mark(20, y, b.id)])!;
     expect(u.x).toBeGreaterThan(0.95);
-    // As far off as the city map shows it: past the border it came over.
-    expect(seenFrom(b.id, mark(a.grid.W - 30, y, a.id)).x).toBeLessThan(0);
-    expect(seenFrom(b.id, mark(20, y, b.id)).x).toBeCloseTo(20, 5);
   });
 
   it('a regular ping sends one of its hunters ahead of you, and none once you turned', () => {
@@ -102,7 +98,7 @@ describe('ping trail (owner, Dec 2026)', () => {
         for (let i = 0; i < 6; i++) tick(s, 0.25);
         expect(s.speed!.hunt!.used).toBe(1);
         const p = streetPing(s);
-        return { ring: p && { at: p.at, r: p.r, t: p.t }, map: shownTrail(s).map((q) => q.at), hunt: speedSeen(s), said: s.toasts.map((x) => x.text).filter((x) => x.includes('Speedhunt')), decoy: s.ping.decoy };
+        return { ring: p && { at: p.at, r: p.r, t: p.t }, hunt: speedSeen(s), said: s.toasts.map((x) => x.text).filter((x) => x.includes('Speedhunt')), decoy: s.ping.decoy };
       };
       const you = seen('you');
       expect(you.said).toHaveLength(1);
@@ -121,12 +117,12 @@ describe('ping trail (owner, Dec 2026)', () => {
 
   it('hunters after somebody else learn nothing about you, and its pings go once you know', () => {
     const s = quiet(13); straight(s, { x: 1, y: 0 });
-    const way = heading(s.ping.trail);
+    const trail = s.ping.trail;
     hunted(s, 1);
     for (let i = 0; i < 6; i++) tick(s, 0.25);
-    expect(shownTrail(s)).toHaveLength(3); expect(shownTrail(s)[2].sweep).toBe(true);
-    expect(heading(s.ping.trail)).toEqual(way); expect(s.hunt ?? null).toBeNull();
+    expect(s.ping.speed!.sweep).toBe(true);
+    expect(s.ping.trail).toEqual(trail); expect(s.hunt ?? null).toBeNull();
     s.speed!.hunt!.heard = true; tick(s, 0.25);
-    expect(s.ping.speed).toBeUndefined(); expect(shownTrail(s).some((p) => p.sweep)).toBe(false); expect(shownTrail(s)).toHaveLength(2);
+    expect(s.ping.speed).toBeUndefined();
   });
 });

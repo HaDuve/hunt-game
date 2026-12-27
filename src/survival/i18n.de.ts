@@ -2675,7 +2675,4 @@ export const DE: Record<string, string> = {
   "📻 Same direction again. Cutting them off.": "📻 Wieder dieselbe Richtung. Ich schneide ihnen den Weg ab.",
   "📻 They keep going one way. We wait ahead.": "📻 Immer dieselbe Richtung. Wir warten weiter vorn.",
   "📻 Same direction again. Blocking the streets ahead.": "📻 Wieder dieselbe Richtung. Wir sperren die Straßen da vorn.",
-  "Last ping on you": "Letzter Ping auf dich",
-  "Earlier ping on you": "Früherer Ping auf dich",
-  "Hunters see your last 3 pings too. Keep going the same way and they wait ahead of you. Change direction and they guess wrong.": "Auch die Jäger sehen deine letzten 3 Pings. Gehst du weiter in dieselbe Richtung, warten sie vor dir. Änderst du die Richtung, raten sie falsch.",
 };
