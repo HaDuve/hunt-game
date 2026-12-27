@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CITY, KINDS } from './city';
 import { FEATS, hardcore, newMeta, parseMeta, planRun, settle, type RunSummary } from './meta';
 import { dealContracts, gainXp, runCover } from './rpg';
-import { canTrail, loot, newSim, queue, tick, type SimState } from './sim';
+import { CHATTER, canTrail, loot, newSim, queue, tick, type SimState } from './sim';
 
 const run = (s: SimState, min: number) => { for (let t = 0; t < min && !s.result; t += 0.25) tick(s, 0.25); };
 const hardRun = (seed = 7) => newSim(seed, planRun(newMeta('hardcore'), seed));
@@ -63,5 +63,15 @@ describe('hardcore: the run', () => {
     expect(s.hunters.some((h) => h.card)).toBe(false);
     s.exit.known = true;
     expect(canTrail(s)).toBe(false);
+  });
+});
+
+describe('hardcore: the crew', () => {
+  it('pulls apart with a word each, never with a tip', () => {
+    const said = (mode?: 'hardcore') => [1, 5, 9].flatMap((seed) => { const s = newSim(seed, planRun(newMeta(mode), seed)), out: string[] = []; for (let i = 0; i < 48; i++) { tick(s, 0.25); for (const x of s.toasts) if (x.who?.kind === 'rival' && x.say) out.push(x.say); } return out; });
+    const tips = (xs: string[]) => xs.filter((x) => CHATTER.partTips.includes(x));
+    const hard = said('hardcore');
+    expect(hard.length).toBeGreaterThan(0); expect(tips(hard)).toEqual([]);
+    expect(tips(said()).length).toBeGreaterThan(0);
   });
 });
