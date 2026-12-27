@@ -311,7 +311,11 @@ export class Game {
   private swapSince = -1e9;
   tip: { key: string; at: () => Pos } | null = null;
   get tipsSeen(): Set<string> { return this.profile.tipsSeen; }
-  tipsOff = false;
+  /** No tutorial hints (decision 287): the default, until the player says yes on the controls card or in Settings. */
+  get tipsOff() { return this.settings.tips !== true; }
+  set tipsOff(off: boolean) { this.profile.patchSettings({ tips: !off }); }
+  /** The controls card also asks a new player whether they want tutorial hints: until they have answered once. */
+  get tipsAsk() { return this.controlsOpen && this.settings.tips === undefined; }
   /** Tip keys for things you've already used this run: no tip explains what you've just done (playtest feedback). */
   usedThisRun = new Set<string>();
   /** The order of things in reach last shown and where you stood: kept while you shuffle (orderNearby), forgotten after a jump. */
@@ -321,7 +325,7 @@ export class Game {
   get introSeen(): boolean { return this.profile.introSeen; }
   get settings(): Settings { return this.profile.settings; }
   settingsOpen = false;
-  /** The controls card (decision 203): the first run holds just before GO until Continue. */
+  /** The controls card (decision 203): the first run holds just before GO until Continue, or until the tips question on it is answered. */
   controlsOpen = false;
   /** The connected controller's name, if any (browser Gamepad API). */
   padName: string | null = null;
@@ -1146,7 +1150,7 @@ export class Game {
   back(): boolean {
     // On top of everything else, in the order they are drawn (GameScreen).
     if (this.settingsOpen) { this.closeSettings(); return true; }
-    if (this.controlsOpen) { this.closeControls(); return true; }
+    if (this.controlsOpen) { if (this.tipsAsk) this.answerTips(false); else this.closeControls(); return true; }
     if (this.leaveAsk) { this.closeLeave(); return true; }
     if (this.locksOpen) { this.showLocks(false); return true; }
     if (this.giveUpAsk) { this.askGiveUp(false); return true; }
@@ -2350,7 +2354,7 @@ export class Game {
     if (!b) return;
     for (const w of b.walkers) if (w.path.length) w.set({ ...w.path[w.path.length - 1] });
     // A new player's first run holds here for the controls (decision 203): nothing has moved yet, and GO comes on Continue.
-    if (this.meta.runs === 0 && !this.tipsOff && !this.tipsSeen.has(CONTROLS_SEEN)) {
+    if (this.meta.runs === 0 && !this.tipsSeen.has(CONTROLS_SEEN)) {
       this.controlsOpen = true; this.controlsSkipped = skipped;
       sfx.sfx('open'); this.emit();
       return;
@@ -2363,6 +2367,10 @@ export class Game {
   }
   /** The opening was skipped, not played through, when the controls card came up. */
   private controlsSkipped = false;
+  /** The answer to "Do you want tutorial hints?" on the controls card: kept in the settings, then GO. */
+  answerTips(yes: boolean) { this.tipsOff = !yes; this.closeControls(); }
+  /** The switch in Settings. */
+  toggleTips() { this.tipsOff = !this.tipsOff; if (this.tipsOff) this.tip = null; this.emit(); }
   /** Continue on the controls card: remembered with the tips (so "show tips again" and a new player bring it back), then GO. */
   closeControls() {
     if (!this.controlsOpen) return;
@@ -2436,11 +2444,8 @@ export class Game {
     this.emit();
   }
   private newSeed() { return Math.floor(this.clk.seed ? this.clk.seed() : Date.now() + Math.random() * 1e6) % 1e9; }
-  /** Where the case file's button leads: the ending if this escape broke the story, else the unlocks. */
-  resultStep(): 'finale' | 'pick' | 'next' {
-    if (finalePending(this.meta)) return 'finale';
-    return this.meta.offer?.cards.length && this.meta.offer.picks ? 'pick' : 'next';
-  }
+  /** Where the case file's button leads: the ending if this escape broke the story, what changed if anything did, else the next run. */
+  resultStep(): 'finale' | 'next' | 'again' { return finalePending(this.meta) ? 'finale' : this.anyNews() ? 'next' : 'again'; }
   /** A beat first: a press still meant for the street (E, Enter, Ⓐ, Ⓑ, a tap) never throws the case file away unread. */
   resultReady() { return this.clk.now() > this.endAt + RESULT_GUARD_MS; }
   afterResult() { if (!this.resultReady()) return; if (finalePending(this.meta)) this.toFinale(); else this.toSpoils(); }
@@ -2497,20 +2502,32 @@ export class Game {
   /** A slot was switched or wiped: a new city behind the title, and for a new player the comic and the tips again. */
   private freshSlot(newPlayer: boolean) {
     this.spoils = null; this.finale = null; this.started = false;
-    if (newPlayer) this.tipsOff = false;
     this.checkRun();
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
     setRunnerHood(HOODS[this.meta.you.hood]?.c);
   }
-  nextRun() {
+  /** "Run again" on the last end screen: past the title, into the next briefing. A pick still open comes first. */
+  runAgain() {
+    if (this.screen === 'result' ? !this.resultReady() || this.resultStep() !== 'again' : this.screen !== 'spoils' || !!this.meta.offer) return;
+    this.freshRun();
+    sfx.boom(1); sfx.buzz(40);
+    this.toBrief(); this.emit();
+  }
+  /** "Back to menu" on the end screens. A pick still open is kept in the save: ▶ on the title leads to it. */
+  toMenu() { if (this.screen === 'spoils' || (this.screen === 'result' && this.resultReady())) this.nextRun(); }
+  /** The next run, planned and loaded: its city stands behind the title and the briefing. */
+  private freshRun() {
     this.spoils = null; this.started = false;
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
     sfx.startDrone();
-    // Back to the title after every run (owner request, decision 152): ▶ there goes on to the briefing (or the ending, or a pick still open).
+  }
+  nextRun() {
+    this.freshRun();
+    // Back to the title (decision 152): ▶ there goes on to the briefing (or the ending, or a pick still open).
     this.screen = 'title';
     this.emit();
   }
@@ -2577,28 +2594,22 @@ export class Game {
     if (!this.tip) return;
     if (this.s.street && (bare(this.s) || this.tip.key in STREET_TIPS)) {
       for (const k of all ? Object.keys(STREET_TIPS) : [this.tip.key]) this.profile.seeStreetTip(k);
-      if (all && !bare(this.s)) this.allTipsSeen();
+      if (all && !bare(this.s)) this.tipsOff = true;
       this.tip = null; this.tipHeld = false;
       this.emit();
       return;
     }
     this.tipsSeen.add(this.tip.key);
     if (this.tip.key === 'pingSleep') this.tipsSeen.add('ping'); // it explained the ping too
-    if (all) this.allTipsSeen();
+    if (all) this.tipsOff = true;
     this.saveTips();
     this.tip = null;
     this.lastTipAt = this.clk.now();
     this.nextTipCheck = this.lastTipAt + 1200;
     this.emit();
   }
-  /** "Skip all tips" in the normal game means the acting tips too. */
-  private allTipsSeen() {
-    this.tipsOff = true;
-    for (const k of Object.keys(TIPS)) this.tipsSeen.add(k);
-    for (const k of Object.keys(STREET_TIPS)) this.profile.seeStreetTip(k);
-    this.saveTips();
-  }
-  skipTips() { this.tipsOff = true; this.tip = null; this.closeControls(); }
+  /** No tips and no controls card, now or later (the e2e scripts start their runs with this). */
+  skipTips() { this.tipsOff = true; this.tip = null; this.tipsSeen.add(CONTROLS_SEEN); this.saveTips(); this.closeControls(); }
 
   /** What the reward strip under the needs shows. */
   rewardInfo() {

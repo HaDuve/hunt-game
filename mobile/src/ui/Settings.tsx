@@ -36,7 +36,7 @@ const ON = DOLL ? T.amber : T.cyan;
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn ? sfx.musicLevel : 0, snd: sfx.soundOn ? sfx.soundLevel : 0, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, pointer: x.lastPointer, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn ? sfx.musicLevel : 0, snd: sfx.soundOn ? sfx.soundLevel : 0, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, pointer: x.lastPointer, tips: !x.tipsOff, tipsSeen: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
   // The tab whose controls show: the control in use when the sheet opened, then only a press on a tab changes it (decision 212).
   const [picked, setPicked] = useState<ControlMode | null>(null);
   const open = !!st;
@@ -94,10 +94,11 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
               {st.pad ? <Icon e="check" size="md" color={T.mint} weight={3} /> : null}
             </View>
           </>) : null}
-          {st.tips ? (<>
-            <Rule />
-            <Btn tier="secondary" icon="bulb" onPress={() => g.replayTips()}>{t('Show first-time tips again')}</Btn>
-          </>) : null}
+          <Rule />
+          <Toggle icon="bulb" label={t('Tutorial hints')} on={st.tips} onPress={() => g.toggleTips()} />
+          {st.tips && st.tipsSeen ? (
+            <Btn tier="secondary" icon="bulb" onPress={() => g.replayTips()}>{t('Show all hints again')}</Btn>
+          ) : null}
         </ScrollView>
       </Animated.View>
       </FocusLevel.Provider>
