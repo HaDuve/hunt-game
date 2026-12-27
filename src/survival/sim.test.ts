@@ -1,6 +1,6 @@
 import { debriefData } from './story';
 import { describe, expect, it } from 'vitest';
-import { DRAIN, scheduleTarget, serving, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, boothDoor, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, SLEEP_FF } from './sim';
+import { DRAIN, scheduleTarget, serving, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, boothDoor, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, SLEEP_FF, BLACKOUT_SIGHT } from './sim';
 import { glide } from './simCore';
 import { SCALE, VIEW, centre, dist } from './world';
 import { PIGEONS, flockState, flocksOf } from './pigeons';
@@ -812,6 +812,27 @@ describe('night: light and dark (decision 99)', () => {
     expect(ambientLight(s, lamp)).toBe(0);
     s.t = START + 4 * 60; s.blackoutUntil = s.t + 30;
     expect(ambientLight(s, lamp)).toBe(1);
+  });
+
+  it('a blackout shortens hunters\' sight only as far as it is night, and by day it stays on your deck', () => {
+    const s = newSim(3);
+    calm(s);
+    const share = (h: number) => {
+      s.t = START + (h - 8) * 60;
+      s.blackoutUntil = 0; const usual = noticeRange(s);
+      s.blackoutUntil = s.t + 30; return noticeRange(s) / usual;
+    };
+    expect(share(12)).toBe(1);
+    expect(share(20)).toBeCloseTo((1 + BLACKOUT_SIGHT) / 2);
+    expect(share(23)).toBeCloseTo(BLACKOUT_SIGHT);
+    s.t = START + 4 * 60; s.blackoutUntil = 0; s.jokers = ['blackout'];
+    useJoker(s, 0);
+    expect(s.jokers).toEqual(['blackout']);
+    expect(s.blackoutUntil).toBe(0);
+    s.t = START + 14 * 60;
+    useJoker(s, 0);
+    expect(s.jokers).toEqual([]);
+    expect(s.blackoutUntil).toBe(s.t + JOKER_TIME.blackout);
   });
 });
 

@@ -39,7 +39,7 @@ export type JokerDef = { icon: string; name: string; short: string; text: string
 export const JOKER_DEFS: Record<Joker, JokerDef> = localize({
   reveal: { icon: '📡', name: JOKER_NAME.reveal, short: 'See every hunter', text: 'See every hunter in this district for 90 min, and hear their radio.', group: 'chase', tag: 'tech', rarity: 0 },
   decoy: { icon: '🎭', name: JOKER_NAME.decoy, short: 'Next ping hits a decoy', text: 'The next ping points here, not at you.', group: 'hide', tag: 'tech', rarity: 1 },
-  blackout: { icon: '🌑', name: JOKER_NAME.blackout, short: 'Kill the lights', text: 'Lamps and cams die for 45 min. Hunters see a third as far.', group: 'hide', tag: 'ghost', rarity: 1 },
+  blackout: { icon: '🌑', name: JOKER_NAME.blackout, short: 'Kill the lights', text: 'Lamps and cams die for 45 min. Hunters see a third as far. Only works after dark.', group: 'hide', tag: 'ghost', rarity: 1 },
   smoke: { icon: '💨', name: JOKER_NAME.smoke, short: 'Ends every chase', text: 'A hijacked drone drops smoke: every chase on you ends, and for a few seconds nobody sees into or through the cloud.', group: 'chase', tag: 'runner', rarity: 1 },
   scan: { icon: 'locate', name: JOKER_NAME.scan, short: 'Pinpoint a shard', text: 'Pinpoint the nearest dead drop, and see and hear hunters for 40 min.', group: 'gather', tag: 'tech', rarity: 1 },
   regen: { icon: '🔋', name: JOKER_NAME.regen, short: 'No pings for 10 h', text: 'Off the grid for 10 h: no ping finds you, and rest works twice as fast.', group: 'hide', tag: 'ghost', rarity: 2 },
