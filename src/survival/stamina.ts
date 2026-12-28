@@ -5,7 +5,7 @@ import type { Trait } from './meta';
 import type { HuntRole } from './pursuit';
 
 /** Who a hunter is on their feet. Rested, they all sprint after you at once and don't stop until they are out of breath
- *  (decision 310). The style decides how soon they go again on what they got back.
+ *  (decision 311). The style decides how soon they go again on what they got back.
  *  `hothead`: the moment they can. Out of breath most often.
  *  `pacer`: once they are rested. The longest breath.
  *  `stalker`: for the last few tiles. The shortest breath.

@@ -773,7 +773,7 @@ const feet = (s: SimState) => (buffOn(s, 'adrenaline') ? JOKER_FX.adrenaline.spe
 /** Sprint (decision 170): two thirds faster while your breath lasts (30% → 67%: decision 235). That is a runner's 180 steps a
  *  minute at the stride such a speed asks for (gait.ts). A runner draws eyes, and it costs energy. A full breath is
  *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 211); hunters have the same breath but sprint at their own pace, `hunter`.
- *  Whoever runs until they are out of breath gets it back at `dry` of the usual rate (decision 310), until it is full or they sprint again. */
+ *  Whoever runs until they are out of breath gets it back at `dry` of the usual rate (decision 311), until it is full or they sprint again. */
 export const SPRINT = { speed: 1.67, hunter: 1.3, lasts: 24, recover: 110, back: 30, dry: 0.9, notice: 1.25, energy: 2 };
 type Lungs = { breath?: number; winded?: boolean; dry?: boolean };
 /** Sprinting for `cost` breath, you and hunters alike. True the moment it runs out. */
