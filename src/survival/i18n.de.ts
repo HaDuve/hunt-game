@@ -1473,7 +1473,7 @@ export const DE: Record<string, string> = {
   "Double-click": "Doppelklick",
   "Right-click": "Rechtsklick",
   "Walk there": "Dorthin gehen",
-  "Walk toward the cursor": "Zum Mauszeiger gehen",
+  "Keep walking to the cursor": "Dem Mauszeiger folgen",
   "Sprint there": "Dorthin sprinten",
   "Sprint there, or act on people and things": "Dorthin sprinten, bei Leuten und Dingen: Aktion",
   "Tap the ground": "Boden antippen",

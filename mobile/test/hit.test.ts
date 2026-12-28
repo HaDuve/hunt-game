@@ -5,7 +5,8 @@ import { DOUBLE_MS, Game, HIT_PAD, PICK, STEP_GUARD_MS, Store } from '../src/gam
 import { setAudioPlatform } from '../../src/survival/audio';
 import { CITY } from '../../src/survival/city';
 import { SCALE, cellOf, dist } from '../../src/survival/world';
-import { CLUES, type Npc, district, doorIn, grid, rgrid, roofs, spotsNear } from '../../src/survival/sim';
+import { glide } from '../../src/survival/simCore';
+import { CLUES, type Npc, district, doorIn, grid, queue, rgrid, roofs, spotsNear } from '../../src/survival/sim';
 import { drawnNpcs, drawnRivals, drawnWalkers, propBoxes, setLayerFactory, staticScene, toScreen } from '../../src/survival/render';
 import { PROP_SPOT, type HitObj, cellTile, findObject, groundGap, objectAt, objectsFor, project, silhouette, staticObjects } from '../../src/survival/hit';
 import { markOf, thingKey } from '../../src/survival/flow';
@@ -232,7 +233,7 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
       const { pt } = ladder();
       twice(pt); clk.advance(150, g); g.tap(pt.x, pt.y, 'move');
       expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
-      g.holdSteer({ x: pt.x + 200, y: pt.y }); clk.advance(100, g); g.holdSteer(null);
+      g.holdWalk({ x: pt.x + 200, y: pt.y }); clk.advance(100, g); g.holdWalk(null);
       expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
     });
 
@@ -348,8 +349,8 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     it('a slow click on the dumpster does not lift the lid again', () => {
       const pt = peeking();
       g.tap(pt.x, pt.y, 'move');
-      for (const dx of [0, 10, -10]) { g.holdSteer({ x: pt.x + dx, y: pt.y }); clk.advance(300, g); under(); }
-      g.holdSteer(null); under();
+      for (const dx of [0, 10, -10]) { g.holdWalk({ x: pt.x + dx, y: pt.y }); clk.advance(300, g); under(); }
+      g.holdWalk(null); under();
     });
 
     it('a click on your head over the rim ducks too', () => {
@@ -684,18 +685,103 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     expect(rooms).toBeGreaterThan(1);
   });
 
-  it('holding the left button walks toward the cursor and stops when it is let go', () => {
-    atLadder();
-    const from = { ...g.s.runner.pos }, me = toScreen(g.view, from.x / SCALE, from.y / SCALE);
-    for (let i = 0; i < 30; i++) { g.holdSteer({ x: me.x + 200, y: me.y }); clk.advance(50, g); }
-    expect(Math.hypot(g.s.runner.pos.x - from.x, g.s.runner.pos.y - from.y)).toBeGreaterThan(1);
-    g.holdSteer(null);
-    expect(g.s.runner.queue.length).toBe(0);
-    // It settles into its step, then stands.
-    clk.advance(800, g);
-    const at = { ...g.s.runner.pos };
-    clk.advance(1000, g);
-    expect(Math.hypot(g.s.runner.pos.x - at.x, g.s.runner.pos.y - at.y)).toBeLessThan(0.1);
+  describe('holding the left button', () => {
+    const to = () => { const a = g.s.runner.queue[0]; return a?.kind === 'walk' ? a.to : null; };
+    /** Bare floor far enough to walk to, on several sides of the hero, in screen points. */
+    const floors = () => {
+      const me = toScreen(g.view, g.s.runner.pos.x / SCALE, g.s.runner.pos.y / SCALE), gr = grid(g.s), out: { pt: { x: number; y: number }; p: { x: number; y: number } }[] = [];
+      for (let a = 0; a < 16; a++) {
+        const pt = { x: me.x + Math.cos(a * Math.PI / 8) * 130, y: me.y + Math.sin(a * Math.PI / 8) * 130 }, p = g.tileAt(pt.x, pt.y);
+        g.hover(pt);
+        if (gr.inBounds(p) && gr.walkable(p) && gr.path(g.s.runner.pos, p).length && !g.shown()?.hover) out.push({ pt, p });
+      }
+      g.hover(null);
+      return out;
+    };
+
+    it('picks the spot under the cursor again and again, not a direction', () => {
+      atLadder();
+      const fs = floors();
+      expect(fs.length).toBeGreaterThan(2);
+      for (const f of [fs[0], fs[Math.floor(fs.length / 2)], fs[fs.length - 1]]) {
+        const p = g.tileAt(f.pt.x, f.pt.y);
+        g.holdWalk(f.pt);
+        if (grid(g.s).walkable(p)) expect(to()).toEqual(p);
+        expect(g.s.runner.drive ?? null).toBeNull();
+        clk.advance(50, g);
+      }
+      // The cursor stands still, the city moves under it: the spot moves on too.
+      const at = to(), from = { ...g.s.runner.pos };
+      for (let i = 0; i < 30; i++) { g.holdWalk(fs[fs.length - 1].pt); clk.advance(50, g); }
+      expect(to()).not.toEqual(at);
+      expect(dist(g.s.runner.pos, from)).toBeGreaterThan(1);
+    });
+
+    it('let go, he still walks to the last spot and stands there', () => {
+      atLadder();
+      const f = floors()[0];
+      for (let i = 0; i < 6; i++) { g.holdWalk(f.pt); clk.advance(50, g); }
+      const last = to()!;
+      g.holdWalk(null);
+      expect(to()).toEqual(last);
+      for (let i = 0; i < 400 && g.s.runner.queue.length; i++) clk.advance(50, g);
+      expect(g.s.runner.pos).toEqual(last);
+      clk.advance(1000, g);
+      expect(g.s.runner.pos).toEqual(last);
+    });
+
+    it('a new spot every 50 ms costs no speed and never makes him jump', () => {
+      atLadder();
+      const f = floors()[0], r = g.s.runner, start = JSON.stringify(r), cam = { ...g.view.cam };
+      const go = (each: (i: number) => void) => {
+        Object.assign(r, JSON.parse(start)); g.view.cam = { ...cam };
+        let way = 0, jump = 0, was = glide(r);
+        for (let i = 0; i < 60; i++) { each(i); clk.advance(1000 / 60, g); const at = glide(r); jump = Math.max(jump, dist(at, was)); way += dist(at, was); was = { ...at }; }
+        g.holdWalk(null);
+        return { way, jump };
+      };
+      const far = f.p;
+      const once = go((i) => { if (!i) g.approach(far); });
+      const held = go((i) => { if (i % 3 === 0) g.holdWalk({ x: f.pt.x + (i % 2 ? 40 : -40), y: f.pt.y }); });
+      expect(once.way).toBeGreaterThan(1);
+      expect(held.way).toBeGreaterThan(once.way * 0.9);
+      expect(held.jump).toBeLessThan(once.jump * 1.6);
+    });
+
+    it('a slow click is still a click, and the cursor on yourself makes you stand', () => {
+      atLadder();
+      const f = floors()[0];
+      g.tap(f.pt.x, f.pt.y, 'move'); const goal = to();
+      g.holdWalk(f.pt); g.holdWalk(null);
+      expect(to()).toEqual(goal);
+      for (let i = 0; i < 5; i++) { g.holdWalk(f.pt); clk.advance(50, g); }
+      const me = () => { const p = glide(g.s.runner), q = toScreen(g.view, (p.x + 0.5) / SCALE, (p.y + 0.5) / SCALE); return { x: q.x, y: q.y - 14 * g.view.tw / 64 }; };
+      for (let i = 0; i < 20; i++) { g.holdWalk(me()); clk.advance(50, g); }
+      expect(g.s.runner.queue.length + g.s.runner.path.length).toBe(0);
+    });
+
+    it('Act during the hold runs to its end', () => {
+      const { bin } = atBin(), f = floors()[0];
+      for (let i = 0; i < 2; i++) { g.holdWalk(f.pt); clk.advance(50, g); }
+      queue(g.s, { kind: 'spot', at: bin.p, spot: 'bin', verb: 'search' });
+      for (let i = 0; i < 3; i++) { g.holdWalk({ x: f.pt.x + 30 * i, y: f.pt.y }); clk.advance(50, g); }
+      const a = g.s.runner.current?.action ?? g.s.runner.queue[0];
+      expect(a).toMatchObject({ kind: 'spot', verb: 'search' });
+    });
+
+    it('flies the drone to the spot, and does not walk you off when it is back', () => {
+      atLadder();
+      const f = floors()[0], at = { ...g.s.runner.pos };
+      g.s.scout = { at: { ...at }, v: { x: 0, y: 0 }, push: null, to: null }; (g.s.buffs ??= {}).scout = g.s.t + 60;
+      for (let i = 0; i < 6; i++) { g.holdWalk(f.pt); clk.advance(50, g); }
+      expect(g.s.scout?.to).toBeTruthy();
+      g.s.buffs!.scout = g.s.t; clk.advance(200, g);
+      expect(g.s.scout ?? null).toBeNull();
+      for (let i = 0; i < 6; i++) { g.holdWalk(f.pt); clk.advance(50, g); }
+      expect(g.s.runner.pos).toEqual(at);
+      g.holdWalk(null); g.holdWalk(f.pt);
+      expect(to()).toBeTruthy();
+    });
   });
 
   it('pointing at something far away puts the mark on it, and a right click there does just that', () => {
