@@ -10,18 +10,19 @@ import type { SimState } from './sim';
 // lives to see one; with none called they still end as before), and when ticket.exe joined the hacks (291, seed 7), and when you began
 // to walk right up to a thing before you use it, and seats, terraces and metro rails became solid where they stand (297, every seed), and
 // when hunters began to wait where your last pings point (298, seeds 2, 3, 5, 6 and 7), and when hunters who see you sprint or change clothes got suspicious (313, seeds 3 and 4), and when
-// hunters began to sprint in three ways (316, every seed), and when hunters began to see twice as far (318, every seed but 1):
+// hunters began to sprint in three ways (316, every seed), and when hunters began to see twice as far (318, every seed but 1),
+// and when they got a cone of view with three zones and a table of how odd each act is (319, every seed):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
-  [1, 1, 'caught', 637, 1029720747, 30, 23, 0, 3],
-  [2, 1, 'caught', 613, 2237027191, 108, 72, 0, 1],
-  [3, 1, 'timeout', 2640, 3171586835, 54, 37, 1, 7],
-  [4, 1, 'timeout', 2640, 1602447405, 78, 148, 0, 8],
-  [5, 1, 'timeout', 2640, 4228281986, 37, 37, 0, 6],
-  [6, 1, 'caught', 741, 3286146044, 169, 23, 0, 3],
-  [7, 4, 'caught', 1832, 3085831448, 67, 158, 0, 7],
-  [11, 4, 'caught', 559, 3764039628, 104, 144, 0, 1],
+  [1, 1, 'caught', 996, 3481300427, 132, 111, 0, 5],
+  [2, 1, 'caught', 635, 2549156876, 146, 78, 0, 1],
+  [3, 1, 'timeout', 2640, 3430682420, 128, 134, 1, 7],
+  [4, 1, 'caught', 2269, 4258587185, 23, 113, 0, 6],
+  [5, 1, 'timeout', 2640, 3540081419, 15, 166, 1, 7],
+  [6, 1, 'caught', 611, 3436757338, 32, 32, 0, 2],
+  [7, 4, 'caught', 2422, 3164010539, 79, 96, 0, 4],
+  [11, 4, 'caught', 854, 47873902, 92, 151, 0, 3],
 ];
 
 describe('normal runs', () => {

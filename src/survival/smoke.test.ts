@@ -19,7 +19,7 @@ function faceOff(far = 12) {
   const h = newSim(18).hunters[0];
   h.district = s.d; h.mode = 'patrol'; h.suspicion = 0; h.blindUntil = 0;
   s.hunters = [h];
-  const place = (p: Pos = there) => { h.pos = { ...p }; h.path = []; h.suspicion = 0; h.mode = 'patrol'; };
+  const place = (p: Pos = there) => { h.pos = { ...p }; h.path = []; h.heading = Math.atan2(spot.y - p.y, spot.x - p.x); h.sweepAmp = 0; h.suspicion = 0; h.mode = 'patrol'; };
   place();
   return { s, h, place, spot, there };
 }

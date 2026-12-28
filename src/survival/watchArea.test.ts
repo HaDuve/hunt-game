@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AREA_RAYS, watchRays } from './watchArea';
-import { grid, hunterSight, huntersHere, newSim, noticeRange, seesHunter, tick, watchOf } from './sim';
-import { STREET } from './street';
+import { grid, hunterSight, huntersHere, newSim, seesHunter, tick, watchOf } from './sim';
+import { ODD } from './odd';
 import { HUNTER_VIEW, VIEW, dist, type Pos } from './world';
 
 /** A street tile with a clear line to another one `from`..`to` tiles away. */
@@ -61,14 +61,15 @@ describe('the ground a hunter watches', () => {
     const s = newSim(1);
     expect([...watchRays(grid(s), s.runner.pos, 50, true)].every((d) => d === 50)).toBe(true);
   });
-  it('is strong as far as they see through you: all of it in hacker gear, a small ring in a disguise', () => {
-    const { s, one } = facing(3, 20, 30), all = watchOf(s, one)!;
-    expect(all.near).toBe(all.far);
+  it('has three zones, one inside the other: hacker gear is odd in all, a disguise only near', () => {
+    const { s, one } = facing(3, 20, 30), gear = watchOf(s, one)!;
+    expect(gear.zones[0]).toBeLessThan(gear.zones[1]); expect(gear.zones[1]).toBeLessThan(gear.zones[2]);
+    expect(gear.zones[2]).toBe(HUNTER_VIEW);
+    expect(gear.odds).toEqual(ODD.gear.rate);
     s.runner.look = 'worker'; s.runner.oocUntil = 0;
-    const some = watchOf(s, one)!;
-    expect(some.far).toBe(all.far);
-    expect([STREET.notice, noticeRange(s)]).toContain(some.near);
-    expect(some.near).toBeLessThan(some.far / 2);
+    const plain = watchOf(s, one)!;
+    expect(plain.zones[2]).toBe(HUNTER_VIEW);
+    expect(plain.odds[0]).toBeGreaterThan(0); expect(plain.odds.slice(1)).toEqual([0, 0]);
   });
   it('is gone while they watch nobody', () => {
     const { s, one } = facing(3, 20, 30);

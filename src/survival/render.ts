@@ -5,6 +5,7 @@ import { ALARM_PANEL, FITS, type Facing, PLACES, type PieceId, type PlaceKind, t
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt, roomDoorCell } from './world';
 import { raysOf } from './watchArea';
+import { type Zones, heatOf } from './odd';
 import { guestPos, guestsOf } from './guests';
 import { easeSight, dimBox, roomBox, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
@@ -40,7 +41,7 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
+import { shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, VISION, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
 import { glide, hhmm, roadsShut, streetPing, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -1371,12 +1372,17 @@ export function beamFan(s: SimState, h: Hunter): { x: number; y: number }[] {
   return pts.map((p) => ({ x: p.x + ox, y: p.y + oy })); // tile space; converted per view in drawBeam / nightShade
 }
 const fanToScreen = (v: View, f: Pos[]) => f.map((p) => { const c = tileToCell(p); return toScreen(v, c.x, c.y); });
-/** The ground a hunter watches, in the 2D look: a light wash as far as they see, a stronger one where they see through you. */
-function drawWatch(ctx: CanvasRenderingContext2D, v: View, at: Pos, rays: Float32Array, eyes: { near: number; far: number }, k: number) {
-  const area = (most: number) => { ctx.beginPath(); rays.forEach((d, i) => { const a = (i / rays.length) * Math.PI * 2, q = Math.min(d, most) / SCALE, p = toScreen(v, at.x + Math.cos(a) * q, at.y + Math.sin(a) * q); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }); ctx.closePath(); };
-  ctx.save(); ctx.fillStyle = NEON.danger; ctx.strokeStyle = NEON.danger; ctx.lineWidth = 1.5;
-  ctx.globalAlpha = 0.12 * k; area(eyes.far); ctx.fill();
-  ctx.globalAlpha = 0.16 * k; area(eyes.near); ctx.fill(); ctx.globalAlpha = 0.7 * k; ctx.stroke();
+/** The ground a hunter watches, in the 2D look: three zones, green where nothing you do bothers them, amber to red where it does. */
+function drawWatch(ctx: CanvasRenderingContext2D, v: View, at: Pos, rays: Float32Array, zones: Zones, heat: Zones, face: number, k: number) {
+  const area = (most: number) => { rays.forEach((d, i) => { const a = (i / rays.length) * Math.PI * 2, off = Math.abs(Math.atan2(Math.sin(a - face), Math.cos(a - face))), q = Math.min(d, off <= VISION.half ? most : Math.min(most, VISION.round)) / SCALE, p = toScreen(v, at.x + Math.cos(a) * q, at.y + Math.sin(a) * q); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }); ctx.closePath(); };
+  ctx.save(); ctx.lineWidth = 1.5;
+  for (const z of [2, 1, 0] as const) {
+    ctx.fillStyle = ctx.strokeStyle = heat[z] <= 0 ? NEON.mint : heat[z] < 0.45 ? NEON.amber : NEON.danger;
+    // Each zone's own band only: the nearer one is left out.
+    ctx.beginPath(); area(zones[z]); if (z) area(zones[z - 1]);
+    ctx.globalAlpha = [0.3, 0.22, 0.14][z] * k; ctx.fill('evenodd');
+    ctx.beginPath(); area(zones[z]); ctx.globalAlpha = [0.7, 0.5, 0.35][z] * k; ctx.stroke();
+  }
   ctx.restore();
 }
 /** The beam itself: a cool white cone over the dark, brightest at the lamp, and a glare when it's on you. */
@@ -2071,15 +2077,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // The ground they watch, if the setting is on. A hunter you only see through the reveal hack or who watches nobody has none.
     const eyes = v.watch && !v.scene && !v.over && !film && !staged && !indoors && !r.hiding && !s.stay ? watchOf(s, h) : null;
     const watched = eyes && ((k: number) => {
-      const rays = raysOf(h.id, g, h.pos, eyes.far, hl.h > 0);
-      if (L) L.watch(cc.x, cc.y, rays, 1 / SCALE, eyes.near / SCALE, eyes.far / SCALE, k); else drawWatch(ctx, v, cc, rays, eyes, k);
+      const rays = raysOf(h.id, g, h.pos, eyes.zones[2], hl.h > 0), heat = heatOf(eyes.odds);
+      if (L) L.watch(cc.x, cc.y, rays, 1 / SCALE, eyes.zones, heat, faceOf(s, h), k); else drawWatch(ctx, v, cc, rays, eyes.zones, heat, faceOf(s, h), k);
     });
     sprites.push({
       depth: liftDepth(cc, hl.h),
       draw: () => {
         const p = lifted(v, cc, hl.h);
         const gl = glowFor('hunter', h.id);
-        people.push({ x: cc.x, y: cc.y, z: hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, climb: staged ? undefined : hl.climb, yaw: hl.climb && !staged ? Math.atan2(hl.climb.dy, hl.climb.dx) : still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged?.yaw, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
+        people.push({ x: cc.x, y: cc.y, z: hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, climb: staged ? undefined : hl.climb, yaw: hl.climb && !staged ? Math.atan2(hl.climb.dy, hl.climb.dx) : still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged ? staged.yaw : a.moving <= 0.3 && h.heading !== undefined ? faceOf(s, h) : undefined, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis }, { ...gl, k: gl.k * hfa }, now));
         // In the dollhouse look a hunter's sign sits between head and plates, so the stack starts above it.
         const barUp = h.suspicion > 5 && h.mode === 'patrol', street = s.street ? streetSign(h, s.t) : null, signUp = !!L && (!!street || barUp || h.mode !== 'patrol' || h.prey !== undefined);
