@@ -4,6 +4,8 @@
 import { ALARM_PANEL, FITS, type Facing, PLACES, type PieceId, type PlaceKind, turn, turnBox } from './places';
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt, roomDoorCell } from './world';
+import { raysOf } from './watchArea';
+import { type Zones, heatOf } from './odd';
 import { guestPos, guestsOf } from './guests';
 import { easeSight, dimBox, roomBox, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
@@ -39,7 +41,7 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
+import { shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, VISION, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
 import { glide, hhmm, roadsShut, streetPing, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -171,6 +173,8 @@ const PING_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 export type View = { /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The pill stands on the backdoor and says what its sign would. */ doorPill?: boolean; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
   /** The radar view: the screen between these is free, and names and plates stay off (hacking audit, 6). */ wide?: { top: number; bottom: number } | null;
   /** Standing in front of something you can use: which way you keep looking (radians, tiles). */ meYaw?: number;
+  /** The setting is on: draw the ground each hunter in sight watches (decision 319). */
+  watch?: boolean;
   /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 175). */ calm?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
   stage?: { ox: number; oz: number; frame: StageShot; door: number; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
@@ -1368,6 +1372,19 @@ export function beamFan(s: SimState, h: Hunter): { x: number; y: number }[] {
   return pts.map((p) => ({ x: p.x + ox, y: p.y + oy })); // tile space; converted per view in drawBeam / nightShade
 }
 const fanToScreen = (v: View, f: Pos[]) => f.map((p) => { const c = tileToCell(p); return toScreen(v, c.x, c.y); });
+/** The ground a hunter watches, in the 2D look: three zones, green where nothing you do bothers them, amber to red where it does. */
+function drawWatch(ctx: CanvasRenderingContext2D, v: View, at: Pos, rays: Float32Array, zones: Zones, heat: Zones, face: number, k: number) {
+  const area = (most: number) => { rays.forEach((d, i) => { const a = (i / rays.length) * Math.PI * 2, off = Math.abs(Math.atan2(Math.sin(a - face), Math.cos(a - face))), q = Math.min(d, off <= VISION.half ? most : Math.min(most, VISION.round)) / SCALE, p = toScreen(v, at.x + Math.cos(a) * q, at.y + Math.sin(a) * q); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }); ctx.closePath(); };
+  ctx.save(); ctx.lineWidth = 1.5;
+  for (const z of [2, 1, 0] as const) {
+    ctx.fillStyle = ctx.strokeStyle = heat[z] <= 0 ? NEON.mint : heat[z] < 0.45 ? NEON.amber : NEON.danger;
+    // Each zone's own band only: the nearer one is left out.
+    ctx.beginPath(); area(zones[z]); if (z) area(zones[z - 1]);
+    ctx.globalAlpha = [0.3, 0.22, 0.14][z] * k; ctx.fill('evenodd');
+    ctx.beginPath(); area(zones[z]); ctx.globalAlpha = [0.7, 0.5, 0.35][z] * k; ctx.stroke();
+  }
+  ctx.restore();
+}
 /** The beam itself: a cool white cone over the dark, brightest at the lamp, and a glare when it's on you. */
 function drawBeam(ctx: CanvasRenderingContext2D, v: View, s: SimState, h: Hunter, fan: Pos[], onYou: boolean, now: number) {
   const pts = fanToScreen(v, fan), o = pts[0];
@@ -1683,6 +1700,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const people: Fig[] = [];
   const vis = sees(s);
   const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
+  // A hunter shows as far off as they see you (decision 319), further than the street itself does.
+  const hunterSeen = (h: Hunter) => seen(h.pos) || seesHunter(s, h);
   // Someone up on a roof (decision 174): from the street you see them only along the roof's edge.
   const R = roofs(s), up = onRoof(s);
   // With the scout drone up (decision 228) you look down from it: roofs too, and the houses open round what it finds.
@@ -2040,8 +2059,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Coming in from next door: fading in as they walk up the road-out pocket (owner, Dec 2026).
     const hl = hunterLevel(s, h);
     const staged = filmFolk(film, `h${h.id}`);
-    const hfa = staged ? 1 : fadeOf(`h${h.id}`, levelSeen(hl), now, dtMs) * edgeFade(s.d, h.pos);
-    if (!seen(h.pos) && rev) {
+    const hfa = staged ? 1 : fadeOf(`h${h.id}`, levelSeen(hl) || (!h.climb && hunterSeen(h)), now, dtMs) * edgeFade(s.d, h.pos);
+    if (!hunterSeen(h) && rev) {
       // Reveal joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
       if (L) people.push({ x: cc.x, y: cc.y, look: 'hunter', a: animate(`h${h.id}`, h.pos, 0), seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, holo: { c: NEON.danger, x: true } } });
@@ -2055,18 +2074,25 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Whoever just spotted you turns to you and points: the body says it before any sign does.
     const spots = !staged && v.spotter === h.id && !h.climb, still = spots && a.moving <= 0.3, pose = staged ? undefined : actingPose(`h${h.id}`, spots ? 'point' : null, a, now);
     if (still) faceTo(a, h.pos, r.pos);
+    // The ground they watch, if the setting is on. A hunter you only see through the reveal hack or who watches nobody has none.
+    const eyes = v.watch && !v.scene && !v.over && !film && !staged && !indoors && !r.hiding && !s.stay ? watchOf(s, h) : null;
+    const watched = eyes && ((k: number) => {
+      const rays = raysOf(h.id, g, h.pos, eyes.zones[2], hl.h > 0), heat = heatOf(eyes.odds);
+      if (L) L.watch(cc.x, cc.y, rays, 1 / SCALE, eyes.zones, heat, faceOf(s, h), k); else drawWatch(ctx, v, cc, rays, eyes.zones, heat, faceOf(s, h), k);
+    });
     sprites.push({
       depth: liftDepth(cc, hl.h),
       draw: () => {
         const p = lifted(v, cc, hl.h);
         const gl = glowFor('hunter', h.id);
-        people.push({ x: cc.x, y: cc.y, z: hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, climb: staged ? undefined : hl.climb, yaw: hl.climb && !staged ? Math.atan2(hl.climb.dy, hl.climb.dx) : still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged?.yaw, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
+        people.push({ x: cc.x, y: cc.y, z: hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, climb: staged ? undefined : hl.climb, yaw: hl.climb && !staged ? Math.atan2(hl.climb.dy, hl.climb.dx) : still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged ? staged.yaw : a.moving <= 0.3 && h.heading !== undefined ? faceOf(s, h) : undefined, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis }, { ...gl, k: gl.k * hfa }, now));
         // In the dollhouse look a hunter's sign sits between head and plates, so the stack starts above it.
         const barUp = h.suspicion > 5 && h.mode === 'patrol', street = s.street ? streetSign(h, s.t) : null, signUp = !!L && (!!street || barUp || h.mode !== 'patrol' || h.prey !== undefined);
         // The sign stands on their head, below the top bar; within reach of you it stands over both heads, so yours stays in view.
         const close = Math.hypot(cc.x - youAt.x, cc.y - youAt.y) <= 1.5 && Math.abs(p.x - youP.x) < 22 * scale, headY = Math.min(p.y - 29 * scale, close ? youP.y - 39 * scale : Infinity);
         const signY = Math.max(headY - 0.48 * sig.SIGN_TALL * sg, skyAt(v, p.x) + (0.62 * sig.SIGN_TALL + 2) * sg), signTop = signY - 0.62 * sig.SIGN_TALL * sg;
+        if (watched) watched(hfa);
         if (hfa > 0.5) drawnHunters.push({ id: h.id, x: p.x, y: p.y, sign: signUp ? { x: p.x - 11 * scale, y: signTop, w: 22 * scale, h: p.y - signTop } : undefined });
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = hfa; float.over(`hunter${h.id}`, p, signUp ? Math.max(29, (p.y - signTop) / scale) : barUp ? 34 : 29); f(); float.done(); ctx.restore(); });
         // Rank on the street (owner QA, Dec 2026): the boss under a crown, elites under two chevrons, your nemesis in red
@@ -2393,8 +2419,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const bodyInView = (h: Hunter) => { const c = tileToCell(anims.get(`h${h.id}`) ?? h.pos), q = toScreen(v, c.x, c.y), y = q.y - 14 * scale; return q.x > 0 && q.x < v.w && y > v.top && y < v.bottom; };
     const marks: { p: Pos; cell?: { x: number; y: number }; icon: string; col: string }[] = [];
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: WORLD_SIGN.reveal, col: PAL.ping });
-    if (rev) for (const h of huntersHere(s)) if (v.wide || !seen(h.pos)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });
-    if (!v.wide) for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos) && !bodyInView(h)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
+    if (rev) for (const h of huntersHere(s)) if (v.wide || !hunterSeen(h)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });
+    if (!v.wide) for (const h of huntersHere(s)) if (h.mode !== 'patrol' && hunterSeen(h) && !bodyInView(h)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: WORLD_SIGN.clue, col: SHARD });
     // The backdoor: the middle of its search area, and once you have seen it the door, as soon as you hold the key to it.
     if (s.exit.d === s.d && (doorLead(s) === 'signal' || (doorLead(s) === 'found' && r.clues >= shardsNeeded(s)))) marks.push({ p: doorLead(s) === 'found' ? s.exit.at : s.exit.hint!, icon: WORLD_SIGN.exitOpen, col: DOOR_COL });

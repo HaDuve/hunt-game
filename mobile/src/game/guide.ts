@@ -6,10 +6,12 @@
 //   - lists of needs, ways to travel, outfit parts and item kinds are Records over the rules' own types, so a new one doesn't
 //     compile until it is explained;
 //   - a new first-time tip (= a new mechanic) needs its topic in TIP_TOPIC, and a new decision its "Guide:" note (guide.test.ts).
-import { CALL, CHILL, CLOSED, CLUES, DAY, DRAIN, DRONE, FRIEND, HAND, LEFTOVERS, LETHAL, LOOP, MIN_PER_SEC, PING, RIVALS, SPRINT, SURVIVE_DAYS, TRAVEL_MIN, WANTED_DECAY, exitAt, type Need, type TravelMode } from '../../../src/survival/sim';
+import { CALL, CHILL, CLOSED, CLUES, DAY, DISGUISED_RANGE, DRAIN, DRONE, FRIEND, HAND, LEFTOVERS, LETHAL, LOOP, MIN_PER_SEC, PING, RIVALS, SPRINT, SURVIVE_DAYS, TRAVEL_MIN, WANTED_DECAY, exitAt, type Need, type TravelMode } from '../../../src/survival/sim';
 import { LEAKS, QUICK_DAYS } from '../../../src/survival/meta';
 import { CAT, type ItemCat } from '../../../src/survival/names';
-import { NIGHT } from '../../../src/survival/night';
+import { NIGHT, VISION } from '../../../src/survival/night';
+import { HUNTER_VIEW, VIEW } from '../../../src/survival/world';
+import { ODD, ODD_CAP, type Act, type Zones } from '../../../src/survival/odd';
 import { SPEED_HUNT } from '../../../src/survival/speedHunt';
 import { PARTS, STREET, STREET_LOOKS, type PartAct, type PartPlace } from '../../../src/survival/street';
 import type { Role } from '../../../src/survival/city';
@@ -71,6 +73,19 @@ function partRow(look: Role): GuideRow {
 }
 const gearRow = (k: ItemCat): GuideRow => ({ icon: CAT[k].glyph, name: CAT[k].Many, text: CAT[k].blurb });
 
+/** How odd something you do looks to a calm hunter, zone by zone. */
+function oddRow(k: Exclude<Act, 'stand'>): GuideRow {
+  const by: Record<typeof k, [icon: string, name: string]> = {
+    walk: ['steps', t('Just walking')], sprint: ['shoe', t('Sprinting')], rummage: ['bin', t('Digging through bins')], rough: ['zzz', t('Sleeping outside')], fence: ['fence', t('Hopping a fence')],
+    honk: ['car', t('A driver honks at you')], alarm: ['sound', t('Setting off a car alarm')], change: ['shirt', t('Changing clothes')], climb: ['ladder', t('Climbing and roofs')],
+    gear: ['hacker', t('Wearing hacker gear')], steal: ['bag', t('Stealing')], breakIn: ['lock', t('Breaking in')],
+  };
+  const { rate, jump } = ODD[k], z = (x: Zones) => x.map(num);
+  const lines = [jump && t('At once: near {0}, middle {1}, far {2}', ...z(jump)), rate.some((x) => x > 0) && t('Per minute: near {0}, middle {1}, far {2}', ...z(rate))];
+  return { icon: by[k][0], name: by[k][1], text: lines.filter(Boolean).join('\n') };
+}
+const ODD_ROWS = ['walk', 'sprint', 'change', 'rummage', 'rough', 'fence', 'honk', 'alarm', 'climb', 'gear', 'steal', 'breakIn'] as const;
+
 /** The whole guide in the current language, from the rules as they are now. */
 export function guide(): Guide {
   return {
@@ -110,6 +125,12 @@ export function guide(): Guide {
       {
         id: 'chase', icon: 'shield', title: t('Hunters'), gist: t('Spotted? Run and break their line of sight.'),
         facts: [
+          t('Hunters see {0} m far, as long as nothing is in the way. Their view has three zones: near ends at about {1} m, middle at {2} m, far where their sight does. The dark and a crowd round you shrink all three.', num(HUNTER_VIEW), num(DISGUISED_RANGE), num(VIEW)),
+          t('Hunters see what is before them, {0} degrees wide. Behind their back you slip past, as long as you stay {1} m away.', num(Math.round((VISION.half * 360) / Math.PI)), num(VISION.round)),
+          t('What you do counts by zone. In the right clothes, walking only matters near them. Hacker gear and crimes give you away in all three.'),
+          t('The list below says how much suspicion each thing brings. At {0} they chase you.', num(ODD_CAP[0])),
+          t('The more suspicious a hunter is, the more everything counts, above all from far away.'),
+          t('Settings can show the zones: green where they don’t mind what you do right now, amber where they get suspicious, red where it goes fast.'),
           t('The longer a hunter looks at you, the surer they get. Walk out of view in time and they calm down.'),
           t('A hunter who sees you sprint gets suspicious and comes to look, even from far away. Close by they may chase you at once.'),
           t('Corners, closed doors, fences and ladders help you lose them.'),
@@ -121,6 +142,7 @@ export function guide(): Guide {
           t('Each time they spot you, you get a wanted star. With stars, hunters see further, run faster and ping more often.'),
           t('A star goes after {0} calm hours, or after {1} if you sit somewhere quietly.', hours(WANTED_DECAY), hours(WANTED_DECAY / CHILL.layLow)),
         ],
+        rows: ODD_ROWS.map(oddRow),
       },
       {
         id: 'pings', icon: 'ping', title: t('Pings'), gist: t('Every {0} hours the corp learns roughly where you are and sends hunters.', hours(PING.every)),
@@ -128,6 +150,7 @@ export function guide(): Guide {
           t('You get a warning {0} minutes before.', PING.warn),
           t('Be under a roof when it lands: the circle they search is {0} times as wide.', num(PING.coveredMul)),
           t('Then move on and change direction. Hunters wait where your last pings point.'),
+          t('Two pings on the same block tell them you are hiding there. They check every dumpster, roof, shop and park in between, and pull you out.'),
           t('Stay near other people. Alone in the circle, you are the one they check.'),
           t('Pings come {0} minutes sooner each day, and {1} minutes sooner for each wanted star.', PING.perDay, PING.perStar),
           t('The corp is after {0} more hackers, so not every ping is yours.', num(RIVALS.count)),

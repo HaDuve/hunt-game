@@ -64,6 +64,7 @@ export const oddBefore = (what: string, doing: string) => (doing === `after.${wh
 export const LEADS: Record<string, { who: string; how: string }> = localize({
   'a ping': { who: 'A hunter sent by a ping', how: 'A ping led them to you' },
   'a speedhunt ping': { who: 'A hunter sent by a speedhunt ping', how: 'A speedhunt ping led them to you' },
+  'two pings close together': { who: 'A hunter searching the block of your last two pings', how: 'Two pings on the same block told them you were hiding there' },
   'another hacker\'s ping': { who: 'A hunter sent by another hacker\'s ping', how: 'Another hacker\'s ping led them to you' },
   'a hacker on the run': { who: 'A hunter after another hacker', how: 'They were after another hacker and ran into you' },
   'a radio call': { who: 'A hunter called in by radio', how: 'A radio call sent them to you' },
@@ -72,6 +73,7 @@ export const LEADS: Record<string, { who: string; how: string }> = localize({
   'a drone': { who: 'A hunter sent by a drone', how: 'A drone led them to you' },
   'somebody sprinting': { who: 'A hunter who saw you sprint', how: 'They saw you sprint' },
   'somebody changing clothes': { who: 'A hunter who saw you change clothes', how: 'They saw you change clothes' },
+  'somebody acting oddly': { who: 'A hunter who saw you act oddly', how: 'They saw you act oddly' },
   'a slip': { who: 'A hunter back after a check that went wrong', how: 'They came back after a check that went wrong' },
   'a ticket check': { who: 'A hunter on a ticket check', how: 'A ticket check led them to you' },
   'a car alarm': { who: 'A hunter looking into a car alarm', how: 'A car alarm led them to you' },

@@ -3,7 +3,7 @@
 import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
-  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
+  Action, CLUES, DISGUISED_RANGE, seesHunter, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   boothDoor, serving, MIN_PER_SEC, FAST_FF, safeAsleep, onRoof, roofOptions, roofHeat, peek, streetSide,
   bagReady, cupComing, roomOffers, getOff, inChase, boardStage, loopOrder, loopPace, loopRisk, NEED_OK,
   setSprint, blackoutWorks, jokerWait, stationTop,
@@ -13,7 +13,7 @@ import { bagSpots } from './laundry';
 import { roadsShut } from './simCore';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
-import { Pos, cellOf, centre, dist } from './world';
+import { HUNTER_VIEW, Pos, cellOf, centre, dist } from './world';
 
 export type Loop =
   | 'copy' | 'drink' | 'bin' | 'askFood' | 'askWater' | 'chat' | 'loyal' | 'couch' | 'roughSleep'
@@ -84,14 +84,14 @@ function threat(s: SimState, m: Mind) {
   const g = grid(s), v = g.fov(s.runner.pos);
   // Revealed hunters (📡 joker) help pick where to hide, but only ones in sight make you run.
   for (const h of huntersHere(s)) {
-    const seen = v.has(g.key(h.pos));
+    const seen = v.has(g.key(h.pos)) || seesHunter(s, h);
     const prev = m.lastSeen.get(h.id);
     if (seen) m.lastSeen.set(h.id, { pos: { ...h.pos }, t: s.t, alert: h.mode !== 'patrol', seen });
     // Keep the memory of a hunter you actually saw; only add revealed ones you haven't.
     else if (revealing(s) && !(prev?.seen && s.t - prev.t < 8)) m.lastSeen.set(h.id, { pos: { ...h.pos }, t: s.t, alert: h.mode !== 'patrol', seen: false });
   }
   // Players remember where they last saw a hunter for a few minutes.
-  const close = [...m.lastSeen.values()].filter((h) => h.seen && s.t - h.t < 8 && (h.alert || dist(h.pos, s.runner.pos) < (outOfCharacter(s) ? 45 : 12)));
+  const close = [...m.lastSeen.values()].filter((h) => h.seen && s.t - h.t < 8 && (h.alert || dist(h.pos, s.runner.pos) < (outOfCharacter(s) ? HUNTER_VIEW + 5 : DISGUISED_RANGE - 1)));
   return { close };
 }
 

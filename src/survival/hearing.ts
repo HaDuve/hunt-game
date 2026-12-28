@@ -1,4 +1,4 @@
-// What you hear of the people around you (decision 318): where each sound is (which side of the screen, how far, how much
+// What you hear of the people around you (decision 321): where each sound is (which side of the screen, how far, how much
 // wall is in between) and whose foot just came down. Pure reads of the sim: no rule asks this file, and it makes no sound itself.
 // The presenter turns it into sound (audio.ts).
 import { district, glide, grid, huntersHere, npcInBed } from './simCore';

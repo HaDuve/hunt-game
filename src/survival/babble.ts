@@ -1,4 +1,4 @@
-// The city's language (decision 318): nobody speaks English or German, everybody speaks this, like The Sims. A line is turned
+// The city's language (decision 321): nobody speaks English or German, everybody speaks this, like The Sims. A line is turned
 // into made-up words with the rhythm of the real ones, and the same word always becomes the same made-up word: listen long
 // enough and you know what a hunter says when they look into bins. Any line in any language works, with no recordings.
 //
