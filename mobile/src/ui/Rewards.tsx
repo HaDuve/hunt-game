@@ -376,7 +376,7 @@ export function ScoreLine({ days, shards, best }: { days: string; shards: string
   const st = useGame((x) => x.standing && { ...x.standing.entry, best: x.standing.best, online: x.standing.online });
   if (!st) return null;
   const on = st.online;
-  const rank = on === 'off' ? t('Leaderboard offline') : on === 'sending' ? t('Posting…') : on === 'failed' ? t('Board unreachable. Your score posts next time.') : on === 'refused' ? t('The board did not accept this score.') : t('#{0} today · #{1} all time', num(on.day), num(on.all));
+  const rank = on === 'off' ? t('Leaderboard offline') : on === 'sending' ? t('Posting…') : on === 'failed' ? t('Board unreachable. Your score posts next time.') : on === 'refused' ? t('The board did not accept this score.') : t('#{0} in 24 h · #{1} all time', num(on.day), num(on.all));
   const part = (text: string, up?: number) => <Text style={{ color: up ? T.amber : T.ink2 }}>{` · ${text}`}</Text>;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), minHeight: u(TOUCH) }}>
@@ -394,12 +394,12 @@ export function ScoreLine({ days, shards, best }: { days: string; shards: string
 
 /** The board's height: ten rows of this many points. */
 const BOARD_ROWS = 10, BOARD_ROW = 34;
-/** The leaderboard sheet: the shared boards of the save's mode, today and all time. */
+/** The leaderboard sheet: the shared boards of the save's mode, the last 24 hours and all time. */
 export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
   const g = useGameObj();
   const b = useGame((x) => x.boardOpen && { ...x.boardOpen, online: x.board.online });
   if (!b) return null;
-  const tabs: { k: 'day' | 'all'; label: string }[] = [{ k: 'day', label: t('Today') }, { k: 'all', label: t('All time') }];
+  const tabs: { k: 'day' | 'all'; label: string }[] = [{ k: 'day', label: t('Last 24 h') }, { k: 'all', label: t('All time') }];
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.78), justifyContent: 'center', alignItems: 'center', padding: u(12) }, popFloatIn]}>
       <Press noFocus accessibilityLabel={t('Close leaderboard')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeBoard()} />

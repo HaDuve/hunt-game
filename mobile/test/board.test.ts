@@ -151,7 +151,7 @@ describe('a run that could not be posted', () => {
 });
 
 describe('the board sheet', () => {
-  it('opens on Today; offline it shows an empty state, and there is no device tab', async () => {
+  it('opens on the last 24 hours; offline it shows an empty state, and there is no device tab', async () => {
     const g = new Game(memStore(), clock);
     g.board = new Board(memStore(), '', null);
     g.openBoard();
@@ -169,5 +169,20 @@ describe('the board sheet', () => {
     await flush(); await flush();
     expect(g.boardOpen).toMatchObject({ kind: 'all', loading: false });
     expect(g.boardOpen!.rows!.map((r) => r.name)).toEqual(['Vex']);
+  });
+  it('opened before the run is posted, it loads again once it is, past the browser\'s cache', async () => {
+    const g = new Game(memStore(), clock), asked: (string | undefined)[] = [];
+    let posted = () => {}, on = false;
+    g.board = new Board(memStore(), 'https://b.test', async (_u, i) => {
+      if (i?.method === 'POST') { await new Promise<void>((r) => { posted = r; }); on = true; return { ok: true, json: async () => ({ rank: { day: 1, all: 1 }, best: 5 }) }; }
+      asked.push(i?.cache);
+      return { ok: true, json: async () => ({ rows: on ? [{ rank: 1, name: 'You', score: 5, level: 1, days: 0, won: false, close: 0, grade: null }] : [] }) };
+    });
+    g.startAs(true); g.s.result = { kind: 'caught', by: 0 } as never; g.settleRun();
+    g.openBoard(); await flush(); await flush();
+    expect(g.boardOpen!.rows).toEqual([]);
+    posted(); for (let i = 0; i < 6; i++) await flush();
+    expect(g.boardOpen!.rows!.map((r) => r.name)).toEqual(['You']);
+    expect(asked).toEqual(['no-store', 'no-store']);
   });
 });

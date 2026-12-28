@@ -1,5 +1,5 @@
 // Cloudflare Worker: the game's leaderboard over D1.
-//   GET  /scores?board=day|all&v=1&player=<id>   the top 50 (each player's best run)
+//   GET  /scores?board=day|all&v=1&player=<id>   the top 50 (each player's best run); day = the last 24 hours
 //   POST /scores                                 a finished run; answers with its rank
 import { LIMITS, submit, top, type Db } from './board';
 
