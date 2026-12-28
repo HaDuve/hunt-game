@@ -765,7 +765,7 @@ export class Renderer3D {
     const wallOf = (c: { x: number; y: number }): QOpt => ({ cell: [(c.x + 0.5) / CW, (c.y + 0.5) / CH, 0] });
     for (const l of gear.ladders) {
       const h = st(l.cell.x, l.cell.y) * SH, o = wallOf(l.cell), u = (l.face === 'S' ? l.foot.x : l.foot.y) / T, { b, d } = LADDER_BAR;
-      // Two rails and a rung every half storey, standing just off the wall: the backing at the wall, the yellow in front.
+      // Two rails and the rungs, standing just off the wall: the backing at the wall, the yellow in front.
       const at = (a: number, b2: number, y0: number, y1: number, z0: number, z1: number, c: THREE.Color, q: QOpt) => l.face === 'S'
         ? g.box(a, y0, l.cell.y + 1 + z0, b2, y1, l.cell.y + 1 + z1, c, c, q)
         : g.box(l.cell.x + 1 + z0, y0, a, l.cell.x + 1 + z1, y1, b2, c, c, q);

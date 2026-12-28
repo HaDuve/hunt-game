@@ -65,7 +65,7 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
           {primary && box && !disabled ? <Chamfer w={box.w} h={box.h} lit={!!(s as St).hovered} down={s.pressed} /> : null}
           {icon ? <Icon e={icon} size={Math.round(FS[fs] * 1.3)} color={ink} /> : null}
           {locked ? <Icon e="🔒" size={Math.round(FS[fs] * 1.1)} color={ink} /> : null}
-          {text !== null ? <Text numberOfLines={1} style={[word(fs, primary ? '900' : '700', { color: ink, letterSpacing: u(primary ? 1.4 : 0.2), textTransform: primary ? 'uppercase' : 'none' }), textStyle]}>{text}</Text> : children}
+          {text !== null ? <Text numberOfLines={2} style={[word(fs, primary ? '900' : '700', { color: ink, letterSpacing: u(primary ? 1.4 : 0.2), textTransform: primary ? 'uppercase' : 'none', textAlign: 'center', flexShrink: 1 }), textStyle]}>{text}</Text> : children}
         </>
       )}
     </Press>

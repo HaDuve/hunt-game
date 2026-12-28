@@ -45,7 +45,7 @@ const NOIR = {
   coral: NEON.danger, coralDeep: NEON.dangerDeep,
   warn: '#ffa23a',
   /** Tints of the one danger red (text on dark, a wash, a well): the only reds besides danger itself. */
-  dangerSoft: mix(NEON.danger, '#ffffff', 0.4), dangerPale: mix(NEON.danger, '#ffffff', 0.72), dangerWell: mix(NEON.danger, '#000000', 0.86),
+  dangerSoft: mix(NEON.danger, '#ffffff', 0.4), /** Magenta as words: the neon itself is too dark to read on a panel. */ magentaSoft: mix(NEON.magenta, '#ffffff', 0.5), dangerPale: mix(NEON.danger, '#ffffff', 0.72), dangerWell: mix(NEON.danger, '#000000', 0.86),
 } as const;
 export type Tokens = { readonly [K in keyof typeof NOIR]: string };
 /** What the dollhouse look changes: surfaces from ink to plum, text and hairlines in cream. Neon and danger stay. */

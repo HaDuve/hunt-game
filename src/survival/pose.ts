@@ -222,11 +222,12 @@ const DEFS: Record<string, ClipDef> = {
       { u: 0.88, e: 'out', lift: 0, drop: 2.2, ff: 0, sq: 0.18, lean: 0.25, fx: 3, fy: 3, bx: 1.6, by: 3 },
       { u: 1, e: 'io', ...REST, drop: 0, sq: 0, lean: 0 }],
   },
-  /** Up or down a ladder (decision 174): hands high, reaching rung over rung, a small heave each time. */
+  /** Up or down a ladder, for the flat view: one hand up while the other pulls, a small heave with each. The dollhouse look puts
+   *  every hand and foot on its rung instead (climb.ts). */
   climb: {
     mode: 'sim', ms: 2400,
-    keys: [{ u: 0 }, { u: 0.25, e: 'io', lean: -0.05, fx: 0.6, fy: -5, bx: 0.4, by: -4 }, { u: 0.7 }, { u: 1, e: 'io', ...REST, lean: 0 }],
-    osc: [['fy', 1.2, 900], ['by', 1.2, 900, 1], ['lift', 0.5, 900]], oscIn: [0.25, 0.7],
+    keys: [{ u: 0 }, { u: 0.12, e: 'io', lean: 0.08, hy: -0.2, fx: 2.4, fy: -2.2, bx: 2.4, by: -2.2 }, { u: 0.8 }, { u: 1, e: 'io', ...REST, lean: 0, hy: 0 }],
+    osc: [['fy', 2.2, 830], ['by', 2.2, 830, Math.PI], ['lift', 0.35, 415], ['lean', 0.03, 830]], oscIn: [0.12, 0.8],
   },
   /** Down a cable: both hands up on the line, legs swinging. */
   ride: {
