@@ -783,7 +783,7 @@ const feet = (s: SimState) => (buffOn(s, 'adrenaline') ? JOKER_FX.adrenaline.spe
 /** Sprint (decision 170): two thirds faster while your breath lasts (30% → 67%: decision 235). That is a runner's 180 steps a
  *  minute at the stride such a speed asks for (gait.ts). A runner draws eyes, and it costs energy. A full breath is
  *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 211); hunters have the same breath but sprint at their own pace, `hunter`.
- *  Whoever runs until they are out of breath gets it back at `dry` of the usual rate (decision 314), until it is full or they sprint again. */
+ *  Whoever runs until they are out of breath gets it back at `dry` of the usual rate (decision 315), until it is full or they sprint again. */
 export const SPRINT = { speed: 1.67, hunter: 1.3, lasts: 24, recover: 110, back: 30, dry: 0.9, notice: 1.25, energy: 2 };
 type Lungs = { breath?: number; winded?: boolean; dry?: boolean };
 /** Sprinting for `cost` breath, you and hunters alike. True the moment it runs out. */
@@ -1710,8 +1710,11 @@ function partSpots(s: SimState, p: Pos): SpotOption[] {
 function streetSpots(s: SimState, p: Pos): SpotOption[] {
   const out = partSpots(s, p);
   for (const c of s.clues) if (dist(c.at, p) < REACH) out.push({ at: c.at, spot: 'clue', verb: 'pickup' });
+  out.push(...doorSpot(s, p));
   return out;
 }
+/** The backdoor, once you have seen it: something to point at and read. Walking into it still does the same (`walkThrough`). */
+const doorSpot = (s: SimState, p: Pos): SpotOption[] => (s.exit.d === s.d && doorLead(s) === 'found' && dist(s.exit.at, p) < 2 ? [{ at: s.exit.at, spot: 'exit', verb: 'leave' }] : []);
 export const PART_LABEL: Record<PartAct, string> = localize({ cup: '☕ Sit with a cup', phone: '📞 Stand on the phone', sweep: '🧹 Sweep the sidewalk', photo: '📷 Take photos', sit: '🪑 Sit for a while' });
 /** Where you use the phone booth under `p` from: the tile before its door, on the side the camera sees (booth.ts draws the rest). */
 export const boothDoor = (g: Grid, p: Pos): Pos => { const c = cellOf(p); return g.nearestWalkable({ x: c.x * SCALE + SCALE / 2, y: c.y * SCALE + SCALE - 1 }); };
@@ -1746,7 +1749,7 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   out.push(...trafficOptions(s, p));
   // Your part takes the place of sitting down there for nothing: one way to sit, and it counts.
   if (out[0]?.verb === 'act') for (let i = out.length - 1; i > 0; i--) if (out[i].verb === 'sit' || out[i].verb === 'relax') out.splice(i, 1);
-  // No menu for the backdoor (owner, Dec 2026): like a gate, you just walk through it (`walkThrough`).
+  out.push(...doorSpot(s, p));
   // What you see is what you get: a bench, a bin or a fountain is solid, so you use it from the nearest tile you can stand on.
   for (const o of out) if (!g.walkable(o.at)) o.at = g.nearestWalkable(o.at);
   for (const o of out) { const w = spotWait(s, o.verb, o.at); if (w.wait > 0) { o.wait = w.wait; o.why = w.why; } }

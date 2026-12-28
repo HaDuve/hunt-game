@@ -2,6 +2,8 @@
 // The world camera never turns, so an edge is worked out once per object (model → flat mask → traced loops) and only moves and
 // scales with the view after that. Models come from the same functions the town is built with, so the two can't drift apart.
 import { ladderPieces, LADDER_BAR } from '../ladder';
+import type { Backdoor } from '../door';
+import { backdoor } from './backdoor';
 import { Clay, withDetail } from './clay';
 import { board, metro } from './kerbside';
 import { bench, booth, boothDoor, clothesBin, dumpster, dumpsterLid, fountain, parkedVan, terrace } from './props';
@@ -122,6 +124,8 @@ export function propOutline(tm: string, x: number, y: number, badges: Badge[]): 
 }
 /** A cable mast `h` (world units) tall, from its foot. */
 export const mastOutline = (h: number) => traceModel((k) => cableMast(k, 0, h));
+/** The backdoor, shut, from the middle of its threshold; turned the way actors.ts hangs it in its wall. */
+export const backdoorOutline = (d: Backdoor) => traceModel((k) => k.at([0, 0, 0], () => backdoor(k, !!d.shed), [0, d.nx ? 0 : -Math.PI / 2, 0]));
 /** A ladder up a wall `h` high, from its foot on the wall's line. `f`: how far the wall stands (walls down), 1 = all of it. */
 export const ladderOutline = (face: 'S' | 'E', h: number, f: number) => traceModel((k) => {
   const { b, d } = LADDER_BAR;

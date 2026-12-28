@@ -5,10 +5,11 @@ import { DOUBLE_MS, Game, HIT_PAD, PICK, STEP_GUARD_MS, Store } from '../src/gam
 import { setAudioPlatform } from '../../src/survival/audio';
 import { CITY } from '../../src/survival/city';
 import { SCALE, cellOf, dist } from '../../src/survival/world';
-import { type Npc, district, grid, rgrid, roofs, spotsNear } from '../../src/survival/sim';
+import { CLUES, type Npc, district, doorIn, grid, rgrid, roofs, spotsNear } from '../../src/survival/sim';
 import { drawnNpcs, drawnRivals, drawnWalkers, propBoxes, setLayerFactory, staticScene, toScreen } from '../../src/survival/render';
 import { PROP_SPOT, type HitObj, cellTile, findObject, groundGap, objectAt, objectsFor, project, silhouette, staticObjects } from '../../src/survival/hit';
 import { markOf, thingKey } from '../../src/survival/flow';
+import { backdoorOf } from '../../src/survival/endfilm';
 import { roofsOf } from '../../src/survival/roofs';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
@@ -737,5 +738,55 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     const y = nm.rows.findIndex((r) => r.includes('PP')), x = nm.rows[y].indexOf('PP'), edge = (x + 1) * SCALE, py = y * SCALE + SCALE / 2;
     const at = (px: number) => { g.s.runner.pos = { x: px, y: py }; u.face = { x: 1, y: 0 }; const t = g.actTargets().find((q) => q.kind === 'spot' && q.spot === 'park'); return t?.kind === 'spot' ? cellOf(t.p).x : null; };
     expect(at(edge - 2)).toBe(x); expect(at(edge)).toBe(x + 1);
+  });
+});
+
+describe('the backdoor is an object too (owner, Dec 2026)', () => {
+  type Glows = { glowsNow(now: number): { kind: string; col: string; shape?: { x: number; y: number }[][] }[] };
+  /** A few tiles from the door, which you have seen; `clues` shards on you, `left` minutes until it opens. */
+  const atDoor = (clues: number, left: number) => {
+    const s = g.s;
+    s.d = s.exit.d; s.npcs = s.people[s.d] = []; s.hunters = []; s.clues = []; s.walkers = []; s.wanted = 0; s.ping.next = 1e9;
+    s.exit.known = s.exit.found = true; s.runner.clues = clues; s.t = s.t + doorIn(s) - left;
+    s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
+    const D = backdoorOf(s), away = { x: s.exit.at.x + D.nx * 5, y: s.exit.at.y + D.ny * 5 };
+    Object.assign(s.runner, { pos: grid(s).nearestWalkable(away), path: [], queue: [], current: null, z: 0 });
+    clk.advance(1500, g); g.setSpeed(0); clk.advance(200, g);
+    // The middle of the leaf, half its height up the wall.
+    return project(g.view, { x: D.x, y: D.y, z: 1.2 });
+  };
+
+  it('shut, the mouse on the leaf shows what is missing, with a rim round the door and not its tile', () => {
+    const pt = atDoor(CLUES - 1, 20 * 60);
+    expect(g.hover(pt).pointer).toBe(true);
+    const m = g.shown()!;
+    expect(m).toMatchObject({ hover: true, on: { spot: 'exit' }, step: { id: 'shut', word: 'Closed', action: null } });
+    expect(m.step.notes!.map((n) => n.text)).toEqual([expect.stringMatching(/^Opens in (19|20)h$/), 'Find 1 more shard']);
+    const sh = (g as unknown as Glows).glowsNow(clk.t).find((x) => x.shape)!.shape!.flat(), k = g.view.tw;
+    const tall = Math.max(...sh.map((q) => q.y)) - Math.min(...sh.map((q) => q.y)), wide = Math.max(...sh.map((q) => q.x)) - Math.min(...sh.map((q) => q.x));
+    expect(tall).toBeGreaterThan(0.55 * k); expect(wide).toBeLessThan(0.6 * k);
+    // The pill stands on top of the door.
+    expect(g.markAt(m)!.y).toBeCloseTo(Math.min(...sh.map((q) => q.y)), 3);
+    // Taking it goes nowhere.
+    g.tap(pt.x, pt.y, 'interact'); expect(g.s.runner.queue).toEqual([]); expect(g.s.result).toBeNull();
+  });
+
+  it('open, its one step is the way out, and near it the green glow is the door’s own shape', () => {
+    const pt = atDoor(CLUES, -5);
+    g.hover(null);
+    const green = (g as unknown as Glows).glowsNow(clk.t).find((x) => x.col === '#3ddc84');
+    if (g.shown()?.on?.kind !== 'spot') expect(green?.shape?.flat().length).toBeGreaterThan(4);
+    g.hover(pt);
+    expect(g.shown()).toMatchObject({ hover: true, on: { spot: 'exit' }, step: { id: 'leave', word: 'Get out' } });
+    g.tap(pt.x, pt.y, 'interact'); g.setSpeed(1); clk.advance(6000, g);
+    expect(g.s.result?.kind).toBe('win');
+  });
+
+  it('is nothing to point at before you have seen it, or from another district', () => {
+    const pt = atDoor(CLUES - 1, 20 * 60), has = () => g.objectsHere().some((o) => o.spot === 'exit');
+    expect(has()).toBe(true);
+    g.s.exit.found = false; expect(has()).toBe(false);
+    g.hover(pt); expect(g.shown()?.on).not.toMatchObject({ spot: 'exit' });
+    g.s.exit.found = true; g.s.d = (g.s.exit.d + 1) % CITY.length; expect(has()).toBe(false);
   });
 });

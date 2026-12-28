@@ -3,7 +3,7 @@
 import type { HuntRole } from './pursuit';
 
 /** Every chase opens with a sprint, whoever is after you: down to `HUNTER_SPRINT.dash.until`. So does getting really close to
- *  you in one. After that, a hunter spends their breath in their own way, a third of them each (owner, Dec 2026, decision 314).
+ *  you in one. After that, a hunter spends their breath in their own way, a third of them each (owner, Dec 2026, decision 315).
  *  `aggressive`: always sprints, until they are out of breath.
  *  `careful`: sprints only when they would lose sight of you.
  *  `smart`: sprints down to the last of their breath, then waits until they are rested. Never runs dry. */

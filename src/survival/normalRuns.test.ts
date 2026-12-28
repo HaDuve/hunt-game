@@ -10,7 +10,7 @@ import type { SimState } from './sim';
 // lives to see one; with none called they still end as before), and when ticket.exe joined the hacks (291, seed 7), and when you began
 // to walk right up to a thing before you use it, and seats, terraces and metro rails became solid where they stand (297, every seed), and
 // when hunters began to wait where your last pings point (298, seeds 2, 3, 5, 6 and 7), and when hunters who see you sprint or change clothes got suspicious (313, seeds 3 and 4), and when
-// hunters began to sprint in three ways (314, every seed):
+// hunters began to sprint in three ways (315, every seed):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
