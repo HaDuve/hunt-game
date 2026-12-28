@@ -4,7 +4,7 @@
 import { Clay, type V3 } from './clay';
 import { PAL } from './look';
 
-export const TOYS = ['marker', 'coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 'cage', 'case', 'shard', 'drone', 'pin', 'bolt', 'cup', 'hoop',
+export const TOYS = ['coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 'cage', 'case', 'shard', 'drone', 'pin', 'bolt', 'cup', 'hoop',
   // What each running hack floats beside you (hacks.ts, `ITEM`).
   'house', 'bin', 'mask', 'pill', 'bulb', 'can', 'gift', 'radio', 'tape', 'bubble', 'nodrone', 'shirt', 'heart', 'sack', 'lens', 'glove', 'coil', 'target', 'ticket',
   // The corp's roadblock in a speedhunt (signals.ts), and what gatecrash.exe floats beside you.
@@ -20,12 +20,6 @@ const lit = (power = 0.5) => ({ c: W, glow: W, power, slot: 1 });
 /** Turned to face the camera at yaw 0. */
 const front = (k: Clay, draw: () => void, tip = 0) => k.at([0, 0, 0], draw, [0, Math.PI / 4, tip]);
 const MAKE: Record<Toy, (k: Clay) => void> = {
-  /** You: a fat turned arrow with a cream collar, the same from every side, pointing at your head. Ours alone. Tip at the origin. */
-  marker(k) {
-    k.lathe(0, 0, [[0, 0], [0.02, 0.012], [0.082, 0.118], [0.086, 0.134], [0.076, 0.146], [0.045, 0.148]], { ...lit(0.3), foot: 0.78, hi: 0.3 }, 20);
-    k.lathe(0, 0, [[0.045, 0.146], [0.045, 0.166], [0.036, 0.17]], { c: PAL.cream, foot: 0.95 }, 16);
-    k.lathe(0, 0, [[0.034, 0.166], [0.034, 0.25], [0.026, 0.262], [0, 0.266]], { ...lit(0.3), foot: 0.88, hi: 0.35 }, 16);
-  },
   coin(k) {
     k.at([0, 0, 0], () => k.lathe(0, 0, [[0, -0.012], [0.066, -0.012], [0.07, -0.018], [0.086, -0.018], [0.092, -0.008], [0.092, 0.008], [0.086, 0.018], [0.07, 0.018], [0.066, 0.012], [0, 0.012]], { c: PAL.amber, foot: 0.9, hi: 0.35, gloss: 0.9 }, 20), [Math.PI / 2, 0, 0]);
     // A raised star on both faces, in the hack's green.
