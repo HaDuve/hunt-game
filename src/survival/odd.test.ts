@@ -48,7 +48,7 @@ describe('the table', () => {
 
 describe('three zones', () => {
   it('end near, in the middle and where sight does, and a wrong outfit is odd in each by the table', () => {
-    for (const [d, z] of [[9, 0], [28, 1], [60, 2]] as const) {
+    for (const [d, z] of [[9, 0], [28, 1], [50, 2]] as const) {
       const x = scene(d); x.r.look = 'hacker';
       expect(zoneAt(zonesOf(x.s, x.h), dist(x.h.pos, x.r.pos))).toBe(z);
       tick(x.s, 0.25);

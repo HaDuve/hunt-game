@@ -20,13 +20,13 @@ function facing(seed: number, from: number, to: number) {
 }
 
 describe('how far hunters see (decision 319)', () => {
-  it('is twice as far as you see the street', () => {
+  it('is half again as far as you see the street', () => {
     const s = newSim(3);
-    expect(HUNTER_VIEW).toBe(2 * VIEW);
+    expect(HUNTER_VIEW).toBe(1.5 * VIEW);
     expect(hunterSight(s)).toBe(HUNTER_VIEW);
   });
   it('one between the old range and the new one notices hacker gear, and you see them too', () => {
-    const { s, one } = facing(3, VIEW + 8, HUNTER_VIEW - 12);
+    const { s, one } = facing(3, VIEW + 4, HUNTER_VIEW - 4);
     expect(seesHunter(s, one)).toBe(true);
     tick(s, 0.25);
     expect(one.suspicion).toBeGreaterThan(0);
