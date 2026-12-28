@@ -77,12 +77,13 @@ export function Hud() {
   );
 }
 
+/** Your outfit and needs. Quick play has no card that names every sign, so there a tap shows the one you tapped, like a hover. */
 export function Needs() {
-  const g = useGameObj(), n = useGame((x) => ({ outfit: outfit(x.s), needs: needs(x) })), tap = () => g.openSigns();
+  const g = useGameObj(), n = useGame((x) => ({ outfit: outfit(x.s), needs: needs(x), quick: x.quick })), tap = n.quick ? undefined : () => g.openSigns();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), height: u(38) }}>
-      <Info hint={n.outfit} label={n.outfit.label} onTap={tap}><OutfitBadge icon={n.outfit.icon} state={n.outfit.state} /></Info>
-      {n.needs.map((x) => <Info key={x.icon} hint={x} label={x.label} onTap={tap} style={x.v > NEED_LOW ? null : { flex: 1, minWidth: 0, maxWidth: u(104) }}><NeedGauge n={x} /></Info>)}
+      <Info stat hint={n.outfit} label={n.outfit.label} onTap={tap}><OutfitBadge icon={n.outfit.icon} state={n.outfit.state} /></Info>
+      {n.needs.map((x) => <Info key={x.icon} stat hint={x} label={x.label} onTap={tap} style={x.v > NEED_LOW ? null : { flex: 1, minWidth: 0, maxWidth: u(104) }}><NeedGauge n={x} /></Info>)}
     </View>
   );
 }

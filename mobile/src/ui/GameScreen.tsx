@@ -160,7 +160,7 @@ export function GameScreen() {
       <ControlsCard insets={ins2} />
       <SettingsSheet insets={ins2} />
       <RingPrompt />
-      {ui.quick && ui.started ? null : <HintLayer insets={ins2} />}
+      <HintLayer insets={ins2} statsOnly={ui.quick && ui.started} />
       </Fragment>
     </View>
     </ScaleContext.Provider>
