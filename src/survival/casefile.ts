@@ -70,6 +70,8 @@ export const LEADS: Record<string, { who: string; how: string }> = localize({
   'a sighting': { who: 'A hunter following up a sighting', how: 'They followed up a sighting' },
   'a search': { who: 'A hunter searching the area', how: 'They searched the area and found you' },
   'a drone': { who: 'A hunter sent by a drone', how: 'A drone led them to you' },
+  'somebody sprinting': { who: 'A hunter who saw you sprint', how: 'They saw you sprint' },
+  'somebody changing clothes': { who: 'A hunter who saw you change clothes', how: 'They saw you change clothes' },
   'a slip': { who: 'A hunter back after a check that went wrong', how: 'They came back after a check that went wrong' },
   'a ticket check': { who: 'A hunter on a ticket check', how: 'A ticket check led them to you' },
   'a car alarm': { who: 'A hunter looking into a car alarm', how: 'A car alarm led them to you' },

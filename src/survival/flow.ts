@@ -15,7 +15,7 @@ import { bare } from './street';
 import { fmtTrip } from './timeLeft';
 import {
   type Action, type Hunter, type Trace, CALL, boardStage, checkStage, barrierOpen, forgedLeft, grabOnSteps, rankOf, tracesOf, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canHail, canTrade, chatChance, crimeWitness, cupComing,
-  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, leadsLeft, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, canTrail, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, guestHere, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
+  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, hunterWatching, runnerHidden, idleLeft, huntersHere, inChase, inDanger, leadsLeft, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, canTrail, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, guestHere, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
   queue, shareable, shutIn, spotsNear, waiterAt,
 } from './sim';
 import { hhmm } from './simCore';
@@ -77,6 +77,8 @@ const step = (id: string, icon: string, word: string, gain: string, loss: string
 const crimeLoss = (s: SimState) => { const w = crimeWitness(s); return w ? t('{0} calls hunters', whoIs(w)) : ''; };
 /** A hunter by rank and name, as the plate over their head has it. */
 const hunterLabel = (h: Hunter) => (rankOf(h) === BOSS ? t('Boss {0}', h.name) : rankOf(h) === ELITE_RANK ? t('Elite {0}', h.name) : h.name);
+/** What changing clothes costs right here: a hunter who sees it comes after you; else what the step costs anyway. */
+const changeLoss = (s: SimState, or: string) => { const h = runnerHidden(s) ? null : hunterWatching(s); return h ? t('{0} sees you change', hunterLabel(h)) : or; };
 /** How close the inspectors are when you get on again too soon, by stage of LOOP.risk. */
 const inspectors = (stage: number) => (stage < 2 ? t('Inspectors on this line') : stage < 4 ? t('Inspector in the next carriage') : t('Inspector in your carriage'));
 /** What a ticket does for you, said the same at the entrance and on the train: a forged one runs out, a found one is good for this ride. */
@@ -209,7 +211,7 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   const m = mood(s, n), out: Step[] = [];
   if (m === 'hostile' || (n.snubUntil > s.t && !running)) return [];
   const talking = s.talk?.npc === n.id, cold = m === 'busy' || m === 'suspicious';
-  if (running || (bagReady(s, n) && !outfitGood(s))) out.push(step('bag', 'shirt', t('Swap look'), '', n.loyal ? t('{0} may say no', who) : t('{0} may tell hunters', who), 'neutral', act('bag')));
+  if (running || (bagReady(s, n) && !outfitGood(s))) out.push(step('bag', 'shirt', t('Swap look'), '', changeLoss(s, n.loyal ? t('{0} may say no', who) : t('{0} may tell hunters', who)), 'neutral', act('bag')));
   const now = talking ? chatNow(s, { kind: 'npc', id: n.id }) : null;
   const gain = now ? now.next : mayBring(s, n), loss = now ? now.risk : n.loyal ? '' : t('May brush you off');
   // The talk has gone quiet: it starts over.
@@ -242,7 +244,7 @@ const RESTS = new Set(['sit', 'read', 'sleep', 'nap', 'bed', 'watch', 'restroom'
 
 /** The bag on a laundromat's floor: whose it is, and that it is stealing. */
 const stealStep = (s: SimState) => (a: Action): Step => {
-  return step('take', 'laundry', t('Steal laundry'), t('Get a new outfit'), crimeLoss(s), 'crime', a);
+  return step('take', 'laundry', t('Steal laundry'), t('Get a new outfit'), changeLoss(s, crimeLoss(s)), 'crime', a);
 };
 function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean, done: string[], running: boolean): Step[] {
   // A locked room is used from its doorstep, but it is still that room's thing.
@@ -308,7 +310,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       }
       add(o('bread'), (a) => step('bread', 'croissant', t('Ask for bread'), t('{0} gives you bread', server(s, a as unknown as SpotOption)), '', 'neutral', a, { preview: fills(s, 'hunger', FOOD.bread) }), need.hunger < NEED_OK);
       add(o('trays'), (a) => step('trays', 'food', t('Clear a tray'), t('Eat what is left'), oddLoss(s), 'odd', a, { preview: fills(s, 'hunger', FOOD.trays) }), need.hunger < NEED_OK);
-      add(o('jacket'), (a) => step('jacket', 'jacket', t('Steal the jacket'), t('New outfit and loot'), crimeLoss(s), 'crime', a, { big: true }));
+      add(o('jacket'), (a) => step('jacket', 'jacket', t('Steal the jacket'), t('New outfit and loot'), changeLoss(s, crimeLoss(s)), 'crime', a, { big: true }));
       crowd();
       add(o('watch'), (a) => step('watch', 'eye', t('Window seat'), t('See hunters on the street'), t('They see you up close'), 'cover', a, { runs: true }));
       add(o('restroom'), (a) => step('restroom', 'restroom', t('Lock yourself in'), t('Hunters can’t see you'), '', 'neutral', a, { runs: true, big: true, preview: { need: 'thirst', to: 100 } }));
@@ -328,7 +330,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       { const b = x.ref ? null : near.find((q) => q.spot === 'bags'); if (b) add({ ...b, kind: 'spot' }, stealStep(s), !outfitGood(s)); }
       drink('sink');
       // The bag on the floor is the easier catch: while it stands there, nobody needs to raid a machine.
-      add(o('dryer'), (a) => step('dryer', 'washer', t('Raid dryers'), t('Get a new outfit'), crimeLoss(s), 'crime', a), !outfitGood(s) && !near.some((q) => q.spot === 'bags'));
+      add(o('dryer'), (a) => step('dryer', 'washer', t('Raid dryers'), t('Get a new outfit'), changeLoss(s, crimeLoss(s)), 'crime', a), !outfitGood(s) && !near.some((q) => q.spot === 'bags'));
       rest('sit', 'sit', 'bench', t('Sit'));
       doze('nap'); break;
     case 'library':
@@ -341,7 +343,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'shelter':
       drink('sink');
       add(o('soup'), (a) => soup(s, a), need.hunger < NEED_OK);
-      add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', '', 'neutral', a), !outfitGood(s));
+      add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', changeLoss(s, ''), 'neutral', a), !outfitGood(s));
       add(o('bed'), (a) => step('bed', 'bed', t('Take a bed'), danger ? t('Hunters can’t follow you in') : t('Sleep well and safe'), '', 'neutral', a, { runs: true, big: true, preview: fills(s, 'energy', 50) }), sleepy);
       break;
     case 'phone': {
@@ -350,7 +352,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       break;
     }
     case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Find a lead'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
-    case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', oddLoss(s), 'odd', a), !outfitGood(s)); break;
+    case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', changeLoss(s, oddLoss(s)), 'odd', a), !outfitGood(s)); break;
     case 'bags': add(o('take'), stealStep(s), !outfitGood(s)); break;
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) || quickPlay(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
     case 'subway': { const cost = rideCost(s, 'subway', x.p); add(o('go'), (a) => step('board', 'metro', t('Get on'), cost.grabbed ? '' : t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), cost.loss, barrierOpen(s) ? 'neutral' : 'crime', a, { runs: true, big: true, notes: cost.notes })); break; }

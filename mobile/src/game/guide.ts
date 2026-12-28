@@ -101,6 +101,7 @@ export function guide(): Guide {
           t('New clothes: a clothes bin, the dryers in a laundromat, or somebody with a laundry bag.'),
           t('A hunter comes close by day? Do what your outfit does and hold still. They check you, walk on and look away for {0} seconds.', seconds(STREET.opening)),
           t('One slip makes them suspicious. A second one starts a chase.'),
+          t('Change where no hunter sees you. Whoever does is very suspicious and comes after you.'),
           t('The same kind of place fools them only once, until you have moved on.'),
           t('Once a hunter has spotted you, they all know your clothes. Change them again.'),
         ],
@@ -110,6 +111,7 @@ export function guide(): Guide {
         id: 'chase', icon: 'shield', title: t('Hunters'), gist: t('Spotted? Run and break their line of sight.'),
         facts: [
           t('The longer a hunter looks at you, the surer they get. Walk out of view in time and they calm down.'),
+          t('A hunter who sees you sprint gets suspicious and comes to look, even from far away. Close by they may chase you at once.'),
           t('Corners, closed doors, fences and ladders help you lose them.'),
           t('Sprinting is {0}% faster and lasts {1} seconds. Then you need to catch your breath.', num(Math.round((SPRINT.speed - 1) * 100)), seconds(SPRINT.lasts)),
           t('A dumpster hides you, but only if nobody sees you climb in.'),

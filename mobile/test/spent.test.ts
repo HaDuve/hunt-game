@@ -1,4 +1,4 @@
-// A thing you used up says why there is nothing to do, and until when (decision 312).
+// A thing you used up says why there is nothing to do, and until when (decision 314).
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Game, HIT_PAD, Store } from '../src/game/game';
 import { PILL_STILL_MS } from '../src/game/pill';
