@@ -6,7 +6,7 @@ import { type Joker, JOKER_DEFS, JOKER_FX, buffOn } from './jokers';
 import { quickPlay, type FeatStat, type PerkKey } from './meta';
 import { SKILL_NAME } from './names';
 import type { Pos } from './world';
-import { t, localize } from './i18n';
+import { getLang, t, localize } from './i18n';
 
 export type Tag = 'ghost' | 'runner' | 'talker' | 'tech';
 export const TAGS: Record<Tag, { icon: string; name: string; two: string; four: string }> = localize({
@@ -35,7 +35,7 @@ export const LUCK_STEP = 1.25;
 /** How often a card of each tier is a one-of-a-kind implant of that tier (else a stat implant at that tier's strength). */
 export const UNIQUE_CHANCE = [0, 0.5, 0.8, 1] as const;
 
-const pct = (v: number) => `${Math.round(v * 100)}%`;
+const pct = (v: number) => `${Math.round(v * 100)}${getLang() === 'de' ? '\u00a0%' : '%'}`;
 const num = (v: number) => (Math.round(v * 10) / 10).toString();
 /** The numbers the one-of-a-kind implants' rules read (their card text says the same). */
 export const IMPLANT_FX = {

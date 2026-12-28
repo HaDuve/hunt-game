@@ -123,7 +123,7 @@ describe('roofs in play (decision 174)', () => {
     expect(grid(s).walkable(s.runner.pos)).toBe(true);
   });
 
-  it('a climb takes its time by the storey, and grip.exe makes it five times as fast (decisions 211, 308)', () => {
+  it('a climb takes its time by the storey, and grip.exe makes it five times as fast (decisions 211, 309)', () => {
     const mins = (tall: boolean, gloves: boolean) => {
       const s = newSim(3);
       calm(s);

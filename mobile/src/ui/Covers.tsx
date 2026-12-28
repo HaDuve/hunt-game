@@ -232,7 +232,7 @@ export function NemesisDossier(props: React.ComponentProps<typeof NemesisCard>) 
     <Animated.View accessible={false} style={props.anim}>
       <View accessible accessibilityLabel={t('Nemesis dossier, {0}, caught you {1} {2}', d.file, d.caught, d.caught === 1 ? 'time' : 'times')} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), alignSelf: 'flex-start', paddingVertical: u(4), paddingHorizontal: u(10), borderTopLeftRadius: u(r.sm), borderTopRightRadius: u(r.sm), borderWidth: 1, borderBottomWidth: 0, borderColor: `${T.danger}55`, backgroundColor: T.dangerWell }}>
         <Icon e="folder" size="sm" color={T.danger} />
-        <Text style={type.tele('xs', T.danger)}>{t('DOSSIER · {0}', d.file)}</Text>
+        <Text style={type.tele('xs', RED)}>{t('DOSSIER · {0}', d.file)}</Text>
         {d.caught ? <><Icon e="alert" size="xs" color={T.danger} /><Text style={type.num('sm', '800')}>{`×${d.caught}`}</Text></> : null}
       </View>
       <NemesisCard {...props} anim={undefined} />
@@ -262,6 +262,16 @@ export const contactHint = (c: ContactRec, when?: 'new'): HintBody => {
 /** From this width (design points) a cover with a hero stands in two columns of 400 with a gap of 20. */
 const TWO_COL = 820;
 /** A scrolling cover with a sticky call-to-action at the thumb. */
+/** The quiet column's soft sides, in design points: they lie outside the column, so a phone never sees them. */
+const SHADE_EDGE = 120;
+function ColumnShade({ w }: { w: number }) {
+  const ink = tint(DP.ink, 0.74), side = (to: 'left' | 'right') => <View style={[{ width: u(SHADE_EDGE) }, grad(`linear-gradient(to ${to}, ${ink}, ${tint(DP.ink, 0)})`)]} />;
+  return (
+    <View pointerEvents="none" style={[fill, { flexDirection: 'row', justifyContent: 'center', overflow: 'hidden' }]}>
+      {side('left')}<View style={{ width: '100%', maxWidth: u(w), flexShrink: 0, backgroundColor: ink }} />{side('right')}
+    </View>
+  );
+}
 /** A cover card centred on screen with its button right under it, like the browser build's `.cover .card`;
  *  when the card is taller than the screen the button sticks to the bottom (its `.cta.sticky`). */
 export function CoverScroll({ children, footer, insets, kind, backdrop, head, hero, col = 400 }: { /** Width of the column, in design points. */ col?: number; /** Leads the page; on a wide window it takes a column of its own, with the button under it. */ hero?: React.ReactNode; children: React.ReactNode; footer: React.ReactNode; insets: { top: number; bottom: number; left?: number; right?: number }; kind: string; backdrop?: React.ReactNode; head?: React.ReactNode }) {
@@ -278,7 +288,7 @@ export function CoverScroll({ children, footer, insets, kind, backdrop, head, he
     <View style={[fill, grad(`radial-gradient(120% 70% at 50% 0%, ${RAW.x1a2230} 0%, ${T.bg} 62%)`)]} onLayout={(e) => setBox(e.nativeEvent.layout.height / uiScale())}>
       {DOLL && !still ? <DollScene kind={den ? 'room' : 'street'} dim={0.42} /> : <MicroGrid opacity={0.4} />}
       {/* Dollhouse results are long stacks: a quiet plum column behind them, the street stays lively at the sides. */}
-      {DOLL && (kind === 'result' || kind === 'spoils' || kind === 'finale') ? <View pointerEvents="none" style={[fill, { alignItems: 'center' }]}><View style={{ width: '100%', maxWidth: u(two ? TWO_COL + 36 : 436), flex: 1, backgroundColor: tint(DP.ink, 0.74) }} /></View> : null}
+      {DOLL && (kind === 'result' || kind === 'spoils' || kind === 'finale') ? <ColumnShade w={two ? TWO_COL + 36 : 436} /> : null}
       {backdrop}
       <ScrollView key={kind} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: u(18 + headH + insets.top), paddingLeft: u(Math.max(18, two ? insets.left ?? 0 : 0)), paddingRight: u(Math.max(18, two ? insets.right ?? 0 : 0)), paddingBottom: u((sticky ? 90 : 18) + insets.bottom), alignItems: 'center' }}
 >
@@ -707,7 +717,7 @@ function Hunters({ insets }: { insets: { top: number; bottom: number } }) {
           {named.filter((x) => !elites.some((c) => c.i === x.h.lead)).map(card)}
           {loose > 0 ? rookies(loose) : null}
         </View>
-        {quote ? <Animated.Text style={[font('md', '600', { color: T.dangerPale, fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(last)]}>“{quote}”</Animated.Text> : null}
+        {quote ? <Animated.Text style={[font('md', '600', { color: T.dangerPale, fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(last)]}>{t('“{0}”', quote)}</Animated.Text> : null}
         <View style={{ width: '100%', maxWidth: u(400), alignSelf: 'center' }}>
           <Btn tier="primary" size="lg" autoFocus icon="map" label={t('See the map')} onPress={() => g.showDropMap()} style={{ minHeight: u(60) }} />
         </View>
@@ -1093,10 +1103,10 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
         </View>
       ) : null}
       {sp.corpSkill ? (
-        <Animated.View accessible accessibilityLabel={t('The corps learned {0}: {1}', SKILLS[sp.corpSkill].name, SKILLS[sp.corpSkill].text)} style={[fadeIn(400), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.coral}55`, backgroundColor: DOLL ? T.dangerWell : A.danger(0.1), ...(DOLL ? { borderWidth: 2, borderRadius: u(r.md), backgroundColor: DP.plum, boxShadow: shadow.lift } : null) }]}>
+        <Animated.View accessible accessibilityLabel={t('The hunters learned {0}: {1}', SKILLS[sp.corpSkill].name, SKILLS[sp.corpSkill].text)} style={[fadeIn(400), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.coral}55`, backgroundColor: DOLL ? T.dangerWell : A.danger(0.1), ...(DOLL ? { borderWidth: 2, borderRadius: u(r.md), backgroundColor: DP.plum, boxShadow: shadow.lift } : null) }]}>
           <View style={{ width: u(44), height: u(44), borderRadius: u(r.md), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.coral}1c`, borderWidth: 1, borderColor: `${T.coral}55` }}><Icon e={SKILLS[sp.corpSkill].icon} size="xl" color={T.coral} /></View>
           <View style={{ flex: 1, gap: u(2) }}>
-            <Text style={type.tele('xs', RED)}>{t('The corps learned · {0}', SKILLS[sp.corpSkill].who === 'boss' ? t('Boss') : t('Elites'))}</Text>
+            <Text style={type.tele('xs', RED)}>{t('The hunters learned · {0}', SKILLS[sp.corpSkill].who === 'boss' ? t('Boss') : t('Elites'))}</Text>
             <Text style={type.title('lg')}>{SKILLS[sp.corpSkill].name}</Text>
             <Text style={type.body('sm')}>{SKILLS[sp.corpSkill].text}</Text>
           </View>
