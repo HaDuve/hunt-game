@@ -136,7 +136,7 @@ export function foot(g: Game) {
     xp: Math.round(i.k * 50) / 50, cover: i.cover, picks: i.picks, winded: i.winded, breath: !inChase(g.s) && (i.sprint || i.breath < 1) ? breath : null,
     level: { icon: 'star', tone: T.ink2, title: t('Level {0}', i.level), label: t('Level {0}', i.level), text: t('Street XP: slipping past hunters, good chats, new looks, lost chases and shards all pay. Each level installs an implant for this run.') } as Readout,
     coverCard: { icon: 'hide', tone: T.mint, title: t('Cover ×{0}', i.cover), label: t('Cover streak times {0}', i.cover), text: t('Stay in character and risky moves pay more XP: close calls, jack-ins, thefts and shards, up to double at ×5. Anything odd, or a chase, drops it to ×1.') } as Readout,
-    breathCard: { icon: 'hop', tone: i.winded ? T.danger : T.cyan, title: t('Breath'), sub: `${pct}%`, label: t('Breath {0} percent', pct), text: t('Sprinting uses it up, walking brings it back.') } as Readout,
+    breathCard: { icon: 'hop', tone: i.winded ? T.danger : T.cyan, title: t('Breath'), sub: `${pct}%`, label: t('Breath {0} percent', pct), text: t('Sprinting uses it up, walking brings it back. Run out, and it comes back slower.') } as Readout,
     // The scout drone has a strip of its own (Scout.tsx).
     hacks: runningHacks(g.s).map((b) => {
       // A chase hack is over in seconds: it counts real ones, at the speed you play at, and turns red at the end.

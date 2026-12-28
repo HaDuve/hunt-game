@@ -17,7 +17,7 @@ import { guestLine, passerLine } from './brushoff';
 import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet, metroRing } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
-import { RUN_STYLES, runStyle, wantsSprint } from './stamina';
+import { HUNTER_SPRINT, RUN_STYLES, runStyle, wantsSprint } from './stamina';
 import { doorSpots } from './door';
 import { fmtLeft } from './timeLeft';
 import { ROOF, islandAt, nearestLadder, roofFov, roofsOf, storeysAt } from './roofs';
@@ -405,8 +405,8 @@ export type Hunter = Mover & {
   role?: HuntRole;
   /** Still running for a moment after the chase turned into a search (decision 176): until this game minute. */
   runUntil?: number;
-  /** Their own sprint (decision 211): on now, the breath left, and out of it until it recovers. */
-  sprint?: boolean; breath?: number; winded?: boolean;
+  /** Their own sprint (decision 211): on now, the breath left, out of it until it recovers, and getting it back slower for having run dry. */
+  sprint?: boolean; breath?: number; winded?: boolean; dry?: boolean;
   /** Today's elite (decision 170): a keycard on the belt, there to be lifted. */
   card?: boolean;
   /** Roofs (decision 174): the level they're on (1 a roof), the level of their target, the ladder they're heading for,
@@ -441,8 +441,8 @@ export type Runner = Mover & {
   /** Going round something in the way (steer.ts): on which side, for which push, and where you have been since you last got
    *  further your way (that place first), so you never run back and forth in a dead end. */
   driveRound?: { u: Pos; side: number; been: Pos[] } | null;
-  /** Sprint (decision 170): held by the player, the breath left (0..100) and out of breath until it recovers. */
-  sprint?: boolean; breath?: number; winded?: boolean;
+  /** Sprint (decision 170): held by the player, the breath left (0..100), out of breath until it recovers, and getting it back slower for having run dry. */
+  sprint?: boolean; breath?: number; winded?: boolean; dry?: boolean;
   /** Roofs (decision 174): 1 while you're up on a roof. `stun`: zapped by a drone, you can't move. */
   z?: 0 | 1; stun?: boolean;
 };
@@ -772,8 +772,22 @@ export const hunterRuns = (s: SimState, h: Hunter) => atChasePace(s, h) || !!h.s
 const feet = (s: SimState) => (buffOn(s, 'adrenaline') ? JOKER_FX.adrenaline.speed : 1) * (runningOn(s) ? CHASE_RUN * (hasSet(s, 'runner', 2) ? 1.04 : 1) : 1) * (1 + skill(s, 'lungs')) * (implant(s, 'overclock') ? IMPLANT_FX.overclock.speed : 1) * (sprinting(s) ? SPRINT.speed : 1);
 /** Sprint (decision 170): two thirds faster while your breath lasts (30% → 67%: decision 235). That is a runner's 180 steps a
  *  minute at the stride such a speed asks for (gait.ts). A runner draws eyes, and it costs energy. A full breath is
- *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 211); hunters have the same breath but sprint at their own pace, `hunter`. */
-export const SPRINT = { speed: 1.67, hunter: 1.3, lasts: 24, recover: 110, back: 30, notice: 1.25, energy: 2 };
+ *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 211); hunters have the same breath but sprint at their own pace, `hunter`.
+ *  Whoever runs until they are out of breath gets it back at `dry` of the usual rate (decision 308), until it is full or they sprint again. */
+export const SPRINT = { speed: 1.67, hunter: 1.3, lasts: 24, recover: 110, back: 30, dry: 0.9, notice: 1.25, energy: 2 };
+type Lungs = { breath?: number; winded?: boolean; dry?: boolean };
+/** Sprinting for `cost` breath, you and hunters alike. True the moment it runs out. */
+function spendBreath(x: Lungs, cost: number): boolean {
+  x.breath = Math.max(0, x.breath! - cost);
+  x.dry = x.winded = x.breath <= 0;
+  return x.winded;
+}
+/** Getting breath back, you and hunters alike. */
+function catchBreath(x: Lungs, max: number, dt: number, k = 1) {
+  x.breath = Math.min(max, x.breath! + (100 / SPRINT.recover) * (x.dry ? SPRINT.dry : 1) * k * dt);
+  if (x.winded && x.breath >= SPRINT.back) x.winded = false;
+  if (x.breath >= max) x.dry = false;
+}
 export const breathMax = (s: SimState) => 100 * (1 + skill(s, 'wind')) * (buffOn(s, 'springs') ? JOKER_FX.springs.breath : 1);
 export const sprinting = (s: SimState) => { const r = s.runner; return !!r.sprint && !r.winded && (r.breath ?? 100) > 0 && !r.sleep && !r.current && !r.idle && !r.hiding && !s.travel && !(s.escort && s.escort.npc !== null); };
 /** Hold or let go of sprint. */
@@ -782,13 +796,10 @@ function runBreath(s: SimState, dt: number) {
   const r = s.runner, max = breathMax(s), moving = !!r.path.length || !!r.drive;
   if (r.breath === undefined) r.breath = max;
   if (sprinting(s) && moving) {
-    if (!buffOn(s, 'adrenaline') && !implant(s, 'overclock') && !(roadsShut(s) && implant(s, 'secondheart'))) r.breath = Math.max(0, r.breath - (100 / SPRINT.lasts / (s.perks.includes('lightfeet') ? PERK_TUNING.sprint : 1)) * dt);
+    const free = buffOn(s, 'adrenaline') || implant(s, 'overclock') || (roadsShut(s) && implant(s, 'secondheart'));
     if (!bare(s)) r.needs.energy -= (100 / DRAIN.energy) * dt * (SPRINT.energy - 1);
-    if (r.breath <= 0) { r.winded = true; toast(s, t('😮‍💨 Out of breath.')); }
-  } else {
-    r.breath = Math.min(max, r.breath + (100 / SPRINT.recover) * dt * (buffOn(s, 'springs') ? JOKER_FX.springs.recover : 1));
-    if (r.winded && r.breath >= SPRINT.back) r.winded = false;
-  }
+    if (spendBreath(r, free ? 0 : (100 / SPRINT.lasts / (s.perks.includes('lightfeet') ? PERK_TUNING.sprint : 1)) * dt)) toast(s, t('😮‍💨 Out of breath.'));
+  } else catchBreath(r, max, dt, buffOn(s, 'springs') ? JOKER_FX.springs.recover : 1);
 }
 /** A hunter's sprint this tick (decision 211): their style decides (stamina.ts), their breath allows. */
 function runHunterBreath(s: SimState, h: Hunter, sees: boolean, dt: number) {
@@ -797,16 +808,12 @@ function runHunterBreath(s: SimState, h: Hunter, sees: boolean, dt: number) {
   // The street test keeps its own chase speed (STREET.run), and one after another hacker leaves you be.
   const can = !bare(s) && !h.climb && !h.winded && h.prey === undefined && h.path.length > 0 && !checking(s, h);
   h.sprint = can && wantsSprint(runStyle(h), {
-    mode: h.mode, role: h.role, tailing: !!h.tail, gap: dist(h.pos, r.pos), toGo: h.target ? dist(h.pos, h.target) : 0,
+    mode: h.mode, role: h.role, sure: !!h.tail || h.suspicion >= HUNTER_SPRINT.sure, gap: dist(h.pos, r.pos), toGo: h.target ? dist(h.pos, h.target) : 0,
     sees, youSprint: sprinting(s), breath: h.breath / max, on: !!h.sprint,
   });
   if (h.sprint) {
-    h.breath = Math.max(0, h.breath - (100 / SPRINT.lasts) * dt);
-    if (h.breath <= 0) { h.winded = true; toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, [t('Hah… hah… hold on…'), t('Need… a second…')])); }
-  } else {
-    h.breath = Math.min(max, h.breath + (100 / SPRINT.recover) * dt);
-    if (h.winded && h.breath >= SPRINT.back) h.winded = false;
-  }
+    if (spendBreath(h, (100 / SPRINT.lasts) * dt)) toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, [t('Hah… hah… hold on…'), t('Need… a second…')]));
+  } else catchBreath(h, max, dt);
 }
 export const runnerSlow = (s: SimState) => (Object.keys(EMPTY_SLOW) as Need[]).reduce((m, k) => (s.runner.needs[k] <= 0 ? m * EMPTY_SLOW[k] : m), 1);
 const emptyCount = (s: SimState) => (Object.keys(s.runner.needs) as Need[]).filter((k) => s.runner.needs[k] <= 0).length;
@@ -1961,7 +1968,7 @@ export function grabOnSteps(s: SimState, at: Pos): Hunter | null {
       if (!path.length && !eq(from, p)) return false;
       let gap = tiles(from, path), breath = h.breath ?? max, sprint = !!h.sprint;
       for (let u = Math.max(0, (h.reelUntil ?? 0) - s.t); u < by && gap > GRAB_RANGE; u += dt) {
-        sprint = !h.winded && breath > 0 && wantsSprint(runStyle(h), { mode: 'chase', role: h.role, tailing: false, gap, toGo: gap, sees, youSprint: sprinting(s), breath: breath / max, on: sprint });
+        sprint = !h.winded && breath > 0 && wantsSprint(runStyle(h), { mode: 'chase', role: h.role, sure: true, gap, toGo: gap, sees, youSprint: sprinting(s), breath: breath / max, on: sprint });
         if (sprint) breath -= (100 / SPRINT.lasts) * dt;
         gap -= pace * (sprint ? SPRINT.hunter : 1) * dt;
       }
@@ -4583,7 +4590,7 @@ function playNewJoker(s: SimState, j: Joker) {
   const r = s.runner, def = JOKER_DEFS[j];
   if (def.mins) (s.buffs ??= {})[j] = Math.max(s.buffs[j] ?? 0, s.t + def.mins);
   switch (j) {
-    case 'adrenaline': r.winded = false; r.breath = breathMax(s); toast(s, t('💉 adrenal.exe fires your implant. Run, and don\'t stop.')); break;
+    case 'adrenaline': r.winded = r.dry = false; r.breath = breathMax(s); toast(s, t('💉 adrenal.exe fires your implant. Run, and don\'t stop.')); break;
     case 'flashbang': {
       const near = flashable(s);
       for (const h of near) {
@@ -4622,7 +4629,7 @@ function playNewJoker(s: SimState, j: Joker) {
       break;
     case 'gloves': toast(s, t('🧤 grip.exe: your hands find every hold.')); break;
     case 'dronejam': if (s.roof) { s.roof.time = 0; s.roof.warned = false; } toast(s, t('🛸 Drone jammer on. The sky is clear.')); break;
-    case 'springs': r.winded = false; toast(s, t('👟 stride.exe tunes your breathing.')); break;
+    case 'springs': r.winded = r.dry = false; toast(s, t('👟 stride.exe tunes your breathing.')); break;
     case 'datatape': if (s.rpg) gainXp(s, Math.round(levelNeed(s.rpg.level) * JOKER_FX.datatape.level)); toast(s, t('📼 A corp data dump. You learn a lot.')); break;
     case 'gatecrash': toast(s, t('🛂 gatecrash.exe: the roadblocks take you for one of theirs. Go.')); break;
     case 'scapegoat': {

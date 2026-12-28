@@ -41,6 +41,7 @@ describe('the guide follows the rules', () => {
     tuned(PING, 'every', 420, () => expect(topic('pings')).toContain('Every 7 hours'));
     tuned(SPEED_HUNT, 'pings', 6, () => expect(topic('speedhunt')).toContain('up to 6 times'));
     tuned(SPRINT, 'speed', 1.5, () => expect(topic('chase')).toContain('50% faster'));
+    tuned(SPRINT, 'dry', 0.75, () => expect(topic('chase')).toContain('25% slower'));
     tuned(DRAIN, 'thirst', 90, () => expect(topic('needs')).toContain('Lasts 1.5 h'));
     const win = guide().win.map((x) => `${x.name} ${x.text}`).join();
     for (const days of [QUICK_DAYS, SURVIVE_DAYS]) expect(win).toContain(exitAt(days));

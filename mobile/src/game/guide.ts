@@ -111,6 +111,8 @@ export function guide(): Guide {
           t('The longer a hunter looks at you, the surer they get. Walk out of view in time and they calm down.'),
           t('Corners, closed doors, fences and ladders help you lose them.'),
           t('Sprinting is {0}% faster and lasts {1} seconds. Then you need to catch your breath.', num(Math.round((SPRINT.speed - 1) * 100)), seconds(SPRINT.lasts)),
+          t('Stop before you are out of breath: once you have run out, it comes back {0}% slower.', num(Math.round((1 - SPRINT.dry) * 100))),
+          t('Hunters sprint when they chase you or are fairly sure it is you, and they run out of breath too. That is your moment to get away.'),
           t('A dumpster hides you, but only if nobody sees you climb in.'),
           t('Each time they spot you, you get a wanted star. With stars, hunters see further, run faster and ping more often.'),
           t('A star goes after {0} calm hours, or after {1} if you sit somewhere quietly.', hours(WANTED_DECAY), hours(WANTED_DECAY / CHILL.layLow)),
