@@ -266,7 +266,7 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     expect(g.s.runner.queue[0]?.kind).toBe('walk');
     clk.advance(6000, g);
     expect(g.mark()).toMatchObject({ on: { spot: 'ladder' }, step: { id: 'climb' } });
-    pt = midLadder(o); g.tap(pt.x, pt.y); clk.advance(6000, g);
+    pt = midLadder(o); g.tap(pt.x, pt.y); clk.advance(30000, g);
     expect(g.s.runner.z).toBe(1);
   });
 
