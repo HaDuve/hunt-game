@@ -154,6 +154,7 @@ export function guide(): Guide {
           t('About {0}% of the hunters carry a flashlight.', num(Math.round(NIGHT.torchShare * 100))),
           t('Out alone, a hunter may start to follow you. Keep walking calmly or slip out of sight.'),
           t('Sleep behind a door. Outside, hunters can find you.'),
+          t('Time only flies while you sleep somewhere safe. Anywhere else, use fast forward.'),
         ],
       },
       {

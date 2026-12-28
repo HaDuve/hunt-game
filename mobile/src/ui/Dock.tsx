@@ -11,7 +11,7 @@ import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { tipFor, type PadBtn } from '../game/game';
 import { finePointerNow } from './pointerMode';
-import { jokerWait, UPLOAD_SEC } from '../../../src/survival/sim';
+import { jokerWait, safeAsleep, UPLOAD_SEC } from '../../../src/survival/sim';
 import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, useViewport, ut, word } from './theme';
 import { PILL_BESIDE } from '../game/pill';
 import { jglow, jtook, rise } from './anim';
@@ -84,18 +84,18 @@ function LogTool() {
 /** Pause and fast forward, two toggles: cream and pressed in only while on, so in normal play nothing here is lit. */
 function Speeds() {
   const g = useGameObj();
-  // The scout drone flies at normal speed only: fast forward goes grey until it is back.
-  const on = useGame((x) => x.shownSpeed()), flying = useGame((x) => !!x.s.scout);
+  // The scout drone flies at normal speed only: fast forward goes grey until it is back. A safe night is fast by itself: lit, nothing to press.
+  const on = useGame((x) => x.shownSpeed()), flying = useGame((x) => !!x.s.scout), night = useGame((x) => safeAsleep(x.s));
   const key = (icon: string, name: string, lit: boolean, press: () => void, off = false) => (
     <Press noFocus disabled={off} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: lit, disabled: off }} onPress={press} sound="none" tip={icon === 'pause' ? withKey(name, 'start') : withKey(name, 'rb')} noScale
-      style={(st) => { const hov = !!(st as { hovered?: boolean }).hovered; return [{ width: u(44), height: ut(TOUCH - 4), alignItems: 'center', justifyContent: 'center', borderRadius: u(HR.key), cursor: off ? 'default' : 'pointer', opacity: off ? 0.35 : 1 } as never, lit ? stickCap() : { backgroundColor: hov || st.pressed ? T.wellHi : 'transparent' }]; }}>
+      style={(st) => { const hov = !!(st as { hovered?: boolean }).hovered; return [{ width: u(44), height: ut(TOUCH - 4), alignItems: 'center', justifyContent: 'center', borderRadius: u(HR.key), cursor: off ? 'default' : 'pointer', opacity: off && !lit ? 0.35 : 1 } as never, lit ? stickCap() : { backgroundColor: hov || st.pressed ? T.wellHi : 'transparent' }]; }}>
       <Icon e={icon} size="md" color={lit ? T.bg : T.ink2} />
     </Press>
   );
   return (
     <View style={[well(HR.key + 2), { flexDirection: 'row', padding: u(3), gap: u(2), alignItems: 'center' }]}>
       {key('pause', on === 0 ? t('Continue') : t('Pause'), on === 0, () => g.togglePause())}
-      {key('fast', t('Fast forward'), on === 2 && !flying, () => g.toggleFast(), flying)}
+      {key('fast', t('Fast forward'), on === 2 && !flying, () => g.toggleFast(), flying || night)}
       <ToolGlyph keys="rb" pad="right" style={{ position: 'absolute', bottom: u(-8), right: u(-6) }} />
     </View>
   );
