@@ -7,6 +7,7 @@ import Animated from 'react-native-reanimated';
 import { measure, nav, RING, useFocusable, type Rect } from './focus';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
+import { finePointerNow } from './pointerMode';
 import { plate, token } from './hudLook';
 import { EDGE, hintTop } from './hintTop';
 import { A, DOLL, font, r, T, type, u, uiScale, useViewport, word } from './theme';
@@ -15,7 +16,8 @@ import { t } from '../../../src/survival/i18n';
 /** A tooltip is a plain string; a card has a title, a line of text, rows with icons, an optional accent colour.
  *  `lead` is the card's headline effect: a big star in the accent colour and bright, bold text, above the rows. */
 export type HintBody = string | { title: string; sub?: string; text?: string; lead?: string; rows?: [string, string][]; tone?: string; icon?: string };
-type Shown = { id: string; body: HintBody; rect: Rect };
+/** `stat`: it explains your outfit or a need, the only cards a quick play run shows (decision 311). */
+type Shown = { id: string; body: HintBody; rect: Rect; stat?: boolean };
 
 class Hints {
   cur: Shown | null = null;
@@ -23,28 +25,30 @@ class Hints {
   private timer: ReturnType<typeof setTimeout> | null = null;
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
   private emit() { for (const f of this.subs) f(); }
-  show(id: string, body: HintBody, rect: Rect, ms = 0) {
+  show(id: string, body: HintBody, rect: Rect, ms = 0, stat = false) {
     if (this.timer) clearTimeout(this.timer);
     this.timer = ms ? setTimeout(() => this.hide(id), ms) : null;
-    this.cur = { id, body, rect }; this.emit();
+    this.cur = { id, body, rect, stat }; this.emit();
   }
   hide(id?: string) { if (!this.cur || (id && this.cur.id !== id)) return; if (this.timer) clearTimeout(this.timer); this.timer = null; this.cur = null; this.emit(); }
 }
 export const hints = new Hints();
+/** What the layer draws of `h`: everything, or with `statsOnly` just the cards of your outfit and needs. */
+export const drawn = (h: Shown | null, statsOnly = false) => (h && (!statsOnly || h.stat) ? h : null);
 const WEB = Platform.OS === 'web';
 /** How long the mouse or the controller ring rests on something before its tooltip shows (passing over shows nothing: owner,
  *  Dec 2026), and how long a touch card stays. */
 export const HINT = { hoverMs: 300, touchMs: 3500 };
 
 /** Shows `body` next to the element under `ref`. Hover: after a beat. Long press or `show()`: at once, for a while. */
-export function useHint(body: HintBody | undefined | null) {
+export function useHint(body: HintBody | undefined | null, stat = false) {
   const id = useId();
   const ref = useRef<unknown>(null);
   const tm = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(body);
   latest.current = body;
   const clear = () => { if (tm.current) clearTimeout(tm.current); tm.current = null; };
-  const show = async (ms = 0) => { const b = latest.current; if (!b) return; const rect = await measure(ref.current); if (rect) hints.show(id, b, rect, ms); };
+  const show = async (ms = 0) => { const b = latest.current; if (!b) return; const rect = await measure(ref.current); if (rect) hints.show(id, b, rect, ms, stat); };
   const hide = () => { clear(); hints.hide(id); };
   const soon = () => { clear(); tm.current = setTimeout(() => { void show(); }, HINT.hoverMs); };
   useEffect(() => () => { clear(); hints.hide(id); }, [id]);
@@ -56,14 +60,14 @@ export function useHint(body: HintBody | undefined | null) {
     hoverOut: hide,
     /** A finger: the card stays a few seconds, then goes by itself. */
     touch: () => { void show(HINT.touchMs); },
-    toggle: () => { if (hints.cur?.id === id) hide(); else void show(WEB ? 0 : HINT.touchMs); },
+    toggle: () => { if (hints.cur?.id === id) hide(); else void show(finePointerNow() ? 0 : HINT.touchMs); },
   };
 }
 
 /** Something that only informs (a HUD chip, a stat): hover or tap shows its card. No controller stop by default (decision: the ring
  *  stays on actions); `pad` gives it one where the card holds what a screen moved off it (the end screens), so a controller can read it. */
-export function Info({ hint, children, style, label, pad, onTap }: { hint: HintBody; children: React.ReactNode; style?: StyleProp<ViewStyle>; label?: string; pad?: boolean; /** A tap does this instead of showing the card. */ onTap?: () => void }) {
-  const h = useHint(hint);
+export function Info({ hint, children, style, label, pad, stat, onTap }: { hint: HintBody; children: React.ReactNode; style?: StyleProp<ViewStyle>; label?: string; pad?: boolean; /** Your outfit or a need: its card shows in a quick play run too. */ stat?: boolean; /** A tap does this instead of showing the card. */ onTap?: () => void }) {
+  const h = useHint(hint, stat);
   // The ring resting here shows the card, like a hover: the one way to read it, so Ⓐ always means "do it" (decision 231).
   const f = useFocusable({ press: () => {}, disabled: !pad, tip: hint, info: true });
   const setRef = (n: unknown) => { h.ref.current = n; f.ref.current = n; };
@@ -76,8 +80,8 @@ export function Info({ hint, children, style, label, pad, onTap }: { hint: HintB
 }
 
 /** The one card on screen, measured and then placed by `hintTop`; never off the screen. */
-export function HintLayer({ insets: safe }: { insets: { top: number; bottom: number } }) {
-  const h = useSyncExternalStore(hints.subscribe, () => hints.cur, () => null);
+export function HintLayer({ insets: safe, statsOnly }: { insets: { top: number; bottom: number }; statsOnly?: boolean }) {
+  const h = drawn(useSyncExternalStore(hints.subscribe, () => hints.cur, () => null), statsOnly);
   const { width, height } = useViewport();
   // The card is laid out unseen, then shown where its height fits.
   const [size, setSize] = useState<{ id: string; h: number } | null>(null);
