@@ -2772,6 +2772,7 @@ export const DE: Record<string, string> = {
   "Stand close and face them. The sign over them says what you can do there.": "Stell dich nah davor und schau hin. Das Schild darüber sagt dir, was du dort tun kannst.",
   "With keys, controller or touch, the sign is on what stands right in front of you.": "Mit Tastatur, Controller oder Touch ist das Schild an dem, was direkt vor dir steht.",
   "With a mouse, the sign is on what is closest to the pointer.": "Mit der Maus ist das Schild an dem, was dem Mauszeiger am nächsten ist.",
+  "Choose an action while you sprint, and you sprint all the way to it.": "Wählst du im Sprint eine Aktion, sprintest du bis dorthin.",
   "A grey sign means there is nothing to do there for now. It says why, and when it works again.": "Ein graues Schild heißt: Hier gibt es gerade nichts zu tun. Es sagt, warum, und ab wann es wieder geht.",
   "Drink at a fountain": "Trink an einem Brunnen",
   "It is free, and thirst ends a run fastest.": "Das kostet nichts, und Durst beendet einen Run am schnellsten.",

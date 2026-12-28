@@ -685,6 +685,65 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     expect(rooms).toBeGreaterThan(1);
   });
 
+  describe('an action taken on the run is run to (owner, Dec 2026)', () => {
+    type Pt = { x: number; y: number };
+    const twice = (at: () => Pt) => { for (const wait of [120, 0]) { const pt = at(); g.hover(pt); g.tap(pt.x, pt.y, 'move'); clk.advance(wait, g); } };
+    const ladder = () => { const l = atLadder(); const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!; return () => midLadder(o); };
+    const shift = (on: boolean) => { (g as unknown as { sprintKey: boolean }).sprintKey = on; };
+    const onIt = () => expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
+    /** Off on a walk away from the ladder, at a run or not. */
+    const off = (run: 'shift' | 'thumb' | 'clicks' | null) => {
+      const pt = ladder(), gr = grid(g.s), me = { ...g.s.runner.pos };
+      if (run === 'shift') shift(true);
+      if (run === 'thumb') g.thumbSprint(true);
+      if (run === 'clicks') (g as unknown as { sprintTap: boolean }).sprintTap = true;
+      queue(g.s, { kind: 'walk', to: gr.FLOOR.filter((p) => dist(p, me) > 14 && dist(p, me) < 18 && gr.path(me, p).length).sort((p, q) => q.y - p.y)[0] });
+      clk.advance(400, g);
+      expect(!!g.s.runner.sprint).toBe(!!run);
+      return pt;
+    };
+    /** Frame by frame until he is there: at a sprint all the way, at a walk all the way, or some of each. */
+    const pace = () => {
+      const r = g.s.runner, seen: boolean[] = [];
+      for (let i = 0; i < 2000 && r.queue.length && !r.current; i++) { clk.advance(1000 / 60, g); if (r.path.length) seen.push(!!r.sprint); }
+      expect(seen.length).toBeGreaterThan(10);
+      return seen.every((x) => x) ? 'sprint' : seen.some((x) => x) ? 'both' : 'walk';
+    };
+
+    it('a right click with Shift, let go right after', () => { const pt = off('shift'); right(pt()); shift(false); onIt(); expect(pace()).toBe('sprint'); });
+    it('Shift held while standing, let go right after the right click', () => {
+      const pt = ladder(); g.s.runner.pos = { ...grid(g.s).path(g.s.runner.pos, { ...g.s.runner.pos, y: g.s.runner.pos.y + 12 }).at(-1) ?? grid(g.s).FLOOR.filter((p) => dist(p, g.s.runner.pos) > 10 && dist(p, g.s.runner.pos) < 14)[0] };
+      clk.advance(900, g); shift(true); clk.advance(900, g); right(pt()); shift(false); onIt(); expect(pace()).toBe('sprint');
+    });
+    it('a right click on a run started with a double click', () => { const pt = off('clicks'); right(pt()); onIt(); expect(pace()).toBe('sprint'); });
+    it('a double click on a thing', () => { const pt = off('clicks'); twice(pt); onIt(); expect(pace()).toBe('sprint'); });
+    it('the thumb that sprints has to lift before it can tap the action', () => {
+      const pt = off('thumb'); g.thumbSprint(false); clk.advance(250, g); right(pt()); onIt(); expect(pace()).toBe('sprint');
+    });
+    it('a finger on a thing', () => { const pt = off('clicks'); const q = pt(); g.tap(q.x, q.y); expect(pace()).toBe('sprint'); });
+    it('thinking it over in a pause changes nothing', () => {
+      const pt = off('shift'); g.speed = 0; shift(false); clk.advance(5000, g); right(pt()); onIt(); expect(pace()).toBe('sprint');
+    });
+    it('also on a slow device, with one frame since he set off', () => {
+      const pt = off('shift');
+      queue(g.s, { ...g.s.runner.queue[0] }); clk.advance(700, g, 1);
+      right(pt()); shift(false); onIt();
+      expect(pace()).toBe('sprint');
+    });
+    it('is over once he is there, and with the next click', () => {
+      const pt = off('shift'); right(pt()); shift(false);
+      for (let i = 0; i < 400 && !g.s.runner.current && g.s.runner.queue.length; i++) clk.advance(50, g);
+      clk.advance(50, g); expect(!!g.s.runner.sprint).toBe(false);
+      const p2 = off('shift'); right(p2()); shift(false); clk.advance(DOUBLE_MS + 600, g);
+      const to = bareGround(3)[0]; g.tap(to.pt.x, to.pt.y, 'move'); clk.advance(50, g);
+      expect(!!g.s.runner.sprint).toBe(false);
+    });
+    it('from a walk, or long after the sprint, he walks', () => {
+      let pt = off(null); right(pt()); onIt(); expect(pace()).toBe('walk');
+      pt = off('shift'); shift(false); clk.advance(900, g); right(pt()); onIt(); expect(pace()).toBe('walk');
+    });
+  });
+
   describe('holding the left button', () => {
     const to = () => { const a = g.s.runner.queue[0]; return a?.kind === 'walk' ? a.to : null; };
     /** Bare floor far enough to walk to, on several sides of the hero, in screen points. */
