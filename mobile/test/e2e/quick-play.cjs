@@ -17,6 +17,16 @@ const [dir, out, W = 390, H = 844, DPR = 1, LANG = 'en'] = process.argv.slice(2)
   await wait(250); await shot('3-count');
   await p.waitForFunction(() => !window.__game.breakout, null, { timeout: 15000 }); await wait(120); await shot('4-go');
   await wait(3500); await shot('5-street');
+  // What your outfit and the needs mean (decision 312): on a mouse's hover or a finger's tap; the shards stay silent.
+  const touch = +W < 1000, info = async (name) => {
+    const at = p.getByLabel(name).first(), card = () => p.locator('[style*="z-index: 50"], [style*="z-index:50"]').innerText().catch(() => '');
+    if (touch) await at.tap(); else await at.hover();
+    await wait(700); return card();
+  };
+  await G(() => { window.__game.s.hunters.forEach((h) => { h.pos = { x: 2, y: 2 }; h.path = []; }); });
+  for (const [n, name] of [['outfit', /^(Hacker|Hoodie).*\. /], ['thirst', /^(Thirst|Durst) /], ['hunger', /^(Hunger) /], ['energy', /^(Energy|Energie) /]]) { const x = await info(name); if (x) await shot(`5a-${n}`); else errs.push(`no card for ${n}`); }
+  if (touch) { await wait(3600); }
+  const other = await info(/ (shards|Shards)$/); if (other) errs.push(`a card for the shards: ${other}`);
   // The mark's pill (decision 302), of a chat and of a drink: what the step brings and costs, and where it would fill the gauge.
   const home = await G(() => ({ ...window.__game.s.runner.pos }));
   const stand = (at) => G((at) => { const s = window.__game.s, r = s.runner; s.flow = null; s.hunters.forEach((h) => { h.mode = 'patrol'; h.suspicion = 0; h.pos = { x: 2, y: 2 }; h.path = []; }); Object.assign(r, { queue: [], path: [], current: null, idle: null, pos: window.__city[s.d].grid.nearestWalkable(at) }); r.needs.thirst = 35; }, at);
