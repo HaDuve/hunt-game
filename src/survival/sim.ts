@@ -16,7 +16,7 @@ import { type Guest, guestBy, guestPos, guestSeat } from './guests';
 import { guestLine, passerLine } from './brushoff';
 import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet, metroRing } from './city';
-import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
+import { Cell, DIRS8, Grid, HUNTER_VIEW, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
 import { HUNTER_SPRINT, dashes, isClose, needsRest, runStyle, wantsSprint } from './stamina';
 import { doorSpots } from './door';
 import { fmtLeft } from './timeLeft';
@@ -1961,7 +1961,7 @@ function react(s: SimState, lines: string[], only?: Npc) {
 /** What tells hunters where you went (decision 34), the soonest first. `by`: the hunter who sees you go. */
 export type Trace = { kind: 'seen' | 'crime' | 'cameras' | 'driver'; delay: number; why: string; by?: Hunter };
 /** The nearest hunter who has you in plain sight right now, or null. */
-export const hunterWatching = (s: SimState): Hunter | null => huntersHere(s).filter((h) => s.t >= h.blindUntil && dist(h.pos, s.runner.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && grid(s).lineOfSight(h.pos, s.runner.pos) && !smokedOut(s, h.pos, s.runner.pos))
+export const hunterWatching = (s: SimState): Hunter | null => huntersHere(s).filter((h) => s.t >= h.blindUntil && dist(h.pos, s.runner.pos) <= hunterSight(s) && grid(s).lineOfSight(h.pos, s.runner.pos) && !smokedOut(s, h.pos, s.runner.pos))
   .sort((a, b) => dist(a.pos, s.runner.pos) - dist(b.pos, s.runner.pos))[0] ?? null;
 /** The traces leaving right now would leave. The mark at a metro or a van reads the same list, so it can't promise more than is true. */
 export function tracesOf(s: SimState, mode: TravelMode, driver?: Npc): Trace[] {
@@ -2544,7 +2544,9 @@ function seeOff(s: SimState, h: Hunter, to: number) {
  *  Null (place them the old way) when it's too close to you: never inside the range a hunter could see you from. */
 function stepIn(s: SimState, h: Hunter, pocket: Pos | null): Pos | null {
   if (s.walkers) s.walkers = s.walkers.filter((w) => !(w.kind === 'hunter' && w.id === h.id));
-  return pocket && dist(pocket, s.runner.pos) >= VIEW * (1 + WANTED_BOOST.sight * s.wanted) + 4 ? { ...pocket } : null;
+  if (!pocket) return null;
+  const d = dist(pocket, s.runner.pos);
+  return d >= hunterSight(s) + 4 || (d >= VIEW + 4 && !grid(s).lineOfSight(pocket, s.runner.pos)) ? { ...pocket } : null;
 }
 /** Passers-by (owner, Dec 2026): now and then someone from next door comes in by one road and leaves by another, and the
  *  walkers keep their distance from everyone. Their own dice (hashed from the run and the clock), so they change nothing. */
@@ -3470,8 +3472,8 @@ function finishRoof(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
     r.z = c && c.toIsland < 0 ? 0 : 1;
     gainXp(s, XP.vault * 2, r.pos, undefined, 'xp', { src: 'vault' });
     // Sparks and a zing: anyone who saw the line sees where you land.
-    const seenBy = huntersHere(s).some((h) => h.mode !== 'chase' && dist(h.pos, a.land!) <= VIEW && (hz(h) || grid(s).lineOfSight(h.pos, grid(s).nearestWalkable(a.land!))));
-    if (seenBy) heardOnRoof(s, r.pos, r.z ?? 0, VIEW, N_('sparks on a cable'));
+    const seenBy = huntersHere(s).some((h) => h.mode !== 'chase' && dist(h.pos, a.land!) <= HUNTER_VIEW && (hz(h) || grid(s).lineOfSight(h.pos, grid(s).nearestWalkable(a.land!))));
+    if (seenBy) heardOnRoof(s, r.pos, r.z ?? 0, HUNTER_VIEW, N_('sparks on a cable'));
   }
 }
 /** A hunter saw you up there: the roof clock runs double until you've cooled off. */
@@ -3794,6 +3796,9 @@ function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos, dt: number
 }
 
 // ---------- hunters ----------
+/** How far a hunter sees anything at all: further with every wanted star, and a night owl after dark. */
+export const hunterSight = (s: SimState, h?: Hunter) => HUNTER_VIEW * (h ? nightEye(s, h) : 1) * (1 + WANTED_BOOST.sight * s.wanted);
+const nightEye = (s: SimState, h: Hunter) => (h.nemesis?.traits?.includes('nightowl') && (hour(s.t) >= 22 || hour(s.t) < 6) ? 1.4 : 1);
 /** How far hunters see in a blackout (1 = as usual): only as much shorter as it is night, because the sun needs no grid (decision 268). */
 const dark = (s: SimState) => (blackout(s) ? 1 - (1 - BLACKOUT_SIGHT) * nightK(s.t) : 1);
 /** A thick smoke cloud in this district stands between a and b (decision 175). */
@@ -3844,7 +3849,7 @@ export function crowdOutlined(s: SimState): Npc[] {
 /** 🫣 Optic camo: disguised, out of a chase and still for a moment, nobody can pick you out. */
 export const camoOn = (s: SimState) => implant(s, 'camo') && !inChase(s) && s.stillSince !== undefined && s.t - s.stillSince >= IMPLANT_FX.camo.still;
 export const noticeRange = (s: SimState) => dark(s) * crowdCover(s) * (s.escort && s.escort.npc !== null ? ESCORT_NOTICE : 1) *
-  (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (outfitKnown(s) ? OUTFIT.known : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s)) * (1 - skill(s, 'face')) * (buffOn(s, 'mask') ? JOKER_FX.mask.notice : 1) * (hasSet(s, 'ghost', 4) ? 0.9 : 1) * (sprinting(s) ? SPRINT.notice : 1) * (implant(s, 'phantom') ? 1 - IMPLANT_FX.phantom.notice : 1) * (camoOn(s) ? 0 : 1)) * (1 + WANTED_BOOST.sight * s.wanted)
+  (outOfCharacter(s) ? HUNTER_VIEW : DISGUISED_RANGE * (outfitKnown(s) ? OUTFIT.known : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s)) * (1 - skill(s, 'face')) * (buffOn(s, 'mask') ? JOKER_FX.mask.notice : 1) * (hasSet(s, 'ghost', 4) ? 0.9 : 1) * (sprinting(s) ? SPRINT.notice : 1) * (implant(s, 'phantom') ? 1 - IMPLANT_FX.phantom.notice : 1) * (camoOn(s) ? 0 : 1)) * (1 + WANTED_BOOST.sight * s.wanted)
   * (implant(s, 'shadow') ? 1 - IMPLANT_FX.shadow.notice * nightK(s.t) : 1) * (s.scout ? JOKER_FX.scout.notice : 1);
 
 /** Shortly after a ping, are you the only person this hunter can see inside the pinged area? */
@@ -3889,7 +3894,7 @@ export function aloneInPing(s: SimState, h: Hunter): boolean {
   const night = nightK(s.t) > 0.5;
   if (!p || p.d !== s.d || s.t - p.t > (night ? LONE.nightWindow : LONE.window) || dist(r.pos, p.at) > pingReach(s)) return false;
   const g = grid(s);
-  const seenThere = (q: Pos) => dist(q, p.at) <= p.r && dist(q, h.pos) <= VIEW && g.lineOfSight(h.pos, q);
+  const seenThere = (q: Pos) => dist(q, p.at) <= p.r && dist(q, h.pos) <= HUNTER_VIEW && g.lineOfSight(h.pos, q);
   // Passers-by count too (owner QA, Dec 2026: crowds): a busy street hides you.
   const others = s.npcs.filter((n) => n && !npcInBed(s, n) && seenThere(n.pos)).length + (s.walkers ?? []).filter((w) => w.kind === 'npc' && seenThere(w.pos)).length;
   return others < (night ? LONE.nightCrowd : 1);
@@ -3898,7 +3903,7 @@ export function aloneInPing(s: SimState, h: Hunter): boolean {
 export function aloneAtNight(s: SimState, h: Hunter): boolean {
   if (nightK(s.t) < LONE_NIGHT.dark || s.travel || s.runner.idle?.verb === 'crowd') return false;
   const g = grid(s);
-  const seen = (q: Pos) => dist(q, h.pos) <= VIEW && g.lineOfSight(h.pos, q);
+  const seen = (q: Pos) => dist(q, h.pos) <= HUNTER_VIEW && g.lineOfSight(h.pos, q);
   const others = s.npcs.filter((n) => n && !npcInBed(s, n) && seen(n.pos)).length + (s.walkers ?? []).filter((w) => w.kind === 'npc' && seen(w.pos)).length;
   return others < LONE_NIGHT.crowd;
 }
@@ -3930,23 +3935,34 @@ function sizeUp(s: SimState, h: Hunter, had: number) {
   h.target = { ...r.pos }; h.tz = r.z ?? 0; h.giveUpAt = s.t + SAW.look;
   if (s.t >= h.repathAt) { h.path = []; h.repathAt = s.t + 1; }
 }
+/** How near this hunter has to be to see through you as you stand there now: your outfit, the crowd, the light, their skills. */
+function rangeOf(s: SimState, h: Hunter): number {
+  const r = s.runner;
+  // At night the dark hides you: notice range follows how lit you are (a beam on you counts as full light).
+  const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
+  return noticeRange(s) * nightEye(s, h) * (h.nemesis?.traits?.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit) * (h.nemesis?.read === 'crowd' && crowdCover(s) < 1 ? READ_BONUS.crowd : 1) * (corpHas(s, 'marked', h) ? SKILL_K.marked : 1);
+}
+/** What a hunter watches right now, in tiles round them: `far`, where they see you at all, and `near`, where they see through you
+ *  (or check you). Null while they watch nobody: dazed, looking away after a check, on a ladder. */
+export function watchOf(s: SimState, h: Hunter): { far: number; near: number } | null {
+  const checks = checksOn(s) && h.mode !== 'chase';
+  if (h.climb || s.t < h.blindUntil || (checks && s.t < (h.openUntil ?? 0))) return null;
+  const far = hunterSight(s, h) * dark(s) * (hz(h) ? ROOF.overlook : 1);
+  return { far, near: Math.min(far, checks ? STREET.notice : rangeOf(s, h)) };
+}
 function runHunters(s: SimState, dt: number) {
   const r = s.runner, g = grid(s), patrol = district(s).patrol;
   trackRunner(s, dt);
   for (const h of huntersHere(s)) {
     const d = dist(h.pos, r.pos), reach = inGrabReach(s, h);
     const tr = h.nemesis?.traits ?? [];
-    const eye = tr.includes('nightowl') && (hour(s.t) >= 22 || hour(s.t) < 6) ? 1.4 : 1;
     // Peeking out of a dumpster (decision 173): only your head shows, over one edge, to a hunter in front of it.
     const peeking = r.hiding && r.peek != null && !s.travel;
-    const sight = VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted);
-    const sees = !smokedOut(s, h.pos, r.pos) && (peeking ? !hz(h) && !h.climb && peekSees(s, h.pos, VIEW * PEEK.seen * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted))
+    const sight = hunterSight(s, h) * dark(s);
+    const sees = !smokedOut(s, h.pos, r.pos) && (peeking ? !hz(h) && !h.climb && peekSees(s, h.pos, sight * PEEK.seen)
       : !runnerHidden(s) && !h.climb && (atWindow(s, h.pos) || eyesOn(s, h.pos, hz(h), sight)));
     if (sees && onRoof(s)) markRoofKnown(s);
-    // At night the dark hides you: notice range follows how lit you are (a beam on you counts as full light).
-    const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
-    const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit) * (peeking ? PEEK.notice : 1) * (h.nemesis?.read === 'crowd' && crowdCover(s) < 1 ? READ_BONUS.crowd : 1) * (corpHas(s, 'marked', h) ? SKILL_K.marked : 1);
-    const checks = checksOn(s);
+    const range = rangeOf(s, h) * (peeking ? PEEK.notice : 1), checks = checksOn(s);
     const lone = !checks && sees && s.t >= h.blindUntil && h.mode !== 'chase' && !h.role && h.tailedPing !== s.ping.last?.t && aloneInPing(s, h);
     // The only one out at night (owner QA, Dec 2026): a hunter who notices you on an empty street follows to make sure.
     const loneNight = !checks && !lone && sees && d <= range && !r.sleep && s.t >= h.blindUntil && h.mode !== 'chase' && !h.role && h.prey === undefined
@@ -4789,6 +4805,10 @@ export function catchLine(h: Hunter, how: 'grab' | 'dumpster' = 'grab'): string 
 export const cluesIn = (s: SimState, d: number) => s.clues.filter((c) => c.d === d).length;
 /** Shard signals you know of, per district (the city map shows these). */
 export const rumoured = (s: SimState, d: number) => s.clues.filter((c) => c.known && c.d === d).length;
+/** Is this hunter in your sight? As far off as they could see you: nobody watches you from where you can't see them. */
+export function seesHunter(s: SimState, h: Hunter): boolean {
+  return !s.travel && !runnerHidden(s) && eyesOn(s, h.pos, hz(h), HUNTER_VIEW, eyesAt(s));
+}
 /** What you see: from the street, from a roof, and with the scout drone up also everything round it, as from a roof. */
 export function sees(s: SimState): { has(k: number): boolean } {
   const own = onRoof(s) ? roofFov(roofs(s), grid(s), s.runner.pos) : grid(s).fov(eyesAt(s));

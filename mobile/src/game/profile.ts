@@ -39,14 +39,15 @@ export const startUi = (w: number, h: number): number => (h >= 1080 && w >= 1350
 const parseUi = (v: unknown, start: number): number => v === undefined ? start : typeof v === 'number' && Number.isFinite(v) ? snapUi(v) : typeof v === 'string' && Object.hasOwn(UI_LEGACY, v) ? UI_LEGACY[v] : 1;
 /** `ui`: the interface scale (1 = Default). `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it.
  *  `lang`: German or English (i18n.ts), the device's language until the player picks one.
- *  `tips`: the tutorial hints (`tips` in the code), which pause the game (decision 287). Off until the player says yes; missing until they have answered. */
-export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang; tips?: boolean };
+ *  `tips`: the tutorial hints (`tips` in the code), which pause the game (decision 287). Off until the player says yes; missing until they have answered.
+ *  `watch`: the street shows what each hunter in sight watches (decision 318); missing is off. */
+export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang; tips?: boolean; watch?: boolean };
 /** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. `start`: its interface size (`startUi`). */
 export const parseSettings = (raw: string | null, finePointer = false, start = 1): Settings => {
   let o: Partial<Settings> = {};
   try { o = (JSON.parse(raw ?? '{}') ?? {}) as Partial<Settings>; } catch { /* a broken save: defaults */ }
   const controls: Controls = o.controls === 'thumbs' ? 'thumbs' : 'tap';
-  return { controls, ui: parseUi(o.ui, start), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang(), ...(typeof o.tips === 'boolean' ? { tips: o.tips } : null) };
+  return { controls, ui: parseUi(o.ui, start), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang(), ...(typeof o.tips === 'boolean' ? { tips: o.tips } : null), ...(o.watch === true ? { watch: true } : null) };
 };
 const parseTips = (raw: string | null): Set<string> => {
   try { return new Set<string>(JSON.parse(raw ?? '[]') as string[]); } catch { return new Set<string>(); }

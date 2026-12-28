@@ -281,6 +281,9 @@ export class Game {
   /** No tutorial hints (decision 287): the default, until the player says yes on the controls card or in Settings. */
   get tipsOff() { return this.settings.tips !== true; }
   set tipsOff(off: boolean) { this.profile.patchSettings({ tips: !off }); }
+  /** The street shows what each hunter in sight watches (decision 318): off until the player turns it on in Settings. */
+  get watchShown() { return this.settings.watch === true; }
+  toggleWatch() { this.profile.patchSettings({ watch: !this.watchShown }); this.emit(); }
   /** The controls card also asks a new player whether they want tutorial hints: until they have answered once. */
   get tipsAsk() { return this.controlsOpen && this.settings.tips === undefined; }
   /** Tip keys for things you've already used this run: no tip explains what you've just done (playtest feedback). */
@@ -3188,7 +3191,7 @@ export class Game {
     this.drawNow = now;
     // Edge arrows only once the run is on: over the title and briefing they sat on top of the logo.
     this.view.marks = this.started && !this.breakout;
-    this.view.calm = this.reducedMotion;
+    this.view.calm = this.reducedMotion; this.view.watch = this.watchShown;
     // The hero keeps looking at what the button is about, so you see why it chose it.
     if (now - this.yawAt >= 100 || now < this.yawAt) { this.yawAt = now; this.view.meYaw = this.lookAt(); }
     this.view.over = !!this.s.result;

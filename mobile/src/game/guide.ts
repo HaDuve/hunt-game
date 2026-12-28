@@ -6,10 +6,11 @@
 //   - lists of needs, ways to travel, outfit parts and item kinds are Records over the rules' own types, so a new one doesn't
 //     compile until it is explained;
 //   - a new first-time tip (= a new mechanic) needs its topic in TIP_TOPIC, and a new decision its "Guide:" note (guide.test.ts).
-import { CALL, CHILL, CLOSED, CLUES, DAY, DRAIN, DRONE, FRIEND, HAND, LEFTOVERS, LETHAL, LOOP, MIN_PER_SEC, PING, RIVALS, SPRINT, SURVIVE_DAYS, TRAVEL_MIN, WANTED_DECAY, exitAt, type Need, type TravelMode } from '../../../src/survival/sim';
+import { CALL, CHILL, CLOSED, CLUES, DAY, DISGUISED_RANGE, DRAIN, DRONE, FRIEND, HAND, LEFTOVERS, LETHAL, LOOP, MIN_PER_SEC, PING, RIVALS, SPRINT, SURVIVE_DAYS, TRAVEL_MIN, WANTED_DECAY, exitAt, type Need, type TravelMode } from '../../../src/survival/sim';
 import { LEAKS, QUICK_DAYS } from '../../../src/survival/meta';
 import { CAT, type ItemCat } from '../../../src/survival/names';
 import { NIGHT } from '../../../src/survival/night';
+import { HUNTER_VIEW } from '../../../src/survival/world';
 import { SPEED_HUNT } from '../../../src/survival/speedHunt';
 import { PARTS, STREET, STREET_LOOKS, type PartAct, type PartPlace } from '../../../src/survival/street';
 import type { Role } from '../../../src/survival/city';
@@ -110,6 +111,8 @@ export function guide(): Guide {
       {
         id: 'chase', icon: 'shield', title: t('Hunters'), gist: t('Spotted? Run and break their line of sight.'),
         facts: [
+          t('Hunters see {0} m far, as long as nothing is in the way. In hacker gear they know you from there, in the right clothes only from about {1} m.', num(HUNTER_VIEW), num(DISGUISED_RANGE)),
+          t('Settings can show what hunters see: light red where they see you, strong red where they see through you.'),
           t('The longer a hunter looks at you, the surer they get. Walk out of view in time and they calm down.'),
           t('A hunter who sees you sprint gets suspicious and comes to look, even from far away. Close by they may chase you at once.'),
           t('Corners, closed doors, fences and ladders help you lose them.'),
