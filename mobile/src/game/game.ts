@@ -465,6 +465,8 @@ export class Game {
   board: Board;
   standing: Standing | null = null;
   boardOpen: { kind: BoardKind; quick: boolean; rows: BoardRow[] | null; loading: boolean } | null = null;
+  /** The latest request for the board's rows: an older answer is dropped. */
+  private boardAsk = 0;
   private lastTipAt = -1e9;
   private nextTipCheck = 0;
   private calmSince = -1e9;
@@ -2621,15 +2623,20 @@ export class Game {
     this.spoils = { settled, cards: [...settled.got, ...(this.meta.offer?.cards ?? [])], got: [...settled.got], result: res.kind };
     const sum = runSummary(s), tally = runTally(s);
     // The backend takes a win only with all of Story-Mode's days, so a quick play one is posted with them too.
-    this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: res.kind === 'win' ? SURVIVE_DAYS : tally.days, shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => this.emit(), this.quick);
+    this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: res.kind === 'win' ? SURVIVE_DAYS : tally.days, shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => { this.emit(); this.loadBoard(); }, this.quick);
   }
   /** The board sheet: the shared boards as they load (rows stay null when offline or the backend did not answer). */
   openBoard(kind: BoardKind = 'day') {
     sfx.sfx('open');
     // A save that hasn't picked its mode yet shows quick play's, the default.
-    const quick = this.pickMode || this.quick, open = { kind, quick, rows: null as BoardRow[] | null, loading: true };
-    this.boardOpen = open; this.emit();
-    void this.board.top(kind, quick).then((rows) => { if (this.boardOpen !== open) return; open.rows = rows; open.loading = false; this.boardOpen = { ...open }; this.emit(); });
+    this.boardOpen = { kind, quick: this.pickMode || this.quick, rows: null, loading: true }; this.emit();
+    this.loadBoard();
+  }
+  /** Fetch the open board's rows, again once a run has been posted: opened from the case file, the sheet can be faster than the post. */
+  private loadBoard() {
+    if (!this.boardOpen) return;
+    const ask = ++this.boardAsk, { kind, quick } = this.boardOpen;
+    void this.board.top(kind, quick).then((rows) => { if (ask !== this.boardAsk || !this.boardOpen) return; this.boardOpen = { ...this.boardOpen, rows: rows ?? this.boardOpen.rows, loading: false }; this.emit(); });
   }
   closeBoard() { if (!this.boardOpen) return; this.boardOpen = null; sfx.sfx('close'); this.emit(); }
   debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }

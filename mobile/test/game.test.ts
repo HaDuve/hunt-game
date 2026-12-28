@@ -328,7 +328,7 @@ describe('loop', () => {
     }
   });
 
-  it('time flies by itself only in safe sleep; rests and unsafe sleep follow the speed key (decision 304)', () => {
+  it('time flies by itself only in safe sleep; rests and unsafe sleep follow the speed key (decision 306)', () => {
     deployed();
     const r = g.s.runner, asleep = (quality: 'rough' | 'couch', hiding = false) => { r.idle = null; r.sleep = { quality }; r.hiding = hiding; };
     const pace = () => ([1, 2] as const).map((k) => { g.speed = k; return g.timeMult(); });

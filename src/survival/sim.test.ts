@@ -403,7 +403,7 @@ describe('survival sim', () => {
     expect(DAY / MIN_PER_SEC / 60).toBeGreaterThanOrEqual(5);
     expect(SPEED.npc * MIN_PER_SEC).toBeLessThanOrEqual(3.6); // tiles (metres) a real second
     expect(SPEED.runner * MIN_PER_SEC).toBeLessThanOrEqual(5.3);
-    // A whole safe night passes at the fast key's speed, in under a minute (decision 304).
+    // A whole safe night passes at the fast key's speed, in under a minute (decision 306).
     expect((9 * 60) / (MIN_PER_SEC * FAST_FF)).toBeLessThanOrEqual(45);
   });
   it('people are drawn between tiles, so slow walking stays smooth', () => {

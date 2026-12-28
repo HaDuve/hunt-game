@@ -391,6 +391,8 @@ export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView |
   else if (r.hiding) want = 'hidden';
   else if (s.scout) want = 'sit:scout';
   else if (r.idle) { want = clipFor(r.idle.verb, r.idle.act ?? r.idle.spot); if (r.idle.piece) faceTo(a, r.pos, pieceSpot(s, r.idle.piece)); }
+  // Lying down on a bench is lying down on the bench from the first moment, not on the ground before it.
+  if (want === 'sleep' && seat?.seat && seat.lie) want = 'sleep:bench';
   if (seat && !seat.ready) want = null;
   a.face = benchFace(s) ?? a.face;
   // Spotted: a start before you bolt.

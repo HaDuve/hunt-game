@@ -1,4 +1,4 @@
-// The leaderboard as the game sees it (decision 170): every finished run goes to the shared boards (today and all time)
+// The leaderboard as the game sees it (decision 170): every finished run goes to the shared boards (the last 24 hours and all time)
 // when a backend address is configured (EXPO_PUBLIC_BOARD_URL, see backend/leaderboard). There is no board kept on the
 // device, only the best run that could not be posted yet: it goes out with the next start or run. No React Native here;
 // the network call is passed in, so this runs under the unit tests.
@@ -17,7 +17,7 @@ const RESEND_GAP = 25000;
 export type BoardEntry = { name: string; score: number; level: number; days: number; shards: number; won: boolean; close: number; grade: string | null; seed: number };
 export type BoardRow = { rank: number; name: string; score: number; level: number; days: number; won: boolean; close: number; grade: string | null; you?: boolean };
 export type BoardKind = 'day' | 'all';
-export type Net = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status?: number; json: () => Promise<unknown> }>;
+export type Net = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; cache?: 'no-store' }) => Promise<{ ok: boolean; status?: number; json: () => Promise<unknown> }>;
 /** How the last run stands on the shared boards; `best` once the backend says it is the player's best run yet. */
 export type Standing = { entry: BoardEntry; best: boolean; online: 'off' | 'sending' | 'failed' | 'refused' | { day: number; all: number } };
 
@@ -86,11 +86,12 @@ export class Board {
     if (left && (a === 'refused' ? JSON.stringify(left) === JSON.stringify(e) : a !== 'failed' && covers(e, left))) this.keep(quick, null);
     return a;
   }
-  /** A shared board's top rows; null when there is no backend or it did not answer. */
+  /** A shared board's top rows, never from the browser's cache (a run posted seconds ago would be missing); null when there is no
+   *  backend or it did not answer. */
   async top(kind: 'day' | 'all', quick = false): Promise<BoardRow[] | null> {
     if (!this.online) return null;
     try {
-      const r = await this.net!(`${this.url}/scores?board=${kind}&v=${versionOf(quick)}&player=${this.player()}`);
+      const r = await this.net!(`${this.url}/scores?board=${kind}&v=${versionOf(quick)}&player=${this.player()}`, { cache: 'no-store' });
       const j = (await r.json()) as { rows?: BoardRow[] };
       return r.ok && Array.isArray(j.rows) ? j.rows : null;
     } catch { return null; }
