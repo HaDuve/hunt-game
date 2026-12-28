@@ -76,7 +76,7 @@ export function guide(): Guide {
   return {
     win: [
       { icon: 'shard', name: t('Find {0} shards', CLUES), text: t('Together they are the key. Notice boards, papers and locals tell you where to look.') },
-      { icon: 'door', name: t('Find the backdoor'), text: t('A steel door on a house wall. The same leads point to it.') },
+      { icon: 'door', name: t('Find the backdoor'), text: t('A steel door on a house wall. The same leads point to it. Once you see it, it tells you when it opens.') },
       { icon: 'dawn', name: t('Be there from {0}', exitAt(QUICK_DAYS)), text: t('In Story-Mode from {0}. With the whole key you just walk through. A day takes about {1} minutes.', exitAt(), num(Math.round(DAY / MIN_PER_SEC / 60))) },
     ],
     lose: [

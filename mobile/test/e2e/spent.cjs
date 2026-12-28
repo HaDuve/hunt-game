@@ -1,4 +1,4 @@
-// The grey tip on things you used up (decision 314): a notice board, a booth and a fountain under the mouse, and the board before a
+// The grey tip on things you used up (decision 315): a notice board, a booth and a fountain under the mouse, and the board before a
 // finger's hero. node spent.cjs <webDir> <outDir>
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');

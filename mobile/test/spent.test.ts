@@ -1,4 +1,4 @@
-// A thing you used up says why there is nothing to do, and until when (decision 314).
+// A thing you used up says why there is nothing to do, and until when (decision 315).
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Game, HIT_PAD, Store } from '../src/game/game';
 import { PILL_STILL_MS } from '../src/game/pill';
@@ -52,6 +52,8 @@ const boardRead = () => {
   s.clues = s.clues.map((k) => ({ ...k, d: (s.d + 1) % 5, known: false }));
   s.used[`rumour@read@${s.d}:${c.x},${c.y}`] = 1;
   expect(noticesLeft(s, false, o.p)).toBe(false);
+  // The mark is looked up ten times a second: let it see the board is read.
+  clk.advance(150, g); g.tip = null;
   return { o, pt };
 };
 
