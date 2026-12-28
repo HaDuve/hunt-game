@@ -1,4 +1,4 @@
-// The four corners of a district (owner, Dec 2026, decision 318). The street along the edge of the map turns there and there is
+// The four corners of a district (owner, Dec 2026, decision 319). The street along the edge of the map turns there and there is
 // nothing beyond it: whoever runs into a corner can only come out along the other side. Hunters know that and get there first.
 // Pure geometry, no dice and no game state: sim.ts decides who goes.
 import { EDGE } from './city';

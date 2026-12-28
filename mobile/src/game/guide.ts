@@ -128,6 +128,7 @@ export function guide(): Guide {
           t('You get a warning {0} minutes before.', PING.warn),
           t('Be under a roof when it lands: the circle they search is {0} times as wide.', num(PING.coveredMul)),
           t('Then move on and change direction. Hunters wait where your last pings point.'),
+          t('Two pings on the same block tell them you are hiding there. They check every dumpster, roof, shop and park in between, and pull you out.'),
           t('Stay near other people. Alone in the circle, you are the one they check.'),
           t('Pings come {0} minutes sooner each day, and {1} minutes sooner for each wanted star.', PING.perDay, PING.perStar),
           t('The corp is after {0} more hackers, so not every ping is yours.', num(RIVALS.count)),
