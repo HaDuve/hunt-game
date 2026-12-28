@@ -70,8 +70,8 @@ export const cellOf = (p: Pos): Pos => ({ x: Math.floor(p.x / SCALE), y: Math.fl
 export const eq = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 export const dist = (a: Pos, b: Pos) => Math.hypot(a.x - b.x, a.y - b.y);
 export const VIEW = 40;
-/** How far a hunter sees, in tiles: twice as far as you see the street (decision 319). */
-export const HUNTER_VIEW = VIEW * 2;
+/** How far a hunter sees, in tiles: half again as far as you see the street (decision 325; twice as far in 319). */
+export const HUNTER_VIEW = VIEW * 1.5;
 /** Sidewalks (owner QA, Dec 2026: traffic): the middle of a street, away from crossings, is the road. Walking a tile of it
  *  costs this much more (on 10 a step), so people keep to the sidewalks and cross at the crossings, and cars mostly
  *  meet them where people look before they cross. `half`: how far either side of the street's middle line the road runs
