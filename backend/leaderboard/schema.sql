@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS scores (
   grade TEXT,                    -- best chase grade, C..S
   seed INTEGER NOT NULL,
   v INTEGER NOT NULL,            -- rules version: boards never mix versions
-  day TEXT NOT NULL,             -- UTC date, for the daily board
+  day TEXT NOT NULL,             -- UTC date: narrows the daily board's index, `at` decides
   at INTEGER NOT NULL,           -- unix seconds
   ip TEXT NOT NULL               -- salted hash, used only to slow floods
 );

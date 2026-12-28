@@ -44,19 +44,23 @@ export const utcDay = (now: number) => new Date(now * 1000).toISOString().slice(
 type Raw = { name: string; score: number; level: number; days: number; won: number; close: number; grade: string | null; player: string };
 const rows = (xs: Raw[], player?: string): Row[] => xs.map((x, i) => ({ rank: i + 1, name: x.name, score: x.score, level: x.level, days: x.days, won: !!x.won, close: x.close, grade: x.grade, ...(player && x.player === player ? { you: true } : {}) }));
 
+const DAY = 86400;
+/** The runs a board counts. The daily one takes the last 24 hours, never a date: a UTC date ends at 8 in the morning in Perth
+ *  and took runs with it that were minutes old. `day` only keeps the query on its index. */
+const counted = (v: number, board: 'all' | 'day', now: number): { where: string; args: unknown[] } =>
+  board === 'day' ? { where: 'v = ? AND day >= ? AND at > ?', args: [v, utcDay(now - DAY), now - DAY] } : { where: 'v = ?', args: [v] };
+
 /** The top of a board: every player's best run only. */
 export async function top(db: Db, v: number, board: 'all' | 'day', now: number, player?: string): Promise<Row[]> {
-  const where = board === 'day' ? 'v = ? AND day = ?' : 'v = ?';
-  const args = board === 'day' ? [v, utcDay(now)] : [v];
+  const { where, args } = counted(v, board, now);
   const xs = await db.all<Raw>(
     `SELECT name, MAX(score) AS score, level, days, won, close, grade, player FROM scores WHERE ${where} GROUP BY player ORDER BY score DESC, MIN(at) ASC LIMIT ${LIMITS.top}`, ...args);
   return rows(xs, player);
 }
 /** Where a score stands on a board (1 = best), counting each other player once. */
 export async function rankOf(db: Db, v: number, board: 'all' | 'day', score: number, now: number, player: string): Promise<number> {
-  const where = board === 'day' ? 'v = ? AND day = ? AND player != ?' : 'v = ? AND player != ?';
-  const args = board === 'day' ? [v, utcDay(now), player] : [v, player];
-  const r = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM (SELECT player FROM scores WHERE ${where} GROUP BY player HAVING MAX(score) > ?)`, ...args, score);
+  const { where, args } = counted(v, board, now);
+  const r = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM (SELECT player FROM scores WHERE ${where} AND player != ? GROUP BY player HAVING MAX(score) > ?)`, ...args, player, score);
   return (r?.n ?? 0) + 1;
 }
 export type Posted = { ok: true; rank: { day: number; all: number }; best: number } | { ok: false; error: string; status: number };
@@ -64,7 +68,7 @@ export type Posted = { ok: true; rank: { day: number; all: number }; best: numbe
 export async function submit(db: Db, body: unknown, ip: string, now: number): Promise<Posted> {
   const e = parseEntry(body);
   if (typeof e === 'string') return { ok: false, error: `bad ${e}`, status: 400 };
-  const last = await db.first<{ at: number; n: number }>('SELECT MAX(at) AS at, COUNT(*) AS n FROM scores WHERE ip = ? AND at > ?', ip, now - 86400);
+  const last = await db.first<{ at: number; n: number }>('SELECT MAX(at) AS at, COUNT(*) AS n FROM scores WHERE ip = ? AND at > ?', ip, now - DAY);
   if (last && last.at && now - last.at < LIMITS.gap) return { ok: false, error: 'slow down', status: 429 };
   if (last && last.n >= LIMITS.perDay) return { ok: false, error: 'daily limit', status: 429 };
   await db.run('INSERT INTO scores (player, name, score, level, days, shards, won, close, grade, seed, v, day, at, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',

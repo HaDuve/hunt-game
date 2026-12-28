@@ -6,14 +6,16 @@ type R = Record<string, unknown>;
 function fake(): Db & { rows: R[] } {
   const rows: R[] = [];
   const best = (xs: R[]) => { const m = new Map<string, R>(); for (const x of xs) { const b = m.get(x.player as string); if (!b || (x.score as number) > (b.score as number)) m.set(x.player as string, x); } return [...m.values()]; };
+  /** The daily board's statements carry the version, the first date and the first second; the all-time ones the version. */
+  const onBoard = (sql: string, a: unknown[]) => (x: R) => x.v === a[0] && (!sql.includes('day >= ? AND at > ?') || ((x.day as string) >= (a[1] as string) && (x.at as number) > (a[2] as number)));
   return {
     rows,
-    async all(sql, ...a) { const day = sql.includes('day = ?'); return best(rows.filter((x) => x.v === a[0] && (!day || x.day === a[1]))).sort((x, y) => (y.score as number) - (x.score as number)).slice(0, LIMITS.top) as never; },
+    async all(sql, ...a) { return best(rows.filter(onBoard(sql, a))).sort((x, y) => (y.score as number) - (x.score as number)).slice(0, LIMITS.top) as never; },
     async first(sql, ...a) {
       if (sql.includes('FROM scores WHERE ip')) { const xs = rows.filter((x) => x.ip === a[0] && (x.at as number) > (a[1] as number)); return { at: Math.max(0, ...xs.map((x) => x.at as number)), n: xs.length } as never; }
       if (sql.includes('MAX(score) AS s')) return { s: Math.max(0, ...rows.filter((x) => x.player === a[0] && x.v === a[1]).map((x) => x.score as number)) } as never;
-      const day = sql.includes('day = ?'), v = a[0], d = day ? a[1] : null, player = day ? a[2] : a[1], score = a[a.length - 1] as number;
-      return { n: best(rows.filter((x) => x.v === v && (!day || x.day === d) && x.player !== player)).filter((x) => (x.score as number) > score).length } as never;
+      const [player, score] = a.slice(-2) as [string, number], on = onBoard(sql, a);
+      return { n: best(rows.filter((x) => on(x) && x.player !== player)).filter((x) => (x.score as number) > score).length } as never;
     },
     async run(_sql, ...a) { const [player, name, score, level, days, shards, won, close, grade, seed, v, day, at, ip] = a; rows.push({ player, name, score, level, days, shards, won, close, grade, seed, v, day, at, ip }); },
   };
@@ -50,10 +52,17 @@ describe('leaderboard rules', () => {
     expect(await submit(db, run(), 'a', T0 + 5)).toMatchObject({ ok: false, status: 429 });
     expect(await submit(db, run(), 'a', T0 + LIMITS.gap)).toMatchObject({ ok: true });
   });
-  it('the daily board forgets yesterday, and versions never mix', async () => {
+  it('the daily board holds the last 24 hours, whatever the date (a run at 07:59 in Perth was gone at 08:00)', async () => {
+    const db = fake(), end = Date.UTC(2026, 11, 28) / 1000 - 60;
+    await submit(db, run({ score: 325 }), 'a', end);
+    expect(utcDay(end + 120)).not.toBe(utcDay(end));
+    for (const later of [120, 86400 - 1]) expect((await top(db, 1, 'day', end + later)).map((r) => r.score)).toEqual([325]);
+    expect(await submit(db, run({ player: 'device-0002', score: 100 }), 'b', end + 120)).toMatchObject({ rank: { day: 2, all: 2 } });
+    expect((await top(db, 1, 'day', end + 86400)).map((r) => r.score)).toEqual([100]);
+  });
+  it('versions never mix', async () => {
     const db = fake();
     await submit(db, run(), 'a', T0);
-    expect(await top(db, 1, 'day', T0 + 86400 * 2)).toEqual([]);
     expect(await top(db, 1, 'all', T0 + 86400 * 2)).toHaveLength(1);
     expect(await top(db, 2, 'all', T0)).toEqual([]);
     expect(utcDay(T0)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
