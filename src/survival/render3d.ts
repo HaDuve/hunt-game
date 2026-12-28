@@ -490,6 +490,8 @@ export class Renderer3D {
     this.figShadow = new THREE.Mesh(sq, new THREE.ShaderMaterial({
       uniforms: { uMask: this.U.uMask, uGrid: this.U.uGrid, ...this.shU },
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      // The scene's alpha is left alone: it carries the comic ink's surface numbers (post3d.ts INK). Written over, the ink drew outlines round the shadow.
+      blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: `attribute vec3 iPos; uniform sampler2D uMask; uniform vec2 uGrid; uniform vec3 uShDir; uniform float uShK; varying vec2 vP; varying vec2 vK;
         void main() {
           float L = uShDir.z, a = mix(-0.24, L + 0.2, position.x * 0.5 + 0.5), b = position.y * 0.24;
@@ -1277,8 +1279,8 @@ export class Renderer3D {
     // People's shadows: a capsule along the light's ground direction, longer when the light is low.
     const hl = Math.hypot(this.U.uSunDir.value.x, this.U.uSunDir.value.z) || 1;
     this.shU.uShDir.value.set(-this.U.uSunDir.value.x / hl, -this.U.uSunDir.value.z / hl, Math.min(1.1, 0.42 * hl / Math.max(0.2, this.U.uSunDir.value.y)));
-    this.shU.uShK.value = (DAY_LIGHT.personShadow * sunW * (1 - 0.6 * wet) + 0.2 * moonW) * dark;
-    this.shU.uContact.value = 0.34 + 0.1 * wet;
+    this.shU.uShK.value = (DAY_LIGHT.personShadow * sunW * (1 - 0.6 * wet) + 0.3 * moonW) * dark;
+    this.shU.uContact.value = 0.5 + 0.1 * wet;
     this.r.setClearColor(this.bg.setRGB(0.012 + (0.004 - 0.012) * k, 0.014 + (0.005 - 0.014) * k, 0.02 + (0.014 - 0.02) * k));
     if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1) * (1 - 0.85 * Math.max(f.sight?.dark ?? 0, f.sight?.roomK ?? 0)); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
     // The neon signs nearest the camera light the street in front of them, the dressing signs once they have switched on

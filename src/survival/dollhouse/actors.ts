@@ -243,6 +243,7 @@ export class Actors {
     const q = new THREE.InstancedBufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3)); q.setIndex([0, 1, 2, 0, 2, 3]); q.setAttribute('aAt', this.pools); q.setAttribute('aDim', this.dims); q.instanceCount = 0;
     this.pool = new THREE.Mesh(q, new THREE.ShaderMaterial({
       uniforms: { ...uniforms, uC: { value: new THREE.Color(NEON.danger) } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, // the scene's alpha is the comic ink's (post3d.ts INK)
       vertexShader: 'attribute vec4 aAt; attribute vec4 aDim; varying vec2 vP; varying float vK; void main() { vP = position.xz; vK = aAt.w; vec2 q = vP * aDim.zw; gl_Position = projectionMatrix * viewMatrix * vec4(aAt.xyz + vec3(q.x * aDim.x - q.y * aDim.y, 0.018, q.x * aDim.y + q.y * aDim.x), 1.0); }',
       fragmentShader: `uniform vec3 uC; uniform float uNight; varying vec2 vP; varying float vK;
         void main() {
