@@ -1,6 +1,10 @@
-# Recordings in the game
+# Sounds in the game
 
-All CC0 1.0 (public domain), from freesound.org. Written by `npm run sound` from `scripts/sound/sources.ts`.
+Written by `npm run sound` from `scripts/sound/sources.ts`.
+
+## Recordings
+
+All CC0 1.0 (public domain), from freesound.org.
 
 | Used for | Recording | By |
 |---|---|---|
@@ -13,5 +17,13 @@ All CC0 1.0 (public domain), from freesound.org. Written by `npm run sound` from
 | radio | [Radio Sign Off / Squelch](https://freesound.org/s/524205/) | JovianSounds |
 | breathIn, breathOut | [Male_Breath_Fast_Loop_Stereo.wav](https://freesound.org/s/554907/) | Nox_Sound |
 | cloth | [Clothes Rustling Movement 13_22](https://freesound.org/s/493505/) | Joao_Janz |
-| day | [street_ambience_day_2.wav](https://freesound.org/s/261473/) | ivolipa |
-| night | [Night city atmosphere](https://freesound.org/s/237329/) | Soundkrampf |
+| dog | [Single Dog Bark](https://freesound.org/s/277058/) | kwahmah_02 |
+| bigDog | [FX_Dog Barking.wav](https://freesound.org/s/231762/) | davidmenke |
+| bird | [blackbird2.mp3](https://freesound.org/s/683396/) | Joker313 |
+| bell | [campana.wav](https://freesound.org/s/321628/) | extrafonia |
+| car | [Closing car door from the other side of the street](https://freesound.org/s/832395/) | Sadiquecat |
+
+## Voices
+
+Made-up words (`scripts/sound/voices.json`), spoken by [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), a speech model under the
+Apache 2.0 licence. No real person is imitated and no real language is spoken.

@@ -1,7 +1,7 @@
 // What you hear of the people around you (decision 324): where each sound is (which side of the screen, how far, how much
 // wall is in between) and whose foot just came down. Pure reads of the sim: no rule asks this file, and it makes no sound itself.
 // The presenter turns it into sound (audio.ts).
-import { district, glide, grid, huntersHere, npcInBed } from './simCore';
+import { glide, grid, huntersHere, npcInBed } from './simCore';
 import type { Hunter, SimState } from './sim';
 import type { DistrictKey } from './city';
 import { type Pos, dist } from './world';
@@ -43,7 +43,7 @@ export function hear(s: SimState, at: Pos, reach: number): Place | null {
   // In a dumpster you stand in its cell, which counts as solid: the tin is on your ears (audio.ts), not in the way.
   const boxed = ear === 'lid' || ear === 'peek', walls = d > 2 && !boxed && !g.lineOfSight(me, at);
   const indoors = ROOMS.includes(g.cellAt(at) as string), dull = walls ? (indoors !== (ear === 'room') ? 0.8 : 0.45) : indoors && ear !== 'room' ? 0.7 : 0;
-  return { gain: (1 - near) ** 1.7 * (1 - 0.45 * dull), pan: (0.92 * (dx - dy)) / Math.SQRT2 / (d + 2.5), dull, far: near };
+  return { gain: (1 - near) ** 1.2 * (1 - 0.45 * dull), pan: (0.92 * (dx - dy)) / Math.SQRT2 / (d + 2.5), dull, far: near };
 }
 
 // ---------- steps ----------
@@ -59,8 +59,9 @@ export function walkersNear(s: SimState): Walker[] {
   for (const n of s.npcs) if (n.path.length && !npcInBed(s, n)) add(`n${s.d}:${n.id}`, glide(n), false, false);
   return out;
 }
-/** At most this many people's steps at once: past it a crowd is a blur, and every sound costs battery. The nearest hunters come first. */
-export const STEPS_AT_ONCE = 5;
+/** At most this many people's steps at once: with more, two rhythms blur into noise and nobody can be followed. The nearest come
+ *  first, and as long as a hunter can be heard, only hunters are: their boots are what you listen for. */
+export const STEPS_AT_ONCE = 2;
 /** Nobody's feet come down faster than this (ms), whatever the speed of the game. */
 const QUICKEST = 190;
 type Gait = { pos: Pos; left: number; v: number; at: number; seen: number };
@@ -70,8 +71,8 @@ export class Feet {
   clear() { this.gaits.clear(); }
   /** `now` and `dt` in real ms. */
   next(s: SimState, now: number, dt: number): Step[] {
-    const out: Step[] = [], near = walkersNear(s);
-    if (near.length > STEPS_AT_ONCE) { const me = s.runner.pos, k = (w: Walker) => dist(w.pos, me) - (w.boots ? 100 : 0); near.sort((a, b) => k(a) - k(b)); near.length = STEPS_AT_ONCE; }
+    const out: Step[] = [], me = s.runner.pos, all = walkersNear(s), hunters = all.filter((w) => w.boots);
+    const near = (hunters.length ? hunters : all).sort((a, b) => dist(a.pos, me) - dist(b.pos, me)).slice(0, STEPS_AT_ONCE);
     for (const w of near) {
       const q = this.gaits.get(w.key);
       if (!q || now - q.seen > 500) { this.gaits.set(w.key, { pos: { ...w.pos }, left: q ? 1 : 0.5 + (now % 7) / 14, v: 0, at: -1e9, seen: now }); continue; }
@@ -110,6 +111,18 @@ export function nearestHunter(s: SimState): { h: Hunter; d: number } | null {
   for (const h of huntersHere(s)) { const d = dist(glide(h), s.runner.pos); if (!best || d < best.d) best = { h, d }; }
   return best;
 }
-/** How much is going on outside, for the city's air: 1 the middle of town, less where it is quiet. */
-const BUSTLE: Record<DistrictKey, number> = { downtown: 1, market: 1, station: 1, strip: 0.95, campus: 0.75, oldtown: 0.75, harbor: 0.7, civic: 0.7, underpass: 0.7, yards: 0.6, riverside: 0.55, suburbs: 0.45 };
-export const bustle = (s: SimState) => BUSTLE[district(s).key];
+
+// ---------- far away ----------
+/** What a quiet city has: something streets off, now and then. */
+export type Far = 'dog' | 'bigDog' | 'bird' | 'bell' | 'car' | 'owl' | 'horn';
+const GREEN: DistrictKey[] = ['riverside', 'suburbs', 'campus', 'oldtown'], WATER: DistrictKey[] = ['harbor', 'riverside', 'yards', 'underpass'];
+/** What can be heard far off in a district: birds by day and an owl by night where there are trees, ships where there is water. */
+export function farOff(here: DistrictKey, night: boolean): Far[] {
+  const green = GREEN.includes(here), all: Far[] = ['dog', 'car'];
+  if (night) all.push('bigDog'); else all.push('bird');
+  if (green) all.push(...(night ? (['owl', 'owl'] as const) : (['bird', 'bird'] as const)));
+  if (WATER.includes(here)) all.push('horn', 'horn');
+  return all;
+}
+/** The town hall's bell rings at these hours. */
+export const BELL = [6, 12, 18];

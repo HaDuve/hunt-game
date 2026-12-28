@@ -22,7 +22,7 @@ function haptic(ms: number | number[]) {
 }
 
 /** The game's recordings (scripts/sound): the audio library reads bundled files by their asset id, on both systems. */
-const RECORDINGS = { foley: require('../../assets/sound/foley.mp3') as number, day: require('../../assets/sound/day.mp3') as number, night: require('../../assets/sound/night.mp3') as number };
+const RECORDINGS = { foley: require('../../assets/sound/foley.mp3') as number, voices: require('../../assets/sound/voices.mp3') as number };
 
 export function setupSound() {
   try {

@@ -34,10 +34,10 @@ Single-player. You're a hacker on the run in a city of districts, the most extre
 | `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces, the night light map, flashlights and warned calls. Pure TS, no DOM |
 | `street.ts` + `scripts/street.ts` | Acting your part: parts, checks, slips and openings, in the normal game and the street test, and the street test's win-rate report (`npm run street`) |
 | `render.ts` | Isometric canvas renderer, night shading, flashlight beams, the dumpster view |
-| `audio.ts` | WebAudio: music states, stings and effects from a synth, and recordings of what is real in the street (decision 324) |
+| `audio.ts` | WebAudio: music states, stings and effects from a synth, and recordings of what is real in the street: steps, voices, far-off dogs and bells (decision 324) |
 | `hearing.ts` | What you hear of the people around you: side, distance, walls, whose foot just came down. Reads the sim, changes nothing |
-| `babble.ts` | The city's own language: any line, in any language, as made-up words with its rhythm |
-| `scripts/sound/` | Cuts the recordings (all CC0) into `mobile/assets/sound` and `soundSheet.ts` (`npm run sound`) |
+| `babble.ts` | The city's own language: who has which voice, and which made-up phrase stands for a line, in any language |
+| `scripts/sound/` | Cuts the recordings (all CC0) and speaks the made-up voices (Kokoro, Apache 2.0) into `mobile/assets/sound` and `soundSheet.ts` (`npm run sound`; only the recordings: `-- foley`) |
 | `story.ts` + `cinescript.ts` | The first intro and a run's opening as scripts, and the check they pass (`npm run tableread`, [docs/cinematics.md](docs/cinematics.md)) |
 | `bot.ts` + `scripts/balance.ts` | Bot player for balance runs (`npm run balance`), played on every core and remembered by `scripts/simPool.ts` |
 

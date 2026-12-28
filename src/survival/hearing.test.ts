@@ -1,6 +1,6 @@
 // What you hear around you (decision 324): sides, distances, walls, whose foot comes down, and that listening changes nothing.
 import { describe, expect, it } from 'vitest';
-import { Feet, HEAR, STEPS_AT_ONCE, carries, doing, earOf, hear, mutter, walkersNear } from './hearing';
+import { Feet, HEAR, STEPS_AT_ONCE, carries, doing, earOf, farOff, hear, mutter, walkersNear } from './hearing';
 import { grid, huntersHere, newSim, tick, type SimState } from './sim';
 import { CITY } from './city';
 import { type Pos, SCALE, dist } from './world';
@@ -78,6 +78,8 @@ describe('steps', () => {
     const all = [h.pos, s.runner.pos, ...s.walkers!.map((w) => w.pos)], heard = walk(s, 4, (dt) => { for (const p of all) p.x += 3 * dt; });
     expect(new Set(heard.map((q) => q.key)).size).toBeLessThanOrEqual(STEPS_AT_ONCE);
     expect(heard.some((q) => q.boots)).toBe(true);
+    // As long as you hear a hunter, you hear nobody else walk.
+    expect(heard.every((q) => q.boots)).toBe(true);
   });
   it('somebody put elsewhere has not walked there', () => {
     const { s, at, hunter } = scene(), h = hunter(at(-9, 0)), feet = new Feet();
@@ -104,4 +106,10 @@ it('listening changes nothing in the run', () => {
   for (let i = 0; i < 400; i++) { tick(a, 1 / 15); tick(b, 1 / 15); feet.next(b, i * 66, 66); for (const h of huntersHere(b)) hear(b, h.pos, HEAR.talk); }
   expect(JSON.stringify(b)).toBe(JSON.stringify(a));
   expect(SCALE).toBe(8);
+});
+
+it('far away: birds by day, an owl by night, ships only where there is water', () => {
+  expect(farOff('downtown', false)).toContain('bird'); expect(farOff('downtown', true)).not.toContain('bird');
+  expect(farOff('suburbs', true)).toContain('owl'); expect(farOff('suburbs', false)).not.toContain('owl');
+  expect(farOff('harbor', true)).toContain('horn'); expect(farOff('downtown', true)).not.toContain('horn');
 });

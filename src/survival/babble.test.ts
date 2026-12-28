@@ -1,52 +1,37 @@
-// The city's language (decision 324): one word is always the same word, the rhythm follows the real line, and every voice can play it.
+// The city's language (decision 324): the same line is always the same phrase, about as long as the real one, in a voice that stays.
 import { describe, expect, it } from 'vitest';
 import { setLang } from './i18n';
-import { MOST, count, personaOf, plan, tracks, wordFor } from './babble';
+import { type Mood, count, personaOf, phraseFor } from './babble';
+import { VOICES, type Voice } from './soundSheet';
 
-const flat = personaOf('npc', 3);
-describe('words', () => {
-  it('the same word is always the same, however it is written', () => {
-    expect(wordFor('Hunter')).toEqual(wordFor('hunter!'));
-    expect(wordFor('dumpster')).not.toEqual(wordFor('hunter'));
-  });
-  it('have as many syllables as the real one, near enough', () => {
+const KINDS = ['npc', 'hunter', 'rival', 'walker', 'guest', 'runner'] as const, MOODS: Mood[] = ['flat', 'happy', 'grumpy', 'idle', 'search', 'alert'];
+describe('a line', () => {
+  it('has as many syllables as the real words, near enough', () => {
     expect(['go', 'street', 'hunter', 'nobody', 'here', 'the', '42'].map(count)).toEqual([1, 1, 2, 3, 1, 1, 2]);
     setLang('de');
     expect(['Mülltonne', 'Straße', 'Jäger', 'weg'].map(count)).toEqual([3, 2, 2, 1]);
     setLang('en');
-    expect(wordFor('nobody')).toHaveLength(3);
   });
-});
-describe('a line', () => {
-  it('goes up at the end of a question and down at the end of a statement', () => {
-    const end = (text: string) => { const q = plan(text, flat, 'flat').said.at(-1)!; return q.to / q.from; };
-    expect(end('Where did they go?')).toBeGreaterThan(1.1);
-    expect(end('They went this way.')).toBeLessThan(0.95);
+  it('is the same phrase every time, however it is written', () => {
+    const who = personaOf('hunter', 1);
+    expect(phraseFor('They went this way.', who, 'search')).toBe(phraseFor('they went THIS way!', who, 'search'));
   });
-  it('fits its bubble, however long it is, in every mood', () => {
-    for (const mood of ['flat', 'happy', 'grumpy', 'idle', 'search', 'alert'] as const) for (let id = 0; id < 12; id++) {
-      const p = plan('Have you seen the news? They say somebody has been living in the dumpsters behind the station, and nobody knows who it is.', personaOf('hunter', id), mood);
-      expect(p.said.length).toBeLessThanOrEqual(MOST);
-      expect(p.secs).toBeLessThan(3.4);
+  it('is longer when there is more to say, and fits its bubble', () => {
+    for (const kind of KINDS) for (const mood of MOODS) for (let id = 0; id < 4; id++) {
+      const who = personaOf(kind, id), secs = (text: string) => phraseFor(text, who, mood)![1];
+      expect(secs('Hey.')).toBeLessThan(1.35);
+      expect(secs('Have you seen the news? Somebody has been living in the dumpsters behind the station.')).toBeGreaterThan(secs('Hey.'));
+      expect(secs('Have you seen the news? Somebody has been living in the dumpsters behind the station.')).toBeLessThan(3);
     }
   });
-  it('icons are not spoken', () => { expect(plan('😤 📻 …', flat, 'flat')).toMatchObject({ said: [], secs: 0 }); });
-  it('everything it moves goes forward in time and stays playable', () => {
-    for (const text of ['All quiet.', 'They can\'t be far.', 'Weg. Vergiss es.', 'Hey! Stop right there!', 'Hm…', 'A']) {
-      const p = plan(text, flat, 'search'), tr = tracks(p, flat);
-      for (const pts of [tr.pitch, ...tr.forms, tr.voice, tr.hiss]) {
-        for (let i = 1; i < pts.length; i++) expect(pts[i][0]).toBeGreaterThan(pts[i - 1][0]);
-        for (const [at, v] of pts) { expect(Number.isFinite(at) && Number.isFinite(v)).toBe(true); expect(at).toBeGreaterThanOrEqual(0); }
-      }
-      expect(tr.voice.at(-1)![1]).toBe(0);
-      expect(Math.min(...tr.pitch.map((q) => q[1]))).toBeGreaterThan(50);
-    }
-  });
+  it('icons are not spoken', () => { expect(phraseFor('😤 📻 …', personaOf('npc', 3), 'flat')).toBeNull(); });
 });
-it('hunters have low voices, everybody keeps theirs', () => {
-  const pitch = (kind: 'hunter' | 'npc' | 'rival') => Array.from({ length: 20 }, (_, i) => personaOf(kind, i).pitch);
-  expect(Math.max(...pitch('hunter'))).toBeLessThan(125);
-  expect(Math.min(...pitch('rival'))).toBeGreaterThan(145);
-  expect(new Set(pitch('npc').map(Math.round)).size).toBeGreaterThan(12);
+it('hunters have voices nobody else has, and everybody keeps theirs', () => {
+  const voices = (kind: (typeof KINDS)[number]) => new Set(Array.from({ length: 20 }, (_, i) => personaOf(kind, i).voice));
+  const hunters = voices('hunter'), others = new Set(KINDS.filter((k) => k !== 'hunter').flatMap((k) => [...voices(k)]));
+  expect(hunters.size).toBe(3);
+  expect([...hunters].filter((v) => others.has(v))).toEqual([]);
+  expect([...hunters, ...others].sort()).toEqual((Object.keys(VOICES) as Voice[]).sort());
   expect(personaOf('npc', 5)).toEqual(personaOf('npc', 5));
+  expect(personaOf('npc', 1).rate).not.toBe(personaOf('npc', 5).rate);
 });

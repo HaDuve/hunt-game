@@ -1,7 +1,8 @@
-// Plays a scene in the real game and records what it sounds like (decision 322): a WAV, a film with that sound, and how loud each
+// Plays a scene in the real game and records what it sounds like (decision 324): a WAV, a film with that sound, and how loud each
 // second is on the left and on the right. The page's clock is stepped by hand and the game's audio runs in an
 // OfflineAudioContext that waits for every frame, so a slow computer drops nothing and two builds can be compared.
-// node listen.cjs <webDir> <outDir> [scene] [name] [film: 1|0] [lang] [only: all|sound|music]
+// node listen.cjs <webDir> <outDir> [scene] [name] [film: 1|0] [lang] [only]
+// only: all, music, sound (all but the music), or one layer of it: far, steps, voice, breath, lid, fx (the synth's effects).
 // NATIVE=1: mixed as on iOS and Android, which have no compressor.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
@@ -10,7 +11,7 @@ const [dir, out, scene = 'container', name = scene, film = '1', lang = 'en', onl
 const FPS = 30, EVERY = 2, W = 390, H = 700, RATE = 44100;
 
 /** Runs in the page before the game: a clock that can be stepped, and an audio context that is stepped with it. */
-const shim = ([RATE, native]) => {
+const shim = ([RATE, native, takes, solo]) => {
   const real = { now: performance.now.bind(performance), raf: requestAnimationFrame.bind(window), caf: cancelAnimationFrame.bind(window), st: setTimeout.bind(window), ct: clearTimeout.bind(window), si: setInterval.bind(window), ci: clearInterval.bind(window) };
   let held = false, now = 0, id = 1e7, frames = new Map();
   const timers = new Map();
@@ -20,6 +21,19 @@ const shim = ([RATE, native]) => {
   window.setTimeout = (f, ms = 0, ...a) => { if (!held || typeof f !== 'function') return real.st(f, ms, ...a); timers.set(++id, { at: now + ms, f: () => f(...a) }); return id; };
   window.clearTimeout = window.clearInterval = (k) => { if (!timers.delete(k)) { real.ct(k); real.ci(k); } };
   window.setInterval = (f, ms = 0, ...a) => { if (!held) return real.si(f, ms, ...a); timers.set(++id, { at: now + ms, every: Math.max(1, ms), f: () => f(...a) }); return id; };
+  // One layer by itself: whoever isn't in it never starts. A recording is known by its place on the sheet, a voice by its own sheet.
+  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', dog: 'far', bigDog: 'far', bird: 'far', bell: 'far', car: 'far', owl: 'far', horn: 'far' };
+  let cut = takes.length;
+  const layers = new WeakMap(), make = BaseAudioContext.prototype.createBuffer, decode = BaseAudioContext.prototype.decodeAudioData;
+  BaseAudioContext.prototype.createBuffer = function (ch, n, sr) { const b = make.call(this, ch, n, sr); if (ch === 1 && cut < takes.length) layers.set(b, LAYER[takes[cut++]] ?? 'fx'); return b; };
+  BaseAudioContext.prototype.decodeAudioData = async function (x) { const b = await decode.call(this, x); if (b.duration > 100) layers.set(b, 'voice'); else cut = 0; return b; };
+  for (const N of [OscillatorNode, AudioBufferSourceNode]) {
+    const start = N.prototype.start;
+    N.prototype.start = function (at = 0, ...a) {
+      if (!solo || ((this.buffer && layers.get(this.buffer)) ?? 'fx') === solo) return start.call(this, at, ...a);
+      this.stop = () => {};
+    };
+  }
   const breathe = () => new Promise((ok) => real.st(ok, 0));
   window.AudioContext = class extends OfflineAudioContext {
     constructor() { super(2, Math.round(RATE * window.__secs), RATE); window.__ctx = this; }
@@ -90,8 +104,11 @@ const SCENES = {
   fs.mkdirSync(out, { recursive: true });
   const srv = await serve(dir), b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
-  await ctx.addInitScript(shim, [RATE, process.env.NATIVE === '1']);
-  await ctx.addInitScript(([l, only]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls: 'tap', lang: l })); if (only === 'sound') localStorage.setItem('survive.music', '0'); if (only === 'music') localStorage.setItem('survive.sound', '0'); } catch { /* private mode */ } }, [lang, only]);
+  const sheet = fs.readFileSync(path.join(__dirname, '../../../src/survival/soundSheet.ts'), 'utf8');
+  const takes = [...sheet.matchAll(/^  (\w+): (\[\[.*\]\]),$/gm)].flatMap(([, k, v]) => JSON.parse(v).map(() => k));
+  const solo = ['all', 'music', 'sound'].includes(only) ? null : only;
+  await ctx.addInitScript(shim, [RATE, process.env.NATIVE === '1' || !!solo, takes, solo]);
+  await ctx.addInitScript(([l, only]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls: 'tap', lang: l })); if (only === 'sound') localStorage.setItem('survive.music', '0'); if (only === 'music') localStorage.setItem('survive.sound', '0'); } catch { /* private mode */ } }, [lang, solo ? 'sound' : only]);
   const p = await ctx.newPage(), errs = [], G = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('console', (m) => { if (m.type() === 'log' && /^listen:/.test(m.text())) console.log(m.text()); });

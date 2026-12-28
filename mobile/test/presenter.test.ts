@@ -225,11 +225,12 @@ describe('in a dumpster you listen (decision 324)', () => {
   it('you hold your breath while they stand at the lid and let it go when they leave; the music makes room', () => {
     const { h, hunter, run, of, snd } = box();
     const calm = run(9);
-    expect(of(calm, 'breath').length).toBeGreaterThan(2);
+    // One breath out after the climb, then quiet.
+    expect(of(calm, 'breath')).toEqual(['out']);
     const quiet = (c: typeof calm) => Math.max(...of(c, 'hush') as unknown as number[]);
     hunter(3, 0);
     const near = run(6);
-    expect(of(near, 'breath').length).toBeLessThanOrEqual(1);
+    expect(of(near, 'breath')).toEqual(['in']);
     expect(of(near, 'heartbeat').length).toBeGreaterThan(3);
     expect(quiet(near)).toBeGreaterThan(quiet(calm));
     h.pos.x += 20;
@@ -261,6 +262,13 @@ describe('in a dumpster you listen (decision 324)', () => {
     expect(call()).toEqual([]);
     s.buffs = { scanner: s.t + 240 };
     expect(call()).toMatchObject([{ radio: true, text: 'Flanking left.' }]);
+  });
+  it('far away something sounds now and then, but never while a hunter is near', () => {
+    const { hunter, run, of } = box();
+    const calm = of(run(60), 'far').length;
+    expect(calm).toBeGreaterThan(2); expect(calm).toBeLessThan(9);
+    hunter(5, 0);
+    expect(of(run(30), 'far')).toEqual([]);
   });
   it('the lid: up and shut behind you, a creak to look out; nothing of it goes on once you are out', () => {
     const { s, run, snd } = box(), lids = (c: typeof snd.calls) => c.filter((x) => x.name === 'lid').map((x) => x.args);
