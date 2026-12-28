@@ -502,11 +502,14 @@ export type Foci = { at: Pos[]; z: number[]; hero: number };
  * Up on a roof (decision 174; QA: the city vanished around you up there): only foci up on the roofs count, and only a
  * building taller than the roof such a focus stands on, and in front of it, sinks. Your own roof, its neighbours, ladders,
  * cables and the street below stay; nothing on the street (waypoints, people, a shop someone is in) lifts or sinks.
+ * The city's two far edges (decision 310): the camera looks from the south, so the north and west rows have the whole
+ * city before them and stay up. Only somebody inside a row, on a road out, can have its next house before them.
  */
 export function wallTarget(v: View, d: District, x: number, y: number, shop: boolean, st: number, F: Foci): number {
-  const sh = v.tw * 0.2, full = st * sh, up = (F.z[0] ?? 0) > 0;
+  const sh = v.tw * 0.2, full = st * sh, up = (F.z[0] ?? 0) > 0, far = x < EDGE || y < EDGE;
   const blocks = (!up && shop && roofLifted(d, x, y, F.at.filter((_, i) => !((F.z[i] ?? 0) > 0)))) || F.at.some((f, i) => {
     if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
+    if (far && (f.x >= x + 1 || f.y >= y + 1)) return false; // a far edge is behind everything on the city's side of it
     const fz = F.z[i] ?? 0;
     if (fz > 0) {
       // Up on a roof: its own roof and anything no taller stay up; only a taller building in front of it sinks.
@@ -518,12 +521,12 @@ export function wallTarget(v: View, d: District, x: number, y: number, shop: boo
     if (up) return false;
     const P = toScreen(v, f.x, f.y);
     // Around you, clear a little more: the whole patch of street in front of you stays readable.
-    if (i < F.hero) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
+    if (i < F.hero && !far) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
     if (P.x < toScreen(v, x, y + 1).x - 6 || P.x > toScreen(v, x + 1, y).x + 6) return false;
     return P.y > toScreen(v, x, y).y - full && P.y - v.tw * 0.55 < toScreen(v, x + 1, y + 1).y;
   });
   if (blocks) return 0;
-  if (up || shop) return 1;
+  if (up || shop || far) return 1;
   // Houses below you on screen sink too, fading out with distance, so the street ahead of you stays open.
   let soft = 1;
   for (let i = 0; i < Math.min(F.hero, F.at.length); i++) {
