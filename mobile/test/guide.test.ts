@@ -1,4 +1,4 @@
-// The how-to-play guide (guide.ts) can't fall behind the rules: its numbers follow the constants, and whatever is new in the
+// The how-to-play guide (guide.ts) stays short, and can't fall behind the rules: what it says is checked against them, and whatever is new in the
 // game (a tip, a decision) has to be looked at with the guide in mind before the tests pass.
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -18,11 +18,10 @@ import { STREET_TIPS, TIPS } from '../src/game/tips';
 import { GuideSheet } from '../src/ui/Guide';
 import { Title } from '../src/ui/Covers';
 import { GameContext } from '../src/ui/useGame';
-import { DISGUISED_RANGE, DRAIN, LETHAL, PING, SPRINT, SURVIVE_DAYS, exitAt } from '../../src/survival/sim';
+import { LEFTOVERS, LETHAL, PING, SPRINT, SURVIVE_DAYS } from '../../src/survival/sim';
 import { QUICK_DAYS } from '../../src/survival/meta';
 import { ODD } from '../../src/survival/odd';
-import { HUNTER_VIEW, VIEW } from '../../src/survival/world';
-import { SPEED_HUNT } from '../../src/survival/speedHunt';
+import { PARTS } from '../../src/survival/street';
 import { ROOF } from '../../src/survival/roofs';
 import { glyphOf, splitLead } from '../../src/survival/icons';
 import { DE } from '../../src/survival/i18n.de';
@@ -34,32 +33,32 @@ const memStore = (): Store => { const m = new Map<string, string>(); return { ge
 const clock: Clock = { now: () => 1000, seed: () => 424242, setTimeout: () => 0 };
 const read = (p: string) => readFileSync(join(__dirname, '../..', p), 'utf8');
 const html = (g: Game, C: typeof GuideSheet | typeof Title) => renderToStaticMarkup(h(GameContext.Provider, { value: g }, h(C, { insets: { top: 0, bottom: 0 } })));
-const topic = (id: string) => JSON.stringify(guide().topics.find((x) => x.id === id));
-/** Runs `f` with a rule's number changed, and puts it back. */
-const tuned = <T extends object, K extends keyof T>(o: T, k: K, v: number, f: () => void) => { const was = o[k]; (o as Record<K, unknown>)[k] = v; try { f(); } finally { o[k] = was; } };
 
 describe('the guide follows the rules', () => {
-  it('a changed number changes the guide', () => {
-    tuned(PING, 'every', 420, () => expect(topic('pings')).toContain('Every 7 hours'));
-    tuned(SPEED_HUNT, 'pings', 6, () => expect(topic('speedhunt')).toContain('up to 6 times'));
-    tuned(SPRINT, 'speed', 1.5, () => expect(topic('chase')).toContain('50% faster'));
-    tuned(SPRINT, 'dry', 0.75, () => expect(topic('chase')).toContain('25% slower'));
-    tuned(DRAIN, 'thirst', 90, () => expect(topic('needs')).toContain('Lasts 1.5 h'));
-    const win = guide().win.map((x) => `${x.name} ${x.text}`).join();
-    for (const days of [QUICK_DAYS, SURVIVE_DAYS]) expect(win).toContain(exitAt(days));
+  // Owner, Dec 2026: "find abstractions that dont need numbers, and try to reduce the length of text walls even more".
+  it('is short and has no numbers, in both languages', () => {
+    for (const [lang, line] of [['en', 75], ['de', 105]] as const) {
+      setLang(lang);
+      try {
+        const g = guide(), lines = [...g.win, ...g.lose, ...g.start].flatMap((x) => [x.name, x.text]);
+        for (const x of g.topics) {
+          const facts = [...(x.facts ?? []), ...(x.more ?? [])];
+          expect(facts.length, `${x.title}: too many lines`).toBeLessThanOrEqual(6);
+          lines.push(x.title, x.gist, ...facts, ...(x.rows ?? []).flatMap((r) => [r.name, ...r.text.split('\n')]), ...(x.groups ?? []).flatMap((r) => [r.name, r.text, ...r.items.map((d) => d.name)]));
+        }
+        expect(lines.filter((x) => /\d/.test(x))).toEqual([]);
+        expect(lines.filter((x) => x.length > line)).toEqual([]);
+      } finally { setLang('en'); }
+    }
   });
-  it('the suspicion table shows the numbers the hunters go by, column by column', () => {
-    const { heads, rows } = guide().topics.find((x) => x.id === 'sight')!.table!;
-    expect(heads.map((x) => x.to)).toEqual([DISGUISED_RANGE, VIEW, HUNTER_VIEW].map((x) => `< ${x}\u00a0m`));
-    const row = (name: string) => rows.find((x) => x.name === name)!.cells;
-    expect(row('Sprinting')).toEqual([0, 1, 2].map((i) => ({ jump: `${ODD.sprint.jump![i]}`, rate: `+${ODD.sprint.rate[i]}` })));
-    expect(rows.find((x) => x.name === 'Sprinting')!.text).toContain(`near ${ODD.sprint.jump![0]}, middle ${ODD.sprint.jump![1]}, far ${ODD.sprint.jump![2]}\n`); // whole numbers, no "40.0"
-    expect(row('Just walking')[2]).toEqual({ jump: null, rate: null }); // far off, plain walking is fine
-  });
-  it('no number is typed into a sentence', () => {
-    const typed = [...read('mobile/src/game/guide.ts').matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
-    expect(typed.length).toBeGreaterThan(80);
-    expect(typed.filter((x) => /\d/.test(x.replace(/\{\d+\}/g, '')))).toEqual([]);
+  it('what you do is sorted by how the hunters take it', () => {
+    const names = () => Object.fromEntries(guide().topics.find((x) => x.id === 'sight')!.groups!.map((x) => [x.tone, x.items.map((d) => d.name)]));
+    expect(names().fine).toEqual(['Just walking']);
+    expect(names().odd).toContain('Sprinting');
+    expect(names().giveaway).toEqual(['Climbing and roofs', 'Wearing hacker gear', 'Stealing', 'Breaking in']);
+    const was = ODD.sprint;
+    ODD.sprint = { ...was, proof: true };
+    try { expect(names().giveaway).toContain('Sprinting'); } finally { ODD.sprint = was; }
   });
   it('every thing the game explains with a tip has its place in the guide', () => {
     expect(Object.keys(TIP_TOPIC).sort()).toEqual([...Object.keys(TIPS), ...Object.keys(STREET_TIPS)].sort());
@@ -76,6 +75,13 @@ describe('the guide follows the rules', () => {
   it('what it says without a number holds', () => {
     expect(Math.min(...Object.values(LETHAL))).toBe(LETHAL.thirst); // "thirst ends a run fastest"
     expect(ROOF.hunterClimb).toBeGreaterThan(ROOF.climb); // "hunters climb slower"
+    expect(PING.every / 60).toBeGreaterThanOrEqual(3); expect(PING.every / 60).toBeLessThanOrEqual(12); // "every few hours"
+    expect(Math.min(PING.perDay, PING.perStar)).toBeGreaterThan(0); // "each day and each star brings them sooner"
+    expect(PING.coveredMul).toBeGreaterThan(1); // "under a roof they search a wider area"
+    expect(SPRINT.dry).toBeLessThan(1); // "before you run out of breath"
+    expect(LEFTOVERS.from).toBeGreaterThanOrEqual(18); // "in the evening"
+    expect(QUICK_DAYS).toBeLessThan(SURVIVE_DAYS); // "quick play is short"
+    expect(PARTS.every((p) => [9, 14, 18].some((h) => p.hours.some(([a, b]) => h >= a && h < b)))).toBe(true); // every part has its time of day
   });
 });
 
@@ -93,7 +99,7 @@ describe('the guide on screen', () => {
     expect([g.guideOpen, g.screen]).toEqual([false, 'title']);
   });
   it('every icon is drawn, and in German every sentence is German', () => {
-    const all = () => { const x = guide(); return [...x.win, ...x.lose, ...x.start, ...x.topics.flatMap((o) => [{ icon: o.icon, name: o.title, text: o.gist }, ...(o.rows ?? []), ...[...(o.facts ?? []), ...(o.more ?? [])].map((text) => ({ icon: o.icon, name: o.title, text }))])]; };
+    const all = () => { const x = guide(); return [...x.win, ...x.lose, ...x.start, ...x.topics.flatMap((o) => [{ icon: o.icon, name: o.title, text: o.gist }, ...(o.rows ?? []), ...(o.groups ?? []).flatMap((r) => [...r.items.map((d) => ({ ...d, text: d.name })), { icon: o.icon, name: r.name, text: r.text }]), ...[...(o.facts ?? []), ...(o.more ?? [])].map((text) => ({ icon: o.icon, name: o.title, text }))])]; };
     expect(all().filter((x) => !glyphOf(x.icon) && !splitLead(x.icon).icon).map((x) => x.icon)).toEqual([]);
     const en = all();
     setLang('de');
