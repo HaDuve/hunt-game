@@ -1,0 +1,185 @@
+// Plays a scene in the real game and records what it sounds like (decision 318): a WAV, a film with that sound, and how loud each
+// second is on the left and on the right. The page's clock is stepped by hand and the game's audio runs in an
+// OfflineAudioContext that waits for every frame, so a slow computer drops nothing and two builds can be compared.
+// node listen.cjs <webDir> <outDir> [scene] [name] [film: 1|0] [lang] [only: all|sound|music]
+// NATIVE=1: mixed as on iOS and Android, which have no compressor.
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
+const serve = require('./serve.cjs');
+const [dir, out, scene = 'container', name = scene, film = '1', lang = 'en', only = 'all'] = process.argv.slice(2);
+const FPS = 30, EVERY = 2, W = 390, H = 700, RATE = 44100;
+
+/** Runs in the page before the game: a clock that can be stepped, and an audio context that is stepped with it. */
+const shim = ([RATE, native]) => {
+  const real = { now: performance.now.bind(performance), raf: requestAnimationFrame.bind(window), caf: cancelAnimationFrame.bind(window), st: setTimeout.bind(window), ct: clearTimeout.bind(window), si: setInterval.bind(window), ci: clearInterval.bind(window) };
+  let held = false, now = 0, id = 1e7, frames = new Map();
+  const timers = new Map();
+  performance.now = () => (held ? now : real.now());
+  window.requestAnimationFrame = (f) => { if (!held) return real.raf(() => (held ? frames.set(++id, f) : f(performance.now()))); frames.set(++id, f); return id; };
+  window.cancelAnimationFrame = (k) => { if (!frames.delete(k)) real.caf(k); };
+  window.setTimeout = (f, ms = 0, ...a) => { if (!held || typeof f !== 'function') return real.st(f, ms, ...a); timers.set(++id, { at: now + ms, f: () => f(...a) }); return id; };
+  window.clearTimeout = window.clearInterval = (k) => { if (!timers.delete(k)) { real.ct(k); real.ci(k); } };
+  window.setInterval = (f, ms = 0, ...a) => { if (!held) return real.si(f, ms, ...a); timers.set(++id, { at: now + ms, every: Math.max(1, ms), f: () => f(...a) }); return id; };
+  const breathe = () => new Promise((ok) => real.st(ok, 0));
+  window.AudioContext = class extends OfflineAudioContext {
+    constructor() { super(2, Math.round(RATE * window.__secs), RATE); window.__ctx = this; }
+    get state() { return 'running'; }
+    resume() { return Promise.resolve(); }
+    suspend(t) { return t === undefined ? Promise.resolve() : super.suspend(t); }
+    go() { return super.resume(); }
+    createDynamicsCompressor() { if (!native) return super.createDynamicsCompressor(); const g = super.createGain(), none = {}; g.gain.value = 1.25; return Object.assign(g, { threshold: none, ratio: none, attack: none, release: none }); }
+  };
+  window.__listen = {
+    hold() { now = real.now(); held = true; },
+    wait: (ms) => new Promise((ok) => real.st(ok, ms)),
+    /** Plays the whole length: `each(second)` before every frame, `shot(n)` right after it. */
+    async play(fps, each, shot) {
+      const c = window.__ctx, step = 1 / fps, n = Math.floor(window.__secs * fps) - 1;
+      let stop = c.suspend(step);
+      const done = c.startRendering();
+      for (let k = 1; k <= n; k++) {
+        await stop;
+        const till = now + 1000 * step;
+        for (;;) {
+          let next = null;
+          for (const [i, q] of timers) if (q.at <= till && (!next || q.at < next[1].at)) next = [i, q];
+          if (!next) break;
+          const [i, q] = next;
+          now = Math.max(now, q.at);
+          if (q.every) q.at += q.every; else timers.delete(i);
+          q.f();
+        }
+        now = till;
+        each(k * step);
+        const due = frames; frames = new Map();
+        for (const f of due.values()) f(now);
+        await shot(k);
+        await breathe();
+        if (k < n) stop = c.suspend((k + 1) * step);
+        c.go();
+      }
+      return done;
+    },
+  };
+};
+
+/** The scenes. `cues`: at a second, do something; `s` the sim, `g` the game, `at` the dumpster, `X` helpers. */
+const SCENES = {
+  // The owner's scene: you hide at night and only hear. One hunter walks their round from left to right, close by; one comes from the right, searches, and gives up.
+  container: { secs: 50, hour: 1, cues: [
+    [0.3, (X) => X.climbIn()],
+    [5, (X) => X.walk(0, [-21, 21], [21, -21])],
+    [22, (X) => X.search(1, [17, -17], [6, -2])],
+    [27, (X) => X.look(1, [-6, 6])], [31, (X) => X.look(1, [2, 4])], [35, (X) => X.look(1, [5, -4])],
+    [39, (X) => X.leave(1, [20, -20])],
+  ] },
+  // By day in the street: people talk to you from both sides, a hunter passes, you walk on.
+  street: { secs: 26, hour: 13, cues: [
+    [1, (X) => X.talk(0, -4, 4, 'Sure, take this sandwich!')], [5, (X) => X.talk(1, 5, -4, 'Have you seen the news?')], [9, (X) => X.talk(0, -4, 4, '😤 Leave me alone, I am working.')],
+    [10, (X) => X.walk(0, [-14, 16], [16, -14])], [18, (X) => X.stroll()],
+  ] },
+  // A hunter runs after you, shouting.
+  chase: { secs: 20, hour: 20, cues: [[0.3, (X) => X.stroll([-90, 60])], [4, (X) => X.hunt(0, [12, 14])]] },
+  // Nothing happens: what each time of day sounds like by itself.
+  dawn: { secs: 24, hour: 6, cues: [] }, day: { secs: 24, hour: 13, cues: [] }, evening: { secs: 24, hour: 20, cues: [] }, night: { secs: 24, hour: 1, cues: [] },
+};
+
+(async () => {
+  const S = SCENES[scene];
+  if (!S) throw new Error(`no scene "${scene}": ${Object.keys(SCENES).join(', ')}`);
+  fs.mkdirSync(out, { recursive: true });
+  const srv = await serve(dir), b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  await ctx.addInitScript(shim, [RATE, process.env.NATIVE === '1']);
+  await ctx.addInitScript(([l, only]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls: 'tap', lang: l })); if (only === 'sound') localStorage.setItem('survive.music', '0'); if (only === 'music') localStorage.setItem('survive.sound', '0'); } catch { /* private mode */ } }, [lang, only]);
+  const p = await ctx.newPage(), errs = [], G = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'log' && /^listen:/.test(m.text())) console.log(m.text()); });
+  await p.goto(srv.url);
+  await p.waitForFunction(() => window.__game, null, { timeout: 30000 });
+  await wait(1000);
+  // Straight to a run in the same city every time.
+  await p.waitForFunction(() => { const g = window.__game; if (g.screen === 'title') g.introDone(); g.skipLineup(); g.closeControls(); g.breakoutSkip(); return g.screen === 'none' && !g.breakout && g.started; }, null, { timeout: 30000, polling: 400 });
+  await G(() => { const g = window.__game; g.skipTips(); g.closeControls(); g.tipsOff = true; g.clk.seed = () => 4242; g.runSeed = 4242; g.setup = { run: 1, keys: ['oldtown', 'downtown', 'harbor', 'riverside'], mirror: false, start: 1, perks: [], nemesis: null, nemesisAt: 1, contacts: [] }; g.loadRun(4242, g.setup); g.started = true; g.screen = 'none'; g.emit(); });
+  await wait(600);
+  await G(() => { const g = window.__game; g.introDone(); g.skipLineup(); g.breakoutSkip(); g.skipTips(); g.closeControls(); g.tipsOff = true; });
+  await wait(1500);
+  await G(([hour]) => {
+    const g = window.__game, s = g.s, r = s.runner, grid = window.__city[s.d].grid, rows = grid.rows;
+    let best = null;
+    for (let y = 2; y < rows.length - 2; y++) for (let x = 2; x < rows[0].length - 2; x++) {
+      if (rows[y][x] !== 'b') continue;
+      const at = { x: x * 8 + 4, y: y * 8 + 4 }, open = [[-18, 18], [18, -18], [2, 8]].filter(([dx, dy]) => { const q = grid.nearestWalkable({ x: at.x + dx, y: at.y + dy }); return Math.hypot(q.x - at.x - dx, q.y - at.y - dy) < 6; }).length, d = Math.hypot(at.x - r.pos.x, at.y - r.pos.y);
+      if (!best || open - d / 200 > best.k) best = { at, k: open - d / 200 };
+    }
+    const at = best.at, D = Math.floor(s.t / 1440) * 1440, near = (dx, dy) => grid.nearestWalkable({ x: at.x + dx, y: at.y + dy });
+    s.t = D + hour * 60; s.leads = []; s.rivals = []; g.zoom = 0; g.setSpeed(1);
+    r.pos = near(3, 9); r.path = []; r.queue = []; r.hiding = false;
+    g.view.cam = { x: r.pos.x / 8, y: r.pos.y / 8 };
+    const away = (h) => { h.pos = { x: 2, y: 2 }; h.path = []; h.mode = 'patrol'; h.target = null; h.blindUntil = 1e9; h.suspicion = 0; };
+    const cast = s.hunters.filter((h) => h.district === s.d); while (cast.length < 2) { const h = s.hunters.find((x) => !cast.includes(x)); h.district = s.d; cast.push(h); }
+    cast.length = 2; const on = new Set();
+    window.__X = {
+      /** Every frame: nobody but the cast, no pings, no needs, no tips. */
+      keep() { s.ping.next = s.t + 500; r.needs.thirst = r.needs.hunger = r.needs.energy = 85; if (s.result && !window.__over) { window.__over = true; console.log(`listen: THE RUN ENDED ${s.result.text}`); } g.tip = null; g.lvl = null; g.dayCard = null; g.dayPending = null; for (const h of s.hunters) { h.blindUntil = on.has(h.id) && h.live ? 0 : 1e9; if (!on.has(h.id)) away(h); } },
+      /** Local `i` says something from that side of you. */
+      talk(i, dx, dy, say) { const n = s.npcs[i]; n.pos = grid.nearestWalkable({ x: r.pos.x + dx, y: r.pos.y + dy }); n.path = []; s.toasts.push({ t: s.t, text: '', who: { kind: 'npc', id: n.id }, say }); },
+      climbIn() { r.queue = [{ kind: 'spot', spot: 'bin', verb: 'hide', at }]; },
+      stroll(to = [-34, 34]) { r.queue = [{ kind: 'walk', to: near(...to) }]; r.path = []; },
+      walk(i, from, to) { const h = cast[i]; on.add(h.id); h.mode = 'patrol'; h.pos = near(...from); h.path = grid.path(h.pos, near(...to)); },
+      /** Looks around there, then somewhere else. */
+      look(i, to) { const h = cast[i]; h.mode = 'investigate'; h.target = near(...to); h.path = grid.path(h.pos, h.target); h.giveUpAt = s.t + 60; },
+      search(i, from, to) { const h = cast[i]; on.add(h.id); h.pos = near(...from); h.mode = 'investigate'; h.target = near(...to); h.path = grid.path(h.pos, h.target); h.giveUpAt = s.t + 60; },
+      leave(i, to) { const h = cast[i]; h.mode = 'patrol'; h.target = null; h.path = grid.path(h.pos, near(...to)); },
+      hunt(i, from) { const h = cast[i]; on.add(h.id); h.pos = near(...from); h.live = true; h.mode = 'chase'; h.suspicion = 100; h.target = { ...r.pos }; h.chaseUntil = s.t + 200; },
+      state: () => ({ t: Math.round(s.t % 1440), ...(g.paused() ? { paused: g.screen } : {}), hiding: r.hiding, me: [r.pos.x | 0, r.pos.y | 0], hunters: cast.filter((h) => on.has(h.id)).map((h) => `${h.mode} ${(h.pos.x - r.pos.x) | 0},${(h.pos.y - r.pos.y) | 0}`), say: (g.cues?.bubbles ?? []).filter((x) => x.at > performance.now() - 1000).map((x) => x.say) }),
+    };
+    for (const h of s.hunters) away(h);
+  }, [S.hour]);
+  await wait(600);
+  const frames = fs.mkdtempSync(path.join(require('os').tmpdir(), 'listen-'));
+  await p.exposeFunction('__frame', (n, data) => fs.writeFileSync(path.join(frames, `${String(n).padStart(5, '0')}.jpg`), Buffer.from(data.slice(23), 'base64')));
+  const wav = await G(async ([secs, cues, FPS, EVERY, film]) => {
+    const L = window.__listen, X = window.__X, todo = cues.map(([t, f]) => [t, (0, eval)(`(${f})`)]);
+    window.__secs = secs;
+    L.hold(); window.__game.toggleMusic(); window.__game.toggleMusic(); // the first call of either turns the sound on, as a tap does
+    await L.wait(1500); // the recordings load
+    const cv = document.createElement('canvas'), game = [...document.querySelectorAll('canvas')];
+    cv.width = innerWidth; cv.height = innerHeight; const c = cv.getContext('2d');
+    let second = 0, frame = 0;
+    // The city is drawn only for the frames that are filmed (twice a second without a film: the legs' stride comes from there).
+    const g = window.__game, due = g.worldDue.bind(g), t0 = Date.now();
+    g.worldDue = (now) => frame % (film ? EVERY : FPS / 2) === 0 && due(now);
+    const buf = await L.play(FPS, (t) => {
+      frame = Math.round(t * FPS); X.keep();
+      while (todo.length && t >= todo[0][0]) todo.shift()[1](X);
+      if (t >= second) { console.log(`listen: ${second}s ${JSON.stringify(X.state())} (${((Date.now() - t0) / 1000).toFixed(1)}s)`); second += 1; }
+    }, async (k) => {
+      if (!film || k % EVERY) return;
+      c.fillStyle = '#10131c'; c.fillRect(0, 0, cv.width, cv.height);
+      for (const x of game) { c.filter = x.style.filter || 'none'; c.drawImage(x, 0, 0, cv.width, cv.height); }
+      await window.__frame(k / EVERY, cv.toDataURL('image/jpeg', 0.85));
+    });
+    const l = buf.getChannelData(0), r = buf.getChannelData(1), pcm = new Int16Array(l.length * 2), top = Math.max(1, l.reduce((a, x) => Math.max(a, Math.abs(x)), 0), r.reduce((a, x) => Math.max(a, Math.abs(x)), 0));
+    for (let i = 0; i < l.length; i++) { pcm[i * 2] = Math.max(-1, Math.min(1, l[i])) * 32767; pcm[i * 2 + 1] = Math.max(-1, Math.min(1, r[i])) * 32767; }
+    window.__pcm = new Uint8Array(pcm.buffer);
+    return { bytes: window.__pcm.length, top };
+  }, [S.secs, S.cues.map(([t, f]) => [t, f.toString()]), FPS, EVERY, film === '1']);
+  const parts = [];
+  for (let at = 0; at < wav.bytes; at += 3e6) parts.push(Buffer.from(await G(([a, z]) => { const u = window.__pcm.subarray(a, z); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }, [at, at + 3e6]), 'base64'));
+  await b.close(); srv.close();
+  const pcm = Buffer.concat(parts), head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + pcm.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(2, 22); head.writeUInt32LE(RATE, 24); head.writeUInt32LE(RATE * 4, 28); head.writeUInt16LE(4, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(pcm.length, 40);
+  const file = path.join(out, `${name}.wav`);
+  fs.writeFileSync(file, Buffer.concat([head, pcm]));
+  // How loud each second is, left and right (dB below full scale), and its highest peak.
+  const db = (x) => (x ? (20 * Math.log10(x)).toFixed(0) : '-inf').padStart(5), rows = [];
+  for (let s = 0; s < Math.floor(pcm.length / 4 / RATE); s++) { const sum = [0, 0]; let peak = 0; for (let i = s * RATE; i < (s + 1) * RATE; i++) for (const ch of [0, 1]) { const x = pcm.readInt16LE((i * 2 + ch) * 2) / 32768; sum[ch] += x ** 2; peak = Math.max(peak, Math.abs(x)); } rows.push(`${String(s).padStart(3)}s L${db(Math.sqrt(sum[0] / RATE))} R${db(Math.sqrt(sum[1] / RATE))} ^${db(peak)}`); }
+  for (let i = 0; i < rows.length; i += 6) console.log(rows.slice(i, i + 6).join('  '));
+  console.log(`peak ${wav.top > 1 ? `${wav.top.toFixed(2)} CLIPPED` : 'below full scale'}`);
+  const lufs = spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8' }).stderr ?? '';
+  console.log((lufs.split('Summary:')[1] ?? 'ffmpeg not found: no loudness').replace(/\s+/g, ' ').trim());
+  if (film === '1') { const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS / EVERY), '-i', path.join(frames, '%05d.jpg'), '-i', file, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', path.join(out, `${name}.mp4`)], { encoding: 'utf8' }); if (r.status) console.log(r.stderr); }
+  fs.rmSync(frames, { recursive: true });
+  if (errs.length) { console.log('errors', errs); process.exitCode = 1; }
+})().catch((e) => { console.error(e); process.exit(1); });

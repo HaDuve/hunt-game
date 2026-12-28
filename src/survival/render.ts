@@ -1274,7 +1274,7 @@ export const bubbleScale = (scale: number) => Math.min(BUBBLE_SCALE.max, Math.ma
 export const BUBBLE_FADE = 400;
 /** `catch`: the hunter's radio call when they grab you, louder than their other calls. `at`: when it was said (ms, the
  *  radio crackles in from then). A hunter's 📻 line and every `catch` are drawn as a radio card, not a chat bubble. */
-export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival' | 'walker' | 'guest' | 'runner'; id: number }; say: string; until: number; tone?: 'catch'; at?: number };
+export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival' | 'walker' | 'guest' | 'runner'; id: number }; say: string; until: number; tone?: 'catch'; at?: number; /** Heard from inside a shut dumpster: the words, without showing who or where. */ overheard?: boolean };
 
 // ---------- frame ----------
 /** An offscreen 2D layer: a canvas in the browser, a recorded Skia picture in the React Native port. */
@@ -2358,6 +2358,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const rv = b.who.kind === 'rival' ? s.rivals?.[b.who.id] : undefined;
     const sat = b.who.kind === 'guest' ? guestHere(s, b.who.id) : null;
     const who = sat ? { pos: guestPos(sat) } : b.who.kind === 'guest' ? null : b.who.kind === 'runner' ? r : b.who.kind === 'npc' ? s.npcs[b.who.id] : b.who.kind === 'rival' ? (rv?.d === s.d ? rv.body : null) : b.who.kind === 'walker' ? passerBy(s, b.who.id) : s.hunters.find((h) => h.id === b.who.id && h.district === s.d);
+    // Heard, not seen: the words stand over the dumpster you sit in, with an ear, and don't say where they come from. That is for your ears.
+    if (b.overheard && who && r.hiding && !(seen(who.pos) && inLid(who.pos))) {
+      const bc = tileToCell(r.bin ?? r.pos), bp = toScreen(v, bc.x, bc.y), fade = Math.min(1, (b.until - now) / BUBBLE_FADE), sky = skyAt(v, bp.x), say = `👂 ${sayParts(b.say).text}`;
+      if (dollhouse()) float.speech(ctx, { key: `heard${b.who.id}`, foot: { x: bp.x, y: bp.y + 24 * scale }, say, alpha: fade, view: { x: 0, y: sky, w: v.w, h: v.bottom - sky }, now });
+      else bubble(ctx, bp.x, bp.y - 36 * scale, say, bubbleScale(scale), fade);
+      continue;
+    }
     if (!who || (b.who.kind !== 'runner' && !seen(who.pos)) || !inLid(who.pos)) continue;
     const a = anims.get(b.who.kind === 'runner' ? 'runner' : b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : b.who.kind === 'walker' ? `p${b.who.id}` : b.who.kind === 'guest' ? `g${s.d}:${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);

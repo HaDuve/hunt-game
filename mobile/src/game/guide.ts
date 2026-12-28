@@ -117,6 +117,7 @@ export function guide(): Guide {
           t('Stop before you are out of breath: once you have run out, it comes back {0}% slower.', num(Math.round((1 - SPRINT.dry) * 100))),
           t('Hunters sprint when they are fairly sure it is you, and every chase opens with a sprint. After that, some run until they are out of breath, some in bursts, some only when they are about to lose you.'),
           t('A dumpster hides you, but only if nobody sees you climb in.'),
+          t('Under the lid you listen: heavy boots and jingling keys are a hunter, soft shoes are locals, and you hear which side they are on. Headphones help.'),
           t('Each time they spot you, you get a wanted star. With stars, hunters see further, run faster and ping more often.'),
           t('A star goes after {0} calm hours, or after {1} if you sit somewhere quietly.', hours(WANTED_DECAY), hours(WANTED_DECAY / CHILL.layLow)),
         ],

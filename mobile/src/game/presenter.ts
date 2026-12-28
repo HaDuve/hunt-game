@@ -18,6 +18,9 @@ import type * as Audio from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, type DayCard } from './dayGoal';
 import { anims } from '../../../src/survival/figure';
+import { nightK } from '../../../src/survival/night';
+import { type Mood, personaOf } from '../../../src/survival/babble';
+import { Feet, HEAR, bustle, carries, doing, earOf, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
 import { BUBBLE_FADE, Bubble, View, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
 import { hhmm } from '../../../src/survival/simCore';
 import { quickPlay } from '../../../src/survival/meta';
@@ -47,14 +50,14 @@ export type LocCard = { id: number; small: string; title: string; sub: string; c
 const CHECK = N_('🎫 Ticket check');
 const TOAST_FX: Record<string, string> = {
   '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
-  '🃏': 'joker', '💽': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
+  '🃏': 'joker', '💽': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
   '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
   '🛻': 'hop', '🔊': 'alarm', [N_('🚗 SCREECH')]: 'screech', [N_('🚗 It drove off')]: 'lift',
   '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup', [CHECK]: 'locked',
 };
 
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
-export type SoundPort = Pick<typeof Audio, 'sfx' | 'voice' | 'step' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick'>;
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'air' | 'hush' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick'>;
 export type MusicState = Audio.MusicState;
 
 /** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
@@ -129,7 +132,7 @@ export class Presenter {
   /** A new run: no bubbles, radio, pops, beats or cards left over, and the director starts fresh. */
   reset() {
     this.bubbles = []; this.radio = null; this.saidAt.clear(); this.saysLater.clear();
-    this.prev = null;
+    this.prev = null; this.feet.clear(); this.near.clear(); this.box = 'out'; this.mutterAt = 0;
     this.pops = []; this.fxSeen = 0; this.ladder = 0; this.hitStopUntil = 0; this.slowUntil = 0; this.lostUntil = 0;
     this.beat = null; this.fx = null; this.dayCard = null; this.dayPending = null; this.beatHeld = null; this.beatUntil = 0; this.lane.clear(); this.alarmSeen = this.alertbar; this.signAt = null;
   }
@@ -184,13 +187,21 @@ export class Presenter {
     const key = Object.keys(TOAST_FX).find((k) => tm.text.startsWith(k) || tm.text.startsWith(t(k)));
     if (key === CHECK) this.snd.buzz([30, 40, 30]);
     if (key) this.snd.sfx(TOAST_FX[key]); else if (!tm.who) this.snd.sfx('toast');
-    if (tm.who && tm.say) {
-      const words = tm.say.split(/\s+/).length, syl = Math.max(2, Math.min(7, Math.round(words * 0.9)));
-      const grumpy = /😤|🙅|😠|no\b|leave me|go away|not/i.test(tm.text + tm.say), happy = /!|😍|🙂|♥|sure|of course|take/i.test(tm.say);
-      if (tm.who.kind === 'hunter') this.snd.voice(92, syl, 'grumpy');
-      else if (tm.who.kind === 'rival') this.host.later(() => this.snd.voice(185 + tm.who!.id * 23, syl, 'happy'), 40);
-      else { const w = tm.who.kind !== 'npc', n = w ? undefined : this.host.s.npcs[tm.who.id]; const pitch = 150 + ((w ? tm.who.id : n?.id ?? 0) * 37 % 9) * 14 + (n?.role === 'worker' ? -20 : 0); this.host.later(() => this.snd.voice(pitch, syl, grumpy ? 'grumpy' : happy ? 'happy' : 'flat'), 60); }
-    }
+  }
+  /** What somebody says, in the city's own language, from where they stand: out of earshot is out of earshot. `mood`: how, if the
+   *  words don't say it. */
+  private voiceOf(who: Bubble['who'], say: string, mood?: Mood) {
+    const s = this.host.s, q = s.runner, hunter = who.kind === 'hunter' ? s.hunters.find((h) => h.id === who.id) : undefined, radio = !!hunter && isRadio(say);
+    const at = hunter ? (hunter.district === s.d ? hunter.pos : null) : who.kind === 'npc' ? s.npcs[who.id]?.pos : who.kind === 'rival' ? (s.rivals?.[who.id]?.d === s.d ? s.rivals[who.id].body?.pos : undefined) : who.kind === 'walker' ? s.walkers?.find((w) => w.id === who.id)?.pos : who.kind === 'runner' ? null : q.pos;
+    const loud = hunter?.mode === 'chase' || /!$/.test(say), text = sayParts(say).text;
+    const how: Mood = mood ?? (hunter ? (hunter.mode === 'chase' ? 'alert' : hunter.mode === 'investigate' || /\?$/.test(say) ? 'search' : 'grumpy') : /😤|🙅|😠/u.test(say) ? 'grumpy' : who.kind === 'rival' || /!|😍|🙂|♥/u.test(say) ? 'happy' : 'flat');
+    const person = personaOf(who.kind, who.id);
+    // Your scanner plays the radio at your ear, wherever they stand. Everybody else has to be near enough.
+    if (radio && hearsRadio(s)) { this.snd.speak({ text, who: person, mood: how, radio: true }); return; }
+    if (at === null && who.kind === 'runner') { this.snd.speak({ text, who: person, mood: how }); return; }
+    const place = at ? hear(s, at, radio ? HEAR.murmur : loud ? HEAR.shout : HEAR.talk) : null;
+    // A call you can't listen in on: close by you hear that they talk, not what (decision 184 keeps the words theirs).
+    if (place) this.snd.speak({ text, who: person, mood: how, place, mumbled: radio });
   }
   private movementSound(now: number) {
     const s = this.host.s, r = s.runner;
@@ -216,7 +227,7 @@ export class Presenter {
     const step = (anims.get('runner')?.stride ?? 5) / 2;
     if (this.stepAcc >= step && now - this.lastStepAt > 240 && !r.sleep && !r.hiding) {
       this.stepAcc -= step; this.lastStepAt = now;
-      this.snd.step(['P', 'B', 'f'].includes(cell) ? 'grass' : ['i', 'c', 'l', 'y', 'z', 'd'].includes(cell) ? 'floor' : 'street');
+      this.snd.step(groundAt(cell));
     }
     if (this.stepAcc > step * 2) this.stepAcc = step;
     this.pigeonSound(now);
@@ -234,6 +245,79 @@ export class Presenter {
     this.nextCooAt = now + 4500 + Math.random() * 6000;
     this.snd.sfx('coo', 0.12);
   }
+  // ---------- what you hear around you (decision 318) ----------
+  private feet = new Feet();
+  private heardAt = 0;
+  /** In the dumpster: whether the lid is shut, cracked open or you are out; when you breathe next, which way, and whether you hold it. */
+  private box: 'out' | 'shut' | 'peek' = 'out';
+  private airAt = 0; private airWay: 'in' | 'out' = 'in'; private held = false;
+  /** Hunters near the dumpster who talk to themselves: what they were up to last, when they speak next, and how often they have. */
+  private near = new Map<number, { was: SimState['hunters'][number]['mode']; at: number; n: number }>();
+  /** Everybody's steps, the city's air, and from inside a dumpster your breath and the hunters' muttering. */
+  private surroundings(now: number) {
+    const s = this.host.s, r = s.runner, live = this.host.started && !s.result && !s.travel, dt = now - this.heardAt;
+    this.heardAt = now;
+    this.snd.ear(this.host.started ? earOf(s) : 'away');
+    const still = this.host.speed === 0 || this.host.paused();
+    this.snd.air(live ? bustle(s) * (still ? 0.45 : 1) : 0, nightK(s.t));
+    if (!live) { this.feet.clear(); this.near.clear(); this.box = 'out'; this.snd.hush(0); return; }
+    if (dt < 250) for (const f of this.feet.next(s, now, dt)) {
+      this.snd.footfall({ boots: f.boots, run: f.run, ground: groundAt(grid(s).cellAt(f.pos) as string), place: f.place });
+      // Under a lid, boots this close go through the tin into your hands: with the sound off, you still know.
+      if (f.boots && r.hiding && r.peek == null && dist(f.pos, r.pos) < HEAR.feel) this.snd.buzz(8);
+    }
+    this.lidMoves(!r.hiding ? 'out' : r.peek != null ? 'peek' : 'shut', now);
+    if (this.box === 'out') { this.near.clear(); this.snd.hush(0); return; }
+    if (still) return;
+    const close = nearestHunter(s), d = close?.d ?? 99;
+    // The music goes down to leave you the street, and nearly out when somebody comes close.
+    this.snd.hush(Math.min(1, Math.max(0.65, 0.65 + (0.35 * (carries(s, HEAR.boots) - d)) / (carries(s, HEAR.boots) - HEAR.hold))) * (this.musicFor() === 'chase' ? 0.55 : 1));
+    this.breathe(now, d);
+    if (this.box === 'shut') this.eavesdrop(now);
+  }
+  /** The lid: up and down again behind you as you climb in or out, a creak when you only lift it to look. */
+  private lidMoves(box: 'out' | 'shut' | 'peek', now: number) {
+    const was = this.box;
+    if (box === was) return;
+    this.box = box;
+    if (box === 'peek' || (was === 'peek' && box === 'shut')) this.snd.lid(box === 'peek' ? 'up' : 'down', true);
+    else { this.snd.lid('up'); this.host.later(() => this.snd.lid('down'), 520); }
+    if (was === 'out') { this.airAt = now + 1500; this.airWay = 'out'; this.held = false; }
+  }
+  /** Your breath in there: slow when nobody is about, quick when a hunter comes, held while they stand at the lid. */
+  private breathe(now: number, d: number) {
+    if (d < HEAR.hold) {
+      if (!this.held) { this.held = true; if (this.airWay === 'in') this.snd.breath('in', 0.7); }
+      if (now >= this.airAt) { this.snd.heartbeat(0.45); this.airAt = now + 950; }
+      return;
+    }
+    if (this.held) {
+      // They have gone: out it comes.
+      if (d >= HEAR.hold + 2) { this.held = false; this.snd.breath('out', 1.25); this.airWay = 'in'; this.airAt = now + 1500; }
+      return;
+    }
+    if (now < this.airAt) return;
+    const k = Math.min(1, Math.max(0, (HEAR.tense + 6 - d) / 6));
+    this.snd.breath(this.airWay, 0.55 + 0.4 * k);
+    this.airAt = now + (this.airWay === 'in' ? 1250 - 550 * k : 2300 - 1350 * k); this.airWay = this.airWay === 'in' ? 'out' : 'in';
+  }
+  /** The hunters near a shut lid say what they are doing: you can't see them, so listen. */
+  private eavesdrop(now: number) {
+    const s = this.host.s;
+    for (const h of huntersHere(s)) {
+      const d = dist(h.pos, s.runner.pos), q = this.near.get(h.id);
+      if (d > HEAR.tense + 4 || h.mode === 'chase') { if (q) q.was = h.mode; continue; }
+      if (!q) { this.near.set(h.id, { was: h.mode, at: now + 700 + (h.id % 4) * 500, n: h.id }); continue; }
+      const turned = q.was !== h.mode, what = doing(h, turned ? q.was : undefined);
+      if (!turned && now < q.at) continue;
+      // One at a time: whoever has just heard somebody else waits for them to finish.
+      if (now < this.mutterAt) { if (!turned) q.at = this.mutterAt + 400; continue; }
+      q.was = h.mode; q.at = now + 8000 + ((h.id * 2741 + Math.floor(now)) % 7000); this.mutterAt = now + 2600;
+      const line = mutter(what, q.n++);
+      this.say({ kind: 'hunter', id: h.id }, line, now, what === 'search' ? 'search' : 'idle');
+    }
+  }
+  private mutterAt = 0;
   musicFor(): MusicState {
     const s = this.host.s, r = s.runner, here = huntersHere(s);
     if (s.result) return 'off';
@@ -250,7 +334,7 @@ export class Presenter {
   /** Who last got a bubble, and when (ms). */
   private saidAt = new Map<string, number>();
   /** The newest line still waiting for its speaker's bubble gap, per speaker. */
-  readonly saysLater = new Map<string, { who: Bubble['who']; say: string; at: number }>();
+  readonly saysLater = new Map<string, { who: Bubble['who']; say: string; at: number; mood?: Mood }>();
   /** One bubble over anyone's head at a time (QA notes): it shows for BUBBLE.show ms and fades over BUBBLE.fade; the same
    *  person speaks again at most every BUBBLE.gap ms. A line that comes sooner waits (only the newest), so nothing stacks. */
   /** A hunter's radio line: the flash at the top (callsign and look from radioLook), and, only in earshot, a squelch and a
@@ -260,23 +344,29 @@ export class Presenter {
     this.flashRadio({ text: sayParts(say).text, call: h ? callsign(h.name, h.id) : undefined, look: 'default' });
     if (h && h.district === s.d && Math.hypot(h.pos.x - s.runner.pos.x, h.pos.y - s.runner.pos.y) <= RADIO_EARSHOT) { this.snd.squelch(); this.snd.buzz(8); }
   }
-  say(who: Bubble['who'], say: string, now: number) {
+  /** Somebody speaks: the bubble, and their voice with it. `mood`: how they say it, if the words don't tell. */
+  say(who: Bubble['who'], say: string, now: number, mood?: Mood) {
     // The hunters' radio is theirs alone unless you can hear it (📻 Police scanner, tapped radios: owner's QA round).
     if (who.kind === 'hunter' && isRadio(say) && !hearsRadio(this.host.s)) return;
     const k = `${who.kind}${who.id}`, last = this.saidAt.get(k) ?? -1e9;
-    if (now - last < BUBBLE.gap) { this.saysLater.set(k, { who, say, at: last + BUBBLE.gap }); return; }
+    if (now - last < BUBBLE.gap) { this.saysLater.set(k, { who, say, at: last + BUBBLE.gap, mood }); return; }
     this.saidAt.set(k, now);
     if (who.kind === 'hunter' && isRadio(say)) this.radioCall(who.id, say);
-    this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade, at: now }];
+    // Under a shut lid you don't see who speaks: their words, if you are near enough to make them out, stand over the dumpster.
+    const at = who.kind === 'hunter' ? this.host.s.hunters.find((h) => h.id === who.id)?.pos : who.kind === 'npc' ? this.host.s.npcs[who.id]?.pos : undefined;
+    const overheard = !!at && !isRadio(say) && this.host.s.runner.hiding && !!hear(this.host.s, at, HEAR.talk);
+    this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade, at: now, ...(overheard ? { overheard } : {}) }];
+    this.voiceOf(who, say, mood);
   }
   updateToasts(now: number) {
     const heard = hearsRadio(this.host.s);
     for (const tm of this.host.s.toasts) {
       if (this.seenToast.has(tm)) continue;
       this.seenToast.add(tm);
-      // Radio you can't hear (no 📻 scanner, radios not tapped): no line, no bubble, no voice.
-      if (!heard && (radioToast(tm.text) || (!tm.text && tm.who?.kind === 'hunter' && !!tm.say && isRadio(tm.say)))) continue;
-      if (tm.who && tm.say && !this.host.s.result) this.say(tm.who, tm.say, now);
+      // Radio you can't hear (no 📻 scanner, radios not tapped): no line, no bubble. Close by, a voice without the words.
+      if (!heard && (radioToast(tm.text) || (!tm.text && tm.who?.kind === 'hunter' && !!tm.say && isRadio(tm.say)))) { if (tm.who && tm.say) this.voiceOf(tm.who, tm.say); continue; }
+      const cross: Mood | undefined = /😤|🙅|😠/u.test(tm.text) ? 'grumpy' : undefined;
+      if (tm.who && tm.say) { if (!this.host.s.result) this.say(tm.who, tm.say, now, cross); else this.voiceOf(tm.who, tm.say, cross); }
       this.toastSound(tm);
       if (!tm.text) continue; // a reaction: bubble only
       // The log line itself stays in the log. A heard radio relay comes in over the radio flash; anything else that only
@@ -286,7 +376,7 @@ export class Presenter {
       if (c) this.cue(c.word, c.tone, splitLead(tm.text).icon ?? undefined, c.big);
     }
     // Lines that waited for their speaker's last bubble to clear (one bubble a head, QA notes).
-    if (!this.host.s.result) for (const [k, q] of this.saysLater) if (now >= q.at) { this.saysLater.delete(k); this.say(q.who, q.say, now); }
+    if (!this.host.s.result) for (const [k, q] of this.saysLater) if (now >= q.at) { this.saysLater.delete(k); this.say(q.who, q.say, now, q.mood); }
     this.bubbles = this.bubbles.filter((b) => b.until > now);
   }
   /** A radio relay you can hear (📻 lines from the sim, not a hunter's own words): the radio flash, without a callsign. */
@@ -362,6 +452,7 @@ export class Presenter {
     const day = dayOf(s.t), chasing = huntersHere(s).some((h) => h.mode === 'chase') && !s.result;
     const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0, hunt: s.speed?.hunt?.used ?? null };
     this.movementSound(now);
+    this.surroundings(now);
     this.snd.lidRain(s.runner.hiding && !s.travel && !s.result && !this.host.paused() ? weatherAt(s.t).rain : 0);
     if (!this.host.cine && !s.result) this.snd.music(this.musicFor(), s.wanted);
     if (!this.prev) { this.prev = p; return; }

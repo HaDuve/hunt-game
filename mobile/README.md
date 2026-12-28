@@ -38,7 +38,7 @@ Finished runs go to shared daily and all-time boards when `EXPO_PUBLIC_BOARD_URL
 |---|---|---|
 | Rules, world, bot, story, meta | `src/survival/*.ts` | **The same files**, imported through Metro's `watchFolders`. No copy, no fork |
 | Renderer | `render.ts` on `<canvas>` | **The same `render.ts`**. Web: a real `<canvas>`. Android and iOS: `src/canvas/skia2d.ts`, a `CanvasRenderingContext2D` shim over Skia that records each frame into a picture |
-| Music and effects | `audio.ts` on Web Audio | **The same `audio.ts`**. Native: `react-native-audio-api` (Web Audio on iOS and Android), a tanh limiter in place of the missing compressor, iOS ambient session that mixes with other apps |
+| Music and effects | `audio.ts` on Web Audio | **The same `audio.ts`**. Native: `react-native-audio-api` (Web Audio on iOS and Android), a soft limiter in place of the missing compressor, the recordings in `assets/sound`, iOS ambient session that mixes with other apps |
 | Haptics | `navigator.vibrate` (Android browsers only) | Android `Vibration` patterns, iOS Taptic impacts sized by pulse length |
 | Screen logic | `ui.ts` (DOM) | `src/game/game.ts`: the same loop, the mark, tips, jokers, toasts, director, endings, frame pacing, without the DOM; unit-tested in Node |
 | UI | HTML + CSS | React Native components (`src/ui`), CSS keyframes ported to Reanimated CSS animations, gradients and shadows as RN 0.88 `backgroundImage` / `boxShadow` |
@@ -103,7 +103,7 @@ Renderer: [browser canvas vs Skia](docs/parity/skia-vs-canvas.jpg)
 | `test/game.test.ts` | Controller tests (run with the shared tests from the repo root) |
 | `test/parity/` | Skia vs browser canvas pixel diff |
 | `test/determinism/` | V8 vs Hermes replay check |
-| `test/e2e/` | Playwright smoke runs and perf for both builds; `overlays.cjs` shoots every in-run overlay, `quick-play.cjs` a quick play save from the choice to its end |
+| `test/e2e/` | Playwright smoke runs and perf for both builds; `overlays.cjs` shoots every in-run overlay, `quick-play.cjs` a quick play save from the choice to its end; `listen.cjs` plays a scene and records it as a WAV and a film, with its loudness |
 
 ## The 3D spike build
 

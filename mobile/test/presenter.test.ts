@@ -198,6 +198,94 @@ describe('rain on the dumpster lid (#52 follow-up)', () => {
   });
 });
 
+describe('in a dumpster you listen (decision 318)', () => {
+  /** You under a shut lid at midday with nobody about; `hunter(dx, dy)` puts one near you. */
+  const box = () => {
+    const k = setup(), { s, p, snd, at } = k;
+    s.npcs = []; s.walkers = []; s.rivals = []; s.leads = [];
+    for (const h of s.hunters) h.district = (s.d + 1) % CITY.length;
+    s.runner.hiding = true; s.runner.bin = { ...s.runner.pos }; s.runner.peek = null;
+    const h = s.hunters[0];
+    const hunter = (dx: number, dy: number) => { h.district = s.d; h.pos = { x: s.runner.pos.x + dx, y: s.runner.pos.y + dy }; h.path = []; h.progress = 0; h.mode = 'patrol'; h.climb = null; return h; };
+    let now = 0;
+    const run = (secs: number, each: (dt: number) => void = () => {}) => { for (const end = now + secs * 1000; now < end;) { now += 1000 / 60; each(1 / 60); p.updateToasts(at(now)); p.director(now); } return snd.calls.splice(0); };
+    const of = (calls: typeof snd.calls, n: string) => calls.filter((c) => c.name === n).map((c) => c.args[0] as Record<string, any>);
+    return { ...k, h, hunter, run, of };
+  };
+  it('a hunter walks past: boots from left to right, and a buzz while they are close', () => {
+    const { h, hunter, run, of } = box();
+    hunter(-14, 14);
+    const heard = run(10, (dt) => { h.pos.x += 2.8 * dt; h.pos.y -= 2.8 * dt; }), feet = of(heard, 'footfall');
+    expect(feet.length).toBeGreaterThan(10);
+    expect(feet.every((f) => f.boots)).toBe(true);
+    expect(feet[0].place.pan).toBeLessThan(-0.5); expect(feet.at(-1)!.place.pan).toBeGreaterThan(0.5);
+    const buzzes = of(heard, 'buzz').length;
+    expect(buzzes).toBeGreaterThan(0); expect(buzzes).toBeLessThan(feet.length);
+  });
+  it('you hold your breath while they stand at the lid and let it go when they leave; the music makes room', () => {
+    const { h, hunter, run, of, snd } = box();
+    const calm = run(9);
+    expect(of(calm, 'breath').length).toBeGreaterThan(2);
+    const quiet = (c: typeof calm) => Math.max(...of(c, 'hush') as unknown as number[]);
+    hunter(3, 0);
+    const near = run(6);
+    expect(of(near, 'breath').length).toBeLessThanOrEqual(1);
+    expect(of(near, 'heartbeat').length).toBeGreaterThan(3);
+    expect(quiet(near)).toBeGreaterThan(quiet(calm));
+    h.pos.x += 20;
+    expect(of(run(0.2), 'breath')[0]).toBe('out');
+    expect(snd.calls).toEqual([]);
+  });
+  it('a hunter near by mutters what they are doing; the words stand over the dumpster', () => {
+    const { s, p, h, hunter, run, of } = box();
+    hunter(8, 0); h.mode = 'investigate';
+    const line = () => p.bubbles.find((b) => b.who.kind === 'hunter');
+    const search = run(3);
+    expect(['They can\'t be far.', 'Where did they go?', 'They went this way.', 'Look in every corner.']).toContain(line()!.say);
+    expect(line()!.overheard).toBe(true);
+    expect(of(search, 'speak')[0]).toMatchObject({ text: line()!.say, mood: 'search', mumbled: false });
+    run(4); h.mode = 'patrol'; run(1);
+    expect(['Nobody here. On I go.', 'Gone. Forget it.', 'What a waste of time.']).toContain(line()!.say);
+    // Head out: you see them, nothing to guess.
+    s.runner.peek = 0; run(5);
+    expect(of(run(20), 'speak')).toEqual([]);
+  });
+  it('a call you can\'t listen in on is a voice without words, and only close by; a scanner has the words, from anywhere', () => {
+    const { s, h, hunter, run, of } = box();
+    s.buffs = {}; s.revealUntil = 0; h.mode = 'chase';
+    const call = () => { s.toasts.push({ t: s.t, text: '', who: { kind: 'hunter', id: h.id }, say: '📻 Flanking left.' }); return of(run(0.1), 'speak'); };
+    hunter(6, 0); h.mode = 'chase'; run(0.1);
+    expect(call()).toMatchObject([{ mumbled: true }]);
+    expect(call()[0].radio).toBeUndefined();
+    hunter(24, 0); h.mode = 'chase';
+    expect(call()).toEqual([]);
+    s.buffs = { scanner: s.t + 240 };
+    expect(call()).toMatchObject([{ radio: true, text: 'Flanking left.' }]);
+  });
+  it('the lid: up and shut behind you, a creak to look out; nothing of it goes on once you are out', () => {
+    const { s, run, snd } = box(), lids = (c: typeof snd.calls) => c.filter((x) => x.name === 'lid').map((x) => x.args);
+    expect(lids(run(1))).toEqual([['up'], ['down']]);
+    s.runner.peek = 0; expect(lids(run(1))).toEqual([['up', true]]);
+    s.runner.peek = null; expect(lids(run(1))).toEqual([['down', true]]);
+    s.runner.hiding = false; const out = run(4);
+    expect(lids(out)).toEqual([['up'], ['down']]);
+    expect(out.some((c) => c.name === 'breath')).toBe(false);
+    expect(out.filter((c) => c.name === 'hush').at(-1)!.args[0]).toBe(0);
+  });
+});
+
+it('people are heard from where they stand, and not from across the district', () => {
+  const { s, p, snd, at } = setup(), n = s.npcs[0], me = s.runner.pos;
+  n.pos = { x: me.x + 5, y: me.y - 5 };
+  p.say({ kind: 'npc', id: n.id }, 'Sure, take this!', at(1000));
+  expect(snd.last('speak')!.args[0]).toMatchObject({ text: 'Sure, take this!', mood: 'happy' });
+  expect((snd.last('speak')!.args[0] as { place: { pan: number } }).place.pan).toBeGreaterThan(0.4);
+  snd.calls.length = 0;
+  n.pos = { x: me.x + 90, y: me.y };
+  p.say({ kind: 'npc', id: n.id }, 'Hello.', at(9000));
+  expect(snd.names()).not.toContain('speak');
+});
+
 // ---- The new-day card's turn in the busy queue: Game wires the presenter into it. ----
 
 /** A clock you advance by hand; timers fire in order. */

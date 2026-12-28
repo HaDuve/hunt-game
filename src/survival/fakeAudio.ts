@@ -13,7 +13,8 @@ export function fakePlatform() {
     state: 'running', currentTime: 0, sampleRate: 8000, destination: node(), resume: async () => {}, suspend: async () => {},
     createBuffer: (_c: number, n: number) => ({ length: n, copyToChannel() {} }),
   };
-  for (const k of ['createGain', 'createBiquadFilter', 'createConvolver', 'createDynamicsCompressor', 'createOscillator', 'createStereoPanner']) ctx[k] = () => node();
+  for (const k of ['createGain', 'createBiquadFilter', 'createConvolver', 'createDynamicsCompressor', 'createWaveShaper', 'createOscillator', 'createStereoPanner']) ctx[k] = () => node();
+  ctx.createPeriodicWave = () => ({});
   ctx.createBufferSource = () => { const n: any = node({ start() { live.add(n); }, stop() { live.delete(n); } }); return n; };
   const platform: AudioPlatform = { makeContext: () => ctx as AudioContext, load: () => '1', save: () => {}, vibrate: () => {}, onHidden: () => {} };
   return { live, stats, platform };

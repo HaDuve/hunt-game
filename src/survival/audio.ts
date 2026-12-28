@@ -1,7 +1,12 @@
-// Sound (decisions 87–89): an adaptive soundtrack and every effect, synthesised with WebAudio.
-// No audio files: the whole game stays one small HTML file. Mixing: music and effects buses into a
-// compressor, a shared reverb send, music ducks under big hits. Browsers allow sound only after a tap,
-// so nothing plays until unlock() runs inside one.
+// Sound (decisions 87–89, 318): an adaptive soundtrack and the effects, synthesised with WebAudio, and recordings of what is
+// real in the street: steps, the dumpster's lid, breath, the city's air (soundSheet.ts). Until those are loaded, or if they
+// never are, the synth stands in. Mixing: music, effects and the world around you, each its own bus into a compressor, a
+// shared reverb send, music ducks under big hits. What the world bus carries comes from somewhere (`Place`, hearing.ts) and goes
+// through your ears (`ear`). Browsers allow sound only after a tap, so nothing plays until unlock() runs inside one.
+import { LOOPS, LOOP_MARGIN, SHEET, type Loop, type Take } from './soundSheet';
+import type { Ear, Ground, Place } from './hearing';
+import { type Mood, type Persona, plan, tracks, utter } from './babble';
+
 let ctx: AudioContext | null = null;
 
 /**
@@ -21,6 +26,8 @@ export type AudioPlatform = {
   onHidden: (cb: (hidden: boolean) => void) => void;
   /** Builds the master bus (a compressor where the platform has one). Returns its input. */
   makeMaster?: (c: AudioContext) => AudioNode;
+  /** Loads one of the game's recordings (mobile/assets/sound). None: the synth plays everything. */
+  recording?: (c: AudioContext, name: 'foley' | Loop) => Promise<AudioBuffer>;
 };
 const webPlatform: AudioPlatform = {
   makeContext: () => {
@@ -42,13 +49,20 @@ let plat: AudioPlatform = webPlatform;
 /** Use another platform (React Native). Call before unlock(); re-reads what was saved. */
 export function setAudioPlatform(p: AudioPlatform) { plat = p; soundOn = read(KEY); musicOn = read(MKEY); vibrateOn = read(VKEY); soundLevel = readLevel(KEY); musicLevel = readLevel(MKEY); }
 let master: GainNode, musicBus: GainNode, musicTone: BiquadFilterNode, duck: GainNode, sfxBus: GainNode, verb: ConvolverNode, verbIn: GainNode;
+/** The echo of the music and of the effects: each follows its own slider, mute, muffle and duck, like the sound it belongs to. */
+let musicWet: GainNode, musicWetTone: BiquadFilterNode, duckWet: GainNode, sfxWet: GainNode;
+/** The street around you: everything on it has a place. `worldTone`: what stands between it and your ears. */
+let world: GainNode, worldTone: BiquadFilterNode, worldWet: GainNode, worldWetTone: BiquadFilterNode, tin: GainNode;
+/** The music makes room for what you listen to (`hush`). */
+let hushed: GainNode, hushedWet: GainNode;
 const KEY = 'survive.sound', MKEY = 'survive.music', VKEY = 'survive.vibrate';
 const read = (k: string) => plat.load(k) !== '0';
 export let soundOn = read(KEY);
 export let musicOn = read(MKEY);
 /** Vibration has its own switch (interactability pass, Dec 2026): it used to follow the sound switch. */
 export let vibrateOn = read(VKEY);
-const MUSIC_VOL = 0.3, SFX_VOL = 0.85;
+/** Loudness, measured with mobile/test/e2e/listen.cjs (decision 318): a quiet street plays around -32 LUFS, a chase around -20. */
+const MASTER_VOL = 1.7, MUSIC_VOL = 0.48, SFX_VOL = 0.85;
 /** How loud each is (menu audit, 8), 0.1 to 1 in tenths; 1 is the full mix. Off is the switch above, so turning it on again
  *  brings back the loudness you had. */
 const levelKey = (k: string) => `${k}.level`;
@@ -57,6 +71,10 @@ export let soundLevel = readLevel(KEY);
 export let musicLevel = readLevel(MKEY);
 /** The slider's middle should sound like half: loudness goes with the square. */
 const musicGain = () => (musicOn ? MUSIC_VOL * musicLevel ** 2 : 0), soundGain = () => (soundOn ? SFX_VOL * soundLevel ** 2 : 0);
+/** The same for their echoes, which were mixed at full loudness. */
+const musicEcho = () => (musicOn ? musicLevel ** 2 : 0), soundEcho = () => (soundOn ? soundLevel ** 2 : 0);
+const setMusicBus = (secs: number) => { if (!ctx) return; musicBus.gain.setTargetAtTime(musicGain(), ctx.currentTime, secs); musicWet.gain.setTargetAtTime(musicEcho(), ctx.currentTime, secs); };
+const setSoundBus = () => { if (!ctx) return; sfxBus.gain.setTargetAtTime(soundGain(), ctx.currentTime, 0.05); sfxWet.gain.setTargetAtTime(soundEcho(), ctx.currentTime, 0.05); };
 
 /** A dark hall: exponentially decaying stereo noise, rendered once. */
 function impulse(c: AudioContext, secs = 2.6) {
@@ -65,23 +83,41 @@ function impulse(c: AudioContext, secs = 2.6) {
   for (let ch = 0; ch < 2; ch++) { const d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2); b.copyToChannel(d, ch); }
   return b;
 }
+/**
+ * The last thing before the speaker: no sound is ever cut off flat. `drive`: how much louder it makes everything; `clean`: up to
+ * this level (after the drive) nothing changes, above it louder and louder sounds come closer to full scale without reaching it.
+ */
+export function softTop(c: AudioContext, drive: number, clean: number): AudioNode {
+  // A curve only sees -1..1, and a big hit on top of a chase is louder than that: it is made quieter going in.
+  const WIDE = 5, n = 8193, curve = new Float32Array(n), into = c.createGain(), ws = c.createWaveShaper(), room = 0.98 - clean;
+  for (let i = 0; i < n; i++) { const x = ((i / (n - 1)) * 2 - 1) * WIDE * drive, a = Math.abs(x); curve[i] = Math.sign(x) * (a <= clean ? a : clean + room * Math.tanh((a - clean) / room)); }
+  into.gain.value = 1 / WIDE; ws.curve = curve;
+  into.connect(ws).connect(c.destination);
+  return into;
+}
 export function unlock() {
   if (ctx) { void ctx.resume(); return; }
   ctx = plat.makeContext();
   if (!ctx) return;
   const c = ctx;
-  master = c.createGain(); master.gain.value = 0.8;
+  master = c.createGain(); master.gain.value = MASTER_VOL;
   if (plat.makeMaster) master.connect(plat.makeMaster(c));
   else {
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
-    master.connect(comp).connect(c.destination);
+    master.connect(comp).connect(softTop(c, 1, 0.8));
   }
   verb = c.createConvolver(); verb.buffer = impulse(c); verbIn = c.createGain(); verbIn.gain.value = 1;
   const verbOut = c.createGain(); verbOut.gain.value = 0.32; verbIn.connect(verb).connect(verbOut).connect(master);
-  duck = c.createGain(); musicTone = c.createBiquadFilter(); musicTone.type = 'lowpass'; musicTone.frequency.value = 18000;
-  musicBus = c.createGain(); musicBus.gain.value = musicGain();
-  musicBus.connect(musicTone).connect(duck).connect(master);
-  sfxBus = c.createGain(); sfxBus.gain.value = soundGain(); sfxBus.connect(master);
+  const gain = (v = 1) => { const g = c.createGain(); g.gain.value = v; return g; }, tone = () => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 18000; f.Q.value = 0.5; return f; };
+  duck = gain(); musicTone = tone(); musicBus = gain(musicGain()); hushed = gain();
+  musicBus.connect(musicTone).connect(duck).connect(hushed).connect(master);
+  musicWet = gain(musicEcho()); musicWetTone = tone(); duckWet = gain(); hushedWet = gain(); musicWet.connect(musicWetTone).connect(duckWet).connect(hushedWet).connect(verbIn);
+  sfxBus = gain(soundGain()); sfxBus.connect(master);
+  sfxWet = gain(soundEcho()); sfxWet.connect(verbIn);
+  world = gain(EARS.street.world); worldTone = tone(); world.connect(worldTone).connect(sfxBus);
+  worldWet = gain(EARS.street.world); worldWetTone = tone(); worldWet.connect(worldWetTone).connect(sfxWet);
+  tin = gain(0); const box = c.createConvolver(), boxOut = gain(0.5); box.buffer = tinImpulse(c); tin.connect(box).connect(boxOut).connect(sfxBus);
+  listening = null; loadSheet(c);
   // Save battery: no sound and no scheduling while the tab is hidden.
   plat.onHidden((hidden) => { if (!ctx) return; away = hidden; if (hidden) { void ctx.suspend(); clearInterval(timer); timer = 0; } else { void ctx.resume(); keepTime(); } });
 }
@@ -103,7 +139,7 @@ export function lidRain(rain: number) {
   if (!lidSrc) {
     const c = ctx, n = noise(c), hp = c.createBiquadFilter(), bp = c.createBiquadFilter(), g = c.createGain();
     hp.type = 'highpass'; hp.frequency.value = 900; bp.type = 'peaking'; bp.frequency.value = 2600; bp.Q.value = 0.8; bp.gain.value = 6;
-    g.gain.value = 0; n.connect(hp).connect(bp).connect(g).connect(sfxBus); n.start();
+    g.gain.value = 0; n.connect(hp).connect(bp).connect(g).connect(sfxBus); g.connect(tin); n.start();
     lidSrc = n; lidGain = g; lidLevel = -1;
   }
   // Schedule a gain change only when the level really moved: this is called every frame.
@@ -112,7 +148,7 @@ export function lidRain(rain: number) {
 export function toggleSound() {
   soundOn = !soundOn;
   plat.save(KEY, soundOn ? '1' : '0');
-  if (ctx) sfxBus.gain.setTargetAtTime(soundGain(), ctx.currentTime, 0.05);
+  setSoundBus();
   return soundOn;
 }
 export function toggleVibrate() {
@@ -124,26 +160,26 @@ export function toggleVibrate() {
 export function toggleMusic() {
   musicOn = !musicOn;
   plat.save(MKEY, musicOn ? '1' : '0');
-  if (ctx) musicBus.gain.setTargetAtTime(musicGain(), ctx.currentTime, 0.3);
+  setMusicBus(0.3);
   return musicOn;
 }
 /** The two volume sliders: 0 is off, anything else also turns it on. */
 export function setSoundLevel(v: number) {
   const n = tenth(v);
   if (n) { soundLevel = n; plat.save(levelKey(KEY), String(n)); }
-  if (!!n !== soundOn) toggleSound(); else if (ctx) sfxBus.gain.setTargetAtTime(soundGain(), ctx.currentTime, 0.05);
+  if (!!n !== soundOn) toggleSound(); else setSoundBus();
 }
 export function setMusicLevel(v: number) {
   const n = tenth(v);
   if (n) { musicLevel = n; plat.save(levelKey(MKEY), String(n)); }
-  if (!!n !== musicOn) toggleMusic(); else if (ctx) musicBus.gain.setTargetAtTime(musicGain(), ctx.currentTime, 0.1);
+  if (!!n !== musicOn) toggleMusic(); else setMusicBus(0.1);
 }
 const tenth = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10) / 10;
 type Out = { c: AudioContext; out: AudioNode; t: number };
 const ready = (wet = 0.25): Out | null => {
   if (!ctx || !soundOn || ctx.state !== 'running') return null;
   const g = ctx.createGain(); g.connect(sfxBus);
-  if (wet > 0) { const s = ctx.createGain(); s.gain.value = wet; g.connect(s).connect(verbIn); }
+  if (wet > 0) { const s = ctx.createGain(); s.gain.value = wet; g.connect(s).connect(sfxWet); }
   return { c: ctx, out: g, t: ctx.currentTime };
 };
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -166,7 +202,7 @@ function hiss(o: Out, at: number, type: BiquadFilterType, f: number, q: number, 
   fl.type = type; fl.frequency.setValueAtTime(f, at); fl.Q.value = q; if (f2) fl.frequency.exponentialRampToValueAtTime(f2, at + a + rel);
   env(g, at, a, peak, rel); n.connect(fl).connect(g).connect(out); n.start(at); n.stop(at + a + rel + 0.05);
 }
-const duckMusic = (depth = 0.35, secs = 0.9) => { if (!ctx) return; const t = ctx.currentTime; duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(depth, t, 0.02); duck.gain.setTargetAtTime(1, t + 0.15, secs / 3); };
+const duckMusic = (depth = 0.35, secs = 0.9) => { if (!ctx) return; const t = ctx.currentTime; for (const { gain } of [duck, duckWet]) { gain.cancelScheduledValues(t); gain.setTargetAtTime(depth, t, 0.02); gain.setTargetAtTime(1, t + 0.15, secs / 3); } };
 
 // ---------- cinematic cues ----------
 export function boom(size = 1) {
@@ -352,7 +388,6 @@ const FX: Record<string, Fx> = {
   wake: (o) => { tone(o, o.t, 330, 'triangle', 0.06, 0.05, 0.3, 440); tone(o, o.t + 0.15, 494, 'triangle', 0.05, 0.05, 0.4); },
   door: (o) => { tone(o, o.t, rnd(240, 300), 'sawtooth', 0.025, 0.08, 0.25, 180); tone(o, o.t + 0.28, 90, 'square', 0.08, 0.002, 0.12, 60); },
   hop: (o) => { hiss(o, o.t, 'bandpass', 600, 1, 0.2, 0.08, 0.25, 2200); tone(o, o.t + 0.32, 140, 'square', 0.1, 0.002, 0.1, 90); hiss(o, o.t + 0.32, 'lowpass', 600, 1, 0.2, 0.002, 0.08); },
-  hide: (o) => { FX.rummage(o); tone(o, o.t + 0.6, 110, 'square', 0.16, 0.002, 0.25, 70); },
   phone: (o) => { [[697, 1209], [770, 1336], [852, 1477], [941, 1336]].forEach(([a, b], i) => { tone(o, o.t + i * 0.13, a, 'sine', 0.05, 0.003, 0.09); tone(o, o.t + i * 0.13, b, 'sine', 0.05, 0.003, 0.09); }); tone(o, o.t + 0.7, 425, 'sine', 0.05, 0.01, 0.5); },
   board: (o) => FX.paper(o),
   shop: (o) => { tone(o, o.t, 2637, 'sine', 0.06, 0.002, 0.5); tone(o, o.t + 0.12, 3136, 'sine', 0.05, 0.002, 0.6); },
@@ -397,31 +432,179 @@ export function sfx(name: string, wet = 0.2) {
   const o = ready(wet); if (o) f(o);
 }
 
-/** Footsteps: a soft click whose colour follows the ground (street, grass, indoors). */
-export function step(ground: 'street' | 'grass' | 'floor') {
+// ---------- recordings ----------
+/** The short recordings, cut from the sheet: takes of each sound. Empty until the sheet is loaded. */
+let takes: Partial<Record<Take, AudioBuffer[]>> = {};
+const lastTake: Partial<Record<Take, number>> = {};
+export const recordingsReady = () => !!takes.boots;
+function loadSheet(c: AudioContext) {
+  void plat.recording?.(c, 'foley').then((sheet) => {
+    const x = sheet.getChannelData(0), sr = sheet.sampleRate, cut: typeof takes = {};
+    // The click that opens the sheet: how far this decoder has shifted it.
+    let top = 0;
+    for (let i = 0; i < sr * 0.4; i++) if (Math.abs(x[i]) > Math.abs(x[top])) top = i;
+    for (const k of Object.keys(SHEET) as Take[]) cut[k] = SHEET[k].map(([at, secs]) => {
+      const n = Math.floor(secs * sr), from = top + Math.round(at * sr), b = c.createBuffer(1, n, sr);
+      b.copyToChannel(new Float32Array(x.subarray(from, from + n)), 0);
+      return b;
+    });
+    if (c === ctx) takes = cut;
+  }).catch(() => { /* the synth goes on */ });
+}
+type Playing = { /** Where it is; none: at your own ears. */ place?: Place | null; gain?: number; /** 1 = as recorded; every time a little different unless `exact`. */ rate?: number; wet?: number; exact?: boolean; at?: number };
+/** Plays one take of a recording, never the same one twice running. False while there is none. */
+function take(k: Take, p: Playing = {}): boolean {
+  const all = takes[k];
+  if (!ctx || !soundOn || ctx.state !== 'running' || !all?.length) return false;
+  let i = Math.floor(Math.random() * all.length);
+  if (all.length > 1 && i === lastTake[k]) i = (i + 1) % all.length;
+  lastTake[k] = i;
+  const c = ctx, n = c.createBufferSource(), at = c.currentTime + (p.at ?? 0);
+  n.buffer = all[i]; n.playbackRate.value = (p.rate ?? 1) * (p.exact ? 1 : rnd(0.94, 1.06));
+  n.connect(p.place ? placed(c, p.place, (p.gain ?? 1) * (p.exact ? 1 : rnd(0.85, 1.1)), p.wet) : own(c, (p.gain ?? 1) * (p.exact ? 1 : rnd(0.88, 1.08)), p.wet));
+  n.start(at);
+  return true;
+}
+/** The way in for a sound out in the world: its loudness, its side, the wall in front of it and the street's echo. */
+function placed(c: AudioContext, p: Place, gain: number, wet = 0.16): AudioNode {
+  const g = c.createGain(), pan = c.createStereoPanner(), s = c.createGain();
+  g.gain.value = gain * p.gain; pan.pan.value = p.pan; s.gain.value = wet * (0.35 + 1.3 * p.far);
+  g.connect(pan); pan.connect(world); pan.connect(s).connect(worldWet);
+  if (p.dull <= 0.02) return g;
+  const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 9000 * 0.07 ** p.dull; f.Q.value = 0.5; f.connect(g);
+  return f;
+}
+/** The way in for what you do yourself: no place, and under a lid the tin answers. */
+function own(c: AudioContext, gain: number, wet = 0.05): AudioNode {
+  const g = c.createGain(); g.gain.value = gain; g.connect(sfxBus); g.connect(tin);
+  if (wet > 0) { const s = c.createGain(); s.gain.value = wet; g.connect(s).connect(sfxWet); }
+  return g;
+}
+
+// ---------- your ears ----------
+/** What each place does to the world (`world`: loudness, `tone`: Hz it is dulled at), to the city's air, and how much the tin
+ *  rings (`tin`: your own noises, `air`). Under a lid the street is dull but nearer: there is nothing else to listen to. */
+const EARS: Record<Ear, { world: number; tone: number; air: number; airTone: number; tin: number }> = {
+  street: { world: 1, tone: 18000, air: 1, airTone: 18000, tin: 0 }, room: { world: 1, tone: 18000, air: 0.5, airTone: 700, tin: 0 },
+  peek: { world: 1.3, tone: 7000, air: 0.8, airTone: 5000, tin: 0.12 }, lid: { world: 1.9, tone: 1700, air: 0.75, airTone: 520, tin: 0.45 },
+  sleep: { world: 0.8, tone: 900, air: 0.5, airTone: 420, tin: 0 }, away: { world: 0, tone: 18000, air: 0, airTone: 700, tin: 0 },
+};
+let listening: Ear | null = null;
+/** Where you listen from (hearing.ts `earOf`). Call every frame. */
+export function ear(e: Ear) {
+  if (!ctx || e === listening) return;
+  const t = ctx.currentTime, k = EARS[e], fast = listening === null ? 0.001 : 0.09;
+  listening = e;
+  for (const g of [world, worldWet]) g.gain.setTargetAtTime(k.world, t, fast);
+  for (const f of [worldTone, worldWetTone]) f.frequency.setTargetAtTime(k.tone, t, fast);
+  tin.gain.setTargetAtTime(k.tin, t, fast);
+}
+/** A dumpster from inside: a few dull modes of sheet steel over a slap of close walls, a third of a second. */
+function tinImpulse(c: AudioContext) {
+  const sr = c.sampleRate, n = Math.floor(sr * 0.36), b = c.createBuffer(2, n, sr), modes = [131, 187, 242, 318, 421, 540, 688, 871, 1130, 1480, 1960];
+  for (let ch = 0; ch < 2; ch++) {
+    const d = new Float32Array(n);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp((-i / sr) * 75) * 0.8;
+    modes.forEach((f, m) => { const w = (2 * Math.PI * f * (ch ? 1.004 : 0.997)) / sr, fall = 11 + m * 4.5, a = 0.32 / (1 + m * 0.22), ph = m * 2.4 + ch; for (let i = 0; i < n; i++) d[i] += a * Math.sin(w * i + ph) * Math.exp((-i / sr) * fall); });
+    b.copyToChannel(d, ch);
+  }
+  return b;
+}
+/** The music steps back while you listen: 0 not at all, 1 almost gone. Call every frame. */
+let hushAt = 0;
+export function hush(k: number) {
+  if (!ctx || Math.abs(k - hushAt) < 0.02) return;
+  for (const g of [hushed, hushedWet]) g.gain.setTargetAtTime(1 - 0.88 * k, ctx.currentTime, k > hushAt ? 0.35 : 1.1);
+  hushAt = k;
+}
+
+// ---------- the city's air ----------
+type Bed = { buf: AudioBuffer; on: { src: AudioBufferSourceNode; tone: BiquadFilterNode; gain: GainNode; level: number; hz: number } | null };
+const beds: Partial<Record<Loop, Bed | 'loading' | 'none'>> = {};
+/** How loud the air is at its loudest: under everything else, never something you listen to. */
+const AIR_VOL: Record<Loop, number> = { day: 0.11, night: 0.1 };
+/** The sound of the city itself: `level` how busy it is out there (0..1), `night` 0..1. Two quiet loops that fade into each other;
+ *  one you can't hear doesn't run. Call every frame. */
+export function air(level: number, night: number) {
+  if (!ctx || !plat.recording) return;
+  const c = ctx, t = c.currentTime, e = EARS[listening ?? 'away'];
+  for (const k of Object.keys(LOOPS) as Loop[]) {
+    const share = k === 'night' ? Math.sin((night * Math.PI) / 2) : Math.cos((night * Math.PI) / 2), want = soundOn && share > 0.02 ? AIR_VOL[k] * level * share * e.air : 0, b = beds[k];
+    if (b === 'loading' || b === 'none' || (!b && !want)) continue;
+    if (!b) {
+      beds[k] = 'loading';
+      void plat.recording(c, k).then((buf) => { if (c === ctx) beds[k] = { buf, on: null }; }).catch(() => { beds[k] = 'none'; });
+      continue;
+    }
+    if (!want) { if (b.on) { b.on.gain.gain.setTargetAtTime(0, t, 0.35); b.on.src.stop(t + 2.5); b.on = null; } continue; }
+    if (!b.on) {
+      const src = c.createBufferSource(), tone = c.createBiquadFilter(), gain = c.createGain();
+      // One round, from anywhere in the file: it repeats a little of itself on both sides, so the seam is no seam.
+      src.buffer = b.buf; src.loop = true; src.loopStart = LOOP_MARGIN / 2; src.loopEnd = LOOP_MARGIN / 2 + LOOPS[k];
+      tone.type = 'lowpass'; tone.frequency.value = e.airTone; tone.Q.value = 0.5; gain.gain.value = 0;
+      src.connect(tone).connect(gain).connect(sfxBus); src.start(t, LOOP_MARGIN / 2 + Math.random() * LOOPS[k]);
+      b.on = { src, tone, gain, level: 0, hz: e.airTone };
+    }
+    if (Math.abs(want - b.on.level) > 0.002) { b.on.gain.gain.setTargetAtTime(want, t, 0.35); b.on.level = want; }
+    if (b.on.hz !== e.airTone) { b.on.tone.frequency.setTargetAtTime(e.airTone, t, 0.1); b.on.hz = e.airTone; }
+  }
+}
+
+// ---------- bodies ----------
+/** Your own footsteps: soft shoes on what you walk on. */
+export function step(ground: Ground) {
+  if (take(ground === 'grass' ? 'grass' : ground === 'floor' ? 'tile' : 'shoes', { gain: ground === 'grass' ? 0.15 : 0.22, rate: ground === 'grass' ? 1.12 : 1 })) return;
   const o = ready(0.05); if (!o) return;
   if (ground === 'grass') hiss(o, o.t, 'lowpass', rnd(900, 1300), 0.7, 0.07, 0.004, 0.07);
   else if (ground === 'floor') { hiss(o, o.t, 'bandpass', rnd(2200, 2800), 2, 0.06, 0.002, 0.04); tone(o, o.t, rnd(160, 200), 'sine', 0.04, 0.002, 0.04); }
   else { hiss(o, o.t, 'bandpass', rnd(1100, 1600), 1.2, 0.07, 0.002, 0.05); tone(o, o.t, rnd(90, 120), 'sine', 0.05, 0.002, 0.05); }
 }
-
-/** Simlish: a voice babbling a few vowel syllables (source + two formant filters). */
-const VOWELS = [[730, 1090], [530, 1840], [270, 2290], [570, 840], [300, 870]];
-export function voice(pitch: number, syllables: number, mood: 'happy' | 'flat' | 'grumpy' = 'flat') {
-  const o = ready(0.12); if (!o) return;
-  const { c, out } = o;
-  let t = o.t;
-  for (let i = 0; i < syllables; i++) {
-    const len = rnd(0.07, 0.13), [f1, f2] = VOWELS[Math.floor(Math.random() * VOWELS.length)];
-    const src = c.createOscillator(); src.type = 'sawtooth';
-    const p = pitch * (mood === 'happy' ? 1 + i * 0.03 : mood === 'grumpy' ? 1 - i * 0.03 : 1) * rnd(0.94, 1.08);
-    src.frequency.setValueAtTime(p, t); src.frequency.linearRampToValueAtTime(p * (i === syllables - 1 && mood === 'happy' ? 1.25 : 0.92), t + len);
-    const g = c.createGain(); env(g, t, 0.012, 0.11, len);
-    for (const [f, q, v] of [[f1, 6, 1], [f2, 9, 0.6]] as const) { const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; const vg = c.createGain(); vg.gain.value = v; src.connect(bp).connect(vg).connect(g); }
-    g.connect(out); src.start(t); src.stop(t + len + 0.05);
-    t += len + rnd(0.015, 0.05);
+/** Somebody else's footstep. Boots are a hunter's: heavy, with the gear on their belt; everybody else wears soft shoes. */
+export function footfall(p: { boots: boolean; run: boolean; ground: Ground; place: Place }) {
+  const { boots, run, ground, place } = p;
+  if (!boots) { take(ground === 'grass' ? 'grass' : ground === 'floor' ? 'tile' : 'shoes', { place, gain: (ground === 'grass' ? 0.2 : 0.3) * (run ? 1.4 : 1), rate: 1.06 }); return; }
+  if (take(ground === 'grass' ? 'grass' : 'boots', { place, gain: (ground === 'grass' ? 0.36 : 0.44) * (run ? 1.35 : 1), rate: run ? 0.98 : 0.9 })) {
+    if (Math.random() < (run ? 0.8 : 0.4)) take('keys', { place, gain: run ? 0.2 : 0.11, at: 0.03 });
+    return;
   }
+  // No recordings (yet): a low thump from the right side.
+  if (!ctx || !soundOn || ctx.state !== 'running') return;
+  const o = { c: ctx, out: placed(ctx, place, 1), t: ctx.currentTime };
+  hiss(o, o.t, 'bandpass', rnd(700, 1000), 1.1, 0.2, 0.002, 0.06); tone(o, o.t, rnd(75, 95), 'sine', 0.3, 0.002, 0.08);
 }
+/** Your own breath, in or out. `v`: how hard. */
+export function breath(way: 'in' | 'out', v = 1) { take(way === 'in' ? 'breathIn' : 'breathOut', { gain: 0.16 * v, rate: 0.82 + 0.16 * v, wet: 0 }); }
+/** The dumpster's lid, from inside or beside it. `crack`: only lifted to look. */
+export function lid(way: 'up' | 'down', crack = false) {
+  const g = crack ? 0.16 : 0.42;
+  if (!take(way === 'up' ? 'lidUp' : 'lidDown', { gain: g, rate: crack ? 1.15 : 1, wet: 0.1 })) { sfx('lid', 0.2); return; }
+  if (!crack) take('cloth', { gain: 0.3, at: way === 'up' ? 0.25 : 0 });
+}
+
+// ---------- voices (babble.ts) ----------
+export type Say = { text: string; who: Persona; mood: Mood; /** Where they stand; none: next to you. */ place?: Place | null; /** Through a radio's little speaker, with its click. `mumbled`: only that somebody talks. */ radio?: boolean; mumbled?: boolean };
+/** At most this many talk at once. */
+const TALKERS = 3;
+let talking: number[] = [];
+/** Somebody says something, in the city's own language. Returns how long it takes (seconds; 0 when nothing was said). */
+export function speak(q: Say): number {
+  if (!ctx || !soundOn || ctx.state !== 'running') return 0;
+  const c = ctx, now = c.currentTime, tr = tracks(plan(q.text, q.who, q.mood), q.who);
+  talking = talking.filter((t) => t > now);
+  if (!tr.secs || talking.length >= TALKERS) return 0;
+  const g = VOICE_VOL * (q.mumbled ? 0.5 : 1);
+  let out = q.place ? placed(c, q.place, g, 0.3) : own(c, g, 0.12), at = now + 0.02;
+  if (q.radio || q.mumbled) {
+    const hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), up = c.createGain();
+    hp.type = 'highpass'; hp.frequency.value = q.mumbled ? 160 : 520; lp.type = 'lowpass'; lp.frequency.value = q.mumbled ? 620 : 2700; lp.Q.value = q.mumbled ? 0.5 : 1.4; up.gain.value = q.mumbled ? 1.4 : 2;
+    hp.connect(lp).connect(up).connect(out); out = hp;
+    if (q.radio) { take('radio', { place: q.place, gain: 0.2 }); take('radio', { place: q.place, gain: 0.14, at: 0.2 + tr.secs, rate: 1.15 }); at += 0.18; }
+  }
+  utter(c, out, at, tr, q.who, noise(c));
+  talking.push(at + tr.secs);
+  return at - now + tr.secs;
+}
+const VOICE_VOL = 0.68;
 
 // ---------- adaptive soundtrack (decision 89) ----------
 /**
@@ -460,7 +643,7 @@ function ensureLayers(c: AudioContext) {
   const L: Record<string, GainNode> = {};
   for (const k of Object.keys(MIX.off)) {
     const g = c.createGain(); g.gain.value = 0; g.connect(musicBus);
-    const s = c.createGain(); s.gain.value = k === 'pad' || k === 'bell' ? 0.6 : 0.2; g.connect(s).connect(verbIn);
+    const s = c.createGain(); s.gain.value = k === 'pad' || k === 'bell' ? 0.6 : 0.2; g.connect(s).connect(musicWet);
     L[k] = g;
   }
   layers = L;
@@ -474,7 +657,7 @@ export function music(next: MusicState, wanted = 0) {
   const fade = next === 'chase' ? 0.15 : state === 'chase' ? 2.5 : 1.4;
   for (const [k, v] of Object.entries(MIX[next])) L[k].gain.setTargetAtTime(v, c.currentTime, fade / 3);
   // Hidden (a dumpster, indoors) and asleep: the score is muffled.
-  musicTone.frequency.setTargetAtTime(next === 'hidden' || next === 'sleep' ? 700 : 18000, c.currentTime, 0.4);
+  for (const f of [musicTone, musicWetTone]) f.frequency.setTargetAtTime(next === 'hidden' || next === 'sleep' ? 700 : 18000, c.currentTime, 0.4);
   state = next;
   keepTime();
   if (next === 'off' && timer) setTimeout(() => { if (state === 'off' && timer) { clearInterval(timer); timer = 0; } }, 3000);
