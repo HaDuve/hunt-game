@@ -24,6 +24,8 @@ import { num, t } from '../../../src/survival/i18n';
 
 /** Common, rare, epic, legendary: the game's ink, cyan, magenta and amber. */
 export const RARITY_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
+/** The same as words, light enough to read at label size. */
+export const RARITY_INK = [T.ink2, T.cyan, T.magentaSoft, T.amber] as const;
 export const POP_TONE: Record<Pop['tone'], string> = { xp: T.ink, good: T.mint, gold: T.amber, rare: T.cyan, epic: T.magenta, need: T.cyan, bad: T.danger };
 
 /** Numbers that float up from where they were earned. Never takes a touch. Words stand in the lane (Effects.tsx). */
@@ -231,7 +233,7 @@ type Card = { key: SkillKey; rarity: Rarity; text: string; held: boolean; lit: n
 /** What the chosen implant does, always in the same place under the three (overlay audit, 3), and the button that installs
  *  it. Its height never changes, so nothing jumps while you compare. */
 function PickStrip({ c, quiet, onInstall }: { c: Card | null; quiet: boolean; onInstall: () => void }) {
-  const k = c && SKILLS[c.key], tone = c ? RARITY_TONE[c.rarity] : T.muted, tag = k && TAGS[k.tag];
+  const k = c && SKILLS[c.key], tag = k && TAGS[k.tag];
   const label = k ? t('Install {0}', k.name) : t('Install');
   const tier = c ? setTier(c.lit) : 0, completes = !!c && !c.held && setTier(c.lit - 1) < tier;
   const rank = !c ? '' : isUnique(c.key) ? t('One of a kind') : c.rank.to >= c.rank.max ? t('Max rank') : t('Rank {0} of {1}', ROMAN[c.rank.to], ROMAN[c.rank.max]);
@@ -241,7 +243,7 @@ function PickStrip({ c, quiet, onInstall }: { c: Card | null; quiet: boolean; on
         {c && k && tag ? <>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: u(8) }}>
             <Text numberOfLines={1} style={word('lg', '800', { color: T.ink, flexShrink: 1 })}>{k.name}</Text>
-            <Text numberOfLines={1} style={font('sm', '700', { color: tone })}>{RARITY[c.rarity].name}</Text>
+            <Text numberOfLines={1} style={font('sm', '700', { color: RARITY_INK[c.rarity] })}>{RARITY[c.rarity].name}</Text>
           </View>
           <Text numberOfLines={2} style={font('md', '600', { color: T.ink, lineHeight: u(18) })}>{c.text}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}>

@@ -4,7 +4,7 @@ import type { Paint, V3 } from './clay';
 import type { Cast } from './crew';
 import { lay } from './crew';
 import type { Fit } from './fit';
-import { B, glow, legs, top, trim } from './people';
+import { ARM, B, glow, legs, top, trim } from './people';
 import { PAL } from './look';
 import type { Sculpt } from './sculpt';
 import { aerial, both, gasmask, goggles, inky, rubber, steel } from './wear';
@@ -28,8 +28,8 @@ const hoses = (k: Sculpt) => both((s) => { const P: V3[] = [[s * 0.088, -0.09, -
 /** The Warden. `masked`: with the filter mask and the hats; without, everything from the neck down (an officer's portrait, bust.ts). */
 function hunter(k: Sculpt, f: Fit, masked = true) {
   armour(k, f);
-  // A rifle in the right hand, along the forearm's front.
-  k.b = B.foreR; k.toy(() => k.at([0.5, 12.1, 3.05], () => {
+  // A rifle in the right hand, along the forearm's front; on the back while they climb.
+  k.b = ARM; k.toy(() => k.at([0.5, 12.1, 3.05], () => {
     k.box(-2.8, -0.35, -0.36, 2.6, 0.55, 0.36, { ...inky, r: 0.14, under: true }); k.box(-4.6, -0.85, -0.3, -2.7, 0.5, 0.3, { c: '#4c3f68', r: 0.16, hi: 0.35, under: true }); k.tube([[2.5, 0.15, 0], [5.4, 0.15, 0]], 0.2, steel, 8, 0.18, true); k.tube([[4.6, 0.15, 0], [5.5, 0.15, 0]], 0.3, inky, 8, 0.3, true); k.box(-0.8, 0.5, -0.2, 1.3, 0.95, 0.2, { ...inky, r: 0.1 }); k.box(1.28, 0.58, -0.13, 1.42, 0.86, 0.13, glow()); k.box(0.5, -1.7, -0.24, 1.2, -0.3, 0.24, { c: '#33284a', r: 0.12, under: true }); k.box(-2.2, 0.02, 0.33, 2.0, 0.17, 0.42, glow());
   }, [0, 0.1, -0.5]));
   if (masked) {
@@ -48,7 +48,7 @@ function hunter(k: Sculpt, f: Fit, masked = true) {
 /** The Marshal: white plates, a grey crop, a red-lit mask, and the lance. */
 function marshal(k: Sculpt, f: Fit) {
   armour(k, f); cape(k, true);
-  k.b = B.foreR; k.toy(() => k.at([1.0, 12.2, 3.1], () => {
+  k.b = ARM; k.toy(() => k.at([1.0, 12.2, 3.1], () => {
     k.tube([[0, -9.6, 0], [0, 12.4, 0]], 0.24, inky, 8); k.lathe(0, 0, [[0.3, -10.4], [0.4, -10.2], [0.4, -8.8], [0.26, -8.6]], plateOf(), 10); k.lathe(0, 0, [[0.3, 9.8], [0.52, 10.0], [0.52, 12.0], [0.3, 12.3]], plateOf(), 12); k.lathe(0, 0, [[0.54, 10.6], [0.58, 10.7], [0.58, 10.95], [0.54, 11.05]], trim({ gloss: 0.6 }), 12); for (let i = 0; i < 5; i++) k.lathe(0, 0, [[0.26, -1.2 + i * 0.5], [0.33, -1.1 + i * 0.5], [0.26, -0.95 + i * 0.5]], rubber, 8);
     for (const s of [-1, 1]) k.bend([[0, 12.0, s * 0.3], [0, 12.9, s * 0.95], [0, 14.4, s * 0.95], [0, 15.4, s * 0.35]], 0.19, steel, 8, 6, 0.06); k.tube([[0, 12.2, 0], [0, 14.6, 0]], 0.1, inky, 5); for (const y of [12.9, 13.4, 13.9]) k.tube([[0, y, -0.6], [0, y, 0.6]], 0.09, glow(), 5); k.ball(0, 14.8, 0, 0.2, 0.26, 0.2, glow(), 8, 6);
   }, [0, 0, 0.12]));

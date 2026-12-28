@@ -1,4 +1,4 @@
-// The city's two far edges stay up (decision 309): the camera looks from the south, so the north and west rows of houses
+// The city's two far edges stay up (decision 310): the camera looks from the south, so the north and west rows of houses
 // never stand before anything in the city. The two near edges still make room.
 import { describe, expect, it } from 'vitest';
 import { CITY, EDGE, GATES, type Side } from './city';

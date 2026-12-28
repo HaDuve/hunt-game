@@ -349,6 +349,18 @@ describe('the title, save slots and finale render in neon noir (#62)', () => {
     expect(chy.slice(0, chy.indexOf('copies out'))).toContain(`&quot;backgroundColor&quot;:&quot;${T.danger}&quot;`);
     expect(t).toContain('Breaking');
   });
+  it('the finale in German counts in German (decision 308)', async () => {
+    const { Finale } = await import('../src/ui/Campaign');
+    g.meta.crew = crew(3); g.toFinale(); g.setLanguage('de');
+    const t = text(render(h(Finale, { insets })));
+    g.setLanguage('en');
+    for (const w of ['Runs', 'Fluchten', 'Viertel', 'Kontakte']) expect(t).toContain(w);
+    expect(t).not.toMatch(/escapes|districts|contacts/i);
+  });
+  it('a button that is too narrow for its words breaks the line, it never cuts them (decision 308)', async () => {
+    const { Btn } = await import('../src/ui/kit');
+    expect(render(h(Btn, { label: 'Gesichtsunschärfe-Netz einbauen', onPress: () => {} }))).toContain('data-numberoflines="2"');
+  });
   it('the finale with two copies out says so and draws two city screens', async () => {
     const { Finale } = await import('../src/ui/Campaign');
     g.meta.crew = crew(2);

@@ -164,7 +164,7 @@ export function guide(): Guide {
       {
         id: 'roofs', icon: 'ladder', title: t('Roofs'), gist: t('Good for getting away, bad for staying.'),
         facts: [
-          t('Ladders lead up. Hunters climb them too, but slower than you.'),
+          t('Ladders lead up. The taller the house, the longer the climb. Hunters climb too, but slower than you.'),
           t('Cables take you down to another roof or to the street.'),
           t('You look odd up there in any outfit.'),
           t('After about {0} hours a drone may come. Get off the roof before it locks on to you.', hours(DRONE.warn)),

@@ -10,6 +10,8 @@ export const B = { hips: 0, chest: 1, head: 2, armL: 3, armR: 4, foreL: 5, foreR
 export const BONES = 21;
 /** What a hand can hold besides the cup. Hunters never hold any of it, so it rides on the bones their hats use. */
 export const ITEM = { phone: B.hatA, book: B.hatB, bag: B.hatC, camera: B.hatD, broom: B.broom } as const;
+/** A hunter's rifle or lance: with the right forearm, or across the back while they climb (actors.ts `wear`). */
+export const ARM = B.broom;
 /** Palette slots: one colour each per person. */
 export const SLOT = { skin: 1, hair: 2, top: 3, legs: 4, trim: 5, glow: 6, boots: 7, rim: 8 } as const;
 export const SLOTS = 9;

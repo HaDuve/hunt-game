@@ -3,7 +3,7 @@
 // call however many are in view, and posing one actor is ~15 matrices of arithmetic on the CPU (no canvas, no sprite upload).
 import * as THREE from 'three';
 import { Clay, withDetail } from './clay';
-import { B, BONES, ITEM, JOINT, REACH, SLOT, SLOTS } from './people';
+import { ARM, B, BONES, ITEM, JOINT, REACH, SLOT, SLOTS } from './people';
 import { COMIC } from './comic';
 import { AT_WORK, CAST, FOLKS, build, castOf, cut, type Folk } from './casting';
 import type { Dye } from './crew';
@@ -24,9 +24,11 @@ import { SCALE } from '../world';
 import type { Anim, Look } from '../figure';
 import type { Appearance } from '../meta';
 import type { Perch } from '../seat';
+import { climbPose, climbing, type OnLadder } from '../climb';
+import { RUNG } from '../ladder';
 
 /** One person this frame, as render.ts places them (the same options the 2D figure takes). */
-export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; /** Stays solid in front of where you stand (only you do otherwise). */ solid?: boolean; lying?: boolean; /** Sitting or lying on something (seat.ts): `x`, `y` are where the hips go. */ perch?: Perch; /** Tucked in: only the head shows, the blanket (`Extras.blanket`) stands for the rest. */ abed?: boolean; /** Lying: which way the body points. */ yaw?: number; pose?: Float32Array | null; rim?: number;
+export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; /** Stays solid in front of where you stand (only you do otherwise). */ solid?: boolean; lying?: boolean; /** Sitting or lying on something (seat.ts): `x`, `y` are where the hips go. */ climb?: OnLadder | null; perch?: Perch; /** Tucked in: only the head shows, the blanket (`Extras.blanket`) stands for the rest. */ abed?: boolean; /** Lying: which way the body points. */ yaw?: number; pose?: Float32Array | null; rim?: number;
   /** A projection of them in this colour, not the person: scan lines, no shadow (the decoy, the ping's suspect, tapped radios). `x`: shows through walls. */ holo?: { c: string; x?: boolean };
   /** A lit contour in this colour: whatever the action button would talk to, or who counts as your crowd. */ pick?: { c: string; k: number } } };
 /** One vehicle: centre and heading in cells, its paint, how solid it is and its lamps. A bike's rider brings a coat and a skin tone. */
@@ -85,7 +87,10 @@ const PALM = [-0.43, 11.1, 2.75] as const;
 /** Which model stands in for what a pose holds. A shirt goes over the head and a hand at the chin holds nothing. */
 const HOLDS: Partial<Record<Prop, 'cup' | keyof typeof ITEM>> = { [Prop.Cup]: 'cup', [Prop.Bottle]: 'cup', [Prop.Bowl]: 'cup', [Prop.Phone]: 'phone', [Prop.Handset]: 'phone', [Prop.Chip]: 'phone', [Prop.Book]: 'book', [Prop.Paper]: 'book', [Prop.Food]: 'bag', [Prop.Crumbs]: 'bag', [Prop.Camera]: 'camera', [Prop.Broom]: 'broom' };
 const ITEMS = Object.keys(ITEM) as (keyof typeof ITEM)[];
+/** The bones of a body, which climbing moves. */
+const LIMBS = [B.hips, B.chest, B.head, B.armL, B.armR, B.foreL, B.foreR, B.legL, B.legR, B.shinL, B.shinR, B.footL, B.footR] as const;
 const ease = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+const part = (x: number, a: number, b: number) => ease((x - a) / (b - a));
 /** The gesture for this moment: each person changes theirs every nine seconds or so, eased in and out. */
 export function gesture(seed: number, now: number) {
   const t = now / 9000 + seed * 31, i = Math.floor(t), f = t - i, g = Math.floor((Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453 % 1 + 1) * GESTURE.length) % GESTURE.length;
@@ -141,6 +146,8 @@ export class Actors {
   /** Soft discs on the ground: red light at each hunter's feet, plum shade under each van (negative strength). x, y, z, strength; cos, sin, half length, half width. */
   private pool: THREE.Mesh; private pools = new THREE.InstancedBufferAttribute(new Float32Array(48 * 4), 4); private dims = new THREE.InstancedBufferAttribute(new Float32Array(48 * 4), 4);
   private M = Array.from({ length: BONES }, () => new THREE.Matrix4()); private root = new THREE.Matrix4(); private t = new THREE.Matrix4(); private c = new THREE.Color();
+  /** For `climb`: what holds what, the pose it takes over from, the chest in body units, and room to reckon in. */
+  private C = climbing(); private old = LIMBS.map(() => new THREE.Matrix4()); private b = new THREE.Matrix4(); private v = Array.from({ length: 9 }, () => new THREE.Vector3());
   /** How free the right hand is, 0..1, as last posed. */
   private busy = 1;
   private J = { jx: 0, jy: 0, x: 0, y: 0, a1: 0, a2: 0 };
@@ -296,7 +303,7 @@ export class Actors {
       this.write(row, BONES); this.dress(row, p, k);
       if (p.o.pick) { this.pick(m); m.prows!.setX(m.picked++, row); }
       const holo = p.o.holo;
-      if (HUNT(k) && !holo && !more.plain) { if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } }
+      if (HUNT(k) && !holo && !more.plain && !p.o.climb) { if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } }
       const seen = holo ? !!holo.x && HUNT(k) : HUNT(k) || !!p.o.me; put(m, seen);
       if (own && head && body && row < ROWS) { this.write(row, BONES); this.dress(row, p, own); put(head, seen); }
     }
@@ -494,6 +501,54 @@ export class Actors {
     else if (tool === 'broom') this.M[ITEM.broom].copy(chest).multiply(this.t.makeTranslation(A.bx, A.by, 0.3)).multiply(this.t.makeRotationZ(Math.atan2(A.bx - 4.2 - 0.5 * (P![FX] - 3.4) / 1.3, 18.4 - A.by)));
     if (tool && tool !== 'cup') this.M[ITEM[tool]].multiply(this.t.makeScale(shown, shown, shown));
     const g = P ? (tool === 'cup' ? shown : 0) : idle && GESTURE[idle.g].sip ? idle.k : 0; this.M[B.held].multiply(this.t.makeScale(g, g, g)); this.busy = (1 - g) * (1 - wu * (P && P[PROP] ? 1 : 0)) * (1 - lie);
+    if (o.climb) this.climb(p, o.climb, m.yaw, u, h);
+  }
+
+  /** On a ladder: arms and legs go to the rungs climb.ts says, whatever the walk or a pose had them do. Blends in as they take hold
+   *  and out again on the roof. */
+  private climb(p: Person, on: OnLadder, yaw: number, u: number, h: number) {
+    const z0 = (p.z ?? 0) * SH, C = climbPose(on, z0, this.C); if (C.k <= 0) return;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), was = LIMBS.map((b, i) => this.old[i].copy(this.M[b])), k = C.k, t = this.t, v = this.v;
+    /** A hold on the ladder, in figure units of the body (x forward, y up, z right). */
+    const local = (q: { a: number; y: number; o: number }, dy: number, to: THREE.Vector3) => { const x = on.x - on.dx * q.o - on.dy * q.a - p.x, y = on.y - on.dy * q.o + on.dx * q.a - p.y; return to.set((x * cy + y * sy) / u, (q.y + dy - z0) / h, (-x * sy + y * cy) / u); };
+    // The body goes up in pushes, its weight over the foot that pushes, and turns a little into every reach.
+    const s = C.reach, grip = Math.min(part(on.on, 0.3, 1), 1 - part(on.over, 0.5, 1)), hipY = JOINT.hipY + (C.heave * RUNG.gap) / h - 2.6 * C.crouch, hipZ = -0.45 * s, lean = -0.07 * grip - 0.5 * C.crouch;
+    this.M[B.hips].copy(this.root).multiply(t.makeTranslation(0, hipY, hipZ)).multiply(t.makeRotationY(-0.07 * s)).multiply(t.makeRotationX(0.06 * s)).multiply(t.makeRotationZ(lean * 0.35)).multiply(t.makeTranslation(0, -JOINT.hipY, 0));
+    const body = this.b.makeTranslation(0, hipY, hipZ).multiply(t.makeRotationZ(lean)).multiply(t.makeRotationY(0.13 * s)).multiply(t.makeRotationX(-0.08 * s)).multiply(t.makeTranslation(0, -JOINT.hipY, 0));
+    this.M[B.chest].copy(this.root).multiply(body);
+    // Eyes on the next rung: up on the way up, down past the shoulder on the way down.
+    this.M[B.head].copy(this.M[B.chest]).multiply(t.makeTranslation(0, JOINT.neckY, 0)).multiply(t.makeRotationY((on.up ? -0.1 : -0.55) * grip - 0.1 * s)).multiply(t.makeRotationZ((on.up ? 0.26 : -0.34) * grip - lean * 0.6)).multiply(t.makeTranslation(0, -JOINT.neckY, 0));
+    for (const i of [0, 1] as const) {
+      const side = i ? 1 : -1, f = C.feet[i], a = C.hands[i], l1 = JOINT.hipY - JOINT.kneeY, l2 = JOINT.kneeY - JOINT.ankleY;
+      // A foot stands on the ball, so the ankle is behind the rung; standing free it is under the hip.
+      const flat = part(f.hold.y < 0.02 || f.hold.o < -0.04 ? 1 : 0, 0, 1), to = local(f.hold, 0, v[0]); to.x -= 1.5 * (1 - flat); to.y += JOINT.ankleY;
+      to.lerp(v[1].set(side * 0.35, JOINT.ankleY, side * JOINT.legZ), f.free); to.y += f.lift / h;
+      const hip = v[1].set(0, hipY, hipZ + side * JOINT.legZ);
+      // Knees go out to the sides, clear of the rungs.
+      this.bend(i ? B.legR : B.legL, i ? B.shinR : B.shinL, hip, to, l1, l2, v[2].set(1, 0.25, side * 0.62 * (1 - f.free)), 1, JOINT.hipY, JOINT.kneeY, side * JOINT.legZ);
+      const air = Math.sin(Math.PI * f.hold.air) * (1 - f.free);
+      this.M[i ? B.footR : B.footL].copy(this.root).multiply(t.makeTranslation(to.x, to.y, to.z)).multiply(t.makeRotationY(-side * 0.16)).multiply(t.makeRotationZ(0.12 * (1 - flat) * (1 - f.free) - 0.5 * air)).multiply(t.makeTranslation(0, -JOINT.ankleY, -side * JOINT.legZ));
+      // The palm, not the wrist, is what goes to the rung.
+      const palm = 1.5 * (1 - a.free), hand = local(a.hold, 0, v[0]).lerp(v[1].set(0.5, JOINT.handY + 0.1, side * (JOINT.shZ + 0.5)), a.free), sh = v[1].set(0, JOINT.shY, side * JOINT.shZ).applyMatrix4(body);
+      this.bend(i ? B.armR : B.armL, i ? B.foreR : B.foreL, sh, hand, JOINT.shY - JOINT.elbowY, JOINT.elbowY - JOINT.handY + palm, v[2].set(-0.5, -1, side * 0.55), -1, JOINT.shY, JOINT.elbowY, side * JOINT.shZ);
+    }
+    if (k < 1) LIMBS.forEach((b, i) => { const e = this.M[b].elements, w = was[i].elements; for (let j = 0; j < 16; j++) e[j] = w[j] + (e[j] - w[j]) * k; });
+    // Nothing in the hands.
+    for (const b of [B.held, B.charm, ...ITEMS.map((n) => ITEM[n])]) this.M[b].multiply(t.makeScale(1 - k, 1 - k, 1 - k));
+    this.busy *= 1 - k;
+  }
+  /** Two bones from `from` to `to` (body units) with the joint between them out towards `pole`. `front`: which side of the limb faces
+   *  that way, 1 a knee, -1 an elbow. `y1`, `y2`, `z`: where the two joints are in the rest pose. */
+  private bend(up: number, low: number, from: THREE.Vector3, to: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3, front: number, y1: number, y2: number, z: number) {
+    const [, , , d, mid, out] = this.v, max = (l1 + l2) * 0.998; d.subVectors(to, from); let n = d.length(); if (n > max) { to.copy(from).addScaledVector(d, max / n); n = max; } d.normalize();
+    out.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
+    const x = (l1 * l1 + n * n - l2 * l2) / (2 * n); mid.copy(from).addScaledVector(d, x).addScaledVector(out, Math.sqrt(Math.max(0, l1 * l1 - x * x)));
+    this.bone(up, from, mid, out, front, y1, z); this.bone(low, mid, to, out, front, y2, z);
+  }
+  /** The bone whose rest joint is at (0, `y`, `z`) with its limb straight down, from `a` towards `b`, its front turned to `out`. */
+  private bone(i: number, a: THREE.Vector3, b: THREE.Vector3, out: THREE.Vector3, front: number, y: number, z: number) {
+    const X = this.v[6], Y = this.v[7].subVectors(a, b).normalize(), Z = this.v[8]; X.copy(out).multiplyScalar(front).addScaledVector(Y, -front * out.dot(Y)).normalize(); Z.crossVectors(X, Y);
+    this.M[i].copy(this.root).multiply(this.t.makeBasis(X, Y, Z).setPosition(a)).multiply(this.t.makeTranslation(0, -y, -z));
   }
 
   /** What comes and goes: a hunter kit's extras, and whatever the right hand holds. */
@@ -501,6 +556,14 @@ export class Actors {
     const kit = p.look === 'hunter' ? KIT[HUNTER_KITS[hunterKitOf(p.o.app)].key] : null, has = (b: string) => !!kit && (k === 'marshal' ? b === 'hatA' || b === 'prop' : kit.includes(b));
     if (kit) for (const h of ['hatA', 'hatB', 'hatC', 'hatD'] as const) { if (has(h)) this.M[B[h]].copy(this.M[B.head]); else this.M[B[h]].makeScale(0, 0, 0); }
     const m = this.M[B.prop];
+    if (kit) {
+      const gun = this.M[ARM].copy(this.M[B.foreR]), k1 = p.o.climb ? this.C.k : 0;
+      if (k1 > 0) {
+        // Both hands are on the ladder: it hangs across the back, over the power pack.
+        const back = this.b.copy(this.M[B.chest]).multiply(this.t.makeTranslation(-4.6, 16.2, 0)).multiply(this.t.makeRotationX(0.55)); if (k !== 'marshal') back.multiply(this.t.makeRotationZ(Math.PI / 2 + 0.5));
+        const e = gun.elements, w = back.multiply(this.t.makeTranslation(-0.5, -12.1, -3.05)).elements; for (let j = 0; j < 16; j++) e[j] += (w[j] - e[j]) * k1;
+      }
+    }
     if (kit) { if (has('charm')) this.M[B.charm].copy(this.M[B.chest]); if (has('prop')) m.copy(this.M[B.chest]); else m.makeScale(0, 0, 0); return; }
     // A cane or a tool goes where the right hand is: a cane stays upright, a tool turns with the arm. A cup, or a pose that needs the hand, takes its place.
     m.copy(this.M[B.foreR]).multiply(this.t.makeTranslation(0.3, JOINT.handY, (scan(CAST[k].who)?.palm ?? PALM)[2] + 0.2)); if (k === 'nobleF' || k === 'nobleM') { const e = m.elements, r = this.root.elements; for (let i = 0; i < 12; i++) if (i % 4 < 3) e[i] = r[i]; }
