@@ -10,7 +10,7 @@ export const DAY_GRADE = { temperature: -0.014, lift: [0, 0.008, 0.02], gain: [0
 export const PREV_DAY_LIGHT = { overcast: 0, skyScale: 1, personShadow: 0.42 } as const;
 /** Day light now: a permanent grey overcast baseline (rain adds to it), a dimmer sky fill so the sun's shadows contrast
  *  more (harder shadows), and darker people shadows. */
-export const DAY_LIGHT = { overcast: 0.3, skyScale: 0.86, personShadow: 0.5 } as const;
+export const DAY_LIGHT = { overcast: 0.3, skyScale: 0.86, personShadow: 0.65 } as const;
 
 /** How warm a grade end is: red gain minus blue gain, plus the white-balance temperature. Lower = cooler. */
 export const warmth = (g: { temperature: number; gain: readonly number[] }) => g.gain[0] - g.gain[2] + 4 * g.temperature;
