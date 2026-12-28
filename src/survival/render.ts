@@ -1257,20 +1257,6 @@ function badge(ctx: CanvasRenderingContext2D, x: number, y: number, text: string
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   drawGlyph(ctx, text, x, y + r * 0.05, r * 1.35, '#000000', Math.max(1, r * 0.14));
 }
-function plumbob(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string, now: number) {
-  const bobY = y + Math.sin(now / 400) * size * 0.25;
-  const spin = Math.cos(now / 700);
-  ctx.save();
-  ctx.translate(x, bobY);
-  ctx.shadowColor = color; ctx.shadowBlur = 10;
-  const w = size * 0.55 * Math.max(0.25, Math.abs(spin));
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.moveTo(0, -size); ctx.lineTo(w, -size * 0.15); ctx.lineTo(0, size * 0.5); ctx.lineTo(-w, -size * 0.15); ctx.closePath(); ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.beginPath(); ctx.moveTo(0, -size); ctx.lineTo(w * (spin > 0 ? 1 : -1), -size * 0.15); ctx.lineTo(0, -size * 0.15); ctx.closePath(); ctx.fill();
-  ctx.restore();
-}
 /** The way out's own colour, on the street, the map and the console. */
 export const DOOR_COL = '#3ddc84';
 const tint = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a.toFixed(3)})`; };
@@ -1931,8 +1917,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (!s.travel) for (const q of pings) {
     const p = toScreen(v, q.c.x, q.c.y), alpha = Math.min(0.97, 0.35 + q.fade);
     if (L) people.push({ x: q.c.x, y: q.c.y, look: 'hacker', a: PING_POSE, seed: 0.31, o: { big: true, alpha, hood: q.who ? rivalColour(q.who) : RS.runnerHood, holo: { c: PAL.ping } } });
-    // Right where you stand, the pin goes above your own marker instead of over it.
-    const at = tileToCell(r.pos), y = p.y - (Math.hypot(at.x - q.c.x, at.y - q.c.y) < 0.6 ? 62 : 38) * scale;
+    const y = p.y - 38 * scale;
     overlays.push(() => {
       if (!L) pingGhost(ctx, v, p, q.fade, now);
       ctx.save(); ctx.globalAlpha *= alpha;
@@ -2210,7 +2195,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const clip = playing(RPS);
     // The title shows you in your hood whatever you wore last (titleScene.figure): the hooded hacker look, only while the scene is up.
     const rlook: Look = v.scene?.figure === 'you-hooded' ? 'hacker' : r.look;
-    // In a dumpster (decision 173) you are drawn in it: your marker over it, and your head over the edge you peek over.
+    // In a dumpster (decision 173) you are drawn in it: your ring round it, and your head over the edge you peek over.
     const inBin = !filmed && r.hiding && r.bin && clip !== 'hideIn' ? r.bin : null;
     const peekK = inBin ? ease(0, RS.peekA.k) : 0, pe = inBin ? binEdge(inBin, RS.peekA.side) : null;
     const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : sat ?? tileToCell(a);
@@ -2238,10 +2223,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const breath = Math.min(1, (r.breath ?? breathMax(s)) / breathMax(s)), gauge = inChase(s) || sprinting(s) || breath < 1;
         if (!hidden) {
           // In a booth its floor is under you, not the pavement.
-          if (v.scene || v.over || steps || (seat?.seat?.bin && sat) || (me.climb && me.climb.over < 0.7 && me.h > 0)) { /* no ring under you on the title, in an ending or on a ladder */ } else if (L) { if (bk < 0.5) { if (gauge) sig.breathRing(L, cc, me.h + sink, breath, !!r.winded, now, !!v.calm); else sig.youDisc(L, cc, me.h + sink, danger, now, !!v.calm); } }
+          if (v.scene || v.over || steps || (seat?.seat?.bin && sat) || (me.climb && me.climb.over < 0.7 && me.h > 0)) { /* no ring under you on the title, in an ending or on a ladder */ } else if (L) { if (bk < 0.5) { if (gauge) sig.breathRing(L, cc, me.h + sink, breath, !!r.winded, danger, now, !!v.calm); else sig.youDisc(L, cc, me.h + sink, danger, now, !!v.calm); } }
           else {
-          // Selection disc under you, coloured like the plumbob but never red; while you run it is your breath, in cyan.
-          const col = gauge ? '46,230,255' : danger === 'safe' ? '61,220,132' : '255,176,46';
+          // Selection disc under you, in the colour of your cover; while you run it is your breath.
+          const col = danger === 'hunted' ? dangerRGB : gauge && danger !== 'dodging' ? '46,230,255' : danger === 'safe' ? '61,220,132' : '255,176,46';
           const pulse = v.calm ? 1 : 1 + Math.sin(now / 350) * 0.06, left = gauge ? (r.winded ? (v.calm || Math.floor(now / 340) % 2 ? 1 : 0) : breath) : 1;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill();
@@ -2249,12 +2234,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           }
           if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps, solid: !!steps, climb: filmed ? undefined : me.climb, yaw: steps ? steps.yaw : me.climb && !filmed ? Math.atan2(me.climb.dy, me.climb.dx) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
-        // Feet to marker, as the canvas has it: 33 units over you, 20 lying down, over the rim in a dumpster.
-        // Indoors the ring under you is enough (indoor audit): the arrow would be the first thing you see in every room.
-        if (L && !s.stay && !v.scene && !v.over && !steps && !(inside && !me.h)) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep && r.sleep.until === undefined ? 0.36 + (sat?.perch?.h ?? 0) : inBin ? 0.56 + 0.1 * peekK : 0.72), danger, now, !!v.calm);
+        // Nothing floats over your head: the ring is the only mark on you. In a dumpster it goes round the dumpster.
+        if (inBin && !s.stay && !v.scene && !v.over) {
+          const bc = cellOf(inBin), b = { x: bc.x + 0.5, y: bc.y + 0.5 };
+          if (L) sig.binDisc(L, b, me.h, danger, now, !!v.calm);
+          else overlays.push(() => { const q = toScreen(v, b.x, b.y); ctx.strokeStyle = danger === 'hunted' ? NEON.danger : danger === 'safe' ? '#3ddc84' : '#ffb02e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(q.x, q.y, 27 * scale, 13.5 * scale, 0, 0, 7); ctx.stroke(); });
+        }
         overlays.push(() => {
-          // X-ray outline so you never lose yourself behind buildings.
-          if (!s.stay && !L) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, danger === 'hunted' ? NEON.danger : danger === 'safe' ? '#3ddc84' : '#ffb02e', now);
           if (pillow) snore(ctx, toScreen(v, pillow.x + 0.16, pillow.y), v.tw * 0.05, scale, now, !!v.calm);
           else if (r.sleep && !s.stay && !filmed && dollhouse()) float.snooze(ctx, p.x + 8 * scale, p.y - 20 * scale, now, !!v.calm);
           else if (r.sleep && !s.stay) {

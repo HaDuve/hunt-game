@@ -1,4 +1,4 @@
-// What the game tells you about the street, in the dollhouse look: your marker, where you tapped, the way there, the ping, the
+// What the game tells you about the street, in the dollhouse look: your ring, where you tapped, the way there, the ping, the
 // shard cases, the drone, a stun. render.ts calls these in place of its canvas versions; the meaning, place and timing are the same.
 import type { Drone } from '../sim';
 import type { Threat } from '../simCore';
@@ -15,20 +15,20 @@ const RX = 0.70711, RY = -0.70711;
 /** The gold of everything on your GPS. */
 export const GOLD = '#ffd646';
 
-/** You: a disc under your shoes in the colour of your cover (safe, watched). Never red: that is a hunter's colour, and the marker over your head has it. */
+/** You: a ring under your shoes in the colour of your cover: mint safe, amber watched or out of their sight, red while a hunter
+ *  sees you. Nothing floats over your head, so the ring is the one place that says it. */
 export function youDisc(L: FxList, at: XY, h: number, state: Threat, now: number, calm: boolean) {
-  L.floor('ring', at.x, at.y, h * STOREY, 0.265 + (calm ? 0 : 0.012 * Math.sin(now / 350)), STATE[state === 'hunted' ? 'dodging' : state], 1, 2.3, 0.42);
+  L.floor('ring', at.x, at.y, h * STOREY, 0.265 + (calm ? 0 : 0.012 * Math.sin(now / 350)), STATE[state], 1, 2.3, 0.42);
 }
-/** The same ring as your breath while you run: a cyan arc that empties from the top, and the empty ring blinks once you are winded. */
-export function breathRing(L: FxList, at: XY, h: number, breath: number, winded: boolean, now: number, calm: boolean) {
-  L.floor('gauge', at.x, at.y, h * STOREY, 0.33, NEON.cyan, 1, breath, winded ? (calm ? 0.45 : 0.45 + 0.45 * Math.sin(now / 110)) : 0, -Math.PI * 0.75);
+/** In a dumpster nobody sees you, you neither: the same ring goes round the dumpster, so you still find yourself. */
+export function binDisc(L: FxList, at: XY, h: number, state: Threat, now: number, calm: boolean) {
+  L.floor('ring', at.x, at.y, h * STOREY, 0.62 + (calm ? 0 : 0.015 * Math.sin(now / 350)), STATE[state], 1, 1.6, 0.2);
 }
-/** The marker over your head: red while a hunter has you, amber while they look for you or watch you, mint when it is safe. */
-export function youMarker(L: FxList, at: XY, up: number, state: Threat, now: number, calm: boolean) {
-  const hot = state === 'hunted';
-  // Calm it bobs and swings a little; hunted it hops.
-  const bob = calm ? 0 : hot ? 0.05 * Math.abs(Math.sin(now / 150)) : 0.018 * Math.sin(now / 420);
-  L.toy('marker', at.x, at.y, up + bob, STATE[state], 1, calm ? 0 : 0.5 * Math.sin(now / 900), 1.12);
+/** The colour of your breath: your cover's while hunters are after you, cyan on a sprint with nobody about. */
+export const breathColour = (state: Threat) => (state === 'safe' || state === 'watched' ? NEON.cyan : STATE[state]);
+/** The same ring as your breath while you run: an arc that empties from the top, and the empty ring blinks once you are winded. */
+export function breathRing(L: FxList, at: XY, h: number, breath: number, winded: boolean, state: Threat, now: number, calm: boolean) {
+  L.floor('gauge', at.x, at.y, h * STOREY, 0.33, breathColour(state), 1, breath, winded ? (calm ? 0.45 : 0.45 + 0.45 * Math.sin(now / 110)) : 0, -Math.PI * 0.75);
 }
 /** Code climbing: ones and zeroes in columns `at` (cells), from height `lo` to `hi`. */
 function code(L: FxList, at: readonly XY[], lo: number, hi: number, rows: number, now: number, calm: boolean, col: string, r = 0.034) {
