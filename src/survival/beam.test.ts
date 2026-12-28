@@ -25,6 +25,19 @@ describe('a flashlight beam (chase audit, problem 15)', () => {
     }
     expect(cut).toBeGreaterThan(50);
   });
+  it('from inside a dumpster it stops where your view does (decision 318)', () => {
+    const s = newSim(1), g = grid(s), h = s.hunters[0];
+    h.district = s.d; h.pos = g.nearestWalkable({ x: s.runner.pos.x + 6, y: s.runner.pos.y + 2 }); h.climb = undefined;
+    let longest = 0, cut = 0;
+    for (let a = 0; a < 6.2; a += 0.7) {
+      h.heading = a;
+      const reach = (fan: { x: number; y: number }[]) => Math.max(...fan.map((p) => Math.hypot(p.x - fan[0].x, p.y - fan[0].y)));
+      longest = Math.max(longest, reach(beamFan(s, h)));
+      cut = Math.max(cut, reach(beamFan(s, h, (p) => Math.hypot(p.x - h.pos.x, p.y - h.pos.y) < 4.5)));
+    }
+    expect(longest).toBeGreaterThan(6);
+    expect(cut).toBeLessThan(5.1);
+  });
 });
 
 describe('signs and the corner plates of a wide screen', () => {

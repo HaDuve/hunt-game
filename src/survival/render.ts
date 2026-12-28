@@ -1350,8 +1350,9 @@ function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: numb
   c.globalCompositeOperation = 'source-over';
   ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h);
 }
-/** A flashlight beam as a fan of screen points, cut short where a wall or fence blocks it. */
-export function beamFan(s: SimState, h: Hunter): { x: number; y: number }[] {
+/** A flashlight beam as a fan of screen points, cut short where a wall or fence blocks it, or where `sees` ends (the view
+ *  from inside a dumpster). */
+export function beamFan(s: SimState, h: Hunter, sees?: (p: Pos) => boolean): { x: number; y: number }[] {
   const g = grid(s), f = faceOf(s, h), N = 10, pts: Pos[] = [{ ...h.pos }];
   for (let i = 0; i <= N; i++) {
     const a = f - NIGHT.beam.half + (2 * NIGHT.beam.half * i) / N;
@@ -1360,6 +1361,7 @@ export function beamFan(s: SimState, h: Hunter): { x: number; y: number }[] {
     for (; d < NIGHT.beam.reach; d += 0.25) {
       const tm = { x: Math.floor(h.pos.x + cx * d), y: Math.floor(h.pos.y + cy * d) };
       if (g.blocksSight(tm)) break;
+      if (sees && d % 1 === 0 && !sees({ x: h.pos.x + cx * d, y: h.pos.y + cy * d })) break;
     }
     pts.push({ x: h.pos.x + cx * d, y: h.pos.y + cy * d });
   }
@@ -1440,7 +1442,7 @@ export function peekOpen(s: SimState, now: number) {
   if (!r.hiding) RS.peekA.k = 0;
   return { k: RS.peekA.k, side: RS.peekA.side };
 }
-/** The view from inside a dumpster (decision 173): with the lid down there is none, only footsteps; peeking, a cone
+/** The view from inside a dumpster (decision 173): with the lid down there is none; peeking, a cone
  *  from the middle of the edge you peek over, widening as the lid comes up. */
 function lidView(s: SimState, now: number) {
   const g = grid(s), r = s.runner, bin = r.bin ?? r.pos;
@@ -1497,17 +1499,6 @@ function lidView(s: SimState, now: number) {
     for (let i = 2; i < pts.length - 1; i += 3) { ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke(); }
     ctx.strokeStyle = 'rgba(255,240,200,0.3)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(pts[1].x, pts[1].y); ctx.moveTo(o.x, o.y); ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y); ctx.stroke();
-    }
-    // Footsteps you can only hear: a faint red pulse around the dumpster, toward each hunter within 12 tiles you can't see.
-    const bc = tileToCell(bin), bo = toScreen(v, bc.x, bc.y);
-    for (const h of huntersHere(s)) {
-      const d = Math.hypot(h.pos.x - bin.x, h.pos.y - bin.y);
-      if (d > 12 || has(h.pos)) continue;
-      const hc = tileToCell(h.pos), hp = toScreen(v, hc.x, hc.y);
-      const ang = Math.atan2(hp.y - bo.y, hp.x - bo.x), R = v.tw * 0.9, k = (performance.now() / 700 + h.id * 0.3) % 1;
-      const px = bo.x + Math.cos(ang) * R, py = bo.y + Math.sin(ang) * R * 0.6;
-      ctx.strokeStyle = `rgba(${dangerRGB},${(1 - k) * (1 - d / 14) * 0.9})`; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(px, py, 6 + k * 16, ang - 0.9, ang + 0.9); ctx.stroke();
     }
     ctx.restore();
   };
@@ -2260,8 +2251,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Whoever crosses the metro's entrance is on its steps, not in the air over them.
   if (L && !s.travel) for (const p of people) if ((p.z ?? 0) <= 0) { const y = stairsUnder(d.grid.rows, p.x, p.y); if (y < 0) p.z = y / STOREY; }
 
-  // Night: darkness everywhere except under the lights and in flashlight beams (decisions 99, 100).
-  const beams = nightK > 0 ? huntersHere(s).filter((h) => torchOn(s, h) && !filmFolk(film, `h${h.id}`) && (seen(h.pos) || Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y) < 70)).map((h) => ({ h, fan: beamFan(s, h) })) : [];
+  // Night: darkness everywhere except under the lights and in flashlight beams (decisions 99, 100). Under a lid or asleep you
+  // see no beam either, and peeking only the part in your view (decision 318).
+  const beams = nightK > 0 ? huntersHere(s).filter((h) => torchOn(s, h) && !filmFolk(film, `h${h.id}`) && inLid(h.pos) && (seen(h.pos) || Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y) < 70)).map((h) => ({ h, fan: beamFan(s, h, lid?.has) })) : [];
   const huntK = s.travel ? 0 : huntersHere(s).some((h) => h.mode === 'chase') ? 1 : 0, watchK = s.travel ? 0 : Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
   let white = 0, dim = 0;
   // The house you spend the night in comes off entirely: its room stands in its place (dollhouse/rooms.ts `home`).
