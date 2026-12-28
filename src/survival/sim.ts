@@ -1275,6 +1275,33 @@ export function queue(s: SimState, a: Action) {
   r.current = null;
   r.path = [];
 }
+/** The floor nearest to `to`, but not in a room, unless it is the one at `to` or the one `from` is in. */
+function floorBy(g: Grid, to: Pos, from: Pos): Pos | null {
+  const meant = [roomCell(g, to), roomCell(g, from)], ok = (p: Pos) => { const c = roomCell(g, p); return !c || meant.some((m) => m && eq(m, c)); };
+  const near = g.nearestWalkable(to);
+  if (ok(near)) return near;
+  let best: Pos | null = null;
+  const R = 3 * SCALE;
+  for (let y = to.y - R; y <= to.y + R; y++) for (let x = to.x - R; x <= to.x + R; x++) {
+    const p = { x, y };
+    if (g.walkable(p) && (!best || dist(p, to) < dist(best, to)) && ok(p)) best = p;
+  }
+  return best;
+}
+/** A new goal for a walk while you walk (the left mouse button held down). Like `queue`, but the step under way finishes
+ *  first, so a goal that changes many times a second neither slows you down nor makes you jump. A spot you can't stand on
+ *  means the floor nearest to it, but never a room you don't point at. False if there is no way: you keep the goal you had. */
+export function rewalk(s: SimState, to: Pos): boolean {
+  const r = s.runner, g = rgrid(s), goal = onRoof(s) ? g.nearestWalkable(to) : floorBy(g, to, r.pos);
+  if (!goal || inputLocked(s) || s.result) return false;
+  const next = r.progress > 0 ? r.path[0] : undefined, at = next ?? r.pos, rest = g.path(at, goal);
+  if (!rest.length && !eq(at, goal)) return false;
+  queue(s, { kind: 'walk', to: goal });
+  r.path = next ? [next, ...rest] : rest;
+  // Up to a locked door, and no further.
+  if (stopAtLock(s)) r.queue = [{ kind: 'walk', to: r.path[r.path.length - 1] ?? r.pos }];
+  return true;
+}
 /** Moving, or doing something else, ends the flow you were in: what you got is yours. */
 function leaveFlow(s: SimState) { s.flow = null; if (s.talk) s.talk.on = false; }
 /** A stray tap or push doesn't throw the plan away (decision 138): the walk you were on waits on your GPS. */

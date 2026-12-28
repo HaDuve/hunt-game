@@ -1,5 +1,5 @@
-// Mouse controls (QA round 7) in a real browser: left click walks, holding the left button steers toward the cursor and
-// stops on release, right click takes the step of the mark on screen (no browser menu), wherever the mouse is: on bare ground, on
+// Mouse controls (QA round 7) in a real browser: left click walks, holding the left button keeps picking the
+// spot under the cursor (more in hold.cjs), right click takes the step of the mark on screen (no browser menu), wherever the mouse is: on bare ground, on
 // the pill itself, and with the left button held. A double left click with the clock running: on a person or a thing it takes the
 // step at a walk, on bare ground it runs there.
 // node mouse.cjs <webDir> <outDir>
@@ -66,9 +66,8 @@ const [dir, out] = process.argv.slice(2);
   res.holdMoved = far(a, await pos());
   res.menuAfterHold = await menu();
   await p.screenshot({ path: `${out}/2-holding.png` });
-  await p.mouse.up(); await wait(900);
-  const c = await pos(); await wait(1000);
-  res.afterReleaseDrift = far(c, await pos());
+  await p.mouse.up();
+  await p.waitForFunction(() => !window.__game.s.runner.queue.length, null, { timeout: 15000 });
   // The mark of a bin next to you: a right click far off on bare ground, one on the pill, and one with the left button held.
   const d = await pos();
   for (const how of ['ground', 'pill', 'chord']) {

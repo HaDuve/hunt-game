@@ -1,4 +1,4 @@
-// Steering help for whoever pushes a direction instead of clicking a goal (stick, thumb stick, keys, held mouse button).
+// Steering help for whoever pushes a direction instead of clicking a goal (stick, thumb stick, keys).
 // Owner, Dec 2026: "interpolate here and only find movable directions, no stopping at collisions": a chase must be as fast
 // with a stick as with the mouse, which gets the shortest way round every corner for free. Two parts, both plain geometry:
 //   lineAhead  keeps to the exact line you push on a grid that only knows eight directions, and looks a few tiles ahead;
