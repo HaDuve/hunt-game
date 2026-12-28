@@ -18,8 +18,10 @@ import { STREET_TIPS, TIPS } from '../src/game/tips';
 import { GuideSheet } from '../src/ui/Guide';
 import { Title } from '../src/ui/Covers';
 import { GameContext } from '../src/ui/useGame';
-import { DRAIN, LETHAL, PING, SPRINT, SURVIVE_DAYS, exitAt } from '../../src/survival/sim';
+import { DISGUISED_RANGE, DRAIN, LETHAL, PING, SPRINT, SURVIVE_DAYS, exitAt } from '../../src/survival/sim';
 import { QUICK_DAYS } from '../../src/survival/meta';
+import { ODD } from '../../src/survival/odd';
+import { HUNTER_VIEW, VIEW } from '../../src/survival/world';
 import { SPEED_HUNT } from '../../src/survival/speedHunt';
 import { ROOF } from '../../src/survival/roofs';
 import { glyphOf, splitLead } from '../../src/survival/icons';
@@ -45,6 +47,14 @@ describe('the guide follows the rules', () => {
     tuned(DRAIN, 'thirst', 90, () => expect(topic('needs')).toContain('Lasts 1.5 h'));
     const win = guide().win.map((x) => `${x.name} ${x.text}`).join();
     for (const days of [QUICK_DAYS, SURVIVE_DAYS]) expect(win).toContain(exitAt(days));
+  });
+  it('the suspicion table shows the numbers the hunters go by, column by column', () => {
+    const { heads, rows } = guide().topics.find((x) => x.id === 'sight')!.table!;
+    expect(heads.map((x) => x.to)).toEqual([DISGUISED_RANGE, VIEW, HUNTER_VIEW].map((x) => `< ${x}\u00a0m`));
+    const row = (name: string) => rows.find((x) => x.name === name)!.cells;
+    expect(row('Sprinting')).toEqual([0, 1, 2].map((i) => ({ jump: `${ODD.sprint.jump![i]}`, rate: `+${ODD.sprint.rate[i]}` })));
+    expect(rows.find((x) => x.name === 'Sprinting')!.text).toContain(`near ${ODD.sprint.jump![0]}, middle ${ODD.sprint.jump![1]}, far ${ODD.sprint.jump![2]}\n`); // whole numbers, no "40.0"
+    expect(row('Just walking')[2]).toEqual({ jump: null, rate: null }); // far off, plain walking is fine
   });
   it('no number is typed into a sentence', () => {
     const typed = [...read('mobile/src/game/guide.ts').matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);

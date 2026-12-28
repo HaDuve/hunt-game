@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 import { CloseBtn, MicroGrid, SheetHead } from './kit';
 import { ControlsLegend } from './Controls';
 import { fadeIn, rise } from './anim';
-import { guide, type GuideRow, type Topic, type TopicId } from '../game/guide';
+import { guide, type GuideRow, type GuideTable, type Topic, type TopicId } from '../game/guide';
 import { t } from '../../../src/survival/i18n';
 
 /** From this size (design points) the basics stand beside the rules instead of above them. */
@@ -97,6 +97,36 @@ const fact = (f: string) => (
     <Rule style={{ flex: 1 }}>{f}</Rule>
   </View>
 );
+/** What each thing brings, one column per distance: at once on top, per minute under it. */
+const COL = 50;
+const Table = ({ x }: { x: GuideTable }) => (
+  <View style={{ gap: u(10), marginTop: u(4) }}>
+    <Rule>{x.note}</Rule>
+    <View>
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingBottom: u(6) }}>
+        {x.heads.map((c) => (
+          <View key={c.name} style={{ width: u(COL), alignItems: 'flex-end' }}>
+            <Text style={type.label('md')}>{c.name}</Text>
+            <Text style={type.body('sm')}>{c.to}</Text>
+          </View>
+        ))}
+      </View>
+      {x.rows.map((w) => (
+        <View key={w.name} accessible accessibilityLabel={`${w.name}. ${w.text}`} style={{ flexDirection: 'row', alignItems: 'center', minHeight: u(44), paddingVertical: u(5), borderTopWidth: 1, borderTopColor: T.line }}>
+          <Icon e={w.icon} size="lg" color={T.ink} />
+          <Text style={[type.label('md'), { flex: 1, minWidth: 0, marginLeft: u(10) }]}>{w.name}</Text>
+          {w.cells.map((c, i) => (
+            <View key={i} style={{ width: u(COL), alignItems: 'flex-end' }}>
+              {c.jump ? <Text style={type.num('md', '800')}>{c.jump}</Text> : null}
+              {c.rate ? <Text style={[type.num('md', '600'), { color: T.ink2 }]}>{c.rate}</Text> : null}
+              {c.jump || c.rate ? null : <Text style={[type.num('md', '600'), { color: T.muted }]}>–</Text>}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  </View>
+);
 /** One rule: its gist always, the rest once pressed. */
 function TopicRow({ x, open, first, onPress }: { x: Topic; open: boolean; first: boolean; onPress: () => void }) {
   return (
@@ -124,6 +154,7 @@ function TopicRow({ x, open, first, onPress }: { x: Topic; open: boolean; first:
             </View>
           ))}
           {x.more?.map(fact)}
+          {x.table ? <Table x={x.table} /> : null}
         </Animated.View>
       ) : null}
     </View>

@@ -21,10 +21,13 @@ import { TIPS } from './tips';
 
 /** An icon, a few words, and what there is to know about them. */
 export type GuideRow = { icon: string; name: string; text: string };
-export type TopicId = 'controls' | 'blend' | 'chase' | 'pings' | 'needs' | 'people' | 'places' | 'travel' | 'night' | 'roofs' | 'speedhunt' | 'gear' | 'campaign';
-/** `gist`: the rule in one sentence, always on show. `facts`, `rows` and `more` open under it, in
+export type TopicId = 'controls' | 'blend' | 'chase' | 'sight' | 'pings' | 'needs' | 'people' | 'places' | 'travel' | 'night' | 'roofs' | 'speedhunt' | 'gear' | 'campaign';
+/** What each thing brings, near, middle and far. `heads`: the columns, each with how far it goes. A row's `text` is the same
+ *  in words, for a screen reader; its `cells` hold what it brings at once and per minute (null: nothing). */
+export type GuideTable = { note: string; heads: { name: string; to: string }[]; rows: (GuideRow & { cells: { jump: string | null; rate: string | null }[] })[] };
+/** `gist`: the rule in one sentence, always on show. `facts`, `rows`, `more` and `table` open under it, in
  *  that order. The controls draw their own legend. */
-export type Topic = { id: TopicId; icon: string; title: string; gist: string; facts?: string[]; rows?: GuideRow[]; more?: string[] };
+export type Topic = { id: TopicId; icon: string; title: string; gist: string; facts?: string[]; rows?: GuideRow[]; more?: string[]; table?: GuideTable };
 export type Guide = { win: GuideRow[]; lose: GuideRow[]; start: GuideRow[]; topics: Topic[] };
 
 /** Where the guide explains what a first-time tip is about. */
@@ -73,16 +76,18 @@ function partRow(look: Role): GuideRow {
 }
 const gearRow = (k: ItemCat): GuideRow => ({ icon: CAT[k].glyph, name: CAT[k].Many, text: CAT[k].blurb });
 
+const within = (m: number) => `< ${num(m)}\u00a0m`;
 /** How odd something you do looks to a calm hunter, zone by zone. */
-function oddRow(k: Exclude<Act, 'stand'>): GuideRow {
+function oddRow(k: Exclude<Act, 'stand'>): GuideTable['rows'][number] {
   const by: Record<typeof k, [icon: string, name: string]> = {
     walk: ['steps', t('Just walking')], sprint: ['shoe', t('Sprinting')], rummage: ['bin', t('Digging through bins')], rough: ['zzz', t('Sleeping outside')], fence: ['fence', t('Hopping a fence')],
     honk: ['car', t('A driver honks at you')], alarm: ['sound', t('Setting off a car alarm')], change: ['shirt', t('Changing clothes')], climb: ['ladder', t('Climbing and roofs')],
     gear: ['hacker', t('Wearing hacker gear')], steal: ['bag', t('Stealing')], breakIn: ['lock', t('Breaking in')],
   };
-  const { rate, jump } = ODD[k], z = (x: Zones) => x.map(num);
+  const { rate, jump } = ODD[k], z = (x: Zones) => x.map((n) => num(n));
   const lines = [jump && t('At once: near {0}, middle {1}, far {2}', ...z(jump)), rate.some((x) => x > 0) && t('Per minute: near {0}, middle {1}, far {2}', ...z(rate))];
-  return { icon: by[k][0], name: by[k][1], text: lines.filter(Boolean).join('\n') };
+  return { icon: by[k][0], name: by[k][1], text: lines.filter(Boolean).join('\n'),
+    cells: rate.map((r, i) => ({ jump: jump?.[i] ? num(jump[i]) : null, rate: r ? `+${num(r)}` : null })) };
 }
 const ODD_ROWS = ['walk', 'sprint', 'change', 'rummage', 'rough', 'fence', 'honk', 'alarm', 'climb', 'gear', 'steal', 'breakIn'] as const;
 
@@ -126,14 +131,6 @@ export function guide(): Guide {
       {
         id: 'chase', icon: 'shield', title: t('Hunters'), gist: t('Spotted? Run and break their line of sight.'),
         facts: [
-          t('Hunters see {0} m far, as long as nothing is in the way. Their view has three zones: near ends at about {1} m, middle at {2} m, far where their sight does. The dark and a crowd round you shrink all three.', num(HUNTER_VIEW), num(DISGUISED_RANGE), num(VIEW)),
-          t('Hunters see what is before them, {0} degrees wide. Behind their back you slip past, as long as you stay {1} m away.', num(Math.round((VISION.half * 360) / Math.PI)), num(VISION.round)),
-          t('What you do counts by zone. In the right clothes, walking only matters near them. Hacker gear and crimes give you away in all three.'),
-          t('The list below says how much suspicion each thing brings. At {0} they chase you.', num(ODD_CAP[0])),
-          t('The more suspicious a hunter is, the more everything counts, above all from far away.'),
-          t('Settings can show the zones: green where they don’t mind what you do right now, amber where they get suspicious, red where it goes fast.'),
-          t('The longer a hunter looks at you, the surer they get. Walk out of view in time and they calm down.'),
-          t('A hunter who sees you sprint gets suspicious and comes to look, even from far away. Close by they may chase you at once.'),
           t('Street corners, closed doors, fences and ladders help you lose them.'),
           t('Stay out of the four corners of the map. There is often only one way out, and hunters know it.'),
           t('Sprinting is {0}% faster and lasts {1} seconds. Then you need to catch your breath.', num(Math.round((SPRINT.speed - 1) * 100)), seconds(SPRINT.lasts)),
@@ -143,7 +140,22 @@ export function guide(): Guide {
           t('Each time they spot you, you get a wanted star. With stars, hunters see further, run faster and ping more often.'),
           t('A star goes after {0} calm hours, or after {1} if you sit somewhere quietly.', hours(WANTED_DECAY), hours(WANTED_DECAY / CHILL.layLow)),
         ],
-        rows: ODD_ROWS.map(oddRow),
+      },
+      {
+        id: 'sight', icon: 'eye', title: t('What hunters notice'), gist: t('The closer they are, the less you can get away with.'),
+        facts: [
+          t('Hunters see {0} m far, as long as nothing is in the way. The dark and a crowd round you shrink that.', num(HUNTER_VIEW)),
+          t('Hunters see what is before them, {0} degrees wide. Behind their back you slip past, as long as you stay {1} m away.', num(Math.round((VISION.half * 360) / Math.PI)), num(VISION.round)),
+          t('The longer a hunter looks at you, the surer they get. Walk out of view in time and they calm down.'),
+          t('A hunter who sees you sprint gets suspicious and comes to look, even from far away. Close by they may chase you at once.'),
+          t('The more suspicious a hunter is, the more everything counts, above all from far away.'),
+          t('Settings can show the zones: green where they don’t mind what you do right now, amber where they get suspicious, red where it goes fast.'),
+        ],
+        table: {
+          note: t('How much suspicion each thing brings at once, and with a + for every minute you keep doing it. At {0} they chase you.', num(ODD_CAP[0])),
+          heads: [{ name: t('Near'), to: within(DISGUISED_RANGE) }, { name: t('Middle'), to: within(VIEW) }, { name: t('Far'), to: within(HUNTER_VIEW) }],
+          rows: ODD_ROWS.map(oddRow),
+        },
       },
       {
         id: 'pings', icon: 'ping', title: t('Pings'), gist: t('Every {0} hours the corp learns roughly where you are and sends hunters.', hours(PING.every)),

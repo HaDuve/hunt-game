@@ -31,18 +31,20 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
   const mode = useGame((x) => (x.tip ? 'tip' : 'tools'));
   // No "doing" line (owner, Dec 2026: the space matters more): the dock shows a tip or just its tools.
   const body = mode === 'tip' ? <TipCard /> : null;
+  // The narrowest layout (a small phone, or the largest interface size on any phone) has no room for every key at full width.
+  const { width, height } = useViewport(), tight = width < 344 && !quick;
   const tools = (
-    <View style={{ flexDirection: 'row', gap: u(6), alignItems: 'center', justifyContent: 'space-between' }}>
-      <View style={{ flexDirection: 'row', gap: u(6) }}>
+    <View style={{ flexDirection: 'row', gap: u(tight ? 4 : 6), alignItems: 'center', justifyContent: 'space-between' }}>
+      <View style={{ flexDirection: 'row', gap: u(tight ? 4 : 6) }}>
         {quick ? null : <LogTool />}
         <IconBtn noFocus icon="map" label={t('City map')} tip={withKey(t('City map'), 'map')} onPress={() => g.toggleMap()} size={TOUCH} pad="map" sound="none" />
       </View>
-      <Speeds />
+      <Speeds w={tight ? 36 : 44} />
       <IconBtn noFocus icon="gear" label={t('Settings')} tip={withKey(t('Settings'), 'select')} onPress={() => g.openSettings()} size={TOUCH} pad="select" />
       {test || quick ? null : <JokerButton />}
     </View>
   );
-  const low = useViewport().height < PILL_BESIDE;
+  const low = height < PILL_BESIDE;
   const shell = DOLL ? [plate(), { padding: u(8), paddingBottom: u(10) }] : [glass, { padding: u(8), borderRadius: u(r.lg) }];
   if (!frame) return <View pointerEvents="box-none"><PauseKeys low={low} /><View style={[shell, { gap: u(8) }]}>{body}{tools}</View></View>;
   // Thumb sticks: a first-time tip and the pause keys float above the dock without changing its height. On a low screen they
@@ -82,13 +84,13 @@ function LogTool() {
 }
 
 /** Pause and fast forward, two toggles: cream and pressed in only while on, so in normal play nothing here is lit. */
-function Speeds() {
+function Speeds({ w }: { w: number }) {
   const g = useGameObj();
   // The scout drone flies at normal speed only: fast forward goes grey until it is back. A safe night is fast by itself: lit, nothing to press.
   const on = useGame((x) => x.shownSpeed()), flying = useGame((x) => !!x.s.scout), night = useGame((x) => safeAsleep(x.s));
   const key = (icon: string, name: string, lit: boolean, press: () => void, off = false) => (
     <Press noFocus disabled={off} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: lit, disabled: off }} onPress={press} sound="none" tip={icon === 'pause' ? withKey(name, 'start') : withKey(name, 'rb')} noScale
-      style={(st) => { const hov = !!(st as { hovered?: boolean }).hovered; return [{ width: u(44), height: ut(TOUCH - 4), alignItems: 'center', justifyContent: 'center', borderRadius: u(HR.key), cursor: off ? 'default' : 'pointer', opacity: off && !lit ? 0.35 : 1 } as never, lit ? stickCap() : { backgroundColor: hov || st.pressed ? T.wellHi : 'transparent' }]; }}>
+      style={(st) => { const hov = !!(st as { hovered?: boolean }).hovered; return [{ width: u(w), height: ut(TOUCH - 4), alignItems: 'center', justifyContent: 'center', borderRadius: u(HR.key), cursor: off ? 'default' : 'pointer', opacity: off && !lit ? 0.35 : 1 } as never, lit ? stickCap() : { backgroundColor: hov || st.pressed ? T.wellHi : 'transparent' }]; }}>
       <Icon e={icon} size="md" color={lit ? T.bg : T.ink2} />
     </Press>
   );
