@@ -235,18 +235,6 @@ const soup = (s: SimState, a: Action): Step => step('soup', 'soup', t('Soup'), '
 
 /** In danger these come first; everything else keeps its place. */
 const FIRST: Record<string, string[]> = { bin: ['hide', 'dig'], shop: ['browse'], cafeIn: ['restroom', 'crowd', 'jacket'], laundry: ['dryer'], library: ['crowd', 'read'], shelter: ['bed'] };
-/** What the mark starts on in one: whatever you need most (decision 223). In danger that is what
- *  hides or changes you, else water, food, clothes, sleep, and then the rest. */
-const WANTS = [['drink', 'restroom'], ['soup', 'leftovers', 'bread', 'snack', 'trays'], ['dryer', 'swap'], ['bed'], ['records'], ['papers', 'ticket', 'jacket', 'play', 'jack']];
-export function wantRank(s: SimState, { id, preview }: Pick<Step, 'id' | 'preview'>): number {
-  if (inDanger(s)) { const i = ['restroom', 'crowd', 'dryer', 'swap', 'jacket', 'browse', 'read', 'sit', 'bed'].indexOf(id); if (i >= 0) return i - 20; }
-  if (id === 'restroom' && s.runner.needs.thirst >= NEED_OK) return 9;
-  if (preview?.need === 'thirst') return 0;
-  if (preview?.need === 'hunger') return 1;
-  if (id === 'jacket' && !outfitGood(s)) return 2;
-  const i = WANTS.findIndex((w) => w.includes(id));
-  return i < 0 ? 8 : i;
-}
 /** Nobody sits down or goes to sleep with a hunter on their heels. */
 const RESTS = new Set(['sit', 'read', 'sleep', 'nap', 'bed', 'watch', 'restroom']);
 

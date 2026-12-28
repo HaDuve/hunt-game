@@ -4,7 +4,7 @@ import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
-  boothDoor, serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
+  boothDoor, serving, MIN_PER_SEC, FAST_FF, safeAsleep, onRoof, roofOptions, roofHeat, peek, streetSide,
   bagReady, cupComing, roomOffers, getOff, inChase, boardStage, loopOrder, loopPace, loopRisk, NEED_OK,
   setSprint, blackoutWorks, jokerWait, stationTop,
 } from './sim';
@@ -32,7 +32,7 @@ export type RunStats = { rpg?: ReturnType<typeof runSummary>;
   events: { loop: Loop; t: number }[];
   /** Game minutes with a hunter chasing you, per day. */
   chaseMin: number[];
-  /** Real seconds the run takes at 1× with the app's fast-forward (asleep SLEEP_FF×, resting IDLE_FF×, trips TRANSIT_MS). */
+  /** Real seconds the run takes at 1× with the app's fast-forward (safely asleep FAST_FF×, trips TRANSIT_MS). */
   realSec: number;
   /** Hunter checks of your part and how many you passed (acting in the normal game, street.ts). */
   checks?: { seen: number; passed: number };
@@ -466,14 +466,13 @@ function countToast(text: string, L: Record<Loop, number>) {
   }
 }
 
-/** Real seconds `minutes` of play take at 1×, the way the app paces them (mobile/src/game/game.ts): asleep SLEEP_FF×,
- *  resting with nothing queued IDLE_FF×, a trip a fixed TRANSIT_SEC however long it is, the metro at its own pace. */
+/** Real seconds `minutes` of play take at 1×, the way the app paces them (mobile/src/game/game.ts): asleep somewhere
+ *  safe FAST_FF×, a trip a fixed TRANSIT_SEC however long it is, the metro at its own pace. */
 export const TRANSIT_SEC = 1.98;
 export function realSeconds(s: SimState, minutes: number) {
   if (s.travel?.loop) return minutes / loopPace(s.travel.loop);
   if (s.travel) return (TRANSIT_SEC * minutes) / Math.max(1, s.travel.arrive - s.travel.depart);
-  const mult = s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? IDLE_FF : 1;
-  return minutes / (MIN_PER_SEC * mult);
+  return minutes / (MIN_PER_SEC * (safeAsleep(s) ? FAST_FF : 1));
 }
 function loop(s: SimState, m: Mind, stats: RunStats, end: number, onTick?: (s: SimState, goal: string) => void) {
   let lastToast = s.t;

@@ -149,8 +149,11 @@ export const IDLE = { gain: 3, drain: 0.85, calm: 10, tableMax: 90 };
 /** Quiet moments (QA feedback: drama needs calm between the peaks). Laying low (any idle action, calm for IDLE.calm min)
  *  cools wanted stars `layLow`× as fast. */
 export const CHILL = { layLow: 2 };
-/** Fast-forward while asleep (a night still passes in about 7 real seconds) and while resting (at least this, or your chosen speed). */
-export const SLEEP_FF = 16, IDLE_FF = 4;
+/** Fast forward, the only one: the key's, and a night's asleep somewhere safe (45 real seconds). Nothing else speeds the
+ *  clock up by itself but a trip between districts (decision 306). */
+export const FAST_FF = 3;
+/** Asleep where no hunter can see or wake you: a couch, a safehouse, a shelter bed, or a dumpster with the lid shut. */
+export const safeAsleep = (s: SimState) => !!s.runner.sleep && (s.runner.sleep.quality === 'couch' || s.runner.hiding);
 /** Café staff are at work [from, to): a barista inside, a server on the terrace (playtest feedback). */
 export const CAFE_HOURS = [7, 22] as const;
 /** Smallest rumour circle the notice board can narrow a clue down to. */

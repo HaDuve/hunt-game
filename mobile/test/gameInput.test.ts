@@ -168,8 +168,9 @@ describe('thumb sticks and controllers (decision 116)', () => {
     g.skipTips(); g.tip = null;
     const [a, b] = g.s.npcs.filter((n) => !n.staff && !n.fixer);
     const at = grid(g.s).nearestWalkable(a.pos);
-    a.path = []; b.path = []; a.pos = { ...at }; b.pos = grid(g.s).nearestWalkable({ x: at.x + 1, y: at.y + 1 }); g.s.runner.pos = { ...at };
+    a.path = []; b.path = []; a.pos = { ...at }; b.pos = grid(g.s).nearestWalkable({ x: at.x + 1, y: at.y }); g.s.runner.pos = { ...at };
     clk.advance(200, g);
+    a.pos = { ...g.s.runner.pos }; b.pos = { x: a.pos.x + 1, y: a.pos.y };
     const first = g.mark()!.on;
     press('y');
     const second = g.mark()!.on;
