@@ -85,11 +85,15 @@ export function guide(): Guide {
     ],
     start: [
       { icon: 'shirt', name: t('Take off the hacker gear'), text: t('Hunters know it from far away. A clothes bin has something else to wear.') },
-      { icon: 'hand', name: t('Walk up to people and things'), text: t('The sign over them says what you can do there.') },
+      { icon: 'hand', name: t('Walk up to people and things'), text: t('Stand close and face them. The sign over them says what you can do there.') },
       { icon: 'fountain', name: t('Drink at a fountain'), text: t('It is free, and thirst ends a run fastest.') },
     ],
     topics: [
-      { id: 'controls', icon: 'pad', title: t('Controls'), gist: t('How you move, act and open the map.') },
+      { id: 'controls', icon: 'pad', title: t('Controls'), gist: t('How you move, act and open the map.'),
+        facts: [
+          t('With keys, controller or touch, the sign is on what stands right in front of you.'),
+          t('With a mouse, the sign is on what is closest to the pointer.'),
+        ] },
       {
         id: 'blend', icon: 'mask', title: t('Blend in'), gist: t('Dress like the people here and do what they do. Then hunters walk past you.'),
         facts: [

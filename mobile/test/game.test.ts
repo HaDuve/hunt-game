@@ -2,7 +2,7 @@
 import { setDollhouse } from '../../src/survival/dollhouse/look';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { roadToward } from '../../src/survival/gpsRoute';
-import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, UP_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, UNDER_MS, ZOOMS } from '../src/game/game';
+import { CLOSE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, UP_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, UNDER_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { DAY, IDLE_VERBS, MIN_PER_SEC, FAST_FF, START, UPLOAD_SEC, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
@@ -610,7 +610,7 @@ describe('action in progress', () => {
     g.skipTips(); g.tip = null;
     const n = g.s.npcs.find((x) => !x.staff && !x.fixer && x.district === g.s.d)!;
     for (const x of g.s.npcs) if (x !== n) x.pos = { x: -999, y: -999 };
-    n.pos = grid(g.s).nearestWalkable({ x: g.s.runner.pos.x + 2, y: g.s.runner.pos.y }); n.laundry = undefined;
+    n.pos = grid(g.s).nearestWalkable({ x: g.s.runner.pos.x + 1, y: g.s.runner.pos.y }); n.laundry = undefined;
     clk.advance(150, g);
     expect(g.mark()).toMatchObject({ on: { kind: 'npc', id: n.id }, step: { id: 'chat' }, progress: null });
     g.act();
@@ -1604,69 +1604,6 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     const m = g.mark();
     if (m) expect(m.on).toMatchObject({ kind: 'npc', id: a.id });
     expect(g.s.flow?.key).toBe(thingKey({ kind: 'npc', id: a.id }));
-  });
-
-  it('a loyal friend in a crowd comes first, for the mark and under a tap or the mouse (owner QA, Dec 2026)', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    const people = g.s.npcs.filter((n) => n && !n.staff);
-    const n0 = people[0];
-    people.forEach((n, i) => { n.pos = { x: n0.pos.x + (i % 5) * 0.2, y: n0.pos.y }; n.loyal = false; n.affinity = 0; n.informant = false; });
-    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n0.pos.x - 1, y: n0.pos.y }) };
-    const strangers = g.actTargets().filter((t) => t.kind === 'npc');
-    expect(strangers.length).toBeGreaterThan(1);
-    // The farthest person in reach (not even among the three nearest) is the friend.
-    const far = [...people].filter((n) => dist(n.pos, g.s.runner.pos) <= 3).sort((a, b) => dist(b.pos, g.s.runner.pos) - dist(a.pos, g.s.runner.pos))[0];
-    far.loyal = true; far.affinity = 3;
-    const ts = g.actTargets();
-    expect(ts[0]).toMatchObject({ kind: 'npc', id: far.id });
-    // Of the people under the pointer, the most loyal; strangers by distance.
-    const a = people.find((n) => n !== far)!, b = people.find((n) => n !== far && n !== a)!;
-    expect(pickPerson(g.s, [{ n: a, d: 1 }, { n: far, d: 9 }, { n: b, d: 4 }])!.n).toBe(far);
-    b.affinity = 1;
-    expect(pickPerson(g.s, [{ n: a, d: 1 }, { n: b, d: 4 }])!.n).toBe(b);
-    b.informant = true;
-    expect(pickPerson(g.s, [{ n: a, d: 1 }, { n: b, d: 4 }])!.n).toBe(a);
-    expect(bond(g.s, far)).toBeGreaterThan(bond(g.s, a));
-  });
-
-
-  it('the Nearby order is by distance but holds still while you shuffle (owner, Dec 2026)', () => {
-    const t = (key: string, d: number, rank = 0) => ({ key, d, rank });
-    const keys = (xs: { key: string }[]) => xs.map((x) => x.key);
-    // No memory: plain nearest first, importance only breaks exact ties.
-    expect(keys(orderNearby([t('bench', 9), t('bin', 3), t('cafe', 6)], []))).toEqual(['bin', 'cafe', 'bench']);
-    expect(keys(orderNearby([t('b', 4, 5), t('a', 4, 1)], []))).toEqual(['a', 'b']);
-    // A step that makes the second thing barely nearer keeps the slots as they were.
-    expect(keys(orderNearby([t('bin', 5), t('cafe', 5 - ACT_HOLD + 0.1)], ['bin', 'cafe']))).toEqual(['bin', 'cafe']);
-    // Clearly nearer now: it takes the first slot.
-    expect(keys(orderNearby([t('bin', 5), t('cafe', 5 - ACT_HOLD - 0.1)], ['bin', 'cafe']))).toEqual(['cafe', 'bin']);
-    // Something new in reach slots in by its distance; things gone drop out.
-    expect(keys(orderNearby([t('bin', 2), t('phone', 4), t('cafe', 7)], ['cafe', 'shop', 'bin']))).toEqual(['bin', 'phone', 'cafe']);
-  });
-
-  it('walking a few steps keeps the Nearby chooser in the same order unless something got clearly nearer', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    const gr = grid(g.s);
-    let checked = 0;
-    for (let y = 4; y < gr.H && checked < 20; y += 4) for (let x = 4; x < gr.W && checked < 20; x += 4) {
-      const p = { x, y }, q = { x: x + 1, y };
-      if (!gr.walkable(p) || !gr.walkable(q)) continue;
-      g.s.runner.pos = p;
-      const a = g.actTargets();
-      if (a.length < 2) continue;
-      g.s.runner.pos = q;
-      const b = g.actTargets();
-      // Any two things in both lists swap places only if the one now first is nearer by more than ACT_HOLD.
-      const id = (t: (typeof a)[0]) => (t.kind === 'npc' ? `n${t.id}` : thingKey(t));
-      for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
-        const ai = a.findIndex((t) => id(t) === id(b[i])), aj = a.findIndex((t) => id(t) === id(b[j]));
-        if (ai >= 0 && aj >= 0 && ai > aj) expect(b[j].d - b[i].d).toBeGreaterThan(ACT_HOLD);
-      }
-      checked++;
-    }
-    expect(checked).toBeGreaterThan(3);
   });
 
   /** A fence with room on both sides in the district you're in, and where you'd stand to hop it. */

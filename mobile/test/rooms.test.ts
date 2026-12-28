@@ -62,7 +62,7 @@ describe('taps in a room', () => {
           g.tap(pt.x, pt.y);
           // On the dance floor a dancer may answer first; the next tap goes through to the floor.
           for (let n = 0; n < 8 && s.toasts.at(-1)?.who?.kind === 'guest'; n++) { s.toasts.length = 0; answered++; if (o.piece !== 'floor') hidden.push(`${kind} ${o.piece} behind a guest`); (g as unknown as { lastTapAt: number }).lastTapAt = -1e9; g.tap(pt.x, pt.y); }
-          const on = (g as unknown as { picked: { x: { ref?: { piece?: string } } } | null; flowThing: { ref?: { piece?: string } } | null }), got = on.picked?.x.ref?.piece ?? on.flowThing?.ref?.piece;
+          const on = (g as unknown as { picked: { ref?: { piece?: string } } | null; flowThing: { ref?: { piece?: string } } | null }), got = on.picked?.ref?.piece ?? on.flowThing?.ref?.piece;
           expect(got, `${kind} ${o.piece}`).toBe(o.piece); picked++;
         }
       }
