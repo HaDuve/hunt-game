@@ -1,11 +1,11 @@
 // Objects themselves are interactable, not the tile they stand on (QA, Dec 2026): hover, taps, Act and the glow rim use
 // each object's own drawn shape (ladder rails, a bin's body, a booth's glass), at the level you're on.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DOUBLE_MS, Game, HIT_PAD, MOUSE_PICK, STEP_GUARD_MS, Store } from '../src/game/game';
+import { DOUBLE_MS, Game, HIT_PAD, PICK, STEP_GUARD_MS, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { CITY } from '../../src/survival/city';
 import { SCALE, cellOf, dist } from '../../src/survival/world';
-import { type Npc, district, grid, roofs, spotsNear } from '../../src/survival/sim';
+import { type Npc, district, grid, rgrid, roofs, spotsNear } from '../../src/survival/sim';
 import { drawnNpcs, drawnRivals, drawnWalkers, propBoxes, setLayerFactory, staticScene, toScreen } from '../../src/survival/render';
 import { PROP_SPOT, type HitObj, cellTile, findObject, groundGap, objectAt, objectsFor, project, silhouette, staticObjects } from '../../src/survival/hit';
 import { markOf, thingKey } from '../../src/survival/flow';
@@ -141,7 +141,8 @@ describe('objects, not their tiles', () => {
     expect(up.every((o) => o.level === 'roof' && o.island === l.island)).toBe(true);
     const top = up.find((o) => o.spot === 'ladder' && o.dest === l.id)!;
     const pt = midLadder(top);
-    g.tap(pt.x, pt.y);
+    // The first tap puts the mark on it, the second takes the step.
+    g.tap(pt.x, pt.y); clk.advance(600, g); g.tap(pt.x, pt.y);
     expect(g.s.runner.queue[0] ?? g.s.runner.current?.action).toMatchObject({ verb: 'descend' });
   });
 
@@ -438,7 +439,7 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
       if (!o) continue;
       chosen.add(thingKey(on));
       // Nothing else you could use is nearer to the cursor.
-      for (const q of streetObjs()) if (tilesOff(q, p) < tilesOff(o, p) - 0.01 && tilesOff(q, p) <= MOUSE_PICK.around) expect(markOf(g.s, { kind: 'spot', spot: q.spot, p: q.p, ref: { spot: q.spot, p: q.p, dest: q.dest } })).toBeNull();
+      for (const q of streetObjs()) if (tilesOff(q, p) < tilesOff(o, p) - 0.01 && tilesOff(q, p) <= PICK.around) expect(markOf(g.s, { kind: 'spot', spot: q.spot, p: q.p, ref: { spot: q.spot, p: q.p, dest: q.dest } })).toBeNull();
     }
     expect(chosen.size).toBeGreaterThan(1);
     // A right click there does what the mark says; a left click walks.
@@ -467,20 +468,10 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     throw new Error('no fountain beside a lawn');
   };
 
-  it('a fountain in reach comes before lying down on the grass, for Act and for the mouse (owner, Dec 2026)', () => {
-    const { fountain, lawn } = atLawn();
-    g.hover(null);
-    const ts = g.actTargets().map((x) => (x.kind === 'spot' ? x.spot : x.kind));
-    expect(ts).toContain('park'); expect(ts).toContain('fountain');
-    expect(g.actTargets().find((x) => x.kind === 'spot' && x.spot === 'park')!.d).toBeLessThan(g.actTargets().find((x) => x.kind === 'spot' && x.spot === 'fountain')!.d);
-    expect(ts.indexOf('fountain')).toBeLessThan(ts.indexOf('park'));
-    expect(g.shown()?.on).not.toMatchObject({ spot: 'park' });
-    // The cursor on the grass, a little way from the fountain.
-    const pt = toScreen(g.view, lawn.x + 0.5 + (fountain.x - lawn.x) * 0.2, lawn.y + 0.5 + (fountain.y - lawn.y) * 0.2);
-    g.hover(pt); expect(g.shown()?.on).not.toMatchObject({ spot: 'park' });
-    // Nothing to drink for: the grass is what is left.
-    g.s.runner.needs.thirst = 100; clk.advance(150, g);
-    expect(g.actTargets().some((x) => x.kind === 'spot' && x.spot === 'fountain')).toBe(false);
+  it('the mouse on a lawn: a thing within reach of the cursor, else the grass under it', () => {
+    const { fountain, lawn } = atLawn(), at = (k: number) => toScreen(g.view, lawn.x + 0.5 + (fountain.x - lawn.x) * k, lawn.y + 0.5 + (fountain.y - lawn.y) * k);
+    g.hover(at(0.45)); expect(g.shown()).toMatchObject({ on: { spot: 'fountain' } });
+    g.hover(at(-0.4)); expect(g.shown()).toMatchObject({ hover: true, on: { spot: 'park' } });
   });
 
   /** Up a ladder that has a cable by its top, taken with Act (`mouse`: it rests on the ladder meanwhile). */
@@ -503,33 +494,14 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     throw new Error('no ladder with a cable by it');
   };
 
-  it('up on the roof the cable comes before the ladder you just climbed (owner, Dec 2026)', () => {
-    for (const mouse of [false, true]) {
-      const l = upBesideCable(mouse);
-      expect(g.shown()?.step.id).toBe('ride');
-      // The way down is still there: one press on, or by pointing at the ladder.
-      const down = g.actTargets().find((x) => x.kind === 'spot' && x.spot === 'ladder' && x.ref?.dest === l.id);
-      expect(down).toBeTruthy();
-      g.hover(null);
-      for (let i = 0; i < g.actTargets().length && g.mark()?.step.id !== 'down'; i++) g.next();
-      expect(g.mark()?.step.id).toBe('down');
-    }
+  it('up on the roof you face away from the ladder you climbed: no button back down until you turn round', () => {
+    const l = upBesideCable(false), u = g as unknown as Inner;
+    expect(g.mark()?.step.id).not.toBe('down');
+    u.face = { x: -u.face!.x, y: -u.face!.y }; clk.advance(150, g);
+    expect(g.mark()).toMatchObject({ on: { spot: 'ladder', ref: { dest: l.id } }, step: { id: 'down' } });
   });
 
-  it('a bench you got up from gives way to the next thing, and has its turn back once you walked off', () => {
-    atLadder(); g.s.npcs = []; g.s.clues = []; g.s.hunters = [];
-    const R = roofs(g.s), u = g as unknown as { used: unknown };
-    const pos = R.ladders.map((l) => l.foot).find((p) => { g.s.runner.pos = { ...p }; return g.actTargets().length > 1; })!;
-    expect(pos).toBeTruthy();
-    u.used = null;
-    const first = g.actTargets()[0], second = g.actTargets()[1];
-    u.used = { key: thingKey(first), d: g.s.d, at: { ...pos }, pt: null };
-    expect(thingKey(g.actTargets()[0])).toBe(thingKey(second));
-    g.s.runner.pos = { x: pos.x < 60 ? 100 : 20, y: pos.y }; clk.advance(200, g);
-    expect(u.used).toBeNull();
-  });
-
-  type Inner = { face: { x: number; y: number } | null; used: unknown; faced(): unknown };
+  type Inner = { face: { x: number; y: number } | null };
   /** Walks the hero with the stick, `u` in tiles, as a thumb would push it on screen. */
   const push = (u: { x: number; y: number }, ms: number) => {
     const o = toScreen(g.view, 0, 0), q = toScreen(g.view, u.x, u.y), m = Math.hypot(q.x - o.x, q.y - o.y);
@@ -537,7 +509,7 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     g.steer(0, 0); clk.advance(150, g);
   };
 
-  it('what stands right in front of you and you face has the button, before anything nearer behind you (owner, Dec 2026)', () => {
+  it('walk up to a thing and it has the button; turn your back and it has not', () => {
     atLadder(); g.s.npcs = []; g.s.clues = []; drawnNpcs.length = 0; g.hover(null);
     const u = g as unknown as Inner;
     let seen = 0, turned = 0;
@@ -550,45 +522,62 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
           const pos = { x: Math.round(dir.x ? Math.min(...xs) - 5 : mid.x), y: Math.round(dir.y ? Math.min(...ys) - 5 : mid.y) }, gr = grid(g.s);
           if (![0, 1, 2, 3].every((k) => gr.walkable({ x: pos.x + dir.x * k, y: pos.y + dir.y * k }))) continue;
           Object.assign(g.s.runner, { pos, path: [], queue: [], current: null, idle: null, z: 0, needs: { hunger: 30, thirst: 30, energy: 30 } });
-          clk.advance(200, g); u.face = null;
+          clk.advance(200, g); u.face = dir;
+          // Five tiles away it is out of reach.
+          expect(g.actTargets().some((x) => x.kind === 'spot' && x.spot === o.spot && x.ref?.p === o.p)).toBe(false);
           push(dir, 900);
-          const on = g.mark()?.on;
-          if (!on || on.kind !== 'spot') continue;
           const me = g.s.runner.pos, gap = groundGap(o, { x: (me.x + 0.5) / SCALE, y: (me.y + 0.5) / SCALE }) * SCALE;
-          if (gap > 2 || !markOf(g.s, { kind: 'spot', spot: o.spot, p: o.p, ref: { spot: o.spot, p: o.p } })) continue;
-          expect(on, `${CITY[d].key} ${o.spot}`).toMatchObject({ spot: o.spot });
-          expect(thingKey(g.actTargets()[0])).toBe(thingKey(on));
-          // The mouse on bare ground gives way too, and so does having just used it.
-          u.used = { key: thingKey(on), d, at: { ...me }, pt: null };
-          expect(thingKey(g.actTargets()[0])).toBe(thingKey(on));
-          u.used = null;
-          // Back to it: it is no longer what you face.
-          u.face = { x: -dir.x, y: -dir.y };
-          const f = u.faced() as { spot?: string; ref?: { p: { x: number; y: number } } } | null;
-          // (Slid round to its side, part of it is still ahead either way.)
-          if (dir.x ? me.x + 0.5 <= Math.min(...xs) : me.y + 0.5 <= Math.min(...ys)) { expect(f?.ref?.p).not.toEqual(o.p); turned++; }
+          if (gap > PICK.ahead + PICK.front || !(dir.x ? me.x + 0.5 <= Math.min(...xs) : me.y + 0.5 <= Math.min(...ys)) || !markOf(g.s, { kind: 'spot', spot: o.spot, p: o.p, ref: { spot: o.spot, p: o.p } })) continue;
+          expect(g.mark()?.on, `${CITY[d].key} ${o.spot}`).toMatchObject({ spot: o.spot });
           seen++;
+          u.face = { x: -dir.x, y: -dir.y };
+          expect(g.actTargets().some((x) => x.kind === 'spot' && x.spot === o.spot && x.ref?.p === o.p)).toBe(false); turned++;
         }
       }
     }
     expect(seen).toBeGreaterThan(5); expect(turned).toBeGreaterThan(0);
   });
 
-  it('someone right in front of you comes before a friend behind you; F still moves on', () => {
+  it('of the people before you the one nearest your face has the button, friend or not; F goes to the next', () => {
     atLadder();
-    const me = g.s.runner.pos, [a, b] = newPeople(2), u = g as unknown as Inner;
-    a.pos = { x: me.x + 2, y: me.y }; b.pos = { x: me.x - 2, y: me.y }; b.loyal = true;
-    g.s.npcs = [a, b]; clk.advance(100, g);
-    a.pos = { x: me.x + 2, y: me.y }; b.pos = { x: me.x - 2, y: me.y };
-    u.face = null; expect(g.actTargets()[0]).toMatchObject({ kind: 'npc', id: 1 });
-    u.face = { x: 1, y: 0 }; expect(g.actTargets()[0]).toMatchObject({ kind: 'npc', id: 0 });
-    u.face = { x: -1, y: 0 }; expect(g.actTargets()[0]).toMatchObject({ kind: 'npc', id: 1 });
-    u.face = { x: 1, y: 0 }; clk.advance(100, g); u.face = { x: 1, y: 0 };
-    const first = thingKey(g.mark()!.on as never); g.next();
-    expect(thingKey(g.mark()!.on as never)).not.toBe(first);
+    const me = g.s.runner.pos, [a, b, c] = newPeople(3), u = g as unknown as Inner;
+    const put = () => { a.pos = { x: me.x + 1, y: me.y }; b.pos = { x: me.x, y: me.y + 1 }; c.pos = { x: me.x - 1, y: me.y }; b.loyal = true; };
+    put(); g.s.npcs = [a, b, c]; clk.advance(100, g); put();
+    const ids = () => g.actTargets().filter((x) => x.kind === 'npc').map((x) => (x as { id: number }).id);
+    u.face = { x: 1, y: 0 }; expect(ids()).toEqual([0, 1]);
+    u.face = { x: 0, y: 1 }; expect(ids()[0]).toBe(1);
+    u.face = { x: -1, y: 0 }; expect(ids()[0]).toBe(2); expect(ids()).not.toContain(0);
+    u.face = { x: 1, y: 0 }; clk.advance(100, g); expect(g.mark()?.on).toMatchObject({ kind: 'npc', id: 0 });
+    g.next(); expect(g.mark()?.on).toMatchObject({ kind: 'npc', id: 1 });
   });
 
-  it('of two people the mouse has the one nearest to it, friend or not; a finger finds the friend', () => {
+  it('everything you can use can be reached by standing by it and facing it, in every district', () => {
+    const u = g as unknown as Inner, dirs = Array.from({ length: 8 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 4), y: Math.sin((i * Math.PI) / 4) })), miss: string[] = [], kinds = new Set<string>();
+    for (let d = 0; d < CITY.length; d++) {
+      Object.assign(g.s, { d, npcs: [], hunters: [], clues: [], flow: null, t: Math.floor(g.s.t / 1440) * 1440 + 13 * 60 }); g.s.runner.needs = { hunger: 30, thirst: 30, energy: 30 };
+      const reach = (o: HitObj, z: 0 | 1) => {
+        const x = { kind: 'spot' as const, spot: o.spot, p: o.p, ref: { spot: o.spot, p: o.p, dest: o.dest, piece: o.piece } }, xs = o.parts[0].map((q) => q.x * SCALE), ys = o.parts[0].map((q) => q.y * SCALE);
+        let can = false;
+        for (let py = Math.floor(Math.min(...ys)) - 3; py <= Math.max(...ys) + 3; py++) for (let px = Math.floor(Math.min(...xs)) - 3; px <= Math.max(...xs) + 3; px++) {
+          Object.assign(g.s.runner, { z, pos: { x: px, y: py }, path: [], queue: [], current: null });
+          if (!rgrid(g.s).inBounds(g.s.runner.pos) || !rgrid(g.s).walkable(g.s.runner.pos) || (z && !g.objectsHere().includes(o)) || !markOf(g.s, x)) continue;
+          can = true;
+          for (const f of dirs) { u.face = f; const t = g.actTargets()[0]; if (t && thingKey(t) === thingKey(x)) { kinds.add(o.piece ?? o.spot); return; } }
+        }
+        if (can) miss.push(`${CITY[d].key} ${o.piece ?? o.spot} ${o.p.x},${o.p.y}`);
+      };
+      const n: Record<string, number> = {};
+      for (const o of staticObjects(CITY[d], roofs(g.s))) if ((n[o.spot + o.level] = (n[o.spot + o.level] ?? 0) + 1) <= 3) reach(o, o.level === 'roof' ? 1 : 0);
+      grid(g.s).rows.forEach((r, y) => [...r].forEach((q, x) => {
+        if (!/[ilyzc]/.test(q)) return;
+        Object.assign(g.s.runner, { z: 0, pos: grid(g.s).nearestWalkable(cellTile(x, y)) });
+        for (const o of g.objectsHere()) if (o.piece) reach(o, 0);
+      }));
+    }
+    expect(miss).toEqual([]); expect(kinds.size).toBeGreaterThan(18);
+  });
+
+  it('of two people the mouse has the one nearest to it, friend or not', () => {
     atLadder();
     const me = g.s.runner.pos, n0 = newPeople(2);
     n0[0].pos = { x: me.x + 6, y: me.y }; n0[1].pos = { x: me.x + 6, y: me.y + 3 }; n0[1].loyal = true;
@@ -601,8 +590,6 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     g.hover(toScreen(g.view, (n0[0].pos.x + 2.3) / SCALE, (n0[0].pos.y - 0.7) / SCALE));
     expect(g.shown()?.near).toBe(true);
     expect(g.shown()?.on).toMatchObject({ kind: 'npc', id: 0 });
-    g.hover(null);
-    expect(g.actTargets()[0]).toMatchObject({ kind: 'npc', id: 1 });
   });
 
   it('one of the crew only takes the mouse on their own body, not a wide circle round them', () => {
@@ -620,18 +607,16 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     g.s.walkers = [{ kind: 'npc', id: 7, pos, path: [], progress: 0, exit: { ...pos }, to: 1, speed: 1, look: 'worker', app: { skin: 0, hair: 0, len: 1, beard: false }, waited: 0 }];
     const f = toScreen(g.view, (pos.x + 0.5) / SCALE, (pos.y + 0.5) / SCALE), pt = { x: f.x, y: f.y - 14 * k };
     drawnWalkers.length = 0; drawnWalkers.push({ id: 7, x: f.x, y: f.y });
-    // From here they are only a pointer away: the mark does not go to them by itself.
-    expect(g.actTargets().some((x) => x.kind === 'walker')).toBe(false);
     g.hover(pt); expect(g.shown()).toMatchObject({ hover: true, on: { kind: 'walker', id: 7 }, step: { id: 'hail' } });
     g.hover(null);
     const said = g.s.toasts.length;
     g.tap(pt.x, pt.y);
     expect(g.s.toasts[said]).toMatchObject({ who: { kind: 'walker', id: 7 } });
     expect(g.s.runner.queue).toEqual([]);
-    // Right beside you, with other things in reach, they still come last.
-    g.s.walkers[0].askedAt = undefined; g.s.walkers[0].pos = { ...me };
-    const ts = g.actTargets();
-    expect(ts.length).toBeGreaterThan(1); expect(ts.at(-1)).toMatchObject({ kind: 'walker', id: 7 });
+    // Right before you they have the button like anybody else.
+    g.s.walkers[0].askedAt = undefined; g.s.walkers[0].pos = { x: me.x + 1, y: me.y };
+    (g as unknown as Inner).face = { x: 1, y: 0 };
+    expect(g.actTargets()[0]).toMatchObject({ kind: 'walker', id: 7 });
     drawnWalkers.length = 0; g.s.walkers = [];
   });
 
@@ -719,16 +704,10 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     }
   });
 
-  it('walking over a lawn, its next cell takes the pill over only once it is clearly nearer', () => {
-    const nm = grid(g.s); g.s.hunters = []; g.s.npcs = []; g.s.clues = [];
-    const lawn = (x: number, y: number) => nm.rows[y]?.[x] === 'P';
-    const y = nm.rows.findIndex((r) => /PP/.test([...r].join(''))), x = [...nm.rows[y]].findIndex((_, i) => lawn(i, y) && lawn(i + 1, y));
-    const edge = (x + 1) * SCALE, py = y * SCALE + SCALE / 2;
-    const at = (px: number) => { g.s.runner.pos = { x: px, y: py }; const t = g.actTargets().find((q) => q.kind === 'spot' && q.spot === 'park'); return t?.kind === 'spot' ? cellOf(t.p).x : null; };
-    expect(at(edge - 2)).toBe(x);
-    expect(at(edge + 0.5)).toBe(x);
-    expect(at(edge + 2)).toBe(x + 1);
-    expect(at(edge - 0.5)).toBe(x + 1);
-    expect(at(edge - 2)).toBe(x);
+  it('on a lawn the button is on the piece of it before you', () => {
+    const nm = grid(g.s), u = g as unknown as Inner; g.s.hunters = []; g.s.npcs = []; g.s.clues = []; g.s.runner.needs.energy = 20;
+    const y = nm.rows.findIndex((r) => r.includes('PP')), x = nm.rows[y].indexOf('PP'), edge = (x + 1) * SCALE, py = y * SCALE + SCALE / 2;
+    const at = (px: number) => { g.s.runner.pos = { x: px, y: py }; u.face = { x: 1, y: 0 }; const t = g.actTargets().find((q) => q.kind === 'spot' && q.spot === 'park'); return t?.kind === 'spot' ? cellOf(t.p).x : null; };
+    expect(at(edge - 2)).toBe(x); expect(at(edge)).toBe(x + 1);
   });
 });
