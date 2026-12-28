@@ -36,8 +36,9 @@ describe('a run as text', () => {
     for (const { s } of snapshots(5, [1, 2]).values()) {
       const back = readRun(writeRun({ s, extra }))!.s;
       expect(back.npcs).toBe(back.people[back.d]);
-      const play = (x: SimState) => { for (let i = 0; i < 1600 && !x.result; i++) tick(x, 0.25); return pack(x); };
-      expect(play(back)).toBe(play(s));
+      // Compared as values: a field that was undefined when saved comes back later in its object, which changes only the text.
+      const play = (x: SimState) => { for (let i = 0; i < 1600 && !x.result; i++) tick(x, 0.25); return unpack(pack(x)); };
+      expect(play(back)).toEqual(play(s));
     }
   });
   it('refuses a broken save, one of another format and one on other streets', () => {

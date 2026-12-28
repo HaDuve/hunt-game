@@ -6,7 +6,8 @@ import { ALLOWED, BOSS, ELITE_RANK, HABITS, LINES, ROOKIE, SKILLS, SKILL_K, type
 import { ACT_OF, ODD, ODD_LOOK, type Act, type Deed, type Mind, type Zone, type Zones, mindOf, oddCap, oddJump, oddRate, zoneAt } from './odd';
 import { NIGHT, faceOf, looksAt, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { type District, STARTER, buildCity } from './city';
-import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
+import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, alongStreets, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
+import { type OnlyWay, headOff, onlyWay } from './corners';
 import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
 import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rideIn, rideOut, stepTraffic, trafficDice, under, vehicleAt } from './traffic';
 import { TERRACE, hash as hash3, terraceAt } from './props';
@@ -380,6 +381,8 @@ export type Hunter = Mover & {
   repathAt: number; giveUpAt: number; chaseStart: number; chaseUntil: number; blindUntil: number;
   /** Reeling from a grab you broke (💥 grip breaker, ☠ Lazarus loop): no grab until then. */
   reelUntil?: number;
+  /** Waiting until then where you have to come out of a corner of the map (decision 322). */
+  waitUntil?: number;
   /** Why this hunter is heading where it is (for the debrief): a ping, a call, a trace… null on patrol. */
   lead?: string | null;
   name: string; app: Appearance;
@@ -624,7 +627,7 @@ export type SimState = {
   restockDay: number;
   /** Case file for the debrief; `chase` tracks the current chase (closest a hunter got, in tiles). */
   log: LogEntry[];
-  chase: { since: number; near: number; why: string[]; lead?: string; doing?: string } | null;
+  chase: { since: number; near: number; why: string[]; lead?: string; doing?: string; /** They have called out that you ran into a corner. */ corner?: boolean } | null;
   /** What the hunters last knew of you (QA notes): where and when a hunter last had eyes on you, and which way you were
    *  going (tiles per game minute). Shared over the radio. */
   track?: { d: number; at: Pos; t: number; vx: number; vy: number; z?: 0 | 1 } | null;
@@ -2371,6 +2374,13 @@ function heading(tk: NonNullable<SimState['track']>): { ux: number; uy: number; 
 function cutOff(s: SimState, h: Hunter, i: number, n: number): Pos | null {
   const tk = s.track, g = grid(s);
   if (!tk || tk.d !== s.d) return null;
+  // Into a corner of the map (decision 322): the nearest waits where you have to come out, the others further along that street.
+  const way = cornered(s);
+  if (way) {
+    const nearer = huntersHere(s).filter((o) => o !== h && o.mode !== 'chase' && dist(o.pos, way.exit) < dist(h.pos, way.exit)).length;
+    h.waitUntil = s.t + way.spots[way.spots.length - 1].far / runSpeed(tk) + PURSUIT.slack;
+    return nearer ? alongStreets(g, way.exit, way.ux, way.uy, nearer * PURSUIT.ring) : way.exit;
+  }
   const hd = heading(tk), spread = (i - (n - 1) / 2) * RADIO.ring * 0.6;
   if (!hd) {
     const a = Math.atan2(h.pos.y - tk.at.y, h.pos.x - tk.at.x) + (i - (n - 1) / 2) * 0.9;
@@ -2380,6 +2390,24 @@ function cutOff(s: SimState, h: Hunter, i: number, n: number): Pos | null {
   const eta = Math.min(GUESS.lead * 3, dist(h.pos, tk.at) / SPEED.investigate);
   const ahead = Math.min(GUESS.max, hd.v * Math.max(GUESS.lead, eta * 0.6) + (s.t - tk.t) * hd.v);
   return g.nearestWalkable({ x: tk.at.x + hd.ux * ahead - hd.uy * spread, y: tk.at.y + hd.uy * ahead + hd.ux * spread });
+}
+// ---------- the corners of the map (decision 322; geometry in corners.ts) ----------
+/** How fast they take you to be: as fast as they saw, and never slower than a run. */
+const runSpeed = (tk: { vx: number; vy: number }) => Math.max(SPEED.runner * CHASE_RUN, Math.hypot(tk.vx, tk.vy));
+/** Your only way on, if you were last seen running round a corner of the map down on the street. */
+function cornered(s: SimState): OnlyWay | null {
+  const tk = s.track;
+  return tk && tk.d === s.d && (tk.z ?? 0) === 0 ? onlyWay(grid(s), tk.at, tk.vx, tk.vy) : null;
+}
+/** Where a chaser runs to be on your way out of a corner before you, or null to run after you: only while somebody sees you. */
+function cutCorner(s: SimState, h: Hunter, dt: number): Pos | null {
+  if (h.mode !== 'chase' || hz(h) || !s.track || s.t - s.track.t > dt * 1.01) return null;
+  const way = cornered(s), at = way && headOff(grid(s), way, runSpeed(s.track), h.pos, chaseSpeed(s, h) * (h.sprint ? SPRINT.hunter : 1));
+  if (at && s.chase && !s.chase.corner) {
+    s.chase.corner = true;
+    toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, [t('📻 They ran into the corner. Only one way out!'), t('📻 Corner! I\'ll be there when they come out.')]));
+  }
+  return at;
 }
 // ---------- the hunt after they lose sight of you (decision 176; geometry in pursuit.ts) ----------
 const chaseSpeed = (s: SimState, h: Hunter) => SPEED.chase * CHASE_RUN * (h.nemesis?.traits.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (1 + WANTED_BOOST.speed * s.wanted);
@@ -4243,7 +4271,8 @@ function runHunters(s: SimState, dt: number) {
       if (hz(h)) { if (!h.path.length || !h.via) hunterGo(s, h, pick(s, patrol), 0); }
       else if (!h.path.length) goTo(g, h, s.street ? patrolGoal(s, h) : pick(s, patrol));
     } else if (h.target && (s.t >= h.repathAt || !h.path.length)) {
-      hunterGo(s, h, h.target, h.tz ?? 0);
+      const cut = cutCorner(s, h, dt);
+      hunterGo(s, h, cut ?? h.target, cut ? 0 : h.tz ?? 0);
       h.repathAt = s.t + (h.mode === 'chase' || h.prey !== undefined ? 1 : 5);
     }
     const was = { ...h.pos };
@@ -4291,7 +4320,7 @@ function runHunters(s: SimState, dt: number) {
     h.saw = sees && h.mode === 'chase';
     const lost = h.mode === 'chase'
       ? !sees && (s.t >= h.giveUpAt || s.t >= h.chaseUntil)
-      : !sees && (s.t >= h.giveUpAt || (!h.role && !h.tail && !h.comb && h.target && dist(h.pos, h.target) < 2 && !h.path.length));
+      : !sees && (s.t >= h.giveUpAt || (!h.role && !h.tail && !h.comb && s.t >= (h.waitUntil ?? 0) && h.target && dist(h.pos, h.target) < 2 && !h.path.length));
     if (h.mode !== 'patrol' && lost) {
       // Lost you: they calm down, so breaking line of sight is a real escape. Both of you keep running for a moment.
       const hunt = h.mode === 'chase' && !hz(h) ? huntHere(s) : null;
