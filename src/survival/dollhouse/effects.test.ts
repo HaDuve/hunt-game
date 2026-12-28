@@ -50,7 +50,8 @@ describe('dollhouse effects', () => {
     expect(b.L.tCol.card[3]).toBeGreaterThan(0.1); expect(b.L.tCol.card[3]).toBeLessThan(a.L.tCol.card[3]);
   });
   it('empties for the next frame', () => {
-    const { L } = drawn([...ALL_JOKERS]); L.clear();
+    const { L } = drawn([...ALL_JOKERS]); L.view = [{ x: 0, y: 0 }]; L.clear();
+    expect(L.view).toBeNull();
     expect(L.nf + L.nb + L.nFan + TOYS.reduce((n, t) => n + L.nt[t], 0)).toBe(0);
   });
 });

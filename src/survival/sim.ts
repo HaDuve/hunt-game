@@ -381,7 +381,7 @@ export type Hunter = Mover & {
   repathAt: number; giveUpAt: number; chaseStart: number; chaseUntil: number; blindUntil: number;
   /** Reeling from a grab you broke (💥 grip breaker, ☠ Lazarus loop): no grab until then. */
   reelUntil?: number;
-  /** Waiting until then where you have to come out of a corner of the map (decision 321). */
+  /** Waiting until then where you have to come out of a corner of the map (decision 322). */
   waitUntil?: number;
   /** Why this hunter is heading where it is (for the debrief): a ping, a call, a trace… null on patrol. */
   lead?: string | null;
@@ -2374,7 +2374,7 @@ function heading(tk: NonNullable<SimState['track']>): { ux: number; uy: number; 
 function cutOff(s: SimState, h: Hunter, i: number, n: number): Pos | null {
   const tk = s.track, g = grid(s);
   if (!tk || tk.d !== s.d) return null;
-  // Into a corner of the map (decision 321): the nearest waits where you have to come out, the others further along that street.
+  // Into a corner of the map (decision 322): the nearest waits where you have to come out, the others further along that street.
   const way = cornered(s);
   if (way) {
     const nearer = huntersHere(s).filter((o) => o !== h && o.mode !== 'chase' && dist(o.pos, way.exit) < dist(h.pos, way.exit)).length;
@@ -2391,7 +2391,7 @@ function cutOff(s: SimState, h: Hunter, i: number, n: number): Pos | null {
   const ahead = Math.min(GUESS.max, hd.v * Math.max(GUESS.lead, eta * 0.6) + (s.t - tk.t) * hd.v);
   return g.nearestWalkable({ x: tk.at.x + hd.ux * ahead - hd.uy * spread, y: tk.at.y + hd.uy * ahead + hd.ux * spread });
 }
-// ---------- the corners of the map (decision 321; geometry in corners.ts) ----------
+// ---------- the corners of the map (decision 322; geometry in corners.ts) ----------
 /** How fast they take you to be: as fast as they saw, and never slower than a run. */
 const runSpeed = (tk: { vx: number; vy: number }) => Math.max(SPEED.runner * CHASE_RUN, Math.hypot(tk.vx, tk.vy));
 /** Your only way on, if you were last seen running round a corner of the map down on the street. */
