@@ -10,6 +10,7 @@ import { pocketEnd, wayIn } from './transit';
 import { Pos, SCALE, centre, dist, eq } from './world';
 import { ROOF, climbTime } from './roofs';
 import { t, N_, localize } from './i18n';
+import { looksAt } from './night';
 
 /** Other hackers (QA feedback): the corp's crime forecast said all four get arrested (story.ts), so it hunts all of them. Each is pinged
  *  on their own `every`-minute rhythm (staggered). In your district a rival ping pulls `hunters` patrolling hunter(s) to search
@@ -253,7 +254,7 @@ export function runBodies(s: SimState, dt: number) {
     x.at = { ...b.pos };
     if (b.roof || b.move) continue;
     if (b.chaser === null && b.why !== 'passing') {
-      const h = hs.filter((h) => h.mode === 'patrol' && h.prey === undefined && s.t >= h.blindUntil && dist(h.pos, b.pos) <= BODY.notice && g.lineOfSight(h.pos, b.pos)).sort((p, q) => dist(p.pos, b.pos) - dist(q.pos, b.pos))[0];
+      const h = hs.filter((h) => h.mode === 'patrol' && h.prey === undefined && s.t >= h.blindUntil && dist(h.pos, b.pos) <= BODY.notice && looksAt(s, h, b.pos) && g.lineOfSight(h.pos, b.pos)).sort((p, q) => dist(p.pos, b.pos) - dist(q.pos, b.pos))[0];
       if (h) {
         b.chaser = h.id;
         h.prey = x.id; h.mode = 'investigate'; h.target = { ...b.pos }; h.repathAt = 0; h.giveUpAt = s.t + RIVALS.search; h.lead = N_('a hacker on the run');

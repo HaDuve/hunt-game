@@ -1,4 +1,4 @@
-// What you see of the hunters from inside a dumpster at night (decision 318): three with their flashlights on, close by.
+// What you see of the hunters from inside a dumpster at night (decision 321): three with their flashlights on, close by.
 // Lid down there must be no beam and no red mark; peeking, of every beam the part inside the view, also of a hunter who stands outside it.
 // node lidlights.cjs <webDir> <outDir> [label] [w] [h] [dpr] [seed]   (the same seed gives the same street on two builds)
 const { chromium } = require('playwright');

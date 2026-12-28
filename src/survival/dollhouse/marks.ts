@@ -9,6 +9,11 @@ import * as THREE from 'three';
 import { NEON } from '../neon';
 import { PAL } from './look';
 import { TOYS, toyMesh, type Toy } from './toys';
+import { AREA_RAYS } from '../watchArea';
+import { SIGHT_GLSL } from '../sight';
+import { VISION } from '../night';
+import type { Zones } from '../odd';
+import { SCALE } from '../world';
 
 /** One storey in world units (render3d.ts SH). */
 export const STOREY = 0.2 / 0.61237;
@@ -16,13 +21,13 @@ export const FLOOR = { pool: 0, ring: 1, dashes: 2, wedge: 3, shock: 4, arrow: 5
 export const BIT = { glow: 0, spark: 1, puff: 2, heart: 3, flake: 4, streak: 5, one: 6, zero: 7, arc: 8, block: 9, clover: 10, curl: 11, crumb: 12, bang: 13 } as const;
 export type Floor = keyof typeof FLOOR;
 export type Bit = keyof typeof BIT;
-const MAX_FLOOR = 192, MAX_BIT = 384, MAX_TOY = 48, MAX_FAN = 8, FAN_PTS = 12, VIEW_PTS = 16;
+const MAX_FLOOR = 192, MAX_BIT = 384, MAX_TOY = 48, MAX_FAN = 8, FAN_PTS = 12, MAX_AREA = 8, VIEW_PTS = 16;
 const cols = new Map<string, THREE.Color>();
 const lin = (h: string) => { let c = cols.get(h); if (!c) { c = new THREE.Color(h); cols.set(h, c); } return c; };
 
 /** What to draw this frame. World cells (x, y) and height `h` in world units; `k` is strength 0..1. */
 export class FxList {
-  nf = 0; nb = 0; nFan = 0; nt = {} as Record<Toy, number>;
+  nf = 0; nb = 0; nFan = 0; nArea = 0; nt = {} as Record<Toy, number>;
   readonly fAt = new Float32Array(MAX_FLOOR * 4); readonly fCol = new Float32Array(MAX_FLOOR * 4); readonly fPar = new Float32Array(MAX_FLOOR * 4);
   readonly bAt = new Float32Array(MAX_BIT * 4); readonly bCol = new Float32Array(MAX_BIT * 4); readonly bPar = new Float32Array(MAX_BIT * 4);
   readonly tAt: Record<Toy, Float32Array>; readonly tRot: Record<Toy, Float32Array>; readonly tCol: Record<Toy, Float32Array>;
@@ -30,11 +35,14 @@ export class FxList {
   /** Peeking out of a dumpster: your view as it lies on the screen, a fan (your eye first, then its far edge in order; -1..1,
    *  up is +y). Flashlights show only inside it. */
   view: readonly { x: number; y: number }[] | null = null;
+  /** Per ground a hunter watches: its middle; how far its three zones reach (cells) and where they look (radians); how odd you look
+   *  in each (0..1) and strength; and its rays. */
+  readonly area = new Float32Array(MAX_AREA * 10); readonly rays: Float32Array[] = [];
   constructor() {
     this.tAt = {} as never; this.tRot = {} as never; this.tCol = {} as never;
     for (const t of TOYS) { this.tAt[t] = new Float32Array(MAX_TOY * 4); this.tRot[t] = new Float32Array(MAX_TOY * 4); this.tCol[t] = new Float32Array(MAX_TOY * 4); this.nt[t] = 0; }
   }
-  clear() { this.nf = this.nb = this.nFan = 0; this.view = null; for (const t of TOYS) this.nt[t] = 0; }
+  clear() { this.nf = this.nb = this.nFan = this.nArea = 0; this.view = null; for (const t of TOYS) this.nt[t] = 0; }
   /** Paint on the ground: radius `r` in cells; `a` and `b` are the shape's own numbers (see FLOOR_F); `rot` in radians. */
   floor(kind: Floor, x: number, y: number, h: number, r: number, color: string, k = 1, a = 0, b = 0, rot = 0) {
     if (this.nf >= MAX_FLOOR || k <= 0.01) return;
@@ -57,6 +65,13 @@ export class FxList {
     this.nt[kind] = n + 1;
     const o = n * 4, c = lin(color), A = this.tAt[kind], R = this.tRot[kind], C = this.tCol[kind];
     A[o] = x; A[o + 1] = h; A[o + 2] = y; A[o + 3] = s; R[o] = yaw; R[o + 1] = tip; C[o] = c.r; C[o + 1] = c.g; C[o + 2] = c.b; C[o + 3] = Math.min(1, k);
+  }
+  /** The ground a hunter watches, round (x, y): `rays` are its edge (watchArea.ts), in `unit`s of a cell. */
+  watch(x: number, y: number, rays: Float32Array, unit: number, zones: Zones, heat: Zones, face: number, k: number) {
+    if (this.nArea >= MAX_AREA || k <= 0.01) return;
+    const i = this.nArea++, to = (this.rays[i] ??= new Float32Array(AREA_RAYS));
+    this.area.set([x, y, zones[0] * unit, zones[1] * unit, zones[2] * unit, face, ...heat, k], i * 10);
+    for (let j = 0; j < AREA_RAYS; j++) to[j] = rays[j] * unit;
   }
   /** A flashlight's reach: the lamp first, then the arc's points in order (cells). `k` strength. */
   beam(pts: readonly { x: number; y: number }[], k: number) {
@@ -199,11 +214,31 @@ const FAN_F = `varying vec3 vF; varying float vAir; varying vec2 vAt; uniform ve
     if (vAir < 0.5) k += side * vF.y * 0.12 * smoothstep(0.86, 0.9, u) * (1.0 - smoothstep(0.93, 0.98, u));
     gl_FragColor = vec4(vec3(1.0, 0.86, 0.6) * k * 0.85, 0.0); }`;
 
+// The ground a hunter watches: the cone they look into in three zones, near, middle and far, and close round them. Each zone is
+// green where nothing you do now bothers them, amber to red where it does; a line ends each. Flat paint, so a wall in front hides
+// it and people stand on it. Fainter in the dark out of your own sight.
+const AREA_V = `attribute vec2 aOff; attribute vec4 aArea; attribute vec4 aHeat; varying vec2 vO; varying vec4 vW; varying vec4 vH; varying vec3 vP;
+  void main() { vO = aOff; vW = aArea; vH = aHeat; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); gl_Position.z -= 0.0002; }`;
+const AREA_F = `varying vec2 vO; varying vec4 vW; varying vec4 vH; varying vec3 vP; uniform vec3 uRed; uniform vec3 uWary; uniform vec3 uCalm; uniform vec2 uGrid;
+  ${SIGHT_GLSL}
+  void main() {
+    // How far inside what they see: past the cone's sides, or inside the small ring where they notice anybody.
+    vec2 f = vec2(cos(vW.w), sin(vW.w)); float off = abs(atan(f.x * vO.y - f.y * vO.x, dot(f, vO)));
+    float r = length(vO), side = r * sin(clamp(${VISION.half.toFixed(4)} - off, -1.5708, 1.5708)), in_ = max(side, ${(VISION.round / SCALE).toFixed(4)} - r);
+    float aa = fwidth(r) + 1e-4, line = max(0.022, 1.2 * aa);
+    vec3 ends = 1.0 - smoothstep(vec3(line - aa), vec3(line + aa), abs(vec3(r) - vW.xyz + line));
+    float heat = r < vW.x ? vH.x : r < vW.y ? vH.y : vH.z, zone = r < vW.x ? 0.34 : r < vW.y ? 0.25 : 0.17;
+    vec3 c = heat <= 0.0 ? uCalm : mix(uWary, uRed, smoothstep(0.15, 0.8, heat));
+    float edge = 1.0 - smoothstep(line - aa, line + aa, abs(in_ - line));
+    float a = max(zone + 0.1 * heat, max(0.85 * ends.x, max(0.65 * ends.y, 0.5 * max(ends.z, edge)))) * smoothstep(-aa, aa, in_) * (1.0 - smoothstep(-aa, aa, r - vW.z)) * vH.w * mix(0.4, 1.0, sightLight(vP));
+    gl_FragColor = vec4(c * a, a);
+  }`;
+
 /** The GPU side: a handful of instanced meshes, each hidden while it has nothing to show. */
 export class Marks3D {
   readonly group = new THREE.Group();
   readonly list = new FxList();
-  private floors: THREE.Mesh[]; private bits: THREE.Mesh[]; private toys = {} as Record<Toy, THREE.Mesh[]>; private fan: THREE.Mesh;
+  private floors: THREE.Mesh[]; private bits: THREE.Mesh[]; private toys = {} as Record<Toy, THREE.Mesh[]>; private fan: THREE.Mesh; private areas: THREE.Mesh;
   private uniforms: Record<string, THREE.IUniform>;
   private uView = { uView: { value: Array.from({ length: VIEW_PTS }, () => new THREE.Vector2()) }, uViewN: { value: 0 } };
   constructor(uniforms: Record<string, THREE.IUniform>) {
@@ -233,11 +268,31 @@ export class Marks3D {
       // Wire and cloth have no inside to hide an ink hull.
       if (t !== 'cage' && t !== 'chute' && t !== 'hoop' && t !== 'coil') this.toys[t].push(put(g, new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: IN_WORLD.has(t) ? 0.0045 : 0.0125 } }, vertexShader: TOY_V, fragmentShader: HULL_F, side: THREE.BackSide }), 6));
     }
+    const wash = mat(AREA_V, AREA_F, 1, false); wash.uniforms.uRed = { value: lin(NEON.danger) }; wash.uniforms.uWary = { value: lin(PAL.amber) }; wash.uniforms.uCalm = { value: lin(PAL.mint) };
+    this.areas = put(this.areaMesh(), wash, 1.5);
     const n = MAX_FAN * (FAN_PTS + 1) * 2, g = new THREE.BufferGeometry(), idx: number[] = [];
     for (const [name, w] of [['position', 3], ['aFan', 4], ['aAir', 1]] as const) { const b = new THREE.BufferAttribute(new Float32Array(n * w), w); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, b); }
     for (let b = 0; b < MAX_FAN * 2; b++) for (let j = 1; j < FAN_PTS - 1; j++) idx.push(b * FAN_PTS, b * FAN_PTS + j, b * FAN_PTS + j + 1);
     g.setIndex(idx);
     this.fan = put(g, new THREE.ShaderMaterial({ uniforms: this.uView, vertexShader: FAN_V, fragmentShader: FAN_F, side: THREE.DoubleSide, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }), 6.5);
+  }
+  /** `MAX_AREA` discs of `AREA_RAYS` slices, a middle and its rim each. */
+  private areaMesh() {
+    const n = AREA_RAYS + 1, g = new THREE.BufferGeometry(), idx: number[] = [];
+    for (const [name, w] of [['position', 3], ['aOff', 2], ['aArea', 4], ['aHeat', 4]] as const) { const b = new THREE.BufferAttribute(new Float32Array(MAX_AREA * n * w), w); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, b); }
+    for (let i = 0; i < MAX_AREA; i++) for (let j = 0; j < AREA_RAYS; j++) idx.push(i * n, i * n + 1 + j, i * n + 1 + ((j + 1) % AREA_RAYS));
+    g.setIndex(idx);
+    return g;
+  }
+  private setAreas(L: FxList) {
+    this.areas.visible = L.nArea > 0;
+    if (!L.nArea) return;
+    const g = this.areas.geometry, n = AREA_RAYS + 1, P = g.getAttribute('position').array as Float32Array, O = g.getAttribute('aOff').array as Float32Array, W = g.getAttribute('aArea').array as Float32Array, H = g.getAttribute('aHeat').array as Float32Array;
+    for (let i = 0; i < L.nArea; i++) for (let j = 0; j < n; j++) {
+      const v = i * n + j, o = i * 10, a = ((j - 1) / AREA_RAYS) * Math.PI * 2, d = j ? L.rays[i][j - 1] : 0, x = Math.cos(a) * d, y = Math.sin(a) * d;
+      P[v * 3] = L.area[o] + x; P[v * 3 + 1] = 0.014; P[v * 3 + 2] = L.area[o + 1] + y; O[v * 2] = x; O[v * 2 + 1] = y; for (let q = 0; q < 4; q++) { W[v * 4 + q] = L.area[o + 2 + q]; H[v * 4 + q] = L.area[o + 6 + q]; }
+    }
+    g.setDrawRange(0, L.nArea * AREA_RAYS * 3); for (const a of ['position', 'aOff', 'aArea', 'aHeat']) g.getAttribute(a).needsUpdate = true;
   }
   /** Send this frame's list to the GPU. */
   update() {
@@ -247,6 +302,7 @@ export class Marks3D {
     };
     flush(this.floors, L.nf, ['aAt', 'aCol', 'aPar']); flush(this.bits, L.nb, ['aAt', 'aCol', 'aPar']);
     for (const t of TOYS) flush(this.toys[t], L.nt[t], ['aAt', 'aRot', 'aTint']);
+    this.setAreas(L);
     this.fan.visible = L.nFan > 0;
     const seen = this.uView.uView.value, n = L.view ? Math.min(VIEW_PTS, L.view.length) : 0; this.uView.uViewN.value = n;
     for (let i = 0; i < n; i++) seen[i].set(L.view![i].x, L.view![i].y);

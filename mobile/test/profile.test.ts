@@ -66,6 +66,14 @@ describe('Profile on its own', () => {
     expect(JSON.parse(st.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', ui: 1.4, mode: 'twinstick', lang: 'en' });
     expect(new Profile(st).settings).toEqual(p.settings);
   });
+  it('what hunters see is off until the player turns it on, and stays as they left it', () => {
+    const st = memStore(), p = new Profile(st);
+    expect(p.settings.watch).toBeUndefined();
+    p.patchSettings({ watch: true });
+    expect(new Profile(st).settings.watch).toBe(true);
+    p.patchSettings({ watch: false });
+    expect(new Profile(st).settings.watch).toBeUndefined();
+  });
   it('the intro flag and tips round-trip through the store', () => {
     const st = memStore();
     const p = new Profile(st);

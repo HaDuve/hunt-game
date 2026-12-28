@@ -118,7 +118,7 @@ describe('danger is what you can see (decision 209)', () => {
     tick(s, 0.25);
     expect(inDanger(s)).toBe(false);
     h.suspicion = 60; s.danger = undefined as never;
-    const looks = () => { h.suspicion = 60; h.pos = { x: s.runner.pos.x + 6, y: s.runner.pos.y }; h.path = []; };
+    const looks = () => { h.suspicion = 60; h.heading = Math.PI; h.pos = { x: s.runner.pos.x + 6, y: s.runner.pos.y }; h.path = []; };
     looks(); tick(s, 0.25);
     expect(inDanger(s)).toBe(false); // it only just came up
     for (let i = 0; i < DANGER.sign * 4 + 4; i++) { looks(); tick(s, 0.25); }
