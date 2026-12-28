@@ -16,7 +16,7 @@ import { FocusLevel, Press, nav } from './focus';
 import { hudKey, token, well } from './hudLook';
 import { Icon } from './Icon';
 import { Btn, CloseBtn } from './kit';
-import { RARITY_TONE } from './Rewards';
+import { RARITY_INK, RARITY_TONE } from './Rewards';
 import { A, DOLL, DP, font, grad, mix, panel, r, RAW, T, type, u, word } from './theme';
 import { useGame, useGameObj } from './useGame';
 
@@ -81,7 +81,7 @@ export function Trade({ maxWidth, width, height }: { maxWidth: number; width: nu
   const head = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
       <View style={{ flex: 1, gap: u(3), minWidth: 0 }}>
-        <Text style={[type.tele('xs', T.magenta), { letterSpacing: u(2) }]}>{t('Fixer')}</Text>
+        <Text style={[type.tele('xs', T.magentaSoft), { letterSpacing: u(2) }]}>{t('Fixer')}</Text>
         <Text numberOfLines={1} style={type.title('xl')}>{pick ? t('Pick a hack to trade') : done ? t('You get') : t('What do you get?')}</Text>
       </View>
       {pick ? <CloseBtn label={t('Keep your hacks')} pad="b" onPress={() => g.closeTrade()} /> : null}
@@ -97,7 +97,7 @@ export function Trade({ maxWidth, width, height }: { maxWidth: number; width: nu
         <Text style={type.body('md')}>{JOKER_DEFS[x.gave].text}</Text>
       </View>
       </ScrollView>
-      <Risk text={t('1 in 3: they trace it and ping you in {0} min', TRACE.ping)} tone={T.coral} icon="ping" />
+      <Risk text={t('1 in 3: they trace it and ping you in {0} min', TRACE.ping)} tone={T.dangerSoft} icon="ping" />
       <Btn tier="primary" size="lg" sound="none" onPress={() => g.nextTrade()}>{t('Trade {0}', JOKER_DEFS[x.gave].name)}</Btn>
     </View>
   ) : (
@@ -105,7 +105,7 @@ export function Trade({ maxWidth, width, height }: { maxWidth: number; width: nu
       {done ? (
         <>
           <Animated.View key={`d${x.id}`} style={[{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: u(6) }, reduced ? null : rise(260)]}>
-            {x.got ? <Text style={type.tele('sm', tone)}>{RARITY[tier].name}</Text> : null}
+            {x.got ? <Text style={type.tele('sm', RARITY_INK[tier])}>{RARITY[tier].name}</Text> : null}
             <Text style={[type.display('xxl'), { textAlign: 'center', color: x.tier < 0 ? T.ink2 : T.ink }]}>{x.got ? JOKER_DEFS[x.got].name : x.two ? t('Two prototype implants') : prize!.name}</Text>
             <Text style={[type.body('base'), { textAlign: 'center', maxWidth: u(300) }]}>{x.got ? JOKER_DEFS[x.got].text : x.where ? t('In {0}, marked on your map.', x.where) : x.two ? t('Pick two now, epic or better.') : x.prize === 'slate' && x.photo ? t('Every wanted star is gone.') : prize!.text}</Text>
           </Animated.View>
@@ -206,7 +206,7 @@ function Hand({ hand, sel, per }: { hand: { j: Joker; wait: number }[]; sel: num
                   DOLL ? hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? T.amber : undefined }) : null]}>
                 <Icon e={wait ? 'battery' : d.icon} size="xl" color={on ? T.amber : tone} />
                 <Text numberOfLines={1} style={word('sm', '800', { textAlign: 'center' })}>{d.name}</Text>
-                <Text style={[type.tele('micro', tone), { letterSpacing: u(1) }]}>{RARITY[d.rarity].name.toUpperCase()}</Text>
+                <Text style={[type.tele('xs', RARITY_INK[d.rarity]), { letterSpacing: 0 }]}>{RARITY[d.rarity].name.toUpperCase()}</Text>
               </Press>
             );
           })}

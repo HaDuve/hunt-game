@@ -179,8 +179,8 @@ export function Finale({ insets }: Insets) {
       {e.nemesis ? <NemesisCard n={e.nemesis} headline={t('{0} is arrested.', e.nemesis.name)} beaten anim={fadeIn(400, 1600)} /> : null}
       <Animated.View style={[{ flexDirection: 'row', gap: u(6), opacity: 0 }, dealIn(1900)]}>
         {/* the playthrough in numbers; each one's card says what it counts */}
-        {([[e.runs, 'runs', 'play', STAT_HINT.runs(e.runs, e.wins)], [e.wins, 'escapes', 'door', STAT_HINT.leaks(e.crew.length, e.wins)], [e.districts, 'districts', 'map', STAT_HINT.maps(e.districts)],
-          [e.contacts, 'contacts', 'star', { title: t('Contacts'), sub: t('{0} made', e.contacts), icon: 'smile', tone: T.mint, text: t('Locals who turned friendly and remembered you in later runs.') }]] as [number, string, string, HintBody][]).map(([v, label, icon, hint], i) => (
+        {([[e.runs, t('Runs'), 'play', STAT_HINT.runs(e.runs, e.wins)], [e.wins, t('Escapes'), 'door', STAT_HINT.leaks(e.crew.length, e.wins)], [e.districts, t('Districts'), 'map', STAT_HINT.maps(e.districts)],
+          [e.contacts, t('Contacts'), 'star', { title: t('Contacts'), sub: t('{0} made', e.contacts), icon: 'smile', tone: T.mint, text: t('Locals who turned friendly and remembered you in later runs.') }]] as [number, string, string, HintBody][]).map(([v, label, icon, hint], i) => (
           <Info key={label} pad hint={hint} label={`${v} ${label}`} style={{ flex: 1 }}><CountStat value={String(v)} label={label} icon={icon} i={i} /></Info>
         ))}
       </Animated.View>
