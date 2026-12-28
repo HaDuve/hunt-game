@@ -17,7 +17,7 @@ import { guestLine, passerLine } from './brushoff';
 import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet, metroRing } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
-import { HUNTER_SPRINT, RUN_STYLES, runStyle, wantsSprint } from './stamina';
+import { HUNTER_SPRINT, needsRest, runStyle, wantsSprint } from './stamina';
 import { doorSpots } from './door';
 import { fmtLeft } from './timeLeft';
 import { ROOF, climbAt, climbTime, islandAt, nearestLadder, roofFov, roofsOf, storeysAt } from './roofs';
@@ -407,6 +407,8 @@ export type Hunter = Mover & {
   runUntil?: number;
   /** Their own sprint (decision 211): on now, the breath left, out of it until it recovers, and getting it back slower for having run dry. */
   sprint?: boolean; breath?: number; winded?: boolean; dry?: boolean;
+  /** A smart runner waiting until they are rested (stamina.ts `needsRest`). */
+  rest?: boolean;
   /** Today's elite (decision 170): a keycard on the belt, there to be lifted. */
   card?: boolean;
   /** Roofs (decision 174): the level they're on (1 a roof), the level of their target, the ladder they're heading for,
@@ -773,7 +775,7 @@ const feet = (s: SimState) => (buffOn(s, 'adrenaline') ? JOKER_FX.adrenaline.spe
 /** Sprint (decision 170): two thirds faster while your breath lasts (30% → 67%: decision 235). That is a runner's 180 steps a
  *  minute at the stride such a speed asks for (gait.ts). A runner draws eyes, and it costs energy. A full breath is
  *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 211); hunters have the same breath but sprint at their own pace, `hunter`.
- *  Whoever runs until they are out of breath gets it back at `dry` of the usual rate (decision 311), until it is full or they sprint again. */
+ *  Whoever runs until they are out of breath gets it back at `dry` of the usual rate (decision 312), until it is full or they sprint again. */
 export const SPRINT = { speed: 1.67, hunter: 1.3, lasts: 24, recover: 110, back: 30, dry: 0.9, notice: 1.25, energy: 2 };
 type Lungs = { breath?: number; winded?: boolean; dry?: boolean };
 /** Sprinting for `cost` breath, you and hunters alike. True the moment it runs out. */
@@ -801,15 +803,21 @@ function runBreath(s: SimState, dt: number) {
     if (spendBreath(r, free ? 0 : (100 / SPRINT.lasts / (s.perks.includes('lightfeet') ? PERK_TUNING.sprint : 1)) * dt)) toast(s, t('😮‍💨 Out of breath.'));
   } else catchBreath(r, max, dt, buffOn(s, 'springs') ? JOKER_FX.springs.recover : 1);
 }
+/** Will you be out of a hunter's sight in a moment, the way you are going? `range`: how far they see; `on`: already sprinting. */
+function slipsAway(s: SimState, from: Pos, z: 0 | 1, range: number, on: boolean): boolean {
+  const { pos } = s.runner, v = s.rVel, min = on ? HUNTER_SPRINT.on : HUNTER_SPRINT.ahead;
+  return !!v && !eyesOn(s, from, z, range, { x: pos.x + v.x * min, y: pos.y + v.y * min });
+}
 /** A hunter's sprint this tick (decision 211): their style decides (stamina.ts), their breath allows. */
-function runHunterBreath(s: SimState, h: Hunter, sees: boolean, dt: number) {
-  const max = 100 * RUN_STYLES[runStyle(h)].size, r = s.runner;
+function runHunterBreath(s: SimState, h: Hunter, sees: boolean, range: number, dt: number) {
+  const max = 100, style = runStyle(h), r = s.runner;
   h.breath ??= max;
   // The street test keeps its own chase speed (STREET.run), and one after another hacker leaves you be.
   const can = !bare(s) && !h.climb && !h.winded && h.prey === undefined && h.path.length > 0 && !checking(s, h);
-  h.sprint = can && wantsSprint(runStyle(h), {
+  h.rest = needsRest(style, h.breath / max, !!h.rest);
+  h.sprint = can && wantsSprint(style, {
     mode: h.mode, role: h.role, sure: !!h.tail || h.suspicion >= HUNTER_SPRINT.sure, gap: dist(h.pos, r.pos), toGo: h.target ? dist(h.pos, h.target) : 0,
-    sees, youSprint: sprinting(s), breath: h.breath / max, on: !!h.sprint,
+    sees, losing: !sees || slipsAway(s, h.pos, hz(h), range, !!h.sprint), breath: h.breath / max, resting: h.rest, on: !!h.sprint,
   });
   if (h.sprint) {
     if (spendBreath(h, (100 / SPRINT.lasts) * dt)) toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, [t('Hah… hah… hold on…'), t('Need… a second…')]));
@@ -1959,16 +1967,18 @@ export function grabOnSteps(s: SimState, at: Pos): Hunter | null {
   const jumped = now?.kind === 'spot' && now.verb === 'go' ? r.current!.left : tiles(me, mine) / (SPEED.runner * runnerSlow(s) * feet(s)) + DURATION.go, down = jumped + RIDE.board;
   const slow = (buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1), dt = 0.25;
   return chasing.find((h) => {
-    const max = 100 * RUN_STYLES[runStyle(h)].size, pace = chaseSpeed(s, h) * slow, sees = g.lineOfSight(h.pos, r.pos);
+    const max = 100, style = runStyle(h), pace = chaseSpeed(s, h) * slow, sees = g.lineOfSight(h.pos, r.pos);
     /** Can they be within a grab of `p` by then? */
     const gets = (p: Pos, by: number) => {
       // Too far off even at a full sprint: no path to look for.
       if (dist(h.pos, p) - GRAB_RANGE > pace * SPRINT.hunter * by) return false;
       const from = g.nearestWalkable(h.pos), path = g.path(from, p);
       if (!path.length && !eq(from, p)) return false;
-      let gap = tiles(from, path), breath = h.breath ?? max, sprint = !!h.sprint;
+      let gap = tiles(from, path), breath = h.breath ?? max, sprint = !!h.sprint, resting = !!h.rest;
       for (let u = Math.max(0, (h.reelUntil ?? 0) - s.t); u < by && gap > GRAB_RANGE; u += dt) {
-        sprint = !h.winded && breath > 0 && wantsSprint(runStyle(h), { mode: 'chase', role: h.role, sure: true, gap, toGo: gap, sees, youSprint: sprinting(s), breath: breath / max, on: sprint });
+        resting = needsRest(style, breath / max, resting);
+        // You go down out of their sight, so a careful one sprints as well.
+        sprint = !h.winded && breath > 0 && wantsSprint(style, { mode: 'chase', role: h.role, sure: true, gap, toGo: gap, sees, losing: true, breath: breath / max, resting, on: sprint });
         if (sprint) breath -= (100 / SPRINT.lasts) * dt;
         gap -= pace * (sprint ? SPRINT.hunter : 1) * dt;
       }
@@ -3881,8 +3891,9 @@ function runHunters(s: SimState, dt: number) {
     const eye = tr.includes('nightowl') && (hour(s.t) >= 22 || hour(s.t) < 6) ? 1.4 : 1;
     // Peeking out of a dumpster (decision 173): only your head shows, over one edge, to a hunter in front of it.
     const peeking = r.hiding && r.peek != null && !s.travel;
+    const sight = VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted);
     const sees = !smokedOut(s, h.pos, r.pos) && (peeking ? !hz(h) && !h.climb && peekSees(s, h.pos, VIEW * PEEK.seen * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted))
-      : !runnerHidden(s) && !h.climb && (atWindow(s, h.pos) || eyesOn(s, h.pos, hz(h), VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted))));
+      : !runnerHidden(s) && !h.climb && (atWindow(s, h.pos) || eyesOn(s, h.pos, hz(h), sight)));
     if (sees && onRoof(s)) markRoofKnown(s);
     // At night the dark hides you: notice range follows how lit you are (a beam on you counts as full light).
     const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
@@ -4021,7 +4032,7 @@ function runHunters(s: SimState, dt: number) {
       h.repathAt = s.t + (h.mode === 'chase' || h.prey !== undefined ? 1 : 5);
     }
     const was = { ...h.pos };
-    runHunterBreath(s, h, sees, dt);
+    runHunterBreath(s, h, sees, sight, dt);
     const spd = (h.sprint ? SPRINT.hunter : 1) * (bare(s) && h.mode === 'chase' ? STREET.run : 1) * (h.tail ? TAIL.speed : atChasePace(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (h.mode === 'chase' && buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (h.mode === 'chase' && implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     if (!h.climb) {
       // Traffic: a hunter waits for a car crossing their way, then walks round it (CARS.hunterWait).

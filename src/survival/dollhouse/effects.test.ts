@@ -6,6 +6,9 @@ import { newSim, useJoker } from '../sim';
 import { FxList } from './marks';
 import { hackToys } from './hacks';
 import { TOYS, toyMesh } from './toys';
+import { NEON } from '../neon';
+import { STATE } from './marks';
+import { breathColour } from './signals';
 
 /** Run hacks, wait until they show, and say what lands in the list. */
 function drawn(js: Joker[], hidden = false) {
@@ -49,5 +52,14 @@ describe('dollhouse effects', () => {
   it('empties for the next frame', () => {
     const { L } = drawn([...ALL_JOKERS]); L.clear();
     expect(L.nf + L.nb + L.nFan + TOYS.reduce((n, t) => n + L.nt[t], 0)).toBe(0);
+  });
+});
+
+describe('the ring under you', () => {
+  it('says in a chase whether they see you, and is plain breath otherwise', () => {
+    expect(breathColour('hunted')).toBe(STATE.hunted);
+    expect(breathColour('dodging')).toBe(STATE.dodging);
+    expect(STATE.hunted).not.toBe(STATE.dodging);
+    for (const calm of ['safe', 'watched'] as const) expect(breathColour(calm)).toBe(NEON.cyan);
   });
 });
