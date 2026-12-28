@@ -161,7 +161,7 @@ const TOY_V = `
     // The ink hull sits a hair behind its toy.
     if (uGrow > 0.0) gl_Position.z += 0.0002;
   }`;
-const TOY_F = (ghost: boolean) => `
+const TOY_F = `
   varying vec3 vCol; varying vec3 vN; varying vec3 vE; varying vec3 vAmb; varying float vK; varying float vG; uniform vec3 uSunDir; uniform vec3 uSun; uniform float uNight;
   float b2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
   void main() {
@@ -169,7 +169,7 @@ const TOY_F = (ghost: boolean) => `
     vec3 n = normalize(vN); const vec3 E = vec3(0.61237, 0.5, 0.61237);
     float key = smoothstep(-0.5, 0.95, dot(n, uSunDir)), f = 1.0 - max(dot(n, E), 0.0), sp = pow(max(dot(reflect(-E, n), normalize(vec3(-0.35, 0.8, 0.5))), 0.0), 14.0);
     vec3 c = vCol * (vAmb + uSun * key) + (uSun + vec3(0.2, 0.2, 0.3)) * sp * (0.15 + vG) + vCol * smoothstep(0.55, 0.95, f) * 0.35 + vE;
-    gl_FragColor = vec4(c * ${ghost ? '0.55' : '1.0'} + vCol * ${ghost ? '0.2' : '0.0'}, 1.0);
+    gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>
   }`;
 
@@ -213,12 +213,10 @@ export class Marks3D {
       f('position', s.pos, 3); f('normal', s.nor, 3); f('color', s.col, 3); f('aGlow', s.glow, 3); f('aMat', s.mat, 2); f('aSlot', s.slot, 1); g.setIndex(s.idx);
       for (const [n, a] of [['aAt', L.tAt[t]], ['aRot', L.tRot[t]], ['aTint', L.tCol[t]]] as const) { const b = new THREE.InstancedBufferAttribute(a, 4); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, b); }
       g.instanceCount = 0;
-      const solid = new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: 0 } }, vertexShader: TOY_V, fragmentShader: TOY_F(false), side: THREE.DoubleSide });
+      const solid = new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: 0 } }, vertexShader: TOY_V, fragmentShader: TOY_F, side: THREE.DoubleSide });
       this.toys[t] = [put(g, solid, 6)];
       // Wire and cloth have no inside to hide an ink hull.
       if (t !== 'cage' && t !== 'chute' && t !== 'hoop' && t !== 'coil') this.toys[t].push(put(g, new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: IN_WORLD.has(t) ? 0.0045 : 0.0125 } }, vertexShader: TOY_V, fragmentShader: HULL_F, side: THREE.BackSide }), 6));
-      // Your own marker is never lost behind a wall.
-      if (t === 'marker') this.toys[t].push(put(g, new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: 0 } }, vertexShader: TOY_V, fragmentShader: TOY_F(true), depthFunc: THREE.GreaterDepth, depthWrite: false }), 5));
     }
     const n = MAX_FAN * (FAN_PTS + 1) * 2, g = new THREE.BufferGeometry(), idx: number[] = [];
     for (const [name, w] of [['position', 3], ['aFan', 4], ['aAir', 1]] as const) { const b = new THREE.BufferAttribute(new Float32Array(n * w), w); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, b); }
