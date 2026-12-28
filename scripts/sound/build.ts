@@ -1,78 +1,96 @@
 // Makes the game's sound files (needs ffmpeg and, the first time, the network):
-//   mobile/assets/sound/foley.mp3    every short sound on one sheet, opened by a click that marks its start: cut from the
-//                                    recordings in sources.ts, and two far-off ones made here
+//   mobile/assets/sound/foley.mp3    what is real in the street, every short sound on one sheet, opened by a click that marks its start
+//   mobile/assets/sound/cues.mp3     the same in stereo for menus, stings and gadgets
 //   mobile/assets/sound/voices.mp3   everything people say (voices.json), spoken by voices.py
 //   mobile/assets/sound/CREDITS.md   who recorded what
 //   src/survival/soundSheet.ts       where each take stands on its sheet
-// npm run sound               both; the voices need python3 with numpy and onnxruntime (PYTHON=… for another one)
-// npm run sound -- foley      only the short sounds: the voices stay as they are
+//   mobile/assets/sound/music/*.mp3  the pieces of music, each cut to a loop
+// npm run sound               everything; the voices need python3 with numpy and onnxruntime (PYTHON=… for another one)
+// npm run sound -- foley      only the short sounds: voices and music stay as they are
+// npm run sound -- music day  only the music, or one piece of it
+// The sounds in made.json were generated once and are kept in scripts/sound/made (see README.md there).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CUTS, SOURCES, SYNC_AT } from './sources';
+import { CUES, CUTS, type Cut, SOURCES, type Source, SYNC_AT } from './sources';
+import MADE from './made.json';
+import SCORE_JSON from './music.json';
 import book from './voices.json';
+import { BEAT, BPM, LOOP } from '../../src/survival/score';
 
 const ROOT = join(__dirname, '..', '..'), OUT = join(ROOT, 'mobile/assets/sound'), RAW = join(ROOT, 'node_modules/.cache/sound'), SAID = join(RAW, 'voice'), INDEX = join(ROOT, 'src/survival/soundSheet.ts');
 mkdirSync(SAID, { recursive: true }); mkdirSync(OUT, { recursive: true });
 const ff = (args: string[], input?: Buffer) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { input, maxBuffer: 1 << 30 });
-async function raw(k: keyof typeof SOURCES) {
-  const s = SOURCES[k], f = join(RAW, `${s.id}.mp3`);
+/** What each sheet in scripts/sound/made was described as, and which model made it. */
+type Made = Record<string, { text: string; by: 'MOSS-SoundEffect' | 'ACE-Step' }>;
+/** The published copy of FSD50K, clip by clip. */
+const FSD50K = 'https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/clips/';
+/** A sound as it was recorded, or as the model made it (scripts/sound/made, one file per line of made.json). */
+async function raw(k: string) {
+  if (k in MADE) return join(__dirname, 'made', `${k}.mp3`);
+  const s: Source = SOURCES[k as keyof typeof SOURCES], lib = s.file.startsWith('fsd50k/'), f = join(RAW, `${s.id}.${lib ? 'wav' : 'mp3'}`);
   if (!existsSync(f)) {
-    const r = await fetch(`https://cdn.freesound.org/previews/${s.file}`);
+    const r = await fetch(lib ? FSD50K + s.file.slice(7) : `https://cdn.freesound.org/previews/${s.file}`);
     if (!r.ok) throw new Error(`${s.title}: ${r.status}`);
     writeFileSync(f, Buffer.from(await r.arrayBuffer()));
   }
   return f;
 }
-const read = (f: string, sr: number, filters: string) => { const b = ff(['-i', f, '-af', filters, '-ac', '1', '-ar', String(sr), '-f', 'f32le', '-']); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); };
+/** A file's sides as numbers: `sides` 1 mixes them together. */
+const readSides = (f: string, sr: number, filters: string, sides: number) => { const b = ff(['-i', f, '-af', filters, '-ac', String(sides), '-ar', String(sr), '-f', 'f32le', '-']), x = new Float32Array(b.buffer, b.byteOffset, b.length / 4); return Array.from({ length: sides }, (_, c) => Float32Array.from({ length: x.length / sides }, (_, i) => x[i * sides + c])); };
+const read = (f: string, sr: number, filters: string) => readSides(f, sr, filters, 1)[0];
+const sidesOf = (f: string) => Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', f]).toString().trim());
 const peakOf = (x: Float32Array) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), rmsOf = (x: Float32Array) => Math.sqrt(x.reduce((q, v) => q + v * v, 0) / x.length);
+/** What was asked for, the tempo it came out in, where its first bar starts (seconds), and how loud its loop is made (dB, on average). */
+const SCORE = SCORE_JSON as Record<string, { text: string; key: string; bpm: number; from: number; loud?: number }>;
 const db = (v: number) => 10 ** (v / 20);
-type Part = { key: string; x: Float32Array };
+/** One sound: a channel, or two. */
+type Part = { key: string; x: Float32Array[] };
 type Spots = Record<string, [number, number][]>;
 /** Sets the takes one after the other behind the click, writes the file and says where each one stands (seconds after the click). */
 function sheet(file: string, sr: number, kbps: number, parts: Part[]): Spots {
-  const at: Spots = {}, set: [number, Float32Array][] = [];
+  const at: Spots = {}, set: [number, Float32Array[]][] = [], sides = parts[0].x.length;
   let t = SYNC_AT + 0.25;
-  for (const { key, x } of parts) { set.push([t, x]); (at[key] ??= []).push([+(t - SYNC_AT).toFixed(3), +(x.length / sr).toFixed(3)]); t = +(t + x.length / sr + 0.1).toFixed(3); }
-  const all = new Float32Array(Math.ceil((t + 0.1) * sr));
+  for (const { key, x } of parts) { const secs = x[0].length / sr; set.push([t, x]); (at[key] ??= []).push([+(t - SYNC_AT).toFixed(3), +secs.toFixed(3)]); t = +(t + secs + 0.1).toFixed(3); }
+  const n = Math.ceil((t + 0.1) * sr), all = new Float32Array(n * sides);
   // The click: a millisecond's bump, its top exactly at SYNC_AT, low enough to come through an MP3 whole.
   const half = Math.round(sr / 2000), top = Math.round(SYNC_AT * sr);
-  for (let i = -half; i <= half; i++) all[top + i] = 0.95 * Math.cos((i / half) * (Math.PI / 2));
-  for (const [a, x] of set) all.set(x, Math.round(a * sr));
-  ff(['-f', 'f32le', '-ar', String(sr), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', `${kbps}k`, '-map_metadata', '-1', join(OUT, file)], Buffer.from(all.buffer));
-  console.log(`${file}: ${t.toFixed(0)} s, ${(statSync(join(OUT, file)).size / 1024).toFixed(0)} KB`);
+  for (let i = -half; i <= half; i++) for (let c = 0; c < sides; c++) all[(top + i) * sides + c] = 0.95 * Math.cos((i / half) * (Math.PI / 2));
+  for (const [a, x] of set) x.forEach((y, c) => { const from = Math.round(a * sr); for (let i = 0; i < y.length; i++) all[(from + i) * sides + c] = y[i]; });
+  ff(['-f', 'f32le', '-ar', String(sr), '-ac', String(sides), '-i', '-', '-c:a', 'libmp3lame', '-b:a', `${kbps}k`, '-map_metadata', '-1', join(OUT, file)], Buffer.from(all.buffer));
+  console.log(`${file}: ${parts.length} sounds, ${t.toFixed(0)} s, ${(statSync(join(OUT, file)).size / 1024).toFixed(0)} KB`);
   return at;
 }
 const fade = (x: Float32Array, a: number, z: number) => { const n = x.length; for (let j = 0; j < n; j++) x[j] *= Math.min(1, j / a) * Math.min(1, (n - 1 - j) / z); return x; };
 
 const SR = 44100;
-/** Far-off sounds that no recording had clean enough: an owl, and a ship's horn down at the harbour, in the music's key (D minor). */
-const MADE: Record<string, Float32Array[]> = {
-  owl: [[[0, 0.42], [0.95, 0.16], [1.2, 0.16], [1.48, 0.62]]].map((hoots) => {
-    const x = new Float32Array(2.3 * SR);
-    for (const [at, secs] of hoots) { let ph = 0; for (let i = 0; i < secs * SR; i++) { const k = i / (secs * SR), f = 349 * (1 + 0.05 * Math.sin(Math.PI * k) - 0.03 * k), e = Math.sin(Math.PI * k) ** 0.8; ph += (2 * Math.PI * f) / SR; x[Math.round(at * SR) + i] += 0.5 * e * (Math.sin(ph) + 0.09 * Math.sin(2 * ph) + 0.05 * Math.sin(3 * ph)); } }
-    return x;
-  }),
-  horn: [2.6].map((secs) => {
-    const x = new Float32Array(3.2 * SR);
-    for (const [f0, v] of [[73.42, 1], [110, 0.55]]) for (let h = 1; h <= 9; h++) for (let i = 0; i < x.length; i++) {
-      const t = i / SR, e = Math.min(1, t / 0.35) * (t < secs ? 1 : Math.exp((secs - t) * 9));
-      x[i] += 0.2 * v * e * h ** -1.5 * Math.sin(2 * Math.PI * f0 * h * t + 0.3 * Math.sin(2 * Math.PI * 0.7 * t + h));
-    }
-    return x;
-  }),
-};
-async function foley() {
-  const parts: Part[] = [];
-  for (const [key, c] of Object.entries(CUTS)) {
-    const src = read(await raw(c.from), SR, `highpass=f=${c.low}${c.high ? `,lowpass=f=${c.high}` : ''}`);
-    const takes = c.at.map(([a, d]) => src.slice(Math.round(a * SR), Math.round((a + d) * SR))), peaks = takes.map(peakOf), top = Math.max(...peaks);
-    // Two thirds of the way to the loudest take: they differ, but none drops out.
-    takes.forEach((x, i) => { const g = (db(c.peak) / top) * (top / peaks[i]) ** 0.67; parts.push({ key, x: fade(x.map((v) => v * g), 0.002 * SR, Math.min(0.06 * SR, x.length / 3)) }); });
-  }
-  for (const [key, all] of Object.entries(MADE)) for (const x of all) { const g = db(-6) / peakOf(x); parts.push({ key, x: fade(x.map((v) => v * g), 0.01 * SR, 0.1 * SR) }); }
-  return sheet('foley.mp3', SR, 96, parts);
+/** Makes one channel wide: what is above 250 Hz stands a little differently left and right, and added up it is the same as before. */
+function widen(x: Float32Array, by: number): Float32Array[] {
+  const taps = Array.from({ length: 24 }, (_, i) => [Math.round((0.0011 * (i + 1) + 0.0006 * Math.sin(i * 12.9898)) * SR), (i * 7) % 3 === 0 ? -1 : 1] as const), side = new Float32Array(x.length), a = Math.exp((-2 * Math.PI * 250) / SR);
+  for (let i = 0; i < x.length; i++) for (const [d, sign] of taps) if (i >= d) side[i] += (sign * x[i - d]) / Math.sqrt(taps.length);
+  for (let i = 0, low = 0; i < side.length; i++) { low = a * low + (1 - a) * side[i]; side[i] = (side[i] - low) * by; }
+  return [x.map((v, i) => v + side[i]), x.map((v, i) => v - side[i])];
 }
+/** Cuts every take of a sheet out of its recording, cleans it and sets its loudness. */
+async function takes(cuts: Record<string, Cut | Cut[]>, wide: boolean) {
+  const parts: Part[] = [];
+  for (const [key, all] of Object.entries(cuts)) for (const c of [all].flat()) {
+    // In stereo: a recording with two sides keeps them, one without is made wide.
+    const f = await raw(c.from), own = wide && c.wide === undefined && sidesOf(f) === 2;
+    const src = readSides(f, SR, `highpass=f=${c.low}${c.high ? `,lowpass=f=${c.high}` : ''}${c.eq ? `,${c.eq}` : ''}`, own ? 2 : 1);
+    const got = c.at.map(([a, d]) => src.map((x) => x.slice(Math.round(a * SR), Math.round((a + d) * SR)))), peaks = got.map((x) => Math.max(...x.map(peakOf))), top = Math.max(...peaks);
+    got.forEach((x, i) => {
+      if (c.loop) { const n = x[0].length - 0.5 * SR, g = db(c.peak) / peaks[i]; parts.push({ key, x: x.map((v) => { const y = v.slice(0, n); for (let j = 0; j < 0.5 * SR; j++) { const k = ((j / (0.5 * SR)) * Math.PI) / 2; y[j] = v[j] * Math.sin(k) + v[n + j] * Math.cos(k); } return y.map((q) => q * g); }) }); return; }
+      // Two thirds of the way to the loudest take: they differ, but none drops out.
+      const g = (db(c.peak) / top) * (top / peaks[i]) ** 0.67, y = x.map((v) => fade(v.map((q) => q * g), (c.soft ?? 0.002) * SR, Math.min((c.tail ?? 0.06) * SR, v.length / 2)));
+      const w = wide && !own ? widen(y[0], c.wide ?? 0.3) : y, k = Math.min(1, 0.95 / Math.max(...w.map(peakOf)));
+      parts.push({ key, x: w.map((q) => q.map((v) => v * k)) });
+    });
+  }
+  return parts;
+}
+const foley = async () => sheet('foley.mp3', SR, 96, await takes(CUTS, false));
+const cues = async () => sheet('cues.mp3', SR, 192, await takes(CUES, true));
 /** The voices, each phrase without the silence round it and all equally loud: how near somebody is, the game says. */
 function voices(): Spots {
   execFileSync(process.env.PYTHON ?? 'python3', [join(__dirname, 'voices.py'), SAID], { stdio: 'inherit' });
@@ -81,38 +99,83 @@ function voices(): Spots {
     const x = read(join(SAID, `${name}-${mood}-${n}.wav`), sr, 'highpass=f=70'), least = peakOf(x) * 0.02;
     const from = Math.max(0, x.findIndex((q) => Math.abs(q) > least) - 0.02 * sr), till = Math.min(x.length, x.findLastIndex((q) => Math.abs(q) > least) + 0.06 * sr), y = x.slice(from, till);
     const g = Math.min(db(-19) / rmsOf(y), db(-1.5) / peakOf(y));
-    parts.push({ key: `${name} ${mood}`, x: fade(y.map((q) => q * g), 0.004 * sr, 0.04 * sr) });
+    parts.push({ key: `${name} ${mood}`, x: [fade(y.map((q) => q * g), 0.004 * sr, 0.04 * sr)] });
   });
   return sheet('voices.mp3', sr, 48, parts);
 }
 const list = (v: [number, number][]) => `[${v.map((q) => `[${q.join(', ')}]`).join(', ')}]`;
+/** A piece of music as a loop of eight bars, exactly in the game's tempo: cut out of what the model made where its bar starts, its
+ *  end faded into its beginning over a beat, and as loud as the others. Each has a file of its own, opened by the same click. */
+async function music(only: string[]) {
+  mkdirSync(join(OUT, 'music'), { recursive: true });
+  for (const [bed, m] of Object.entries(SCORE)) {
+    const f = join(RAW, 'music', `${bed}.wav`), n = Math.round(LOOP * SR);
+    if (only.length && !only.includes(bed)) continue;
+    if (!existsSync(f)) { console.log(`${bed}: no ${f}, its loop stays as it is`); continue; }
+    // Played a hair faster or slower until its tempo is the game's (a chase counts double).
+    const speed = (m.bpm > 120 ? BPM * 2 : BPM) / m.bpm, all = ff(['-i', f, '-af', `highpass=f=28,asetrate=48000*${speed},aresample=${SR}`, '-ac', '2', '-ar', String(SR), '-f', 'f32le', '-']);
+    const x = new Float32Array(all.buffer, all.byteOffset, all.length / 4), at = (i: number, c: number) => x[(Math.round((m.from / speed) * SR) + i) * 2 + c] ?? 0;
+    // A beat of crossfade, or what is left of the piece.
+    const over = Math.min(Math.round(BEAT * SR), Math.floor(x.length / 2 - (m.from / speed + LOOP) * SR));
+    if (over < 0.2 * SR) throw new Error(`${bed}: too short to loop from ${m.from} s`);
+    const loop = [0, 1].map((c) => Float32Array.from({ length: n }, (_, i) => { const k = Math.min(1, i / over); return at(i, c) * Math.sin((k * Math.PI) / 2) + (k < 1 ? at(n + i, c) * Math.cos((k * Math.PI) / 2) : 0); }));
+    const loud = Math.sqrt(loop.reduce((q, y) => q + y.reduce((a, v) => a + v * v, 0), 0) / (2 * n)), g = Math.min(db(m.loud ?? -17) / loud, 0.97 / Math.max(...loop.map(peakOf)));
+    sheet(`music/${bed}.mp3`, SR, 128, [{ key: bed, x: loop.map((y) => y.map((v) => v * g)) }]);
+  }
+}
 async function main() {
-  const only = process.argv[2], old = existsSync(INDEX) ? readFileSync(INDEX, 'utf8') : '';
-  const short = `export const SHEET = {\n${Object.entries(await foley()).map(([k, v]) => `  ${k}: ${list(v)},`).join('\n')}\n} satisfies Record<string, [number, number][]>;`;
+  const only = process.argv[2];
+  if (!only || only === 'music') await music(process.argv.slice(3));
+  const old = existsSync(INDEX) ? readFileSync(INDEX, 'utf8') : '';
+  const table = (at: Spots) => `{\n${Object.entries(at).map(([k, v]) => `  ${k}: ${list(v)},`).join('\n')}\n} satisfies Record<string, [number, number][]>;`;
+  const short = `export const SHEET = ${table(await foley())}\n/** The same for cues.mp3, in stereo: what the game itself says, with menus, stings and gadgets. */\nexport const CUES = ${table(await cues())}`;
   let said = old.match(/export const VOICES = [^]*?\n\} as const;/)?.[0];
-  if (only !== 'foley' || !said) {
+  if (!only || only === 'voices' || !said) {
     const at = voices();
     said = `export const VOICES = {\n${Object.entries(book.voices).map(([name, v]) => `  ${name}: {\n${Object.keys(v.says).map((mood) => `    ${mood}: ${list(at[`${name} ${mood}`])},`).join('\n')}\n  },`).join('\n')}\n} as const;`;
   }
   writeFileSync(INDEX, `// Made by scripts/sound/build.ts from scripts/sound/sources.ts and voices.json: change it there.
 /** Where each take stands on foley.mp3: seconds after the opening click, and how long it is. */
 ${short}
-export type Take = keyof typeof SHEET;
+export type Take = keyof typeof SHEET | keyof typeof CUES;
 /** The same for voices.mp3: who says it, in which mood, the shortest phrase first. */
 ${said}
 export type Voice = keyof typeof VOICES;
+/** The pieces of music, each a file of its own (music.json, score.ts), beginning this long after its click (seconds). */
+export const MUSIC_AT = 0.25;
+export type Bed = ${Object.keys(SCORE).map((k) => `'${k}'`).join(' | ')};
 `);
+  const usedFor = (k: string) => Object.entries({ ...CUTS, ...CUES }).filter(([, c]) => [c].flat().some((q) => q.from === k)).map(([n]) => n).join(', ');
   writeFileSync(join(OUT, 'CREDITS.md'), `# Sounds in the game
 
 Written by \`npm run sound\` from \`scripts/sound/sources.ts\`.
 
 ## Recordings
 
-All CC0 1.0 (public domain), from freesound.org.
+All CC0 1.0 (public domain), from freesound.org, most of them by way of [FSD50K](https://zenodo.org/records/4060432), which lists
+each clip's licence.
 
 | Used for | Recording | By |
 |---|---|---|
-${Object.entries(SOURCES).map(([k, s]) => `| ${Object.entries(CUTS).filter(([, c]) => c.from === k).map(([n]) => n).join(', ')} | [${s.title}](https://freesound.org/s/${s.id}/) | ${s.by} |`).join('\n')}
+${Object.entries(SOURCES).filter(([k]) => usedFor(k)).map(([k, s]) => `| ${usedFor(k)} | [${s.title.replace(/\|/g, '/')}](https://freesound.org/s/${s.id}/) | ${s.by} |`).join('\n')}
+
+## Generated effects
+
+Made from a description (\`scripts/sound/made.json\`) by [MOSS-SoundEffect v2.0](https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0),
+a sound model under the Apache 2.0 licence, run with [openmoss](https://github.com/pwilkin/openmoss), or by the music model below.
+
+| Used for | Description | By |
+|---|---|---|
+${Object.entries(MADE as Made).filter(([k]) => usedFor(k)).map(([k, m]) => `| ${usedFor(k)} | ${m.text} | ${m.by} |`).join('\n')}
+
+## Music
+
+Generated from a description (\`scripts/sound/music.json\`) by [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5), a music model
+under the MIT licence, run with [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp), then cut to loops in one tempo.
+
+| Piece | Description |
+|---|---|
+${Object.entries(SCORE).map(([k, m]) => `| ${k} | ${m.text} |`).join('\n')}
 
 ## Voices
 

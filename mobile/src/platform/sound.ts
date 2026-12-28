@@ -1,4 +1,4 @@
-// iOS/Android sound: the game's own synth (src/survival/audio.ts) runs unchanged on react-native-audio-api,
+// iOS/Android sound: the sound engine (src/survival/audio.ts) runs unchanged on react-native-audio-api,
 // which implements the Web Audio API natively. Haptics replace navigator.vibrate.
 import { Platform, Vibration } from 'react-native';
 import * as Haptics from 'expo-haptics';
@@ -6,6 +6,7 @@ import { AudioContext, AudioManager } from 'react-native-audio-api';
 import { setAudioPlatform, softTop } from '../../../src/survival/audio';
 import { storage } from './storage';
 import { onAway } from './away';
+import { RECORDINGS } from './recordings';
 
 /** iOS has no vibration durations: each "on" step of a pattern becomes an impact, stronger for longer pulses. */
 function haptic(ms: number | number[]) {
@@ -21,9 +22,6 @@ function haptic(ms: number | number[]) {
   });
 }
 
-/** The game's recordings (scripts/sound): the audio library reads bundled files by their asset id, on both systems. */
-const RECORDINGS = { foley: require('../../assets/sound/foley.mp3') as number, voices: require('../../assets/sound/voices.mp3') as number };
-
 export function setupSound() {
   try {
     // Plays with the mute switch respected like a game, and mixes with the user's own music.
@@ -37,6 +35,7 @@ export function setupSound() {
     onHidden: onAway,
     // No compressor in react-native-audio-api: louder by as much as the browser's would make it, and the big hits rounded off sooner.
     makeMaster: (c) => softTop(c, 1.25, 0.5),
-    recording: (c, name) => (c as unknown as AudioContext).decodeAudioData(RECORDINGS[name]) as unknown as Promise<AudioBuffer>,
+    // The audio library reads bundled files by their asset id, on both systems.
+    recording: (c, name) => (c as unknown as AudioContext).decodeAudioData(RECORDINGS[name] as number) as unknown as Promise<AudioBuffer>,
   });
 }

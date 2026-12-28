@@ -49,11 +49,14 @@ describe('dumpster peek view (decision 173, replaces the slit of 104)', () => {
   });
 });
 
+/** The recordings are there. */
+const loaded = () => new Promise((ok) => setTimeout(ok, 0));
 describe('lid rain loop', () => {
-  it('plays only while rain is above 0', () => {
+  it('plays only while rain is above 0', async () => {
     const { live, platform } = fakePlatform();
     setAudioPlatform(platform);
     unlock();
+    await loaded();
     music('off');
     const base = live.size;
     expect(lidRainPlaying()).toBe(false);
@@ -76,6 +79,7 @@ describe('lid rain loop', () => {
     const { stats, platform } = fakePlatform();
     setAudioPlatform(platform);
     unlock();
+    await loaded();
     lidRain(0);
     lidRain(0.6);
     const n = stats.gainSets;

@@ -1,7 +1,8 @@
 // The presenter (presenter.ts) on a hand-built sim with a fake sound port, plus the new-day card's turn-taking in Game.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Presenter, SPOT_COOLDOWN_MS, SPOT_SIGN_MS, type PresenterHost, type SoundPort } from '../src/game/presenter';
+import { Presenter, SPOT_COOLDOWN_MS, SPOT_SIGN_MS, type PresenterHost, type SoundPort, wearyOf } from '../src/game/presenter';
 import { CITY } from '../../src/survival/city';
+import type { Vehicle } from '../../src/survival/traffic';
 import { contactsOf, dayGoals, DAY_GAP, RUNNER_TALL, besideCard, clearOfCard } from '../src/game/dayGoal';
 import { BREAKOUT, CINE, DAY_CARD_MS, DEPLOY, Game, LEVEL_CALM_MS as LEVEL_CALM, Store, dayCardText } from '../src/game/game';
 import { DAY, START, SURVIVE_DAYS, newSim, type SimState } from '../../src/survival/sim';
@@ -279,6 +280,35 @@ describe('in a dumpster you listen (decision 326)', () => {
     expect(lids(out)).toEqual([['up'], ['down']]);
     expect(out.some((c) => c.name === 'breath')).toBe(false);
     expect(out.filter((c) => c.name === 'hush').at(-1)!.args[0]).toBe(0);
+  });
+});
+
+describe('the street and the hour (decision 326)', () => {
+  it('a car that drives past is heard passing, and its horn from where it is', () => {
+    const { s, p, snd, at } = setup(), me = s.runner.pos, car = { id: 1, kind: 'car', pos: { x: me.x - 12, y: me.y + 12 } } as unknown as Vehicle;
+    s.npcs = []; s.walkers = [];
+    for (let now = 0; now < 3000; now += 1000 / 60) { s.traffic = { d: s.d, cars: [car], seq: 1, next: 1e9 }; car.pos = { x: car.pos.x + 0.15, y: car.pos.y - 0.15 }; p.updateToasts(at(now)); p.director(now); }
+    const gone = snd.calls.filter((c) => c.name === 'pass').map((c) => c.args[0] as { place: { pan: number }; to: number });
+    expect(gone).toHaveLength(1); expect(gone[0].place.pan).toBeLessThan(0); expect(gone[0].to).toBeGreaterThan(0);
+    s.honkAt = car.honkAt = 77; p.honk(); p.honk();
+    const horns = snd.calls.filter((c) => c.name === 'honk');
+    expect(horns).toHaveLength(1); expect((horns[0].args[0] as { pan: number }).pan).toBeGreaterThan(0.3);
+    car.pos = { x: me.x + 400, y: me.y }; s.honkAt = car.honkAt = 78; p.honk();
+    expect(snd.calls.filter((c) => c.name === 'honk')).toHaveLength(1);
+  });
+  it('the music follows the clock and what is going on', () => {
+    const { s, p } = setup(), day = Math.floor(s.t / DAY) * DAY;
+    s.walkers = []; for (const h of s.hunters) h.district = (s.d + 1) % CITY.length;
+    const at = (h: number) => { s.t = day + h * 60; return p.musicFor(); };
+    expect([8, 16, 17, 20, 21, 3, 6].map(at)).toEqual(['day', 'day', 'dusk', 'dusk', 'night', 'night', 'day']);
+    s.runner.hiding = true; expect(p.musicFor()).toBe('hidden');
+    const h = s.hunters[0]; h.district = s.d; h.mode = 'investigate'; expect(p.musicFor()).toBe('tension');
+    h.mode = 'chase'; expect(p.musicFor()).toBe('chase');
+  });
+  it('it goes dull with your lowest need, and only when that is nearly gone', () => {
+    const { s, p, snd, at } = setup(), n = s.runner.needs, weary = (hunger: number) => { Object.assign(n, { thirst: 90, hunger, energy: 90 }); return wearyOf(s); };
+    expect(weary(80)).toBe(0); expect(weary(25)).toBe(0); expect(weary(10)).toBeGreaterThan(0.4); expect(weary(0)).toBe(1);
+    p.director(at(100)); expect(snd.last('music')!.args[2]).toBe(1);
   });
 });
 

@@ -18,7 +18,6 @@ import type * as Audio from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, type DayCard } from './dayGoal';
 import { anims } from '../../../src/survival/figure';
-import { nightK } from '../../../src/survival/night';
 import { type Mood, personaOf } from '../../../src/survival/babble';
 import { Feet, HEAR, Wheels, carries, doing, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
 import { BUBBLE_FADE, Bubble, View, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
@@ -54,7 +53,14 @@ const TOAST_FX: Record<string, string> = {
   '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
   '🛻': 'hop', '🔊': 'alarm', [N_('🚗 SCREECH')]: 'screech', [N_('🚗 It drove off')]: 'lift',
   '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup', [CHECK]: 'locked',
+  '🔒': 'bolt', '🔓': 'unlock', '🏠': 'bolt', '🪪': 'unlock', '🧥': 'cloth', '🗄️': 'drawer', '🥨': 'paper', '🥫': 'vending', '🕹️': 'arcade', '🚇': 'station', '🎫': 'locked',
+  '🛸': 'drone', '🚁': 'drone', '🪜': 'climb', '🏃': 'land', '😮‍💨': 'pant', [N_('🚧 Speedhunt over')]: 'sleep', '🧊': 'sleep', '🧘': 'sleep', '🚧': 'caught', [N_('💥 Your jacket')]: 'hop', '💥': 'zap', '⚡': 'zap', '💉': 'inject', '💊': 'inject',
+  '👁': 'exe', '👟': 'exe', '👻': 'exe', '🍀': 'exe', '🧤': 'exe', '🧠': 'exe', '🛂': 'exe', '💠': 'exe', '📟': 'data', '📼': 'data', '📶': 'data', '📍': 'data', '🧮': 'data',
+  '👣': 'uneasy', '⚠️': 'uneasy', '👀': 'uneasy', '🚨': 'uneasy', '📡': 'soon', '📞': 'phone', '💔': 'no', '🔋': 'off',
 };
+
+/** How far gone you are, 0..1: from a quarter left of your lowest need down to nothing. The music goes dull with you. */
+export const wearyOf = (s: SimState) => Math.min(1, Math.max(0, (25 - Math.min(...Object.values(s.runner.needs))) / 25));
 
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
 export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'hush' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk'>;
@@ -158,7 +164,10 @@ export class Presenter {
   /** Traffic (decision 188): every honk in your district sounds, the ones at you and the ones at someone else. */
   honk() {
     const s = this.host.s;
-    if (s.honkAt !== undefined && s.honkAt !== this.honkHeard) { this.honkHeard = s.honkAt; const c = s.traffic?.cars.find((v) => v.honkAt === s.honkAt); this.snd.honk(c ? hear(s, c.pos, HEAR.horn) : null); }
+    if (s.honkAt === undefined || s.honkAt === this.honkHeard) return;
+    this.honkHeard = s.honkAt;
+    const car = s.traffic?.cars.find((v) => v.honkAt === s.honkAt), place = car ? hear(s, car.pos, HEAR.horn) : null;
+    if (place || !car) this.snd.honk(place);
   }
   /** Street test: a tick as a check begins, a chime when you pass it, a sting and a buzz when you slip. */
   streetCues() {
@@ -332,7 +341,7 @@ export class Presenter {
     // Quiet moments sound quiet (QA feedback): sitting, relaxing or waiting on a wash softens the score.
     if (r.hiding || r.idle || ['i', 'c', 'l', 'y', 'z'].includes(grid(s).cellAt(r.pos) as string)) return 'hidden';
     const h = hour(s.t);
-    return h >= 21 || h < 6 ? 'night' : 'day';
+    return h >= 21 || h < 6 ? 'night' : h >= 17 ? 'dusk' : 'day';
   }
 
   // ---------- toasts ----------
@@ -459,7 +468,7 @@ export class Presenter {
     this.movementSound(now);
     this.surroundings(now);
     this.snd.lidRain(s.runner.hiding && !s.travel && !s.result && !this.host.paused() ? weatherAt(s.t).rain : 0);
-    if (!this.host.cine && !s.result) this.snd.music(this.musicFor(), s.wanted);
+    if (!this.host.cine && !s.result) this.snd.music(this.musicFor(), s.wanted, wearyOf(s));
     if (!this.prev) { this.prev = p; return; }
     const o = this.prev;
     if (chasing !== o.chase) this.snd.chase(chasing, 132 + s.wanted * 14);

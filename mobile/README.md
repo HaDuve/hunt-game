@@ -64,7 +64,7 @@ Measured on this branch. "Original" is PR 2's single-file build at `f360c1b`.
 | One-handed UI | dock, speed, jokers in the thumb zone | same; briefing and spoils buttons stick to the bottom only when the card is taller than the screen, like the original | screenshots |
 | Input | tap, zoom button | tap, zoom button, **pinch to zoom**, **Android back** closes overlays then pauses | tests |
 | Accessibility | none (plain divs and buttons) | buttons carry roles, labels and selected/checked state for TalkBack and VoiceOver | code |
-| Audio | Web Audio, 7-layer adaptive score, all effects | same code on native Web Audio; mixes with other apps on iOS; pauses in background | code |
+| Audio | Web Audio, 15 pieces of music that follow the game, all effects | same code on native Web Audio; mixes with other apps on iOS; pauses in background | code |
 | Haptics | Android browsers only | **Android and iOS** | code |
 | Screen stays on during a run | no | **yes** (keep-awake, released on covers) | code |
 | Frame pacing | 60 / 30 / 10 fps | same `targetFps`; a paused city is drawn only when something in it changes, and not at all with another window in front (decision 295) | tests |

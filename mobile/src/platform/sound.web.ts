@@ -1,11 +1,11 @@
-// Browser: the synth runs on the real Web Audio API with its default platform hooks.
+// Browser: the sound engine runs on the real Web Audio API with its default platform hooks.
 import { setAudioPlatform } from '../../../src/survival/audio';
 import { storage } from './storage';
 import { onAway } from './away';
+import { RECORDINGS } from './recordings';
 
-/** The game's recordings (scripts/sound): on the web a bundled file is its address. */
+/** On the web a bundled file is its address. */
 type File = string | { uri: string };
-const RECORDINGS = { foley: require('../../assets/sound/foley.mp3') as File, voices: require('../../assets/sound/voices.mp3') as File };
 
 export function setupSound() {
   setAudioPlatform({
@@ -14,6 +14,6 @@ export function setupSound() {
     save: (k, v) => storage.set(k, v),
     vibrate: (ms) => { try { navigator.vibrate?.(ms); } catch { /* no haptics */ } },
     onHidden: onAway,
-    recording: async (c, name) => { const f = RECORDINGS[name], r = await fetch(typeof f === 'string' ? f : f.uri); if (!r.ok) throw new Error(`${name}: ${r.status}`); return c.decodeAudioData(await r.arrayBuffer()); },
+    recording: async (c, name) => { const f = RECORDINGS[name] as File, r = await fetch(typeof f === 'string' ? f : f.uri); if (!r.ok) throw new Error(`${name}: ${r.status}`); return c.decodeAudioData(await r.arrayBuffer()); },
   });
 }

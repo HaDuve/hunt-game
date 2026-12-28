@@ -49,14 +49,36 @@ export const SOURCES = {
   swoosh3: { id: 425704, by: 'moogy73', title: 'Woosh_Low_Short_01.wav', file: 'fsd50k/dev/425704.wav' },
   impact: { id: 430977, by: 'AudioPapkin', title: 'Big impact.wav', file: 'fsd50k/dev/430977.wav' },
   carAlarm: { id: 150981, by: 'soundingoffagain', title: 'caralarm.wav', file: 'fsd50k/dev/150981.wav' },
-  key: { id: 157766, by: 'Enok123', title: 'Keyboard click', file: 'fsd50k/dev/157766.wav' },
-  click: { id: 414763, by: 'michorvath', title: 'Click', file: 'fsd50k/dev/414763.wav' },
+  rain: { id: 333509, by: 'mmorgaine', title: 'January rain on a roof.aif', file: 'fsd50k/dev/333509.wav' },
+  flashlight: { id: 366897, by: 'Marissrar', title: 'Flashlight clicking.wav', file: 'fsd50k/eval/366897.wav' },
+  keypad: { id: 344424, by: 'BMatrix', title: 'Cell phone buttons.wav', file: 'fsd50k/dev/344424.wav' },
+  dryer: { id: 257542, by: 'MaudeCat', title: 'ClothesDryer2.wav', file: 'fsd50k/dev/257542.wav' },
+  drill: { id: 220159, by: 'GameAudio', title: 'Spacey Drill - Quick', file: 'fsd50k/dev/220159.wav' },
+  liftDoor: { id: 233501, by: 'ggc9', title: 'Tanger_elevator_opendoor.wav', file: 'fsd50k/eval/233501.wav' },
+  denied: { id: 419023, by: 'Jacco18', title: 'acess denied buzz', file: 'fsd50k/dev/419023.wav' },
+  energy: { id: 413220, by: 'ihitokage', title: 'Energy explosion 1', file: 'fsd50k/dev/413220.wav' },
+  ping: { id: 318945, by: 'jalastram', title: 'FX243.wav', file: 'fsd50k/dev/318945.wav' },
+  cityHorn: { id: 324275, by: 'reznik_Krkovicka', title: 'horn 02', file: 'fsd50k/dev/324275.wav' },
+  police: { id: 159750, by: 'conleec', title: 'MISC_Police_Siren_Start_Away_001.wav', file: 'fsd50k/dev/159750.wav' },
+  razor: { id: 418458, by: 'JavierZumer', title: 'Contact Microphone on an Electric Razor 1', file: 'fsd50k/eval/418458.wav' },
+  deadbolt: { id: 235661, by: 'Coonick', title: 'Unlocking Door.mp3', file: 'fsd50k/dev/235661.wav' },
+  keycard: { id: 262277, by: 'Ubehag', title: 'Keycard lock + code.aif', file: 'fsd50k/dev/262277.wav' },
+  cabinet: { id: 388497, by: 'VeronicaStratton', title: 'Searching Folders in Metal Drawer.wav', file: 'fsd50k/dev/388497.wav' },
+  burst: { id: 411691, by: 'deoking', title: 'PipeBurst.wav', file: 'fsd50k/dev/411691.wav' },
+  shutter: { id: 182324, by: 'simplen00b', title: 'close1.wav', file: 'fsd50k/dev/182324.wav' },
+  vending: { id: 250195, by: 'Emma7073', title: 'vendingmachine', file: 'fsd50k/dev/250195.wav' },
+  arcade: { id: 242138, by: 'HarryPeeks', title: 'Arcade Change', file: 'fsd50k/eval/242138.wav' },
+  metalJump: { id: 421141, by: 'GiocoSound', title: 'Jump_Metal_1.wav', file: 'fsd50k/dev/421141.wav' },
+  landing: { id: 422419, by: 'BehanSean', title: 'Jump end.wav', file: 'fsd50k/dev/422419.wav' },
 } satisfies Record<string, Source>;
 
-/** The short sounds, all on one sheet. `at`: where each take starts in its source and how long it is (seconds). `peak`: how loud
- *  its loudest take is made (dBFS); the others keep some of their own difference, so no two steps are the same. `low`: rumble
- *  below this many Hz is cut. `high`: and what is sharp above this many. */
-export const CUTS: Record<string, { from: keyof typeof SOURCES; at: [number, number][]; peak: number; low: number; high?: number }> = {
+/** What is cut out of a recording. `at`: where each take starts in its source and how long it is (seconds). `peak`: how loud its
+ *  loudest take is made (dBFS); the others keep some of their own difference, so no two steps are the same. `low`: rumble below
+ *  this many Hz is cut. `high`: and what is sharp above this many. `soft` and `tail`: how long it fades in and out. `wide`: how
+ *  far a cue spreads left and right. `eq`: more filters, as ffmpeg writes them. */
+export type Cut = { from: string; at: [number, number][]; peak: number; low: number; high?: number; soft?: number; tail?: number; wide?: number; eq?: string; /** Plays round and round: its end is faded into its beginning over half a second. */ loop?: boolean };
+/** The street: one channel, the game says where it is. */
+export const CUTS: Record<string, Cut | Cut[]> = {
   boots: { from: 'boots', at: [[0.085, 0.34], [0.685, 0.34], [1.245, 0.34], [1.795, 0.34], [2.385, 0.34], [3.005, 0.34]], peak: -3, low: 45 },
   grass: { from: 'grass', at: [[0.085, 0.42], [0.795, 0.42], [1.475, 0.42], [2.265, 0.42], [3.045, 0.42], [3.785, 0.42]], peak: -5, low: 60, high: 7000 },
   shoes: { from: 'shoes', at: [[0.325, 0.24], [1.205, 0.24], [2.565, 0.24], [3.295, 0.26], [5.095, 0.28], [5.645, 0.24], [7.865, 0.24], [8.335, 0.24], [11.765, 0.26], [15.565, 0.24]], peak: -5, low: 60 },
@@ -68,7 +90,84 @@ export const CUTS: Record<string, { from: keyof typeof SOURCES; at: [number, num
   breathIn: { from: 'breath', at: [[0.05, 0.42], [1.06, 0.42], [2.05, 0.44], [3.06, 0.44]], peak: -9, low: 120 },
   breathOut: { from: 'breath', at: [[0.52, 0.5], [1.52, 0.5], [2.53, 0.5], [3.57, 0.5]], peak: -6, low: 120 },
   cloth: { from: 'cloth', at: [[0.07, 0.55]], peak: -8, low: 100, high: 5000 },
-  car: { from: 'car', at: [[0.05, 1.1]], peak: -6, low: 60, high: 3000 },
+  carDoor: { from: 'car', at: [[0.05, 1.1]], peak: -6, low: 60, high: 3000 },
+  // Traffic. Each is loudest one second in (hearing.ts `Wheels`).
+  carPass: [
+    { from: 'electric', at: [[5.92, 3]], peak: -5, low: 60, high: 6000, soft: 0.5, tail: 1.4 }, { from: 'golf', at: [[8.24, 3]], peak: -5, low: 60, high: 6000, soft: 0.5, tail: 1.4 },
+    { from: 'citycar', at: [[3.89, 3]], peak: -5, low: 60, high: 6000, soft: 0.5, tail: 1.4 },
+  ],
+  vanPass: { from: 'pickup', at: [[20.27, 3.2]], peak: -5, low: 45, high: 3500, soft: 0.5, tail: 1.5 },
+  bikePass: [{ from: 'motorbike', at: [[2.07, 2.2]], peak: -5, low: 80, high: 7000, soft: 0.4, tail: 1 }, { from: 'motorbike2', at: [[2.59, 2.8]], peak: -5, low: 80, high: 6000, soft: 0.5, tail: 1.4 }],
+  horn: [{ from: 'horn', at: [[0.81, 0.55]], peak: -5, low: 200, high: 6000, tail: 0.12 }, { from: 'horn2', at: [[0, 0.36], [1.44, 0.6]], peak: -5, low: 150, high: 6000, tail: 0.12 }],
+  skid: { from: 'skid', at: [[0.02, 1.4]], peak: -4, low: 200, tail: 0.3 },
+  police: { from: 'police', at: [[0.15, 6]], peak: -4, low: 200, soft: 0.2, tail: 2.5 },
+  carAlarm: { from: 'carAlarm', at: [[0.06, 3.2]], peak: -6, low: 300, high: 7000, tail: 0.6 },
+  truckDoor: { from: 'truckDoor', at: [[3.62, 1.35]], peak: -3, low: 45, tail: 0.3 },
+  metro: { from: 'platform', at: [[10.6, 5.5]], peak: -4, low: 50, soft: 0.5, tail: 2 },
+  rails: { from: 'tube', at: [[5.4, 2.6], [8.6, 2.6]], peak: -5, low: 40, high: 4000, soft: 0.5, tail: 0.6 },
+  metroFar: { from: 'tube', at: [[6.4, 4.5]], peak: -5, low: 35, high: 320, soft: 1.4, tail: 2 },
+  gateBeep: { from: 'gateBeep', at: [[0.3, 1.5]], peak: -5, low: 250, tail: 0.3 },
+  // Your hands and mouth.
+  fence: { from: 'fence', at: [[1.95, 1.3], [4.95, 1.05], [6.4, 1]], peak: -4, low: 120, tail: 0.25 },
+  bag: { from: 'bag', at: [[1.28, 1], [2.93, 0.82], [4.12, 0.78], [6.95, 1.5]], peak: -5, low: 120, high: 9000, tail: 0.15 },
+  coins: [{ from: 'coins', at: [[0.19, 0.62], [2.78, 0.7]], peak: -6, low: 200, tail: 0.15 }, { from: 'nickel', at: [[1.06, 1.1]], peak: -8, low: 200, tail: 0.5 }],
+  gulps: { from: 'water', at: [[7.25, 1.4], [9.25, 1.15]], peak: -5, low: 90, high: 6000, tail: 0.2 },
+  tap: { from: 'tap', at: [[0.12, 1.7]], peak: -8, low: 150, high: 7000, tail: 0.5 },
+  bite: [{ from: 'croissant', at: [[0, 1.5]], peak: -4, low: 120, high: 9000, tail: 0.2 }, { from: 'crisps', at: [[0, 0.9]], peak: -6, low: 120, high: 8000, tail: 0.2 }],
+  zip: [{ from: 'zip', at: [[1.83, 1.18]], peak: -6, low: 200, high: 8000 }, { from: 'zip2', at: [[1.58, 0.55], [4.33, 0.52]], peak: -7, low: 200, high: 8000 }],
+  paper: { from: 'paper', at: [[0.32, 0.7], [1.05, 0.9]], peak: -6, low: 200, high: 9000, tail: 0.15 },
+  wings: [{ from: 'wings', at: [[0.03, 1.1]], peak: -5, low: 180, high: 6000, tail: 0.3 }, { from: 'wings2', at: [[0.62, 0.9]], peak: -6, low: 150, high: 6000, tail: 0.3 }],
+  coo: { from: 'doves', at: [[1.12, 0.85], [6.3, 1], [10.38, 0.82]], peak: -8, low: 220, high: 1000, soft: 0.04, tail: 0.2 },
+  steelDoor: { from: 'steelDoor', at: [[0.08, 1.6]], peak: -3, low: 45, tail: 0.5 },
+  drone: { from: 'razor', at: [[2, 2.6]], peak: -6, low: 90, high: 6500, soft: 0.5, tail: 1.2 },
+  bolt: { from: 'deadbolt', at: [[0.44, 0.75]], peak: -5, low: 120, high: 9000, tail: 0.15 },
+  unlock: { from: 'keycard', at: [[9.28, 0.8]], peak: -4, low: 90, tail: 0.3 },
+  drawer: { from: 'cabinet', at: [[2.55, 1]], peak: -4, low: 60, tail: 0.3 },
+  hiss: { from: 'burst', at: [[1.5, 0.75]], peak: -6, low: 700, high: 11000, tail: 0.55 },
+  shutter: { from: 'shutter', at: [[1.24, 0.95]], peak: -3, low: 50, tail: 0.3 },
+  vending: { from: 'vending', at: [[3.8, 1.15]], peak: -4, low: 60, tail: 0.25 },
+  arcade: { from: 'arcade', at: [[5.4, 1.7]], peak: -5, low: 150, tail: 0.4 },
+  rung: { from: 'metalJump', at: [[0.77, 0.27]], peak: -4, low: 60, tail: 0.1 },
+  land: { from: 'landing', at: [[0.13, 0.45]], peak: -3, low: 45, tail: 0.15 },
+  // On the lid while you hide.
+  rain: { from: 'rain', at: [[14.6, 7]], peak: -6, low: 120, high: 7000, loop: true },
+  cardBeep: { from: 'cardBeep', at: [[2.5, 0.36]], peak: -6, low: 400, tail: 0.1 },
+};
+/** Deep hits lose their weight on a phone: less of the very low, and pushed until it growls higher up, where a small speaker plays it. */
+const GROWL = 'bass=g=-12:f=90,volume=16dB,asoftclip=type=tanh,equalizer=f=1200:t=o:w=2:g=4';
+/** In stereo: what the game itself says. */
+export const CUES: Record<string, Cut | Cut[]> = {
+  // Menus
+  uiClick: [{ from: 'glitch', at: [[8.015, 0.09], [8.345, 0.09], [8.615, 0.11], [9.31, 0.08]], peak: -7, low: 350, high: 11000, tail: 0.03, wide: 0.15 }, { from: 'clicks', at: [[0.38, 0.1]], peak: -7, low: 350, tail: 0.03, wide: 0.15 }],
+  uiOpen: { from: 'panels', at: [[0.01, 0.5]], peak: -8, low: 200, high: 12000, tail: 0.06, wide: 0.4 },
+  uiClose: { from: 'panels', at: [[5.13, 0.36]], peak: -8, low: 200, high: 12000, tail: 0.12, wide: 0.4 },
+  uiDeny: { from: 'denied', at: [[0, 0.32]], peak: -6, low: 90, high: 7000, tail: 0.04, wide: 0.2 },
+  // Stings
+  boom: { from: 'boom', at: [[0.1, 3]], peak: -2, low: 32, tail: 2.2, wide: 0.35, eq: GROWL },
+  braam: { from: 'spotted', at: [[0, 2.7]], peak: -1.5, low: 38, tail: 2.1, wide: 0.45, eq: GROWL },
+  impact: { from: 'impact', at: [[0, 3.3]], peak: -2, low: 30, tail: 1.5, wide: 0.4 },
+  glitch: [{ from: 'glitch', at: [[3.1, 0.55], [3.7, 0.42], [2.75, 0.36]], peak: -4, low: 120, high: 12000, tail: 0.08, wide: 0.5 }],
+  power: { from: 'power', at: [[0, 3.6]], peak: -3, low: 60, high: 13000, soft: 0.03, tail: 1.1, wide: 0.5 },
+  rise: { from: 'rise', at: [[3.7, 2.7]], peak: -3, low: 45, soft: 0.05, tail: 0.6 },
+  triumph: { from: 'victory', at: [[2.85, 3.25]], peak: -2, low: 40, tail: 0.5 },
+  relief: { from: 'calm', at: [[2.88, 3.3]], peak: -4, low: 60, soft: 0.02, tail: 1.2 },
+  shard: { from: 'glass', at: [[2.93, 1.5]], peak: -4, low: 450, tail: 0.9 },
+  siren: { from: 'cityHorn', at: [[0.35, 4.6]], peak: -2, low: 45, soft: 0.05, tail: 1.6, wide: 0.6 },
+  warn: { from: 'warn', at: [[3.51, 1.1]], peak: -3, low: 60, high: 12000, tail: 0.45, wide: 0.5 },
+  scan: { from: 'ping', at: [[0, 1.45]], peak: -4, low: 120, tail: 0.6, wide: 0.6 },
+  sweep: { from: 'scan', at: [[6.21, 1.55]], peak: -6, low: 60, tail: 1.3, wide: 0.6 },
+  heart: { from: 'heart', at: [[1.08, 0.4], [2.8, 0.4], [6.04, 0.36], [6.71, 0.3]], peak: -2, low: 30, tail: 0.1, wide: 0.1, eq: GROWL },
+  // Air
+  whoosh: [{ from: 'swoosh2', at: [[0.2, 1.2]], peak: -4, low: 40, tail: 0.4, wide: 0.5 }, { from: 'swoosh3', at: [[0.08, 0.38]], peak: -5, low: 60, tail: 0.15, wide: 0.5 }],
+  bigWhoosh: { from: 'swoosh', at: [[0.1, 2.6]], peak: -3, low: 35, tail: 1, wide: 0.5 },
+  // Things you use
+  torch: { from: 'flashlight', at: [[10.89, 0.16], [13.73, 0.16], [16.31, 0.16]], peak: -5, low: 150, wide: 0.2 },
+  phone: { from: 'keypad', at: [[1.29, 2.5]], peak: -6, low: 200, tail: 0.1, wide: 0.2 },
+  slide: [{ from: 'liftDoor', at: [[2.33, 1.75]], peak: -4, low: 70, tail: 0.5, wide: 0.4 }, { from: 'shopDoor', at: [[0, 2.1]], peak: -5, low: 70, tail: 0.4, wide: 0.4 }],
+  smoke: { from: 'energy', at: [[1.98, 3.6]], peak: -2, low: 45, tail: 1.6, wide: 0.6 },
+  decoy: { from: 'energy', at: [[0.28, 0.62]], peak: -4, low: 90, tail: 0.15, wide: 0.5 },
+  jack: { from: 'drill', at: [[0.01, 0.75]], peak: -4, low: 150, tail: 0.15, wide: 0.4 },
+  washer: { from: 'dryer', at: [[5.18, 3.2]], peak: -4, low: 60, soft: 0.3, tail: 1, wide: 0.5 },
 };
 /** Where the click stands that opens a sheet (seconds): decoders shift an MP3 by a few hundredths, the click says by how much. */
 export const SYNC_AT = 0.2;

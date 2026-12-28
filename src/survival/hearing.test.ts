@@ -1,8 +1,9 @@
 // What you hear around you (decision 326): sides, distances, walls, whose foot comes down, and that listening changes nothing.
 import { describe, expect, it } from 'vitest';
-import { Feet, HEAR, STEPS_AT_ONCE, carries, doing, earOf, farOff, hear, mutter, walkersNear } from './hearing';
+import { Feet, HEAR, type Pass, STEPS_AT_ONCE, Wheels, carries, doing, earOf, farOff, hear, mutter, walkersNear } from './hearing';
 import { grid, huntersHere, newSim, tick, type SimState } from './sim';
 import { CITY } from './city';
+import type { Vehicle } from './traffic';
 import { type Pos, SCALE, dist } from './world';
 
 /** A street with room on both sides, and a dumpster in it. */
@@ -108,8 +109,25 @@ it('listening changes nothing in the run', () => {
   expect(SCALE).toBe(8);
 });
 
-it('far away: birds by day, an owl by night, ships only where there is water', () => {
-  expect(farOff('downtown', false)).toContain('bird'); expect(farOff('downtown', true)).not.toContain('bird');
-  expect(farOff('suburbs', true)).toContain('owl'); expect(farOff('suburbs', false)).not.toContain('owl');
-  expect(farOff('harbor', true)).toContain('horn'); expect(farOff('downtown', true)).not.toContain('horn');
+it('far away: only what the game shows, and the metro only where there is a station', () => {
+  expect(new Set(farOff(false))).toEqual(new Set(['traffic', 'car', 'horn'])); expect(farOff(true)).toContain('metro');
+});
+
+describe('traffic', () => {
+  /** A car on a straight line through the street, `aside` tiles beside you, at `v` tiles a second. */
+  const drive = (aside: number, v = 9, from = -30, to = 30) => {
+    const { s, at } = scene(), wheels = new Wheels(), out: (Pass & { x: number })[] = [], car = { id: 7, kind: 'car', pos: at(from, aside) } as Vehicle;
+    s.traffic = { d: s.d, cars: [car], seq: 7, next: 1e9 };
+    for (let x = from, now = 0; Math.abs(x - from) < Math.abs(to - from); x += (Math.sign(to - from) * v) / 60, now += 1000 / 60) { car.pos = at(x, aside); for (const p of wheels.next(s, now, 1000 / 60)) out.push({ ...p, x }); }
+    return out;
+  };
+  it('a car that drives past is heard once, a second before it is beside you, and moves to the other side', () => {
+    const got = drive(3);
+    expect(got).toHaveLength(1);
+    expect(got[0].x).toBeGreaterThan(-10); expect(got[0].x).toBeLessThan(-7);
+    expect(got[0].place.pan).toBeLessThan(-0.3); expect(got[0].to).toBeGreaterThan(0.3);
+    const back = drive(3, 9, 30, -30)[0]; expect(back.place.pan).toBeGreaterThan(0.3); expect(back.to).toBeLessThan(-0.3);
+  });
+  it('one that stays far away, stands still or drives off is not', () => { expect(drive(25)).toEqual([]); expect(drive(3, 0.01, -5, -4.9)).toEqual([]); expect(drive(3, 9, 6, 30)).toEqual([]); });
+  it('the nearer it passes, the louder', () => { expect(drive(2)[0].place.gain).toBeGreaterThan(drive(10)[0].place.gain); });
 });

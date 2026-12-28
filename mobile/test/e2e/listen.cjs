@@ -2,7 +2,7 @@
 // second is on the left and on the right. The page's clock is stepped by hand and the game's audio runs in an
 // OfflineAudioContext that waits for every frame, so a slow computer drops nothing and two builds can be compared.
 // node listen.cjs <webDir> <outDir> [scene] [name] [film: 1|0] [lang] [only]
-// only: all, music, sound (all but the music), or one layer of it: far, steps, voice, breath, lid, fx (the synth's effects).
+// only: all, music, sound (all but the music), or one layer of it: far (traffic too), steps, voice, breath, lid, fx (all other effects).
 // NATIVE=1: mixed as on iOS and Android, which have no compressor.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
@@ -21,12 +21,14 @@ const shim = ([RATE, native, takes, solo]) => {
   window.setTimeout = (f, ms = 0, ...a) => { if (!held || typeof f !== 'function') return real.st(f, ms, ...a); timers.set(++id, { at: now + ms, f: () => f(...a) }); return id; };
   window.clearTimeout = window.clearInterval = (k) => { if (!timers.delete(k)) { real.ct(k); real.ci(k); } };
   window.setInterval = (f, ms = 0, ...a) => { if (!held) return real.si(f, ms, ...a); timers.set(++id, { at: now + ms, every: Math.max(1, ms), f: () => f(...a) }); return id; };
-  // One layer by itself: whoever isn't in it never starts. A recording is known by its place on the sheet, a voice by its own sheet.
-  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', dog: 'far', bigDog: 'far', bird: 'far', bell: 'far', car: 'far', owl: 'far', horn: 'far' };
-  let cut = takes.length;
-  const layers = new WeakMap(), make = BaseAudioContext.prototype.createBuffer, decode = BaseAudioContext.prototype.decodeAudioData;
-  BaseAudioContext.prototype.createBuffer = function (ch, n, sr) { const b = make.call(this, ch, n, sr); if (ch === 1 && cut < takes.length) layers.set(b, LAYER[takes[cut++]] ?? 'fx'); return b; };
-  BaseAudioContext.prototype.decodeAudioData = async function (x) { const b = await decode.call(this, x); if (b.duration > 100) layers.set(b, 'voice'); else cut = 0; return b; };
+  // One layer by itself: whoever isn't in it never starts. A sound is known by the sheet it is cut from (`takes`: what stands on it, in order).
+  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', carPass: 'far', vanPass: 'far', bikePass: 'far', horn: 'far', carDoor: 'far', metroFar: 'far' };
+  let cutting = [];
+  const layers = new WeakMap(), files = new WeakMap(), sheets = new WeakMap(), P = BaseAudioContext.prototype, make = P.createBuffer, decode = P.decodeAudioData, get = window.fetch.bind(window), samples = AudioBuffer.prototype.getChannelData;
+  window.fetch = async (...a) => { const got = await get(...a), whole = got.arrayBuffer.bind(got); got.arrayBuffer = async () => { const x = await whole(); files.set(x, /\b(foley|cues|voices)\b/.exec(got.url)?.[1]); return x; }; return got; };
+  P.decodeAudioData = async function (x) { const name = files.get(x), b = await decode.call(this, x); if (name === 'voices') layers.set(b, 'voice'); else if (name) sheets.set(b, name); return b; };
+  AudioBuffer.prototype.getChannelData = function (ch) { if (ch === 0) cutting = sheets.has(this) ? [...takes[sheets.get(this)]] : []; return samples.call(this, ch); };
+  P.createBuffer = function (ch, n, sr) { const b = make.call(this, ch, n, sr); if (cutting.length) layers.set(b, LAYER[cutting.shift()] ?? 'fx'); return b; };
   for (const N of [OscillatorNode, AudioBufferSourceNode]) {
     const start = N.prototype.start;
     N.prototype.start = function (at = 0, ...a) {
@@ -105,7 +107,7 @@ const SCENES = {
   const srv = await serve(dir), b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
   const sheet = fs.readFileSync(path.join(__dirname, '../../../src/survival/soundSheet.ts'), 'utf8');
-  const takes = [...sheet.matchAll(/^  (\w+): (\[\[.*\]\]),$/gm)].flatMap(([, k, v]) => JSON.parse(v).map(() => k));
+  const on = (name) => [...sheet.split(`export const ${name} = {`)[1].split('\n}')[0].matchAll(/^  (\w+): (\[\[.*\]\]),$/gm)].flatMap(([, k, v]) => JSON.parse(v).map(() => k)), takes = { foley: on('SHEET'), cues: on('CUES') };
   const solo = ['all', 'music', 'sound'].includes(only) ? null : only;
   await ctx.addInitScript(shim, [RATE, process.env.NATIVE === '1' || !!solo, takes, solo]);
   await ctx.addInitScript(([l, only]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls: 'tap', lang: l })); if (only === 'sound') localStorage.setItem('survive.music', '0'); if (only === 'music') localStorage.setItem('survive.sound', '0'); } catch { /* private mode */ } }, [lang, solo ? 'sound' : only]);

@@ -1,8 +1,10 @@
 // The world around you as the speaker gets it (decision 326), on a fake audio context whose wires can be followed: what reaches
 // the speaker, that both volume sliders reach everything, that recordings are cut in the right place, and that no loop runs unheard.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as sfx from './audio';
-import { SHEET, VOICES } from './soundSheet';
+import { CUES, MUSIC_AT, SHEET, VOICES } from './soundSheet';
+import { LOOP } from './score';
+import type { Far } from './hearing';
 
 const SR = 8000, LATE = 137;
 type Node = { kind: string; to: Node[]; from: number[]; gain: { value: number }; pan: { value: number }; buffer: { tag?: string; x: Float32Array } | null; played: boolean; loop: boolean; ends: boolean; curve: Float32Array | null };
@@ -10,7 +12,7 @@ let nodes: Node[], speaker: Node, asked: string[], clock: Record<string, unknown
 /** A dial: a bus stands where it was last set, a sound's swell counts at its top. */
 const param = (v = 0) => { const p: Record<string, unknown> = { value: v }; for (const k of ['setValueAtTime', 'setTargetAtTime']) p[k] = (x: number) => { p.value = x; }; for (const k of ['linearRampToValueAtTime', 'exponentialRampToValueAtTime']) p[k] = (x: number) => { p.value = Math.max(p.value as number, x); }; p.cancelScheduledValues = () => {}; return p as { value: number }; };
 const make = (kind: string): Node => {
-  const n = { kind, to: [], from: [], gain: param(1), pan: param(0), frequency: param(), Q: param(), playbackRate: param(1), detune: param(), threshold: param(), ratio: param(), attack: param(), release: param(), buffer: null, curve: null, played: false, loop: false, ends: false, connect(x: Node) { (this as unknown as Node).to.push(x); return x; }, start(...a: number[]) { this.played = true; this.from = a; }, stop() { this.ends = true; }, setPeriodicWave() {} } as unknown as Node;
+  const n = { kind, to: [], from: [], gain: param(1), pan: param(0), frequency: param(), Q: param(), playbackRate: param(1), detune: param(), threshold: param(), ratio: param(), attack: param(), release: param(), buffer: null, curve: null, played: false, loop: false, ends: false, connect(x: Node) { (this as unknown as Node).to.push(x); return x; }, start(this: Node, ...a: number[]) { this.played = true; this.from = a; }, stop(this: Node) { this.ends = true; }, setPeriodicWave() {} } as unknown as Node;
   nodes.push(n); return n;
 };
 /** The loudest way from `n` to the speaker: the gains on it multiplied. */
@@ -22,24 +24,26 @@ const reach = (n: Node, seen = new Set<Node>()): number => {
   seen.delete(n);
   return g * best;
 };
-const buffer = (n: number) => { const x = new Float32Array(n); return { x, length: n, sampleRate: SR, getChannelData: () => x, copyToChannel: (d: Float32Array) => { x.set(d.subarray(0, n)); } }; };
-/** The sheet as a decoder hands it over: everything LATE samples late, each take filled with its own number. */
-const sheet = () => {
-  const all = Object.values(SHEET).flat() as [number, number][], b = buffer(Math.ceil((Math.max(...all.map(([a, d]) => a + d)) + 1) * SR)), top = Math.round(0.2 * SR) + LATE;
+const buffer = (n: number, sides = 1) => { const x = new Float32Array(n); return { x, length: n, duration: n / SR, numberOfChannels: sides, sampleRate: SR, getChannelData: () => x, copyToChannel: (d: Float32Array) => { x.set(d.subarray(0, n)); } }; };
+/** A sheet as a decoder hands it over: everything LATE samples late, each take filled with its own number. */
+const sheet = (of: Record<string, [number, number][]>, sides: number) => {
+  const all = Object.values(of).flat() as [number, number][], b = buffer(Math.ceil((Math.max(...all.map(([a, d]) => a + d)) + 1) * SR), sides), top = Math.round(0.2 * SR) + LATE;
   b.x[top] = 0.95;
   all.forEach(([at, secs], i) => { b.x.fill((i + 1) / 100, top + Math.round(at * SR), top + Math.round(at * SR) + Math.floor(secs * SR)); });
   return b;
 };
 /** The voices: all that matters is where the click is. */
 const said = () => { const b = buffer(SR); b.x[Math.round(0.2 * SR) + LATE] = 0.95; return b; };
+/** A piece of music: silence round exactly eight bars. */
+const piece = () => { const b = buffer(Math.ceil((LOOP + 1) * SR), 2), top = Math.round(0.2 * SR) + LATE, from = top + Math.round(MUSIC_AT * SR); b.x[top] = 0.95; b.x.fill(0.5, from, from + Math.round(LOOP * SR)); return b; };
 const settle = () => new Promise((ok) => setTimeout(ok, 0));
 let ready = false;
 beforeEach(async () => {
   if (ready) { nodes = []; return; }
   ready = true; nodes = []; asked = []; speaker = make('Speaker');
-  const c: Record<string, unknown> = clock = { state: 'running', currentTime: 1, sampleRate: SR, destination: speaker, resume: async () => {}, suspend: async () => {}, createBuffer: (_: number, n: number) => buffer(n), createPeriodicWave: () => ({}) };
+  const c: Record<string, unknown> = clock = { state: 'running', currentTime: 1, sampleRate: SR, destination: speaker, resume: async () => {}, suspend: async () => {}, createBuffer: (sides: number, n: number) => buffer(n, sides), createPeriodicWave: () => ({}) };
   for (const k of ['Gain', 'BiquadFilter', 'Convolver', 'DynamicsCompressor', 'Oscillator', 'StereoPanner', 'BufferSource', 'WaveShaper']) c[`create${k}`] = () => make(k);
-  sfx.setAudioPlatform({ makeContext: () => c as unknown as AudioContext, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {}, recording: async (_c, name) => { asked.push(name); return (name === 'foley' ? sheet() : said()) as unknown as AudioBuffer; } });
+  sfx.setAudioPlatform({ makeContext: () => c as unknown as AudioContext, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {}, recording: async (_c, name) => { asked.push(name); return (name === 'foley' ? sheet(SHEET, 1) : name === 'cues' ? sheet(CUES, 2) : name === 'voices' ? said() : piece()) as unknown as AudioBuffer; } });
   sfx.unlock(); sfx.ear('street');
   await settle();
   nodes = [];
@@ -48,7 +52,10 @@ beforeEach(async () => {
 const talkers = () => { (clock.currentTime as number) += 60; };
 const NEAR = { gain: 1, pan: -0.8, dull: 0, far: 0 };
 const playing = () => nodes.filter((n) => n.kind === 'BufferSource' && n.played);
-const starts = () => nodes.filter((n) => (n.kind === 'BufferSource' || n.kind === 'Oscillator') && n.played);
+/** What streets away can sound like. */
+const FAR: Far[] = ['traffic', 'horn', 'car', 'metro'];
+/** Plays `state` for `secs`, the clock and the score's own timer together. */
+const band = async (state: sfx.MusicState, secs = 1) => { vi.useFakeTimers(); sfx.music(state); for (let i = 0; i < secs * 20; i++) { (clock.currentTime as number) += 0.05; await vi.advanceTimersByTimeAsync(50); } vi.useRealTimers(); };
 
 describe('recordings', () => {
   it('are cut where they begin, however late the decoder starts the file', () => {
@@ -64,9 +71,20 @@ describe('recordings', () => {
   it('the sound comes from its side', () => {
     sfx.footfall({ boots: true, run: false, ground: 'street', place: NEAR });
     sfx.speak({ text: 'All quiet.', who: { voice: 'onyx', rate: 1 }, mood: 'idle', place: NEAR });
-    sfx.far('dog', -1);
-    expect(nodes.filter((n) => n.kind === 'StereoPanner').every((n) => n.pan.value === -0.8)).toBe(true);
-    expect(nodes.some((n) => n.kind === 'StereoPanner')).toBe(true);
+    sfx.far('car', -1); sfx.honk(NEAR);
+    const pans = nodes.filter((n) => n.kind === 'StereoPanner');
+    // A step, a voice, a car door and a horn; now and then the hunter's keys as well.
+    expect(pans.length).toBeGreaterThanOrEqual(4); expect(pans.every((n) => n.pan.value === -0.8)).toBe(true);
+  });
+  it('a car that drives past ends on the other side', () => {
+    sfx.pass({ kind: 'car', place: NEAR, to: 0.8 });
+    expect(nodes.find((n) => n.kind === 'StereoPanner')!.pan.value).toBe(0.8);
+  });
+  it('every cue the game asks for has one, and menus and stings are in stereo', () => {
+    for (const cue of [() => sfx.boom(), () => sfx.tick(), sfx.glitch, sfx.alarm, () => sfx.heartbeat(), () => sfx.torchClick(), sfx.warnSting, sfx.smokeBomb, () => sfx.whoosh(1), () => sfx.whoosh(2), sfx.sting, sfx.fanfare, () => sfx.levelUp(), () => sfx.epicDrop(true), () => sfx.chime(), () => sfx.pickup(3), sfx.relief, sfx.squelch, sfx.radar, sfx.clock, sfx.slam, sfx.triumph, sfx.flatline]) {
+      nodes = []; cue(); expect(playing().length).toBeGreaterThan(0); expect(playing().every((n) => n.buffer!.x.length > 0)).toBe(true);
+    }
+    nodes = []; sfx.sting(); expect((playing()[0].buffer as unknown as { numberOfChannels: number }).numberOfChannels).toBe(2);
   });
 });
 
@@ -77,19 +95,19 @@ describe('the volume sliders', () => {
   ];
   it.each(louds)('%s is silent at 0, its echo too, and a half is quieter than full', (_, play) => {
     play();
-    const all = starts(), loud = () => Math.max(...all.map((n) => reach(n)));
+    const all = playing(), loud = () => Math.max(...all.map((n) => reach(n)));
     const full = loud(); expect(full).toBeGreaterThan(0);
     sfx.setSoundLevel(0.5); expect(loud() / full).toBeCloseTo(0.25);
     sfx.setSoundLevel(0); expect(loud()).toBe(0);
     sfx.setSoundLevel(1); expect(loud() / full).toBeCloseTo(1);
   });
-  it('the music slider reaches the music\'s echo, and leaves the sounds alone', () => {
-    sfx.music('menu');
-    const layers = nodes.filter((n) => n.kind === 'Gain' && n.to.length), loud = () => Math.max(...layers.map((n) => (n.gain.value ? reach(n) / n.gain.value : 0)));
+  it('the music slider reaches the music and its echo, and leaves the sounds alone', async () => {
+    await band('menu');
+    const loud = () => Math.max(...playing().filter((n) => n.loop).map((n) => reach(n)));
     expect(loud()).toBeGreaterThan(0);
     sfx.setMusicLevel(0); expect(loud()).toBe(0);
-    nodes = []; sfx.step('street'); expect(Math.max(...starts().map((n) => reach(n)))).toBeGreaterThan(0);
-    sfx.setMusicLevel(1); sfx.music('off');
+    const before = nodes; nodes = []; sfx.step('street'); expect(Math.max(...playing().map((n) => reach(n)))).toBeGreaterThan(0); nodes = before;
+    sfx.setMusicLevel(1); await band('off');
   });
 });
 
@@ -109,25 +127,32 @@ describe('between two sounds it is quiet', () => {
   it('nothing in the street plays all the time', () => {
     talkers();
     for (const g of ['street', 'grass', 'floor'] as const) { sfx.step(g); sfx.footfall({ boots: true, run: false, ground: g, place: NEAR }); }
-    for (const k of ['dog', 'bigDog', 'bird', 'bell', 'car', 'owl', 'horn'] as const) sfx.far(k, 0);
+    for (const k of FAR) sfx.far(k, 0);
     sfx.lid('up'); sfx.breath('out'); sfx.speak({ text: 'All quiet.', who: { voice: 'onyx', rate: 1 }, mood: 'idle' });
-    expect(playing().length).toBeGreaterThan(14);
+    expect(playing().length).toBeGreaterThanOrEqual(14);
     expect(playing().filter((n) => n.loop)).toEqual([]);
   });
   it('what is far away is quieter than a hunter near you', () => {
     const loud = (play: () => void) => { nodes = []; play(); return Math.max(...playing().map((n) => reach(n))); };
     const boot = loud(() => sfx.footfall({ boots: true, run: false, ground: 'street', place: NEAR }));
-    for (const k of ['dog', 'bigDog', 'bird', 'bell', 'car', 'owl', 'horn'] as const) expect(loud(() => sfx.far(k, 0))).toBeLessThan(boot * 0.8);
+    for (const k of FAR) expect(loud(() => sfx.far(k, 0))).toBeLessThan(boot * 0.8);
   });
 });
 
-it('the music makes room and comes back, its echo too', () => {
-  sfx.music('menu');
-  const layers = nodes.filter((n) => n.kind === 'Gain' && n.to.length && n.gain.value > 0), loud = () => Math.max(...layers.map((n) => reach(n)));
+it('a piece of music is exactly eight bars, whatever the decoder put before it, and goes round by itself', async () => {
+  await band('menu');
+  const [song] = playing().filter((n) => n.loop);
+  expect(song.buffer!.x).toHaveLength(Math.round(LOOP * SR)); expect(song.buffer!.x.every((v) => v === 0.5)).toBe(true);
+  await band('off');
+});
+
+it('the music makes room and comes back, its echo too', async () => {
+  await band('menu');
+  const loud = () => Math.max(...playing().filter((n) => n.loop).map((n) => reach(n)));
   const full = loud();
   sfx.hush(1); expect(loud()).toBeCloseTo(full * 0.6, 5);
   sfx.hush(0); expect(loud()).toBeCloseTo(full, 5);
-  sfx.music('off');
+  await band('off');
 });
 
 it('nothing is ever louder than the speaker can play, and quiet sounds are left alone', () => {

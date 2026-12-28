@@ -34,10 +34,11 @@ Single-player. You're a hacker on the run in a city of districts, the most extre
 | `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces, the night light map, flashlights and warned calls. Pure TS, no DOM |
 | `street.ts` + `scripts/street.ts` | Acting your part: parts, checks, slips and openings, in the normal game and the street test, and the street test's win-rate report (`npm run street`) |
 | `render.ts` | Isometric canvas renderer, night shading, flashlight beams, the dumpster view |
-| `audio.ts` | WebAudio: music states, stings and effects from a synth, and recordings of what is real in the street: steps, voices, far-off dogs and bells (decision 326) |
+| `audio.ts` | WebAudio: plays every sound from a few sheets of recordings and generated effects, mixes them, and gives each one in the street its place (decision 326) |
+| `score.ts` | The soundtrack: which piece plays when, and how the next one comes in on the beat |
 | `hearing.ts` | What you hear of the people around you: side, distance, walls, whose foot just came down. Reads the sim, changes nothing |
 | `babble.ts` | The city's own language: who has which voice, and which made-up phrase stands for a line, in any language |
-| `scripts/sound/` | Cuts the recordings (all CC0) and speaks the made-up voices (Kokoro, Apache 2.0) into `mobile/assets/sound` and `soundSheet.ts` (`npm run sound`; only the recordings: `-- foley`) |
+| `scripts/sound/` | Cuts the recordings (all CC0) and generated effects, loops the music and speaks the made-up voices into `mobile/assets/sound` and `soundSheet.ts` (`npm run sound`; only the short sounds: `-- foley`, only the music: `-- music`). How the generated ones were made: [scripts/sound/made](scripts/sound/made/README.md) |
 | `story.ts` + `cinescript.ts` | The first intro and a run's opening as scripts, and the check they pass (`npm run tableread`, [docs/cinematics.md](docs/cinematics.md)) |
 | `bot.ts` + `scripts/balance.ts` | Bot player for balance runs (`npm run balance`), played on every core and remembered by `scripts/simPool.ts` |
 
