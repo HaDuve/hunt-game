@@ -15,7 +15,7 @@ import { bare } from './street';
 import { fmtLeft, fmtTrip } from './timeLeft';
 import {
   type Action, type Hunter, type Trace, CALL, boardStage, checkStage, barrierOpen, forgedLeft, grabOnSteps, rankOf, tracesOf, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canHail, canTrade, chatChance, crimeWitness, cupComing,
-  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, hunterWatching, runnerHidden, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, canTrail, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, guestHere, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
+  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, hunterWatching, runnerHidden, idleLeft, huntersHere, inChase, inDanger, leadsLeft, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, canTrail, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, guestHere, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
   canEscape, doorIn, exitOpen, queue, shardsNeeded, shareable, shutIn, spotsNear, waiterAt,
 } from './sim';
 import { hhmm } from './simCore';
@@ -45,6 +45,8 @@ export type Step = {
   /** You are gone from the street for a while: walking away in the first second undoes it. */
   big?: boolean;
   preview?: Preview;
+  /** Only tells why there is nothing to do here for now (`spentStep`): it can't be taken. */
+  tells?: boolean;
   /** What it does in the sim; null for a shout, which is only heard. */
   action: Action | null;
 };
@@ -378,6 +380,36 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
   const l = out.filter((q) => !(chase && RESTS.has(q.id)));
   // Under the lid already, there is nothing to dig for from outside; and in danger the search comes after the lid.
   return first.length ? [...l.filter((q) => first.includes(q.id)), ...l.filter((q) => !first.includes(q.id) && !(x.spot === 'bin' && q.id === 'search'))] : l;
+}
+
+/** What a place can be done with for a while, and the icon it says so with. */
+const SPENT_ICON: Partial<Record<SpotVerb, string>> = {
+  drink: 'fountain', tap: 'tapwater', sink: 'tapwater', read: 'board', news: 'news', swap: 'shirt', take: 'laundry', dryer: 'washer', tip: 'phone', jack: 'terminal', soup: 'soup', leftovers: 'croissant',
+  bread: 'croissant', snack: 'food', trays: 'food', bed: 'bed', ticket: 'ticket', jacket: 'jacket', play: 'pad', restroom: 'restroom', records: 'folder', ride: 'zip', alarm: 'car',
+};
+/** Tricks that rest everywhere once you did them anywhere: this very thing may be one you never touched. */
+const RESTS_ALL: ReadonlySet<SpotVerb> = new Set(['tip', 'alarm', 'soup', 'leftovers']);
+/** What fills which need: a full one leaves nothing to do there. */
+const FILLS: Partial<Record<SpotVerb, 'thirst' | 'hunger' | 'energy'>> = { drink: 'thirst', tap: 'thirst', sink: 'thirst', soup: 'hunger', leftovers: 'hunger', bread: 'hunger', snack: 'hunger', trays: 'hunger', bed: 'energy' };
+/** The wait on a tip goes in steps of this many minutes, so its words don't change every moment. */
+const WAIT_STEP = 5;
+/** A place with no step to take because you used it, or have no use for it yet: why, and when it works again. Null while it has
+ *  a step, in a chase, and where there is nothing to explain. It never counts as something you can choose. */
+export function spentStep(s: SimState, x: Thing): Step | null {
+  if (x.kind !== 'spot' || bare(s) || inChase(s) || s.result || s.travel || s.escort || markOf(s, x)) return null;
+  const mine = spotsNear(s, ROOM_SPOTS.has(x.spot) ? x.ref?.p ?? x.p : x.p).filter((o) => o.spot === x.spot && SPENT_ICON[o.verb] && (!x.ref || belongs(x.ref, o)) && (o.verb !== 'jack' || (!!s.rpg && !quickPlay(s))));
+  const tell = (o: SpotOption, word: string, note = '', icon?: string) => step('spent', SPENT_ICON[o.verb]!, word, '', '', 'neutral', null, { tells: true, ...(note ? { notes: [{ icon, text: note }] } : {}) });
+  // Whatever is ready first is what you wait for.
+  const next = mine.filter((o) => (o.wait ?? 0) > 0).sort((a, b) => a.wait! - b.wait!)[0];
+  if (next) return tell(next, RESTS_ALL.has(next.verb) ? t('Not again yet') : t('Already used'), t('Again in {0}', fmtTrip(Math.ceil(next.wait! / WAIT_STEP) * WAIT_STEP)), 'hourglass');
+  for (const o of mine) {
+    const need = FILLS[o.verb];
+    if (need && s.runner.needs[need] >= NEED_OK) return tell(o, need === 'thirst' ? t('Not thirsty') : need === 'hunger' ? t('Not hungry') : t('Not tired'));
+    if ((o.verb === 'read' || o.verb === 'news') && !noticesLeft(s, o.verb === 'news', x.p)) return leadsLeft(s) ? tell(o, t('Already read'), t('Other boards may know more')) : tell(o, t('Nothing new'), t('You know every lead'));
+    if ((o.verb === 'swap' || o.verb === 'take' || o.verb === 'dryer') && outfitGood(s)) return tell(o, t('Your outfit still works'));
+    if (o.verb === 'ticket' && s.ticket) return tell(o, t('You have a ticket'));
+  }
+  return null;
 }
 
 /** Peeking out of the dumpster `x` with nothing else under way: the next step is back under the lid. */
