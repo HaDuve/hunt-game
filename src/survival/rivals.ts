@@ -8,7 +8,7 @@ import { HOODS, quickPlay } from './meta';
 import { CITY, GATES, SUBWAY, Side, gateArrival, gateAt } from './city';
 import { pocketEnd, wayIn } from './transit';
 import { Pos, SCALE, centre, dist, eq } from './world';
-import { ROOF } from './roofs';
+import { ROOF, climbTime } from './roofs';
 import { t, N_, localize } from './i18n';
 
 /** Other hackers (QA feedback): the corp's crime forecast said all four get arrested (story.ts), so it hunts all of them. Each is pinged
@@ -303,8 +303,8 @@ function roofRun(s: SimState, b: RivalBody): RoofLeg[] | null {
       if (d.island !== l.island) continue;
       const score = land + dist(l.foot, b.pos) * 0.5 - (d.verb === 'ride' ? 12 : 0);
       if (best && score >= best.score) continue;
-      const legs: RoofLeg[] = [{ walk: l.foot, z: 0 }, { verb: 'climb', from: l.foot, to: l.top, h0: 0, h1: H(l.top), dur: ROOF.hunterClimb * 0.6 }];
-      legs.push({ walk: d.at, z: 1 }, { verb: d.verb, from: d.at, to: d.to, h0: H(d.at), h1: d.h1, dur: d.verb === 'ride' ? dist(d.at, d.to) / ROOF.cableSpeed : ROOF.hunterClimb * 0.6, cable: d.cable });
+      const legs: RoofLeg[] = [{ walk: l.foot, z: 0 }, { verb: 'climb', from: l.foot, to: l.top, h0: 0, h1: H(l.top), dur: climbTime(H(l.top), ROOF.hunterClimb * 0.6) }];
+      legs.push({ walk: d.at, z: 1 }, { verb: d.verb, from: d.at, to: d.to, h0: H(d.at), h1: d.h1, dur: d.verb === 'ride' ? dist(d.at, d.to) / ROOF.cableSpeed : climbTime(H(d.at), ROOF.hunterClimb * 0.6), cable: d.cable });
       best = { legs, score };
     }
   }

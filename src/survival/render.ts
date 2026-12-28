@@ -15,10 +15,11 @@ import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
 import { portraitRim } from './portrait3d';
 import { NEON } from './neon';
-import { LADDER_NIGHT_GLOW } from './ladder';
+import { LADDER_BAR, LADDER_NIGHT_GLOW, RUNG, ladderPieces } from './ladder';
 import { storiesAt } from './heights';
 import { type Backdoor, DOOR, type Film, FILM, backdoorOf, doorOpen, filmFolk, filmMe } from './endfilm';
-import { CABLE_HANG, cableAt, roofsOf, storeysAt as roofStoreys, seesAcross } from './roofs';
+import { OUT, type OnLadder } from './climb';
+import { CABLE_HANG, cableAt, climbAt, roofsOf, storeysAt as roofStoreys, seesAcross } from './roofs';
 import { artOn, drawGlyph, drawLabel, labelWidth, sayParts } from './icons';
 import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './radioLook';
 import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pieceSpot, pointing, runnerPose } from './figure';
@@ -1609,22 +1610,27 @@ function stunSparks(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, 
 const lifted = (v: View, c: Pos, h: number) => { const p = toScreen(v, c.x, c.y); return h ? { x: p.x, y: p.y - h * v.tw * 0.2 } : p; };
 /** Draw order for someone `h` storeys up: after the building they stand on, before the ones in front of it. */
 const liftDepth = (c: Pos, h: number) => (h > 0.05 ? Math.max(c.x + c.y, Math.floor(c.x) + Math.floor(c.y) + 1.5) : c.x + c.y);
+/** Where somebody is, how high (storeys), and their hold on the ladder they are on (climb.ts). */
+type Level = { pos: Pos; h: number; climb?: OnLadder };
 /** Between two levels (decision 174): where someone is along a climb or a cable ride, and how high (storeys). */
-function between(from: Pos, to: Pos, h0: number, h1: number, k: number, verb: string, cable?: Parameters<typeof cableAt>[0]): { pos: Pos; h: number } {
-  const at = (u: number) => ({ x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u });
+function between(from: Pos, to: Pos, h0: number, h1: number, k: number, verb: string, cable?: Parameters<typeof cableAt>[0]): Level {
   if (verb === 'ride' && cable) { const c = cableAt(cable, k); return { pos: { x: c.x * SCALE, y: c.y * SCALE }, h: Math.max(h1, c.h - CABLE_HANG) }; }
-  // Ladders: up the wall, then a step onto the roof; down: a step over the edge, then down the wall.
-  if (h1 >= h0) return { pos: k < 0.85 ? from : at((k - 0.85) / 0.15), h: h0 + (h1 - h0) * Math.min(1, k / 0.85) };
-  return { pos: k < 0.15 ? at(k / 0.15) : to, h: k < 0.15 ? h0 : h0 + (h1 - h0) * ((k - 0.15) / 0.85) };
+  // Ladders: out from the wall while you climb, then over the edge onto the roof; down is the same backwards.
+  const up = h1 >= h0, foot = up ? from : to, top = up ? to : from, st = Math.abs(h1 - h0), base = Math.min(h0, h1), c = climbAt(k, st, up);
+  const ax = Math.abs(top.x - foot.x) > Math.abs(top.y - foot.y), dx = ax ? Math.sign(top.x - foot.x) : 0, dy = ax ? 0 : Math.sign(top.y - foot.y) || -1, out = OUT * SCALE;
+  // The ladder stands at the edge of the foot's tile, the figure in the middle of it.
+  const hang = { x: foot.x - 0.5 - dx * out, y: foot.y - 0.5 - dy * out }, on = ease(0, Math.min(1, c.on / 0.6)), over = ease(0, Math.min(1, c.over / 0.95));
+  const pos = c.over > 0 ? { x: hang.x + (top.x - hang.x) * over, y: hang.y + (top.y - hang.y) * over } : { x: foot.x + (hang.x - foot.x) * on, y: foot.y + (hang.y - foot.y) * on };
+  return { pos, h: base + c.h, climb: { x: foot.x / SCALE, y: foot.y / SCALE, dx, dy, roof: Math.max(h0, h1) * STOREY, on: c.on, over: c.over, up } };
 }
 /** Where you are and how high (storeys), between levels too: the camera follows this. */
-export function runnerLevel(s: SimState): { pos: Pos; h: number } {
+export function runnerLevel(s: SimState): Level {
   const r = s.runner, R = roofs(s), tm = traversal(s);
   if (!tm) return { pos: r.pos, h: r.z ? roofStoreys(R, r.pos) : 0 };
   const a = r.current?.action, cable = tm.verb === 'ride' && a?.kind === 'spot' ? R.cables[a.dest ?? -1] : undefined;
   return between(tm.from, tm.to, tm.fromZ, tm.toZ, tm.k, tm.verb, cable);
 }
-function hunterLevel(s: SimState, h: Hunter): { pos: Pos; h: number } {
+function hunterLevel(s: SimState, h: Hunter): Level {
   const R = roofs(s), c = h.climb;
   if (!c) return { pos: h.pos, h: h.z ? roofStoreys(R, h.pos) : 0 };
   const k = Math.min(1, Math.max(0, (s.t - c.t0) / Math.max(1e-6, c.until - c.t0)));
@@ -1692,6 +1698,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const R = roofs(s), up = onRoof(s);
   // With the scout drone up (decision 228) you look down from it: roofs too, and the houses open round what it finds.
   const air = s.scout?.at ?? null, seenAt = (p: Pos, z: number) => (z > 0 && !up && !air ? seesAcross(R, g, s.runner.pos, 0, p, 1, 40) : seen(p));
+  // Whoever is on a ladder hangs in front of the wall: you see them if you see its foot, up to the moment they step over the edge.
+  const levelSeen = (l: Level) => (l.climb && l.climb.over < 0.6 ? seen({ x: l.climb.x * SCALE, y: l.climb.y * SCALE }) : seenAt(l.pos, l.h));
   const me = runnerLevel(s);
   RS.frameDt = dtMs;
   const wps = s.travel ? [] : waypoints.map(tileToCell);
@@ -1738,11 +1746,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const c = tileToCell(l.foot), hgt = storiesAt(d, l.cell.x, l.cell.y);
     if (!inView(Math.floor(c.x), Math.floor(c.y))) continue;
     const strokes = () => {
-      const sh = v.tw * 0.2, o = l.face === 'S' ? { x: 0.09, y: 0 } : { x: 0, y: 0.09 };
-      const a0 = toScreen(v, c.x - o.x, c.y - o.y), a1 = toScreen(v, c.x + o.x, c.y + o.y);
+      // Where the 3D ladder is (render3d.ts roofGear), rung for rung: at the wall, its middle on the tile's edge.
+      const sh = v.tw * 0.2, o = l.face === 'S' ? { x: 0.08, y: 0 } : { x: 0, y: 0.08 }, at = { x: l.foot.x / SCALE + (l.face === 'E' ? LADDER_BAR.d : 0), y: l.foot.y / SCALE + (l.face === 'S' ? LADDER_BAR.d : 0) };
+      const a0 = toScreen(v, at.x - o.x, at.y - o.y), a1 = toScreen(v, at.x + o.x, at.y + o.y), up = sh / STOREY;
       const pts: number[] = [];
-      for (const q of [a0, a1]) pts.push(q.x, q.y, q.x, q.y - hgt * sh - 3);
-      for (let k = 0.5; k < hgt; k += 0.5) pts.push(a0.x, a0.y - k * sh, a1.x, a1.y - k * sh);
+      for (const q of [a0, a1]) pts.push(q.x, q.y, q.x, q.y - hgt * sh - RUNG.over * up);
+      for (const [, , y0, y1] of ladderPieces(hgt * STOREY).slice(2)) { const y = ((y0 + y1) / 2) * up; pts.push(a0.x, a0.y - y, a1.x, a1.y - y); }
       return { pts, sh, w: ladderWidth(v.tw) };
     };
     // 3D draws the ladder itself; its glow still has to get through the veil laid over the 3D view.
@@ -2043,7 +2052,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Coming in from next door: fading in as they walk up the road-out pocket (owner, Dec 2026).
     const hl = hunterLevel(s, h);
     const staged = filmFolk(film, `h${h.id}`);
-    const hfa = staged ? 1 : fadeOf(`h${h.id}`, seenAt(hl.pos, hl.h), now, dtMs) * edgeFade(s.d, h.pos);
+    const hfa = staged ? 1 : fadeOf(`h${h.id}`, levelSeen(hl), now, dtMs) * edgeFade(s.d, h.pos);
     if (!seen(h.pos) && rev) {
       // Reveal joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
@@ -2063,7 +2072,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       draw: () => {
         const p = lifted(v, cc, hl.h);
         const gl = glowFor('hunter', h.id);
-        people.push({ x: cc.x, y: cc.y, z: hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, yaw: still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged?.yaw, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
+        people.push({ x: cc.x, y: cc.y, z: hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, climb: staged ? undefined : hl.climb, yaw: hl.climb && !staged ? Math.atan2(hl.climb.dy, hl.climb.dx) : still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged?.yaw, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis }, { ...gl, k: gl.k * hfa }, now));
         // In the dollhouse look a hunter's sign sits between head and plates, so the stack starts above it.
         const barUp = h.suspicion > 5 && h.mode === 'patrol', street = s.street ? streetSign(h, s.t) : null, signUp = !!L && (!!street || barUp || h.mode !== 'patrol' || h.prey !== undefined);
@@ -2102,10 +2111,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const b = x.body;
     if (!b || x.d !== s.d || !inLid(b.pos)) continue;
     const bl = b.move ? between(b.move.from, b.move.to, b.move.h0, b.move.h1, Math.min(1, Math.max(0, (s.t - b.move.t0) / Math.max(1e-6, b.move.until - b.move.t0))), b.move.verb, b.move.cable !== undefined ? R.cables[b.move.cable] : undefined)
-      : { pos: b.pos, h: b.z ? roofStoreys(R, b.pos) : 0 };
+      : { pos: b.pos, h: b.z ? roofStoreys(R, b.pos) : 0 } as Level;
     if (!bl.h && underRoof(d, b.pos)) { RS.fades.delete(`x${x.id}`); continue; }
     const held = b.caughtAt !== undefined ? Math.max(0, 1 - (s.t - b.caughtAt) / BODY.held) : 1;
-    const fa = fadeOf(`x${x.id}`, seenAt(bl.pos, bl.h), now, dtMs) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
+    const fa = fadeOf(`x${x.id}`, levelSeen(bl), now, dtMs) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
     if (fa <= 0) continue;
     const a = animate(`x${x.id}`, bl.pos === b.pos ? glide(b) : bl.pos, dtMs, (b.speed > BODY.walk || !!b.roof) && b.caughtAt === undefined && !b.hold);
     // Held: face the hunter who has them; waiting at the door: face the street like you.
@@ -2117,7 +2126,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       draw: () => {
         const p = lifted(v, cc, bl.h);
         const gl = glowFor('rival', x.id);
-        people.push({ x: cc.x, y: cc.y, z: bl.h, look: 'hacker', a, seed: hash(x.id, 5, 3), o: { hood, alpha: fa, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
+        people.push({ x: cc.x, y: cc.y, z: bl.h, look: 'hacker', a, seed: hash(x.id, 5, 3), o: { hood, alpha: fa, climb: bl.climb, yaw: bl.climb ? Math.atan2(bl.climb.dy, bl.climb.dx) : undefined, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
         if (fa > 0.5 && b.caughtAt === undefined) drawnRivals.push({ id: x.id, x: p.x, y: p.y });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, 'hacker', a, hash(x.id, 5, 3), { hood }, { ...gl, k: gl.k * fa }, now));
         if (!v.wide && (!indoors || sameRoom(b.pos))) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; float.over(`rival${x.id}`, p); plate(ctx, p.x, p.y - 36 * scale, x.name, scale, hood); float.done(); ctx.restore(); });
@@ -2226,7 +2235,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const breath = Math.min(1, (r.breath ?? breathMax(s)) / breathMax(s)), gauge = inChase(s) || sprinting(s) || breath < 1;
         if (!hidden) {
           // In a booth its floor is under you, not the pavement.
-          if (v.scene || v.over || steps || (seat?.seat?.bin && sat)) { /* no ring under you on the title or in an ending */ } else if (L) { if (bk < 0.5) { if (gauge) sig.breathRing(L, cc, me.h + sink, breath, !!r.winded, now, !!v.calm); else sig.youDisc(L, cc, me.h + sink, danger, now, !!v.calm); } }
+          if (v.scene || v.over || steps || (seat?.seat?.bin && sat) || (me.climb && me.climb.over < 0.7 && me.h > 0)) { /* no ring under you on the title, in an ending or on a ladder */ } else if (L) { if (bk < 0.5) { if (gauge) sig.breathRing(L, cc, me.h + sink, breath, !!r.winded, now, !!v.calm); else sig.youDisc(L, cc, me.h + sink, danger, now, !!v.calm); } }
           else {
           // Selection disc under you, coloured like the plumbob but never red; while you run it is your breath, in cyan.
           const col = gauge ? '46,230,255' : danger === 'safe' ? '61,220,132' : '255,176,46';
@@ -2235,7 +2244,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill();
           if (left > 0) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
           }
-          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps, solid: !!steps, yaw: steps ? steps.yaw : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps, solid: !!steps, climb: filmed ? undefined : me.climb, yaw: steps ? steps.yaw : me.climb && !filmed ? Math.atan2(me.climb.dy, me.climb.dx) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         // Feet to marker, as the canvas has it: 33 units over you, 20 lying down, over the rim in a dumpster.
         // Indoors the ring under you is enough (indoor audit): the arrow would be the first thing you see in every room.

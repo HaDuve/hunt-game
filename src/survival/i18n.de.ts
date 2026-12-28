@@ -2762,7 +2762,7 @@ export const DE: Record<string, string> = {
   "Time only flies while you sleep somewhere safe. Anywhere else, use fast forward.": "Nur wenn du sicher schläfst, vergeht die Zeit von selbst schneller. Sonst kannst du vorspulen.",
   "Roofs": "Dächer",
   "Good for getting away, bad for staying.": "Gut zum Entkommen, schlecht zum Bleiben.",
-  "Ladders lead up. Hunters climb them too, but slower than you.": "Leitern führen hinauf. Jäger klettern auch, aber langsamer als du.",
+  "Ladders lead up. The taller the house, the longer the climb. Hunters climb too, but slower than you.": "Leitern führen hinauf. Je höher das Haus, desto länger kletterst du. Jäger klettern auch, aber langsamer als du.",
   "Cables take you down to another roof or to the street.": "Kabel bringen dich hinab auf ein anderes Dach oder auf die Straße.",
   "You look odd up there in any outfit.": "Dort oben fällst du in jedem Outfit auf.",
   "After about {0} hours a drone may come. Get off the roof before it locks on to you.": "Nach etwa {0} Stunden kann eine Drohne kommen. Runter vom Dach, bevor sie dich erfasst.",
