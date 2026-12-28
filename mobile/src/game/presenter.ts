@@ -245,7 +245,7 @@ export class Presenter {
     this.nextCooAt = now + 4500 + Math.random() * 6000;
     this.snd.sfx('coo', 0.12);
   }
-  // ---------- what you hear around you (decision 324) ----------
+  // ---------- what you hear around you (decision 326) ----------
   private feet = new Feet();
   private wheels = new Wheels();
   private heardAt = 0;

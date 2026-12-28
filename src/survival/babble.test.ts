@@ -1,4 +1,4 @@
-// The city's language (decision 324): the same line is always the same phrase, about as long as the real one, in a voice that stays.
+// The city's language (decision 326): the same line is always the same phrase, about as long as the real one, in a voice that stays.
 import { describe, expect, it } from 'vitest';
 import { setLang } from './i18n';
 import { type Mood, count, personaOf, phraseFor } from './babble';

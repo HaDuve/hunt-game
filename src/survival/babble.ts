@@ -1,4 +1,4 @@
-// The city's language (decision 324): nobody speaks English or German, everybody speaks made-up words, like The Sims. A few
+// The city's language (decision 326): nobody speaks English or German, everybody speaks made-up words, like The Sims. A few
 // dozen phrases per voice are recorded (scripts/sound/voices.json); here is who has which voice, and which phrase stands for a
 // line: about as long as the line takes to say, and the same line is always the same phrase, so whoever listens long enough
 // knows what a hunter says when they look into bins. Any line in any language works. Pure: audio.ts plays it.

@@ -1,4 +1,4 @@
-// What you hear around you (decision 324): sides, distances, walls, whose foot comes down, and that listening changes nothing.
+// What you hear around you (decision 326): sides, distances, walls, whose foot comes down, and that listening changes nothing.
 import { describe, expect, it } from 'vitest';
 import { Feet, HEAR, STEPS_AT_ONCE, carries, doing, earOf, farOff, hear, mutter, walkersNear } from './hearing';
 import { grid, huntersHere, newSim, tick, type SimState } from './sim';

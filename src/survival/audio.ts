@@ -1,4 +1,4 @@
-// Sound (decisions 87–89, 324): an adaptive soundtrack and the effects, synthesised with WebAudio, and recordings of what is
+// Sound (decisions 87–89, 326): an adaptive soundtrack and the effects, synthesised with WebAudio, and recordings of what is
 // real in the street: steps, voices, the dumpster's lid, far-off dogs and bells (soundSheet.ts). Until those are loaded, or if
 // they never are, the synth stands in for the steps and the rest is silent. Nothing hums or hisses all the time: what you hear
 // is always somebody or something, and between two sounds it is quiet. Mixing: music, effects and the world around you, each its own bus into a compressor, a
@@ -64,7 +64,7 @@ export let soundOn = read(KEY);
 export let musicOn = read(MKEY);
 /** Vibration has its own switch (interactability pass, Dec 2026): it used to follow the sound switch. */
 export let vibrateOn = read(VKEY);
-/** Loudness, measured with mobile/test/e2e/listen.cjs (decision 324): a quiet street plays around -33 LUFS, a chase around -27. */
+/** Loudness, measured with mobile/test/e2e/listen.cjs (decision 326): a quiet street plays around -33 LUFS, a chase around -27. */
 const MASTER_VOL = 1.7, MUSIC_VOL = 0.48, SFX_VOL = 0.85;
 /** How loud each is (menu audit, 8), 0.1 to 1 in tenths; 1 is the full mix. Off is the switch above, so turning it on again
  *  brings back the loudness you had. */
