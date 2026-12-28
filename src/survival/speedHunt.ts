@@ -17,6 +17,7 @@ import { backupSlots, assignBackup } from './pursuit';
 import { rivalsLeft, speedPing, turnBack, type Rival } from './rivals';
 import { earn, implant } from './rpg';
 import { hash } from './props';
+import { closePings } from './comb';
 import { fanAhead, heading, joinTrail } from './trail';
 import { Pos, dist } from './world';
 import { t, N_, localize } from './i18n';
@@ -67,6 +68,8 @@ export type SpeedHooks = {
   locate: (s: SimState, radius: number) => Fix | null;
   /** Call hunters over from other districts, to stay until `until`: `n` calm ones, or everybody. How many come. */
   callOver: (s: SimState, d: number, at: Pos, n: number | 'all', until: number) => number;
+  /** These hunters check every hiding place between the last two pings, if those are close together (comb.ts). */
+  comb: (s: SimState, hs: Hunter[], lead: string | null) => boolean;
   /** Can you hear the hunters' radio? */
   hears: (s: SimState) => boolean;
   /** A lift you were walking to is off. */
@@ -208,7 +211,7 @@ function pingYou(s: SimState, h: SpeedHunt, f: Fix | null, k: SpeedHooks) {
   if (!f) return;
   s.ping.trail = joinTrail(s.ping.trail, { ...f, t: s.t });
   if (!f.fooled) h.hits++;
-  surround(s, f, h.until);
+  surround(s, f, h.until, k);
   // The roadblocks let hunters through. You got out of the district they had shut: all of them come after you.
   if (f.d !== h.d) { h.d = f.d; if (k.callOver(s, f.d, f.at, 'all', h.until)) say(s, bossOf(s) ?? null, RADIO.follow); return; }
   const n = crewIn(s, f.d).length;
@@ -217,16 +220,19 @@ function pingYou(s: SimState, h: SpeedHunt, f: Fix | null, k: SpeedHooks) {
 
 /** Everyone in the district closes in on the spot: the nearest walks straight in, the others hold a ring round it, or the
  *  streets ahead if your pings point one way (trail.ts). Then all of them search (sim.ts runRole). */
-function surround(s: SimState, f: Fix, until: number) {
+function surround(s: SimState, f: Fix, until: number, k: SpeedHooks) {
   if (f.d !== s.d) return;
-  const g = grid(s), at = g.nearestWalkable(f.at), u = heading(s.ping.trail);
+  const g = grid(s), at = g.nearestWalkable(f.at), u = closePings(s.ping.trail) ? null : heading(s.ping.trail);
   const crew = huntersHere(s).filter((h) => h.mode !== 'chase' && h.prey === undefined && !hz(h) && !h.climb).sort((a, b) => dist(a.pos, at) - dist(b.pos, at));
   s.hunt = { seen: at, at, eta: s.t, ux: u?.x ?? 0, uy: u?.y ?? 0, v: u ? 1 : 0, d: f.d, since: s.t, phase: 'search', searchSince: s.t, until, cut: null };
   const [first, ...rest] = crew, slots = assignBackup(u ? fanAhead(f.d, at, u) : backupSlots(g, s.hunt, []), rest);
+  const lead = f.fooled ? null : N_('a speedhunt ping');
   for (const h of crew) {
     h.mode = 'investigate'; h.role = slots.has(h.id) ? 'block' : 'search'; h.target = slots.get(h.id)?.at ?? at;
-    h.tz = 0; h.tail = undefined; h.repathAt = 0; h.path = []; h.giveUpAt = until; h.lead = f.fooled ? null : N_('a speedhunt ping');
+    h.tz = 0; h.tail = undefined; h.repathAt = 0; h.path = []; h.giveUpAt = until; h.lead = lead;
   }
+  // Pinged close to the last time: the nearest check every hiding place there while the others hold the ring.
+  if (k.comb(s, crew.slice(0, PING.hunters), lead)) return;
   if (first) say(s, first, RADIO.fix);
   if (rest[0]) say(s, rest[0], u ? RADIO.ahead : RADIO.copy);
 }
