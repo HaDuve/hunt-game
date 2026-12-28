@@ -5,7 +5,7 @@ import { roadToward } from '../../src/survival/gpsRoute';
 import { CLOSE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, UP_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, UNDER_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
-import { DAY, MIN_PER_SEC, START, UPLOAD_SEC, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
+import { DAY, IDLE_VERBS, MIN_PER_SEC, FAST_FF, START, UPLOAD_SEC, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
 import { islandAt, storeysAt } from '../../src/survival/roofs';
 import { CITY, GATES, ROADS, gateArrival, gateAt as roadAt, onStreetLine } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
@@ -326,6 +326,17 @@ describe('loop', () => {
       if (g.s.result) return;
       expect(g.s.t - t0).toBeCloseTo(2 * MIN_PER_SEC * mult, 0);
     }
+  });
+
+  it('time flies by itself only in safe sleep; rests and unsafe sleep follow the speed key (decision 306)', () => {
+    deployed();
+    const r = g.s.runner, asleep = (quality: 'rough' | 'couch', hiding = false) => { r.idle = null; r.sleep = { quality }; r.hiding = hiding; };
+    const pace = () => ([1, 2] as const).map((k) => { g.speed = k; return g.timeMult(); });
+    for (const verb of IDLE_VERBS) { r.idle = { verb, spot: 'bench', at: { ...r.pos }, since: g.s.t }; expect(pace(), verb).toEqual([1, FAST_FF]); }
+    asleep('rough'); expect(pace(), 'bench, park or nap').toEqual([1, FAST_FF]);
+    asleep('couch'); expect(pace(), 'couch, safehouse or shelter bed').toEqual([FAST_FF, FAST_FF]);
+    g.speed = 1; expect(g.shownSpeed(), 'the fast key is lit').toBe(2); g.toggleFast(); expect(g.speed, 'and changes nothing for the morning').toBe(1); g.speed = 0; expect(g.shownSpeed()).toBe(0);
+    asleep('rough', true); expect(pace(), 'dumpster').toEqual([FAST_FF, FAST_FF]);
   });
 
   it('being spotted drops fast forward back to normal speed (decision 199)', () => {

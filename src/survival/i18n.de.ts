@@ -2757,6 +2757,7 @@ export const DE: Record<string, string> = {
   "About {0}% of the hunters carry a flashlight.": "Etwa {0}% der Jäger haben eine Taschenlampe.",
   "Out alone, a hunter may start to follow you. Keep walking calmly or slip out of sight.": "Bist du allein unterwegs, folgt dir vielleicht ein Jäger. Geh ruhig weiter oder verschwinde aus dem Blick.",
   "Sleep behind a door. Outside, hunters can find you.": "Schlaf hinter einer Tür. Draußen können dich Jäger finden.",
+  "Time only flies while you sleep somewhere safe. Anywhere else, use fast forward.": "Nur wenn du sicher schläfst, vergeht die Zeit von selbst schneller. Sonst kannst du vorspulen.",
   "Roofs": "Dächer",
   "Good for getting away, bad for staying.": "Gut zum Entkommen, schlecht zum Bleiben.",
   "Ladders lead up. Hunters climb them too, but slower than you.": "Leitern führen hinauf. Jäger klettern auch, aber langsamer als du.",

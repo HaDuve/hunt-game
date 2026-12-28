@@ -29,7 +29,7 @@ import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
-  CLUES, JACK, traversal, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
+  CLUES, JACK, traversal, checksOn, shardsNeeded, FAST_FF, safeAsleep, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, newSim, npcInBed, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, loopPace, liftable, liftHolds, outOfCharacter,
@@ -474,7 +474,7 @@ export class Game {
   }
   musicFor() { return this.cues.musicFor(); }
   /** Overlays pause the game and never change the speed: once they close it runs, or stands paused, as it did before; the speed buttons show ❚❚ while they're open. */
-  shownSpeed() { return this.tip || this.paused() ? 0 : this.breakout ? 1 : this.speed; }
+  shownSpeed() { return this.tip || this.paused() ? 0 : this.breakout ? 1 : this.speed && safeAsleep(this.s) ? 2 : this.speed; }
   /** An overlay holds the clock: map, log, jokers, settings or the controls card (a trip draws the map itself, so that one doesn't count then). */
   paused() { return this.settingsOpen || this.controlsOpen || !!this.lvl || !!this.trade || this.leaveAsk || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
   /** The run stands still: an overlay is open or the player pressed ❚❚. Holds everywhere, rides and nights included. */
@@ -734,10 +734,10 @@ export class Game {
   private stillSince = -1e9;
   /** Whether this mark shows its words, or only its circle (pill.ts). */
   pillFull(m: GameMark) { return pillFull(this.s, m, this.frameNow - this.stillSince); }
-  /** How fast the clock runs when it runs: 1 is normal speed. */
+  /** How fast the clock runs when it runs: 1 is normal speed. Only safe sleep speeds it up by itself; the rest is your key. */
   timeMult() {
-    const s = this.s, r = s.runner, key = SPEED_MULT[this.speed] || 1;
-    return s.onboard || s.scout ? 1 : r.sleep ? SLEEP_FF : r.idle && !r.queue.length && !r.idle.act ? Math.max(IDLE_FF, key) : key;
+    const s = this.s;
+    return s.onboard || s.scout ? 1 : safeAsleep(s) ? FAST_FF : SPEED_MULT[this.speed] || 1;
   }
   /** The part of the screen you fill: the whole phone booth while you use one. */
   meBox() {
@@ -908,8 +908,8 @@ export class Game {
     this.speed = i; sfx.sfx('speed'); if (!i) this.saveRun(); this.emit();
   }
   togglePause() { this.setSpeed(this.tip ? this.speed || 1 : this.speed ? 0 : 1); }
-  /** The fast key is a toggle, like pause: normal speed is when neither is lit. */
-  toggleFast() { this.setSpeed(this.speed === 2 && !this.tip ? 1 : 2); }
+  /** The fast key is a toggle, like pause: normal speed is when neither is lit. A safe night is fast already: no key changes that. */
+  toggleFast() { if (safeAsleep(this.s)) return; this.setSpeed(this.speed === 2 && !this.tip ? 1 : 2); }
   stop() { if (inputLocked(this.s)) return; if (this.s.scout) { this.callDrone(); return; } const r = this.s.runner; if (r.peek != null && !r.current && !r.queue.length) { this.duck(); return; } cancel(this.s, 0); this.emit(); }
   approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.pointAt(p); if (this.speed === 0) this.speed = 1; }
   private pointAt(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
@@ -1933,7 +1933,7 @@ export class Game {
       case 'toggleMap': this.toggleMap(); return;
       case 'toggleLog': this.toggleLog(); return;
       case 'pause': this.togglePause(); return;
-      case 'speed': this.setSpeed(c.step < 0 ? Math.max(1, this.speed - 1) : Math.min(SPEED_MULT.length - 1, this.speed + 1)); return;
+      case 'speed': if (safeAsleep(this.s)) return; this.setSpeed(c.step < 0 ? Math.max(1, this.speed - 1) : Math.min(SPEED_MULT.length - 1, this.speed + 1)); return;
       case 'walk': this.steer(c.x, c.y, false); return;
       case 'halt': this.steer(0, 0); return;
     }
