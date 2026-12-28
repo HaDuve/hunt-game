@@ -108,6 +108,7 @@ export function guide(): Guide {
         facts: [
           t('With keys, controller or touch, the sign is on what stands right in front of you.'),
           t('With a mouse, the sign is on what is closest to the pointer.'),
+          t('Choose an action while you sprint, and you sprint all the way to it.'),
           t('A grey sign means there is nothing to do there for now. It says why, and when it works again.'),
         ] },
       {

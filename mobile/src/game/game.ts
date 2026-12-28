@@ -203,6 +203,8 @@ const FACE_TURN = 1.5;
 const SCROLL_PX_S = 1500;
 /** Two taps or clicks this close together (ms) are a double one. */
 export const DOUBLE_MS = 340;
+/** An action this soon (ms of play) after a sprint is still taken on the run. */
+const RUN_GRACE_MS = 500;
 /** What a press on the city means: a finger's tap moves or uses (whatever is under it); a mouse's left click only moves,
  *  its right click only uses (QA round 7). A double left click on a person or an object is a right click on it. */
 export type TapHow = 'tap' | 'move' | 'interact';
@@ -394,6 +396,11 @@ export class Game {
   private alertFor: unknown = null;
   /** Sprint wanted by: Shift or a controller's right trigger, a thumb held after swiping up, a double tap. Never by how far a stick is pushed (decision 204). */
   private sprintKey = false; private sprintThumb = false; private sprintTap = false; private lastTapAt = 0;
+  /** An action taken on the run (decision 324): you sprint all the way to it, whatever you let go of meanwhile. */
+  private sprintGo = false;
+  /** Play time (ms) in which you still count as running: the thumb that sprints lifts before it taps, and the first click of a
+   *  double one ends a run. */
+  private ranLeft = 0;
   /** What the last left click was on: a second one right after takes its step. */
   private clicked: { x: Thing; pt: { x: number; y: number } } | null = null;
   /** The last double click that took a step, and whether the button is still down from it. */
@@ -1287,7 +1294,7 @@ export class Game {
     // One click too many after a double one: it must not walk you off what you just started.
     if (how === 'move' && tapNow - this.doubleAt < DOUBLE_MS) { this.clickSpent = true; return; }
     if (go) {
-      this.sprintTap = tapNow - this.lastTapAt < DOUBLE_MS;
+      this.sprintTap = tapNow - this.lastTapAt < DOUBLE_MS; this.sprintGo = false;
       this.lastTapAt = tapNow;
     }
     if (this.overview) { this.endOverview(); return; }
@@ -1476,9 +1483,11 @@ export class Game {
     const at = thingPos(this.s, x);
     this.picked = x;
     sfx.sfx('tap');
-    if (at && dist(at, this.s.runner.pos) > 3) this.approach(at);
+    if (at && dist(at, this.s.runner.pos) > 3) { this.approach(at); this.keepSprint(); }
     this.look(); this.emit();
   }
+  /** What you just set off for was chosen on the run, or with sprint held, so you run there. */
+  private keepSprint() { if (this.ranLeft > 0 || this.sprintKey || this.sprintThumb) this.sprintGo = true; }
 
   openGuide() { if (this.guideOpen || this.screen !== 'title') return; this.giveUpAsk = false; sfx.sfx('open'); this.guideOpen = true; this.emit(); }
   closeGuide() { if (!this.guideOpen) return; sfx.sfx('close'); this.guideOpen = false; this.emit(); }
@@ -1815,7 +1824,7 @@ export class Game {
     if (this.markOn(x)?.progress != null) { sfx.buzz(8); return false; }
     const st = takeStep(s, x);
     if (!st) { sfx.sfx('locked'); this.emit(); return false; }
-    this.flowThing = x; this.picked = null;
+    this.flowThing = x; this.picked = null; this.keepSprint();
     if (x.kind === 'npc') this.knowTip('npc'); else if (x.kind === 'spot') this.knowTip((SPOT_TIP as Record<string, string>)[x.spot]);
     sfx.sfx('tap'); sfx.buzz(st.big ? 24 : 12);
     if (this.speed === 0) this.speed = 1;
@@ -1835,7 +1844,7 @@ export class Game {
   /** The sheet offers Skip: new hacks and no room for one. */
   canSkip() { return !!this.s.draft && deckFull(this.s); }
   private walkToGoal(at: Pos) {
-    queue(this.s, { kind: 'walk', to: at }); this.pointAt(at); if (this.speed === 0) this.speed = 1;
+    queue(this.s, { kind: 'walk', to: at }); this.pointAt(at); this.keepSprint(); if (this.speed === 0) this.speed = 1;
     this.hoverCache.at = -1e9; this.look();
     sfx.sfx('tap'); this.emit();
   }
@@ -1898,7 +1907,7 @@ export class Game {
   /** Out of the seat, the crowd or the restroom you are in. */
   getUp() { if (!this.s.runner.idle) return; cancel(this.s, 0); this.flowThing = null; sfx.sfx('tap'); sfx.buzz(12); this.markCache.at = -1e9; this.look(); this.emit(); }
   /** Drop everything and walk out of the room. */
-  private leaveRoom(st: Step) { cancel(this.s, 0); this.s.runner.queue = []; queue(this.s, st.action!); this.flowThing = null; this.picked = null; if (this.speed === 0) this.speed = 1; sfx.sfx('tap'); sfx.buzz(12); this.markCache.at = -1e9; this.look(); this.emit(); }
+  private leaveRoom(st: Step) { cancel(this.s, 0); this.s.runner.queue = []; queue(this.s, st.action!); this.flowThing = null; this.picked = null; this.keepSprint(); if (this.speed === 0) this.speed = 1; sfx.sfx('tap'); sfx.buzz(12); this.markCache.at = -1e9; this.look(); this.emit(); }
   /** Moves the controller highlight along a row: level-up, joker and spoils cards. */
   menuMove(dir: 'up' | 'down' | 'left' | 'right') {
     const step = { up: 0, down: 0, left: -1, right: 1 }[dir];
@@ -2026,7 +2035,7 @@ export class Game {
     this.s = s; this.speed = 0; this.leaveAsk = false; this.logOpen = false; this.jOpen = false; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.picked = null; this.flowThing = null; this.face = this.faceAt = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
-    this.levelAt = 0; this.sprintTap = false; this.clicked = null; this.lvl = null; this.lvlQueue = []; this.trade = null;
+    this.levelAt = 0; this.sprintTap = this.sprintGo = false; this.ranLeft = 0; this.clicked = null; this.lvl = null; this.lvlQueue = []; this.trade = null;
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '', word: false };
     this.view.film = null; this.filmAt = 0;
     this.cues.reset();
@@ -2918,7 +2927,12 @@ export class Game {
     // Right after the director, so the headline of the same moment (the lockdown and its pick) is up first.
     this.busy.pump(now, this.stageFree());
     if (this.sprintTap && !s.runner.path.length && !s.runner.queue.length) this.sprintTap = false;
-    if (this.started && !s.result) setSprint(s, this.sprintKey || this.sprintThumb || this.sprintTap);
+    if (this.sprintGo && (!s.runner.queue.length || s.runner.current)) this.sprintGo = false;
+    const run = this.sprintKey || this.sprintThumb || this.sprintTap || this.sprintGo;
+    // An order just given has no path yet, and a slow frame counts as little as it does for the city.
+    if (run && (s.runner.path.length || s.runner.drive || (s.runner.queue.length && !s.runner.current))) this.ranLeft = RUN_GRACE_MS;
+    else if (this.shownSpeed()) this.ranLeft = Math.max(0, this.ranLeft - dtMs);
+    if (this.started && !s.result) setSprint(s, run);
     this.timeScale += ((this.tip ? 0 : now < this.cues.slowUntil ? 0.35 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
     if (this.timeScale < 0.01 || now < this.spotFreezeUntil || now < this.cues.hitStopUntil) this.timeScale = 0;
     if (s.result && !this.endAt) {
