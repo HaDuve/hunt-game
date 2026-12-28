@@ -17,7 +17,7 @@ import { guestLine, passerLine } from './brushoff';
 import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet, metroRing } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
-import { HUNTER_SPRINT, needsRest, runStyle, wantsSprint } from './stamina';
+import { HUNTER_SPRINT, dashes, isClose, needsRest, runStyle, wantsSprint } from './stamina';
 import { doorSpots } from './door';
 import { fmtLeft } from './timeLeft';
 import { ROOF, climbAt, climbTime, islandAt, nearestLadder, roofFov, roofsOf, storeysAt } from './roofs';
@@ -409,6 +409,8 @@ export type Hunter = Mover & {
   sprint?: boolean; breath?: number; winded?: boolean; dry?: boolean;
   /** A smart runner waiting until they are rested (stamina.ts `needsRest`). */
   rest?: boolean;
+  /** In a chase: on the sprint that opens it or the one up close (stamina.ts `dashes`), and whether they are really close. */
+  chasing?: { dash: boolean; close: boolean };
   /** Today's elite (decision 170): a keycard on the belt, there to be lifted. */
   card?: boolean;
   /** Roofs (decision 174): the level they're on (1 a roof), the level of their target, the ladder they're heading for,
@@ -815,8 +817,14 @@ function runHunterBreath(s: SimState, h: Hunter, sees: boolean, range: number, d
   // The street test keeps its own chase speed (STREET.run), and one after another hacker leaves you be.
   const can = !bare(s) && !h.climb && !h.winded && h.prey === undefined && h.path.length > 0 && !checking(s, h);
   h.rest = needsRest(style, h.breath / max, !!h.rest);
+  const gap = dist(h.pos, r.pos), was = h.chasing;
+  if (h.mode !== 'chase') h.chasing = undefined;
+  else {
+    const close = isClose(gap, sees, !!was?.close);
+    h.chasing = { close, dash: !h.winded && dashes(!!was?.dash, !was || (close && !was.close), h.breath / max) };
+  }
   h.sprint = can && wantsSprint(style, {
-    mode: h.mode, role: h.role, sure: !!h.tail || h.suspicion >= HUNTER_SPRINT.sure, gap: dist(h.pos, r.pos), toGo: h.target ? dist(h.pos, h.target) : 0,
+    mode: h.mode, role: h.role, sure: !!h.tail || h.suspicion >= HUNTER_SPRINT.sure, gap, dash: !!h.chasing?.dash, toGo: h.target ? dist(h.pos, h.target) : 0,
     sees, losing: !sees || slipsAway(s, h.pos, hz(h), range, !!h.sprint), breath: h.breath / max, resting: h.rest, on: !!h.sprint,
   });
   if (h.sprint) {
@@ -1974,11 +1982,13 @@ export function grabOnSteps(s: SimState, at: Pos): Hunter | null {
       if (dist(h.pos, p) - GRAB_RANGE > pace * SPRINT.hunter * by) return false;
       const from = g.nearestWalkable(h.pos), path = g.path(from, p);
       if (!path.length && !eq(from, p)) return false;
-      let gap = tiles(from, path), breath = h.breath ?? max, sprint = !!h.sprint, resting = !!h.rest;
+      let gap = tiles(from, path), breath = h.breath ?? max, sprint = !!h.sprint, resting = !!h.rest, close = !!h.chasing?.close, dash = !h.chasing || h.chasing.dash;
       for (let u = Math.max(0, (h.reelUntil ?? 0) - s.t); u < by && gap > GRAB_RANGE; u += dt) {
+        const near = isClose(gap, sees, close);
+        dash = dashes(dash, near && !close, breath / max); close = near;
         resting = needsRest(style, breath / max, resting);
         // You go down out of their sight, so a careful one sprints as well.
-        sprint = !h.winded && breath > 0 && wantsSprint(style, { mode: 'chase', role: h.role, sure: true, gap, toGo: gap, sees, losing: true, breath: breath / max, resting, on: sprint });
+        sprint = !h.winded && breath > 0 && wantsSprint(style, { mode: 'chase', role: h.role, sure: true, gap, toGo: gap, sees, losing: true, dash, breath: breath / max, resting, on: sprint });
         if (sprint) breath -= (100 / SPRINT.lasts) * dt;
         gap -= pace * (sprint ? SPRINT.hunter : 1) * dt;
       }

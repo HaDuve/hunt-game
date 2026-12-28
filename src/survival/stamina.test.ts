@@ -1,9 +1,9 @@
 // Hunters sprint with their own breath (decisions 211 and 312): who runs when, that the breath runs out, and what running dry costs.
 import { describe, expect, it } from 'vitest';
-import { HUNTER_SPRINT, RUN_STYLES, needsRest, runStyle, wantsSprint, type SprintView } from './stamina';
+import { HUNTER_SPRINT, RUN_STYLES, dashes, isClose, needsRest, runStyle, wantsSprint, type SprintView } from './stamina';
 import { HUNTERS_PER_DISTRICT, SPRINT, grid, hunterRuns, huntersHere, newSim, queue, setSprint, tick } from './sim';
 
-const chase: SprintView = { mode: 'chase', sure: true, gap: 20, toGo: 20, sees: true, losing: false, breath: 1, resting: false, on: false };
+const chase: SprintView = { mode: 'chase', sure: true, gap: 20, toGo: 20, sees: true, losing: false, dash: false, breath: 1, resting: false, on: false };
 const who = (v: SprintView) => RUN_STYLES.filter((k) => wantsSprint(k, v));
 
 describe('who sprints when', () => {
@@ -17,6 +17,21 @@ describe('who sprints when', () => {
     expect(who(chase)).toEqual(['aggressive', 'smart']);
     expect(who({ ...chase, losing: true })).toEqual(['aggressive', 'careful', 'smart']);
     expect(who({ ...chase, sees: false, losing: true })).toEqual(['aggressive', 'careful', 'smart']);
+  });
+  it('a chase opens with a sprint by all of them, down to 20% breath, rested or not', () => {
+    expect(who({ ...chase, dash: true, resting: true })).toEqual(['aggressive', 'careful', 'smart']);
+    expect(who({ ...chase, mode: 'investigate', dash: true, gap: 3 })).toEqual([]);
+    expect(dashes(false, true, 1)).toBe(true);
+    expect(dashes(true, false, 0.21)).toBe(true);
+    expect(dashes(true, false, 0.2)).toBe(false);
+    expect(dashes(false, false, 1)).toBe(false);
+  });
+  it('really close is 6 tiles in sight, and counts again only after more than 12', () => {
+    expect(isClose(6, true, false)).toBe(true);
+    expect(isClose(6, false, false)).toBe(false);
+    expect(isClose(7, true, false)).toBe(false);
+    expect(isClose(12, false, true)).toBe(true);
+    expect(isClose(13, true, true)).toBe(false);
   });
   it('an aggressive one runs on the last of their breath', () => {
     expect(wantsSprint('aggressive', { ...chase, breath: 0.01, on: true })).toBe(true);
@@ -115,7 +130,7 @@ describe('the other two in play', () => {
   it('a careful one sprints when they have lost you, and saves their breath while they see you in the open', () => {
     expect(after(4, 5).seen.at(-1)!.sprint).toBe(true);
     const s = newSim(5), g = grid(s), h = huntersHere(s)[0];
-    s.hunters = [h]; h.id = 4; h.rank = 0; h.nemesis = undefined; h.breath = 100;
+    s.hunters = [h]; h.id = 4; h.rank = 0; h.nemesis = undefined; h.breath = 100; h.chasing = { dash: false, close: false };
     // Somewhere they can see you from ten tiles away, both on the street.
     const at = g.nearestWalkable({ x: Math.round(s.runner.pos.x), y: Math.round(s.runner.pos.y) });
     const from = [[10, 0], [-10, 0], [0, 10], [0, -10]].map(([x, y]) => ({ x: at.x + x, y: at.y + y })).find((p) => g.walkable(p) && g.lineOfSight(p, at))!;
@@ -128,6 +143,15 @@ describe('the other two in play', () => {
       return !!h.sprint;
     };
     expect(ran({ x: 0, y: 0 })).toBe(false);
+    // The chase just began: they sprint whatever you do, until 20% is left.
+    h.chasing = undefined;
+    expect(ran({ x: 0, y: 0 })).toBe(true);
+    h.breath = 21; expect(ran({ x: 0, y: 0 })).toBe(true);
+    h.breath = 19; expect(ran({ x: 0, y: 0 })).toBe(false);
+    // Really close: again.
+    h.breath = 60; h.chasing = { dash: false, close: false };
+    from.x = at.x + (from.x - at.x) / 2; from.y = at.y + (from.y - at.y) / 2;
+    expect(ran({ x: 0, y: 0 })).toBe(true);
     // Fast enough that you would be out of range before they know it.
     expect(ran({ x: (at.x - from.x) * 2, y: (at.y - from.y) * 2 })).toBe(true);
   });
