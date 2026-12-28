@@ -198,7 +198,7 @@ describe('rain on the dumpster lid (#52 follow-up)', () => {
   });
 });
 
-describe('in a dumpster you listen (decision 322)', () => {
+describe('in a dumpster you listen (decision 324)', () => {
   /** You under a shut lid at midday with nobody about; `hunter(dx, dy)` puts one near you. */
   const box = () => {
     const k = setup(), { s, p, snd, at } = k;

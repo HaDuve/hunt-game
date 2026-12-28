@@ -31,7 +31,7 @@ import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject,
 import {
   CLUES, JACK, traversal, checksOn, shardsNeeded, FAST_FF, safeAsleep, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
-  colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, newSim, npcInBed, hail, type Stranger, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
+  colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, newSim, npcInBed, hail, type Stranger, queue, rewalk, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, loopPace, liftable, liftHolds, outOfCharacter,
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
   onboardK,
@@ -206,9 +206,9 @@ export const DOUBLE_MS = 340;
 /** What a press on the city means: a finger's tap moves or uses (whatever is under it); a mouse's left click only moves,
  *  its right click only uses (QA round 7). A double left click on a person or an object is a right click on it. */
 export type TapHow = 'tap' | 'move' | 'interact';
-/** Holding the left button (QA round 7): within `stopTiles` of the hero the cursor doesn't push; from `fullTiles` on it
- *  walks at full pace. `holdMs`: how long a press must last before it steers rather than clicks. */
-export const MOUSE_HOLD = { stopTiles: 0.6, fullTiles: 3, holdMs: 220 };
+/** Holding the left button (decision 323): after `holdMs` the spot under the cursor is picked anew every `everyMs`. In a
+ *  dumpster it pushes instead: not within `stopTiles` of the hero, all the way from `fullTiles` on. */
+export const MOUSE_HOLD = { stopTiles: 0.6, fullTiles: 3, holdMs: 220, everyMs: 50 };
 /** The camera leans in the busier you are (owner, Dec 2026): standing, walking, something glowing in reach, doing something. */
 export const ENGAGE_ZOOM = { stand: 1, walk: 1.06, glow: 1.1, busy: 1.2, inMs: 700, outMs: 1100 };
 /** The next district on the shortest walk from `from` to `to` (roads between districts), or null if none. */
@@ -1390,15 +1390,49 @@ export class Game {
     return true;
   }
 
-  /** Left button held on the city (mouse controls, QA round 7): the hero walks straight at the cursor, the same direct
-   *  drive as a thumb stick, full pace once the cursor is MOUSE_HOLD.fullTiles away and slower as it closes in; null lets
-   *  go. Shift still sprints. */
-  holdSteer(pt: { x: number; y: number } | null) {
-    if (!pt) { this.steer(0, 0, false); return; }
+  /** The left button is down: 'walk' picks spots, 'push' leans over a dumpster's edge. */
+  private hold: 'walk' | 'push' | null = null;
+  /** The spot this hold picked last. */
+  private holdAt: Pos | null = null;
+  /** Left button held on the city (decision 323): called every MOUSE_HOLD.everyMs, it sends the hero to the floor under the
+   *  cursor. Null lets go: he still walks to the last spot. */
+  holdWalk(pt: { x: number; y: number } | null) {
+    const s = this.s, r = s.runner, was = this.hold;
+    if (!pt) { this.hold = this.holdAt = null; if (was === 'push') this.steer(0, 0, false); else this.pushSpent = false; return; }
     // The second press of a double click, held a little long, is still that click.
     if (this.clickSpent) return;
-    const dc = this.s.scout && scoutCell(this.s.scout), ms = dc ? toScreen(this.view, dc.x, dc.y) : this.meOnScreen(), scale = this.view.tw / 64;
-    const dx = pt.x - ms.x, dy = pt.y - (ms.y - 14 * scale), d = Math.hypot(dx, dy);
+    this.hold ??= 'walk';
+    if (this.pushSpent) return;
+    if (r.hiding && !s.scout) { this.hold = 'push'; this.holdPush(pt); return; }
+    // Out of the dumpster the push is over; a push from the keys or a stick wins.
+    if (this.held) { if (was !== 'push') return; this.steer(0, 0, false); }
+    this.hold = 'walk';
+    if (!this.canSteer() || this.tip) return;
+    if (s.scout) { const c = toCell(this.view, pt.x, pt.y); sendScout(s, { x: c.x * SCALE, y: c.y * SCALE }); return; }
+    // Over a fence you land first. What you started with Act during the hold runs to its end.
+    const a = r.current?.action ?? r.queue[0];
+    if (a && a.kind !== 'walk' && (a.kind === 'spot' && a.verb === 'hop' ? r.current : this.holdAt)) return;
+    // Still on what you pressed (a ladder, a fence to hop): the click has it.
+    if (!this.holdAt && this.onPressed(pt)) return;
+    const me = this.bodyOnScreen(), onMe = !!me && offBody(me, pt, this.view.tw / 64) === 0;
+    const to = !onMe ? this.tileAt(pt.x, pt.y) : this.holdAt ? r.path[0] ?? r.pos : null;
+    if (!to || (this.holdAt && eqPos(to, this.holdAt)) || !rewalk(s, to)) return;
+    if (!this.holdAt) { this.picked = null; if (this.speed === 0) this.speed = 1; this.emit(); }
+    this.holdAt = { ...to };
+    const end = r.queue[0];
+    if (end?.kind === 'walk') this.waypoints = [{ pos: end.to, until: this.clk.now() + WAYPOINT_MS }];
+  }
+  /** The cursor is still on the thing that was pressed, so the hero goes where the click sent him. */
+  private onPressed(pt: { x: number; y: number }) {
+    const s = this.s, under = this.touched(pt, false), npc = under[0]?.npc, x = this.clickable(pt), p = this.tileAt(pt.x, pt.y), g = rgrid(s);
+    if (this.goalUnder(pt, npc?.id ?? null) || (x && s.flow?.key === thingKey(x))) return true;
+    const a = s.runner.queue[0], at = npc?.pos ?? (g.inBounds(p) && g.walkable(p) ? null : under.find((q) => q.obj)?.obj?.p);
+    if (a?.kind === 'spot') return a.verb === 'hop' && !!fenceHop(s, cellOf(p));
+    return a?.kind === 'walk' && !!at && eqPos(a.to, grid(s).nearestWalkable(at));
+  }
+  /** Held while you are in a dumpster: a push toward the cursor, as with a stick (peek, then climb out). */
+  private holdPush(pt: { x: number; y: number }) {
+    const ms = this.meOnScreen(), dx = pt.x - ms.x, dy = pt.y - (ms.y - 14 * this.view.tw / 64), d = Math.hypot(dx, dy);
     const near = MOUSE_HOLD.stopTiles * this.view.tw * 0.5, full = MOUSE_HOLD.fullTiles * this.view.tw * 0.5;
     // Held on the dumpster you are in, the button is a slow click, not a push over its edge.
     if (d < near || this.onMyBin(pt, false)) { this.steer(0, 0, false); return; }
@@ -1579,7 +1613,7 @@ export class Game {
     if (this.s.result) landScout(this.s, '');
     const up = !!this.s.scout;
     if (this.droneWas && !up) {
-      if (this.held) { this.pushSpent = true; this.held = null; }
+      if (this.held || this.hold) { this.pushSpent = true; this.held = null; }
       // An arrest is filmed on you: the camera cuts home instead of flying (hacking audit, 8).
       this.droneHome = !this.s.result; sfx.whoosh(0.8); this.emit();
     }

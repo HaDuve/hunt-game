@@ -5,7 +5,7 @@
 //      way out of the district close by.
 //   3. Search: once the pursuer reaches the spot and you're not there, they search round it in a circle that widens until
 //      the next ping, while a second hunter holds the gap on the streets between where you were seen and the predicted spot.
-import { Grid, Pos, dist } from './world';
+import { Grid, Pos, SCALE, dist } from './world';
 
 /** Prediction. The pursuer looks `horizon` game minutes ahead of now, plus half the time it needs to reach where you were
  *  seen (a far pursuer aims further on), at most `maxAhead` tiles. It gives up on the spot `slack` minutes after you'd have
@@ -20,26 +20,38 @@ export const SEARCH = { r0: 6, grow: 0.5, maxR: 30, lasts: 600, hold: 30, blind:
 export const CARRY = { hunter: 5, runner: 5 };
 
 export type Fix = { at: Pos; t: number; vx: number; vy: number };
-export type Prediction = { seen: Pos; at: Pos; eta: number; ux: number; uy: number; v: number };
+/** `ux`, `uy`: the way you're going at the predicted spot. `bend`: the last corner they expect you to turn before it. */
+export type Prediction = { seen: Pos; at: Pos; eta: number; ux: number; uy: number; v: number; bend?: Pos };
 export type HuntRole = 'pursuer' | 'flank' | 'block' | 'cutoff' | 'search';
 export type Slot = { role: HuntRole; at: Pos; side?: 'left' | 'right' | 'ahead' | 'exit' };
 
-/** Walk `len` tiles from `from` along the heading, following the street round corners instead of through walls. */
-export function alongStreets(g: Grid, from: Pos, ux: number, uy: number, len: number): Pos {
-  let p = g.nearestWalkable(from);
+/** How far on a street has to go for a turn into it to count: more than the width of the street you're on (tiles). */
+const TURN = 2 * SCALE;
+/** Where walking `len` tiles along the heading ends, following the street round corners instead of through walls, and which way
+ *  you're going by then. Where the street ends and goes on to one side only, as in the corners of the map, that is the way
+ *  (decision 322); `bend` is where. With a choice of two it stops there. */
+export function followStreet(g: Grid, from: Pos, ux: number, uy: number, len: number): { at: Pos; ux: number; uy: number; bend?: Pos } {
+  let p = g.nearestWalkable(from), bend: Pos | undefined;
   // Axis directions that don't turn back on the heading, best first.
-  const axes = [{ x: Math.sign(ux), y: 0 }, { x: 0, y: Math.sign(uy) }].filter((a) => a.x || a.y)
-    .sort((a, b) => Math.abs(b.x * ux + b.y * uy) - Math.abs(a.x * ux + a.y * uy));
-  let last = { x: ux, y: uy };
+  const axesOf = (x: number, y: number) => [{ x: Math.sign(x), y: 0 }, { x: 0, y: Math.sign(y) }].filter((a) => a.x || a.y)
+    .sort((a, b) => Math.abs(b.x * x + b.y * y) - Math.abs(a.x * x + a.y * y));
+  let axes = axesOf(ux, uy), last = { x: ux, y: uy };
+  const goesOn = (d: Pos) => { for (let i = 1; i <= TURN; i++) if (!g.walkable({ x: p.x + d.x * i, y: p.y + d.y * i })) return false; return true; };
   for (let i = 0; i < Math.ceil(len); i++) {
     const tries = [{ x: ux, y: uy }, last, ...axes];
-    const go = tries.find((d) => g.walkable({ x: p.x + d.x, y: p.y + d.y }));
-    if (!go) break;
+    let go = tries.find((d) => g.walkable({ x: p.x + d.x, y: p.y + d.y }));
+    if (!go) {
+      const on = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }].filter((d) => d.x * ux + d.y * uy > -0.7 && goesOn(d));
+      if (on.length !== 1) break;
+      go = on[0]; ux = go.x; uy = go.y; axes = axesOf(ux, uy); bend = { ...p };
+    }
     p = { x: p.x + go.x, y: p.y + go.y };
     last = go;
   }
-  return g.nearestWalkable(p);
+  return { at: g.nearestWalkable(p), ux, uy, bend };
 }
+/** Walk `len` tiles from `from` along the heading, following the street. */
+export const alongStreets = (g: Grid, from: Pos, ux: number, uy: number, len: number): Pos => followStreet(g, from, ux, uy, len).at;
 
 /** Where and when the pursuer expects you: straight on along your last heading, round corners where the street turns. */
 export function predict(g: Grid, fix: Fix, hunter: Pos, hunterSpeed: number, now: number): Prediction {
@@ -48,7 +60,7 @@ export function predict(g: Grid, fix: Fix, hunter: Pos, hunterSpeed: number, now
   const ux = fix.vx / v, uy = fix.vy / v;
   const tau = Math.max(0, now - fix.t) + PURSUIT.horizon + 0.5 * dist(hunter, seen) / Math.max(0.1, hunterSpeed);
   const ahead = Math.min(PURSUIT.maxAhead, v * tau);
-  return { seen, at: alongStreets(g, seen, ux, uy, ahead), eta: fix.t + ahead / v, ux, uy, v };
+  return { seen, ...followStreet(g, seen, ux, uy, ahead), eta: fix.t + ahead / v, v };
 }
 
 /** The backup slots round a predicted spot, most useful first: the street beyond it, both sides, then nearby ways out. */
@@ -64,7 +76,8 @@ export function backupSlots(g: Grid, p: Prediction, exits: Pos[]): Slot[] {
     { role: 'flank', side: 'right', at: alongStreets(g, at, -p.uy, p.ux, R) },
   ];
   // Ways out near the spot and not behind you.
-  const outs = exits.filter((e) => dist(e, at) <= PURSUIT.exitReach && (e.x - p.seen.x) * p.ux + (e.y - p.seen.y) * p.uy > 0)
+  const from = p.bend ?? p.seen;
+  const outs = exits.filter((e) => dist(e, at) <= PURSUIT.exitReach && (e.x - from.x) * p.ux + (e.y - from.y) * p.uy > 0)
     .sort((a, b) => dist(a, at) - dist(b, at));
   for (const e of outs) if (!slots.some((s) => dist(s.at, e) < R / 2)) slots.push({ role: 'block', side: 'exit', at: g.nearestWalkable(e) });
   return slots;

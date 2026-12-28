@@ -1,4 +1,4 @@
-// The world around you as the speaker gets it (decision 322), on a fake audio context whose wires can be followed: what reaches
+// The world around you as the speaker gets it (decision 324), on a fake audio context whose wires can be followed: what reaches
 // the speaker, that both volume sliders reach everything, that recordings are cut in the right place, and that no loop runs unheard.
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as sfx from './audio';

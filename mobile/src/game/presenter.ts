@@ -245,7 +245,7 @@ export class Presenter {
     this.nextCooAt = now + 4500 + Math.random() * 6000;
     this.snd.sfx('coo', 0.12);
   }
-  // ---------- what you hear around you (decision 322) ----------
+  // ---------- what you hear around you (decision 324) ----------
   private feet = new Feet();
   private heardAt = 0;
   /** In the dumpster: whether the lid is shut, cracked open or you are out; when you breathe next, which way, and whether you hold it. */

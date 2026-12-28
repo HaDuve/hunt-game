@@ -25,7 +25,7 @@ const BAR: Bind = localize({ by: 'Bottom bar', icons: ['log', 'map', 'pause', CA
 export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds: Bind[] }> = localize({
   mouse: { icon: 'mouse', name: 'Mouse', binds: [
     { by: 'Left-click', icons: ['walk'], does: 'Walk there' },
-    { by: 'Hold left button', icons: ['walk'], does: 'Walk toward the cursor' },
+    { by: 'Hold left button', icons: ['walk'], does: 'Keep walking to the cursor' },
     { by: 'Double-click', icons: ['shoe', 'hand'], does: 'Sprint there, or act on people and things' },
     { by: 'Right-click', icons: ['hand'], does: 'Do what the mark says' },
   ] },
