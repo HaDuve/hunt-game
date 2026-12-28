@@ -63,10 +63,10 @@ export const streetPing = (s: SimState) => { const a = s.ping.last, b = s.ping.s
 /** A speedhunt is on (speedHunt.ts): no road, metro or van leaves any district. Hunters still pass. */
 export const roadsShut = (s: SimState) => !!s.speed?.hunt;
 /** Whether someone at `p` (on level `pz`) has you in sight within `range` (from a roof a little further). */
-export function eyesOn(s: SimState, p: Pos, pz: 0 | 1 = 0, range = Infinity): boolean {
+export function eyesOn(s: SimState, p: Pos, pz: 0 | 1 = 0, range = Infinity, at: Pos = s.runner.pos): boolean {
   const r = s.runner, rz = r.z ?? 0;
-  if (!pz && !rz) return dist(p, r.pos) <= range && grid(s).lineOfSight(p, r.pos) && !vehicleHides(s.traffic ?? undefined, p, r.pos);
-  return seesAcross(roofs(s), grid(s), p, pz, r.pos, rz, pz ? range * ROOF.overlook : range);
+  if (!pz && !rz) return dist(p, at) <= range && grid(s).lineOfSight(p, at) && !vehicleHides(s.traffic ?? undefined, p, at);
+  return seesAcross(roofs(s), grid(s), p, pz, at, rz, pz ? range * ROOF.overlook : range);
 }
 /** Random walkable tile inside a cell, near its middle. */
 // ±2 tiles, so a spot in a walled room (decision 137) never rounds onto its wall and snaps outside.
