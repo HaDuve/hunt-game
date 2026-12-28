@@ -25,8 +25,8 @@ import { PILL_BESIDE, clearOfMe, dodge, meets, running, type Slot } from '../gam
 export const SEEN_TONE: Record<Seen, string> = { cover: T.mint, neutral: PAL.cream, odd: T.warn, crime: T.danger };
 const SIZE = 44, R = 20, L = 2 * Math.PI * R;
 
-export type MarkView = Pick<GameMark, 'left' | 'progress'> & { id: string; icon: string; word: string; gain: string; loss: string; notes?: Note[]; seen: Seen; runs: boolean; going: boolean; chat: ChatNow | null; stay: { icon: string; word: string; gain: string; left: number | null } | null };
-export const viewOf = (m: GameMark): MarkView => ({ id: m.step.id, icon: m.step.icon, word: m.step.word, gain: m.step.gain, loss: m.step.loss, notes: m.step.notes, seen: m.step.seen, runs: !!m.step.runs, left: m.left, progress: m.progress, going: !!m.going, chat: m.chat ?? null, stay: m.stay ? { icon: m.stay.step.icon, word: m.stay.step.word, gain: m.stay.step.gain, left: m.stay.progress } : null });
+export type MarkView = Pick<GameMark, 'left' | 'progress'> & { id: string; icon: string; word: string; gain: string; loss: string; notes?: Note[]; seen: Seen; /** Nothing to press: why you can't use it now. */ tells?: boolean; runs: boolean; going: boolean; chat: ChatNow | null; stay: { icon: string; word: string; gain: string; left: number | null } | null };
+export const viewOf = (m: GameMark): MarkView => ({ id: m.step.id, icon: m.step.icon, word: m.step.word, gain: m.step.gain, loss: m.step.loss, notes: m.step.notes, seen: m.step.seen, tells: m.step.tells, runs: !!m.step.runs, left: m.left, progress: m.progress, going: !!m.going, chat: m.chat ?? null, stay: m.stay ? { icon: m.stay.step.icon, word: m.stay.step.word, gain: m.stay.step.gain, left: m.stay.progress } : null });
 
 const ARect = Animated.createAnimatedComponent(Rect);
 /** The light that runs round the pill while you walk up to what you took: `w` x `h` is the pill, `rad` its corner. */
@@ -102,27 +102,29 @@ function ChatStage({ c, offer }: { c: ChatNow; /** The pill already says what th
   );
 }
 
+/** The edge of a pill that only tells. */
+const FAINT = A.white(0.4);
 const BORDER = 2.5;
 /** Notes that tell you that you are covered, in green: nobody sees you, your ticket holds. */
 const GOOD: ReadonlySet<string | undefined> = new Set(['hide', 'ticket']);
 /** The pill itself; `m.chat` puts where the chat stands in it. `small`: only its circle, with the same tap and the same words for
  *  a screen reader. Without `onPress` it only tells: a flat red plate, read out at once. `onHold`: a finger or the mouse is on it, so it must not change size under them. */
 export function MarkPill({ m, onPress, small, onHold }: { m: MarkView; onPress?: () => void; small?: boolean; onHold?: (on: boolean) => void }) {
-  const tone = SEEN_TONE[m.seen], pad = usePadPrompts() && !!onPress;
+  const tells = !!m.tells, tone = tells ? FAINT : SEEN_TONE[m.seen], pad = usePadPrompts() && !!onPress && !tells, plate = !!onPress || tells;
   const p = m.progress, c = m.chat, rad = c ? u(26) : r.pill;
   const says = [m.word, m.going && t('On the way'), m.gain && `+ ${m.gain}`, m.loss && `− ${m.loss}`, ...(m.notes ?? []).map((n) => n.text), c?.stage, c?.on && c.next, c?.on && c.risk].filter(Boolean).join('. ');
   const [box, setBox] = useState({ w: 0, h: 0 });
   return (
-    <Pressable accessibilityRole={onPress ? 'button' : 'alert'} accessibilityLiveRegion={onPress ? 'none' : 'assertive'} accessibilityLabel={says} disabled={!onPress} onPress={onPress} hitSlop={small ? 8 : 6} focusable={false}
+    <Pressable accessibilityRole={tells ? 'text' : onPress ? 'button' : 'alert'} accessibilityLiveRegion={tells ? 'polite' : onPress ? 'none' : 'assertive'} accessibilityLabel={says} disabled={!onPress || tells} onPress={onPress} hitSlop={small ? 8 : 6} focusable={false}
       onPressIn={() => onHold?.(true)} onPressOut={() => onHold?.(false)} onHoverIn={() => onHold?.(true)} onHoverOut={() => onHold?.(false)}
       onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-      style={({ pressed }) => [{ cursor: onPress ? 'pointer' : 'default' } as never, { borderRadius: rad, borderWidth: small ? 0 : u(BORDER), borderColor: m.going ? `${tone}40` : tone, backgroundColor: onPress ? A.bg(0.93) : T.dangerWell, boxShadow: onPress ? `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` : 'none', transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+      style={({ pressed }) => [{ cursor: onPress && !tells ? 'pointer' : 'default' } as never, { borderRadius: rad, borderWidth: small ? 0 : u(BORDER), borderColor: m.going ? `${tone}40` : tone, backgroundColor: plate ? A.bg(0.93) : T.dangerWell, boxShadow: plate ? `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` : 'none', transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
       <View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(8) }, small ? null : { padding: u(4), paddingRight: u(14) }]}>
         <View style={{ width: u(SIZE), height: u(SIZE), alignItems: 'center', justifyContent: 'center' }}>
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: u(SIZE), height: u(SIZE) }, m.runs && p === null ? breathe() : null]}>
             <Ring tone={tone} p={p} />
           </Animated.View>
-          <Icon e={m.icon} size={IC.xl} color={T.ink} />
+          <View style={{ opacity: tells ? 0.5 : 1 }}><Icon e={m.icon} size={IC.xl} color={T.ink} /></View>
           {pad ? <PadGlyph btn="a" size={18} style={{ position: 'absolute', left: u(-7), top: u(-7) }} /> : null}
         </View>
         {small ? null : <View style={{ flexShrink: 1 }}>
@@ -220,10 +222,10 @@ function Pinned({ width, hud, plates }: Plates) {
   const to = at.tail ?? at.x, tx = Math.max(x - box.w / 2 + u(at.tail === undefined ? 24 : 14), Math.min(x + box.w / 2 - u(at.tail === undefined ? 24 : 14), to));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).
   const small = m.runsNow || (!m.full && !held);
-  const touch = m.hover || hidden ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
+  const touch = m.hover || m.tells || hidden ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
   return (
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: seen && !moved && !aside && (at.tail !== undefined || Math.abs(at.x - x) <= box.w / 2) ? 1 : 0 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: m.tells ? FAINT : SEEN_TONE[m.seen], opacity: seen && !moved && !aside && (at.tail !== undefined || Math.abs(at.x - x) <= box.w / 2) ? 1 : 0 }} />
       <View pointerEvents={touch} {...rightClick(() => g.tap(at.x, at.y, 'interact'))} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
         style={[{ position: 'absolute', left: x - box.w / 2, top: py, maxWidth: Math.min(width - edge * 2, u(330)), minWidth: at.tail === undefined || small ? undefined : u(245), opacity: seen ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
         <MarkRow m={m} small={small} onHold={setHeld} onPress={press} onUp={() => g.getUp()} />
