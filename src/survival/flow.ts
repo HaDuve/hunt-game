@@ -12,11 +12,11 @@ import { BOSS, ELITE_RANK } from './ranks';
 import { quickPlay } from './meta';
 import { hasSet } from './rpg';
 import { bare } from './street';
-import { fmtTrip } from './timeLeft';
+import { fmtLeft, fmtTrip } from './timeLeft';
 import {
   type Action, type Hunter, type Trace, CALL, boardStage, checkStage, barrierOpen, forgedLeft, grabOnSteps, rankOf, tracesOf, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canHail, canTrade, chatChance, crimeWitness, cupComing,
   dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, canTrail, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, guestHere, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
-  queue, shareable, shutIn, spotsNear, waiterAt,
+  canEscape, doorIn, exitOpen, queue, shardsNeeded, shareable, shutIn, spotsNear, waiterAt,
 } from './sim';
 import { hhmm } from './simCore';
 import { type Pos, cellOf, dist } from './world';
@@ -353,6 +353,16 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) || quickPlay(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
     case 'subway': { const cost = rideCost(s, 'subway', x.p); add(o('go'), (a) => step('board', 'metro', t('Get on'), cost.grabbed ? '' : t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), cost.loss, barrierOpen(s) ? 'neutral' : 'crime', a, { runs: true, big: true, notes: cost.notes })); break; }
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Escape the district'), rideCost(s, 'van').loss, free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
+    case 'exit': {
+      // Shut, it says what is still missing; open, one step does what walking into it does.
+      const need = shardsNeeded(s) - r.clues, open = exitOpen(s);
+      if (mine.length && !running && !canEscape(s)) out.push(step('shut', 'lock', t('Closed'), '', '', 'neutral', null, { notes: [
+        ...(open ? [] : [{ icon: 'hourglass', text: t('Opens in {0}', fmtLeft(doorIn(s))) }]),
+        ...(need > 0 ? [{ icon: 'shard', text: need === 1 ? t('Find 1 more shard') : t('Find {0} more shards', need) }] : []),
+      ] }));
+      else add(o('leave'), (a) => step('leave', 'door', t('Get out'), t('Escape the city'), '', 'neutral', a, { big: true }));
+      break;
+    }
     case 'traffic': add(o('alarm'), (a) => step('alarm', 'car', t('Set off alarm'), t('People look at the car'), t('Hunters come to look'), 'neutral', a)); break;
     case 'ladder': {
       add(o('climb'), (a) => step('climb', 'ladder', t('Climb'), t('Get away over the roofs'), oddLoss(s), 'odd', a));

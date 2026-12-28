@@ -11,8 +11,10 @@ import type { District } from './city';
 import { type Facing, PIECES, PLACES, ROOM_SPOTS, type PieceId, type PlaceKind, boxOf } from './places';
 import { type Roofs, cableAt } from './roofs';
 import { type View, propBoxes, toScreen, wallStands } from './render';
+import type { Backdoor } from './door';
+import { DOOR } from './endfilm';
 import { dollhouse } from './dollhouse/look';
-import { type Badge, type Loops, ladderOutline, mastOutline, pieceOutline, propOutline } from './dollhouse/outline';
+import { type Badge, type Loops, backdoorOutline, ladderOutline, mastOutline, pieceOutline, propOutline } from './dollhouse/outline';
 
 /** A box in cell units on the ground, `b` and `h` its base and height in stories (the same as render.ts `box`). */
 export type HitBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number };
@@ -37,7 +39,7 @@ export const PROP_SPOT: Record<string, string> = { F: 'fountain', b: 'bin', T: '
 /** Spots that are an object with a shape: pointing at the ground they stand on does nothing. The rest (park grass, rooms,
  *  the sidewalk) are the floor itself, so the tile is the thing. */
 const PROP_SPOTS = new Set(Object.values(PROP_SPOT));
-export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'clue', 'bags']);
+export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'clue', 'bags', 'exit']);
 
 const corners = (b: HitBox): P3[] => {
   const out: P3[] = [];
@@ -115,6 +117,18 @@ export function staticObjects(d: District, R: Roofs): HitObj[] {
 export function clueObject(at: Pos): HitObj {
   const c = { x: (at.x + 0.5) / SCALE, y: (at.y + 0.5) / SCALE }, r = 0.12;
   return { spot: 'clue', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.5 })], depth: c.x + c.y };
+}
+
+let lastDoor: { d: Backdoor; o: HitObj } | null = null;
+/** The backdoor in its wall (dollhouse/backdoor.ts): frame, lintel and leaf, and the shed where it has one. `at`: the street
+ *  tile before it, which is what the rules call the exit. */
+export function doorObject(d: Backdoor, at: Pos): HitObj {
+  if (lastDoor?.d === d) return lastDoor.o;
+  const w = DOOR.half + 0.075, back = d.shed ? -0.41 : 0, out = 0.17, h = (DOOR.h + (d.shed ? 0.29 : 0.12)) / SH;
+  const box = d.nx ? { x0: d.x + back, x1: d.x + out, y0: d.y - w, y1: d.y + w } : { x0: d.x - w, x1: d.x + w, y0: d.y + back, y1: d.y + out };
+  const o: HitObj = { spot: 'exit', p: at, level: 'street', island: -1, parts: [corners({ ...box, b: 0, h })], depth: d.x + d.y, whole: true, art: once(() => ({ at: { x: d.x, y: d.y, z: 0 }, loops: backdoorOutline(d) })) };
+  lastDoor = { d, o };
+  return o;
 }
 
 /** The pieces of the room at cell (x, y) (decision 223): only those of the room you are in can be pointed at. `at`: where

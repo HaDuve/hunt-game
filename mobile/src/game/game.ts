@@ -5,7 +5,7 @@
 import { CAT } from '../../../src/survival/names';
 import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
-import { FILM, endFilm, filmFocus, filmMe } from '../../../src/survival/endfilm';
+import { FILM, backdoorOf, endFilm, filmFocus, filmMe } from '../../../src/survival/endfilm';
 import { artOn, drawGlyph, drawLabel, labelWidth } from '../../../src/survival/icons';
 import { STAIR_SECS, stairCell, stairShot, stairWalk } from '../../../src/survival/stairs';
 import { RIDE, VEH } from '../../../src/survival/traffic';
@@ -27,7 +27,7 @@ import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { SCOUT_H, scoutCell } from '../../../src/survival/hackFx';
 import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
-import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
+import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, doorObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
   CLUES, JACK, traversal, checksOn, shardsNeeded, FAST_FF, safeAsleep, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
@@ -561,6 +561,7 @@ export class Game {
     const own = (s.runner.hiding && !s.scout) || s.travel ? 0 : 1;
     this.view.dark = this.dark * own; this.view.room = this.room; this.view.roomK = this.roomK * own;
     const on = this.roomK ? this.shown(now)?.on : null; this.view.pick = on?.kind === 'spot' ? on.ref?.piece ?? null : null;
+    this.view.doorPill = this.onDoor(this.shown(now));
   }
   private tw(now: number) {
     this.closeCam(now);
@@ -700,9 +701,11 @@ export class Game {
   /** The street's objects, or your roof's: also what stands beside a doorway while you are in it. */
   private outdoorObjects(): HitObj[] {
     const s = this.s, R = roofs(s), up = onRoof(s), list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
-    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); }
+    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); const door = this.doorHere(); if (door) list.push(door); }
     return list;
   }
+  /** The backdoor, as soon as it is drawn: you have seen it, and it is in this district. */
+  private doorHere(): HitObj | null { const s = this.s; return s.exit.d === s.d && doorLead(s) === 'found' ? doorObject(backdoorOf(s), s.exit.at) : null; }
   /** The room you are in, its front area by the street included. */
   private roomHere(): Pos | null { return this.s.runner ? roomIn(this.s) : null; }
   /** Indoors a pointer finds the people in the room with you: whoever runs it, and a customer who has something to say to you
@@ -843,6 +846,7 @@ export class Game {
   }
   /** Your part is taken up from close by; a lawn or a room from anywhere. */
   private floorInReach(x: Extract<Thing, { kind: 'spot' }>) { return x.spot !== 'part' || bare(this.s) || dist(x.p, this.s.runner.pos) < 4; }
+  private onDoor(m: GameMark | null | undefined) { return m?.on?.kind === 'spot' && m.on.spot === 'exit'; }
   private spotThing(h: { p: Pos; spot: string; obj?: HitObj }): Thing {
     return { kind: 'spot', p: h.p, spot: h.spot, ref: h.obj && { spot: h.obj.spot, p: h.obj.p, dest: h.obj.dest, piece: h.obj.piece } };
   }
@@ -865,8 +869,9 @@ export class Game {
       else if (h.kind === 'npc' || h.kind === 'walker' || h.kind === 'guest') out.push({ kind: h.kind, id: h.id, col: W, k: h.reach ? 1 : 0.45 });
       else out.push({ kind: 'spot', p: h.p, shape: h.obj ? silhouette(this.view, h.obj) : undefined, col: W, k: h.reach ? 1 : 0.45 });
     }
-    // The open backdoor has no mark (you walk through it): it glows green once you're close, so it reads as the way out.
-    if (canEscape(s) && dist(s.runner.pos, s.exit.at) < 12) out.push({ kind: 'spot', p: s.exit.at, col: '#3ddc84', k: 1 });
+    // The open backdoor glows green once you're close, so it reads as the way out; with the mark on it, it has the mark's rim.
+    const door = canEscape(s) && dist(s.runner.pos, s.exit.at) < 12 && !this.onDoor(hm) ? this.doorHere() : null;
+    if (door) out.push({ kind: 'spot', p: s.exit.at, shape: silhouette(this.view, door), col: '#3ddc84', k: 1 });
     return out;
   }
   /** A waypoint set by pressing the city map (owner, Dec 2026): a district and the exact spot pressed in it (`at`), plus
