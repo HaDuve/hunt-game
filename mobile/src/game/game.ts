@@ -42,7 +42,7 @@ import { pillFull } from './pill';
 import { radarFrame, radarLabels } from './radar';
 import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
-import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, duckMark, fleeMark, helloMark, leaveMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
+import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, duckMark, fleeMark, helloMark, leaveMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import * as shots from '../../../src/survival/dollhouse/shots';
@@ -645,6 +645,7 @@ export class Game {
     for (const n of people) add({ kind: 'npc', id: n.id }, point(n.pos));
     const el = liftable(s);
     if (el && g.lineOfSight(r.pos, el.pos)) add({ kind: 'hunter', id: el.id }, point(el.pos));
+    if (!up) for (const q of drawnRivals) { const b = s.rivals?.[q.id]?.body; if (b && this.hears(q.id) && dist(b.pos, r.pos) <= SHOUT_REACH) add({ kind: 'rival', id: q.id }, point(b.pos)); }
     for (const q of up ? [] : room ? drawnGuests : drawnWalkers) { const x = { kind: room ? 'guest' as const : 'walker' as const, id: q.id }, p = thingPos(s, x); if (p) add(x, point(p)); }
     if (!up && !room) {
       for (const v of s.traffic?.cars ?? []) if (v.parked) {
@@ -652,20 +653,23 @@ export class Game {
         const ux = Math.cos(v.dir), uy = Math.sin(v.dir), h = VEH[v.kind].len / 2;
         add({ kind: 'spot', spot: 'traffic', p: { x: Math.round(v.pos.x), y: Math.round(v.pos.y) } }, (q) => { const x = q.x - v.pos.x, y = q.y - v.pos.y, a = Math.max(-h, Math.min(h, x * ux + y * uy)); return Math.max(0, Math.hypot(x - ux * a, y - uy * a) - VEH[v.kind].wid / 2); });
       }
-      // A room from outside is one thing, its doorway included.
+      // The pieces of a room from outside, or its locked door.
       const at = cellOf(c), n = Math.ceil(near / SCALE) + 1;
       for (let y = at.y - n; y <= at.y + n; y++) for (let x = at.x - n; x <= at.x + n; x++) {
         if (!INDOOR.has(g.rows[y]?.[x] as Cell) || (me && !roomInReach(g, { x, y }, r.pos))) continue;
-        const door = roomDoorCell(g.rows, x, y), best = this.bestPiece(centre({ x, y }));
-        if (best) add(best, cells(door ? [{ x, y }, door] : [{ x, y }]));
+        const door = roomDoorCell(g.rows, x, y), whole = cells(door ? [{ x, y }, door] : [{ x, y }]);
+        for (const { x: q, o } of this.roomThings({ x, y })) add(q, o ? (p) => groundGap(o, { x: p.x / SCALE, y: p.y / SCALE }) * SCALE : whole);
       }
     }
     return out.sort((a, b) => a.d - b.d);
   }
   /** The ground at a tile, if it has a step to take: a lawn, or a place for your part. */
   private ground(p: Pos): Extract<Thing, { kind: 'spot' }> | null { const x = this.floorThing(p); return x && (x.spot === 'park' || x.spot === 'part') && this.floorInReach(x) ? x : null; }
-  /** The mark on what is nearest to where the mouse lands on the ground. */
+  /** The mark on what is nearest to where the mouse lands on the ground; in a room seen from outside, a piece drawn right
+   *  under it first. */
   private nearestTo(pt: { x: number; y: number }): GameMark | null {
+    const o = this.roomPieceUnder(pt), on = o && this.markOn(this.spotThing({ p: o.p, spot: o.spot, obj: o }));
+    if (on) return { ...on, near: true };
     const at = this.groundAt(pt.x, pt.y), floor = this.ground({ x: Math.floor(at.x), y: Math.floor(at.y) }), m = floor && this.markOn(floor);
     for (const q of this.thingsBy(at, m ? PICK.front : PICK.around, this.people().map((x) => x.n))) { const k = this.markOn(q.x); if (k) return { ...k, near: true }; }
     return m && { ...m, hover: true };
@@ -676,12 +680,22 @@ export class Game {
     const s = this.s, room = this.roomHere();
     // Indoors, only the room's own furniture (decision 223).
     if (room) {
-      const list = roomObjects(spotsNear(s, centre(room))[0]?.spot ?? '', placeAt(district(s), room)!, room.x, room.y, doorFacing(grid(s).rows, room.x, room.y) ?? [1, 0]);
+      const list = this.piecesOf(room);
       for (const c of s.clues) if (c.d === s.d && this.inOwnRoom(c.at)) list.push(clueObject(c.at));
       for (const q of bagSpots(s)) if (this.inOwnRoom(q.bag)) list.push(bagObject(q.bag));
       return list;
     }
     return this.outdoorObjects();
+  }
+  /** The furniture of the room at cell `c`. */
+  private piecesOf(c: Pos): HitObj[] { const s = this.s; return roomObjects(spotsNear(s, centre(c)).find((x) => ROOM_SPOTS.has(x.spot))?.spot ?? '', placeAt(district(s), c)!, c.x, c.y, doorFacing(grid(s).rows, c.x, c.y) ?? [1, 0]); }
+  /** The piece drawn under a point in a room you are not in. */
+  private roomPieceUnder(pt: { x: number; y: number }): HitObj | null {
+    const s = this.s, at = cellOf(this.groundAt(pt.x, pt.y));
+    if (onRoof(s) || this.roomHere() || bare(s)) return null;
+    // What stands up in a room is drawn above its own ground: the cells in front of the point count too.
+    const cells = [at, { x: at.x + 1, y: at.y }, { x: at.x, y: at.y + 1 }].filter((c) => INDOOR.has(grid(s).rows[c.y]?.[c.x] as Cell));
+    return objectAt(this.view, cells.flatMap((c) => this.roomThings(c).flatMap((q) => (q.o ? [q.o] : []))), pt, 0);
   }
   /** The street's objects, or your roof's: also what stands beside a doorway while you are in it. */
   private outdoorObjects(): HitObj[] {
@@ -700,7 +714,7 @@ export class Game {
   /** The outline a glowing spot gets: its object's own shape, or null for the floor (a cell outline). */
   private shapeOf(ref: ObjRef | undefined): { x: number; y: number }[][] | undefined {
     if (!ref) return undefined;
-    const clues = this.s.clues.filter((c) => c.d === this.s.d).map((c) => c.at), o = findObject(this.objectsHere(), ref, clues) ?? (this.roomHere() ? findObject(this.outdoorObjects(), ref, clues) : null);
+    const clues = this.s.clues.filter((c) => c.d === this.s.d).map((c) => c.at), o = findObject(this.objectsHere(), ref, clues) ?? (this.roomHere() ? findObject(this.outdoorObjects(), ref, clues) : ref.piece ? findObject(this.piecesOf(cellOf(ref.p)), ref) : null);
     return o ? silhouette(this.view, o) : undefined;
   }
   /** The tile under a screen point on your own level (decision 174): roof tops while you're up there (the front-most roof
@@ -764,8 +778,6 @@ export class Game {
     if (was?.near && was.on && was.on.kind !== 'goal' && b && pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) { const m = this.markOn(was.on); if (m) return (c.m = { ...m, near: true }); }
     const way = this.underWay(), h = this.hoverHit();
     if (way && this.heroUnder(pt)) return undefined;
-    // The crew glow, they say nothing (owner).
-    if (h?.kind === 'rival') return (c.m = null);
     const goal = this.goalUnder(pt, h?.kind === 'npc' ? h.id : null);
     if (goal) return (c.m = { ...this.goalMark(goal.at), hover: true });
     const on = this.markUnder(pt, h);
@@ -774,7 +786,8 @@ export class Game {
   }
   /** The mark on the person or object drawn right under the mouse, never on the ground itself. `h`: what the mouse is on. */
   private markUnder(pt: { x: number; y: number }, h: ReturnType<Game['hoverHit']>): GameMark | null {
-    if (h?.kind === 'hunter' || h?.kind === 'rival') return null;
+    if (h?.kind === 'hunter') return null;
+    if (h?.kind === 'rival') return h.reach && this.hears(h.id) ? this.markOn({ kind: 'rival', id: h.id }) : null;
     if (h?.kind === 'walker' || h?.kind === 'guest') { const m = this.markOn({ kind: h.kind, id: h.id }); if (m) return m; }
     for (const q of this.drawnAt(pt)) {
       const m = this.markOn(q.npc ? { kind: 'npc', id: q.npc.id } : this.spotThing({ p: q.obj!.p, spot: q.obj!.spot, obj: q.obj }));
@@ -845,7 +858,8 @@ export class Game {
     else if (tm?.kind === 'walker' || tm?.kind === 'guest') out.push({ kind: tm.kind, id: tm.id, col: W, k: 0.9 });
     else if (tm?.kind === 'rival') { const x = s.rivals?.[tm.id]; if (x) out.push({ kind: 'rival', id: tm.id, col: rivalColour(x), k: 0.9 }); }
     const h = this.hoverHit();
-    if (h) {
+    // A piece in a room from outside glows by itself, not its whole room.
+    if (h && !(h.kind === 'spot' && !h.obj && tm?.kind === 'spot' && tm.ref?.piece)) {
       if (h.kind === 'hunter') out.push({ kind: 'hunter', id: h.id, col: NEON.danger, k: 1 });
       else if (h.kind === 'rival') { const x = s.rivals?.[h.id]; if (x) out.push({ kind: 'rival', id: h.id, col: rivalColour(x), k: h.reach ? 1 : 0.5 }); }
       else if (h.kind === 'npc' || h.kind === 'walker' || h.kind === 'guest') out.push({ kind: h.kind, id: h.id, col: W, k: h.reach ? 1 : 0.45 });
@@ -1286,7 +1300,7 @@ export class Game {
       const at = x && s.flow?.key === thingKey(x) ? thingPos(s, x) : null;
       if (at && (busyNow(s) || dist(at, s.runner.pos) <= 3)) { if (this.speed === 0) this.speed = 1; this.emit(); return; }
     }
-    const g = rgrid(s), view = this.view;
+    const g = rgrid(s);
     // Whatever is drawn under the finger or the mouse, front-most first: a body (yours stands for the mark, the same as Act),
     // or an object. Only when nothing is, the outline closest to a finger (indoor audit).
     const under = this.touched({ x: sx, y: sy }, how === 'tap'), top = under[0];
@@ -1370,17 +1384,19 @@ export class Game {
   /** What the floor at tile `p` itself offers, if it has a step to take. */
   private floorThing(p: Pos): Extract<Thing, { kind: 'spot' }> | null {
     const kinds = [...new Set(spotsNear(this.s, p).filter((x) => !OBJECT_SPOTS.has(x.spot)).map((x) => x.spot))].sort((a, b) => (a === 'part' ? 1 : 0) - (b === 'part' ? 1 : 0));
-    // Inside your own room the floor is just floor; from outside, a room stands for the piece you need most.
+    // Inside your own room the floor is just floor; from outside, a room stands for its piece nearest to the tile.
     if (this.inOwnRoom(p)) return null;
-    if (kinds.some((k) => ROOM_SPOTS.has(k))) return this.bestPiece(p);
+    if (kinds.some((k) => ROOM_SPOTS.has(k))) {
+      const c = { x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) / SCALE }, gap = (o: HitObj | null) => (o ? groundGap(o, c) : 0);
+      return this.roomThings(cellOf(p)).filter((q) => markOf(this.s, q.x)).sort((a, b) => gap(a.o) - gap(b.o))[0]?.x ?? null;
+    }
     for (const spot of kinds) { const x = { kind: 'spot' as const, spot, p }; if (markOf(this.s, x)) return x; }
     return null;
   }
-  /** Of the room at tile `p`: the piece with what you need most (flow.ts wantRank), or its locked door. */
-  private bestPiece(p: Pos): Extract<Thing, { kind: 'spot' }> | null {
-    let best: Extract<Thing, { kind: 'spot' }> | null = null, br = Infinity;
-    for (const x of this.pieces(p)) { const m = markOf(this.s, x), k = m ? wantRank(this.s, m.step) : Infinity; if (k < br) { br = k; best = x; } }
-    return best;
+  /** What a room at cell `c` holds, each piece with its shape; its locked door has none. */
+  private roomThings(c: Pos): { x: Extract<Thing, { kind: 'spot' }>; o: HitObj | null }[] {
+    const objs = this.piecesOf(c);
+    return this.pieces(centre(c)).map((x) => ({ x, o: x.spot === 'bags' ? bagObject(x.p) : x.ref ? findObject(objs, x.ref) : null }));
   }
   /** Everything usable in the room at tile `p`, one thing for each piece. */
   private pieces(p: Pos): Extract<Thing, { kind: 'spot' }>[] {
@@ -1560,11 +1576,6 @@ export class Game {
     const p = glide(r), me = { x: p.x + 0.5, y: p.y + 0.5 }, c = f ? { x: me.x + f.x * PICK.ahead, y: me.y + f.y * PICK.ahead } : me;
     const people = onRoof(s) || bare(s) ? [] : s.npcs.filter((n) => n && dist(n.pos, r.pos) < PICK.front + 2 && !npcInBed(s, n) && this.tappable(n) && g.lineOfSight(r.pos, n.pos));
     const out: ActTarget[] = this.thingsBy(c, PICK.front, people, me).filter((q) => markOf(s, q.x)).map((q) => ({ ...q.x, d: q.d }));
-    if (!onRoof(s)) for (const x of drawnRivals) {
-      const b = s.rivals?.[x.id]?.body, to = (q: Pos) => Math.hypot(b!.pos.x + 0.5 - q.x, b!.pos.y + 0.5 - q.y);
-      if (b && this.hears(x.id) && to(c) <= PICK.front && to(c) <= to(me) + PICK.ahead / 2) out.push({ kind: 'rival', id: x.id, d: to(c) });
-    }
-    out.sort((a, b) => a.d - b.d);
     const floor = this.ground({ x: Math.floor(c.x), y: Math.floor(c.y) }) ?? this.ground(r.pos);
     return floor ? [...out, { ...floor, d: 0 }] : out;
   }

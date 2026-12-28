@@ -592,13 +592,41 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     expect(g.shown()?.on).toMatchObject({ kind: 'npc', id: 0 });
   });
 
-  it('one of the crew only takes the mouse on their own body, not a wide circle round them', () => {
-    atLadder(); drawnNpcs.length = 0;
-    const at = bareGround(4).find(({ pt }) => { g.hover(pt); return g.shown()?.near; })!, k = g.view.tw / 64;
-    drawnRivals.length = 0; drawnRivals.push({ id: 0, x: at.pt.x + 16 * k, y: at.pt.y + 14 * k });
-    g.hover(at.pt); expect(g.shown()?.near).toBe(true);
-    g.hover({ x: at.pt.x + 16 * k, y: at.pt.y }); expect(g.shown()?.near).toBeUndefined();
+  it('one of the crew has the button like anybody else, under the mouse and by it; a right click shouts', () => {
+    atLadder(); g.s.npcs = []; drawnNpcs.length = 0;
+    const me = g.s.runner.pos, k = g.view.tw / 64, x = g.s.rivals![0], pos = { x: me.x + 5, y: me.y };
+    const put = () => { x.d = g.s.d; x.body = { ...(x.body ?? {}), pos: { ...pos }, path: [], caughtAt: undefined } as never; const f = toScreen(g.view, (pos.x + 0.5) / SCALE, (pos.y + 0.5) / SCALE); drawnRivals.length = 0; drawnRivals.push({ id: 0, ...f }); return f; };
+    const f = put();
+    g.hover({ x: f.x, y: f.y - 14 * k }); expect(g.shown()).toMatchObject({ hover: true, on: { kind: 'rival', id: 0 }, step: { id: 'shout' } });
+    g.hover(toScreen(g.view, (pos.x + 1.5) / SCALE, (pos.y + 0.5) / SCALE)); expect(g.shown()?.on).toMatchObject({ kind: 'rival', id: 0 });
+    g.hover({ x: f.x, y: f.y - 14 * k });
+    right({ x: f.x, y: f.y - 14 * k });
+    expect((g as unknown as { hears(id: number): boolean }).hears(0)).toBe(false); expect(g.s.runner.queue).toEqual([]);
+    // They heard you: off the button for a while.
+    put(); g.hover({ x: f.x, y: f.y - 14 * k }); expect(g.shown()?.on).not.toMatchObject({ kind: 'rival' });
     drawnRivals.length = 0;
+  });
+
+  it('a room from outside: the piece nearest to the mouse, whatever you need; its locked door while it is shut', () => {
+    let rooms = 0, doors = 0;
+    for (let d = 0; d < CITY.length; d++) {
+      Object.assign(g.s, { d, npcs: [], hunters: [], clues: [], flow: null }); drawnNpcs.length = drawnWalkers.length = drawnRivals.length = 0; if (g.s.traffic) g.s.traffic.cars = [];
+      const gr = grid(g.s), all = gr.rows.flatMap((r, y) => [...r].flatMap((q, x) => (/[ilyzc]/.test(q) ? [{ x, y }] : [])));
+      for (const { x, y } of all.slice(0, 2)) for (const h of [18, 3]) {
+        const far = gr.FLOOR.find((p) => { const q = dist(p, cellTile(x, y)); return q > 18 && q < 34 && p.x > 24 && p.y > 24 && p.x < gr.W - 24 && p.y < gr.H - 24; });
+        if (!far) continue;
+        g.s.t = Math.floor(g.s.t / 1440) * 1440 + h * 60;
+        Object.assign(g.s.runner, { pos: { ...far }, path: [], queue: [], current: null, z: 0, needs: { hunger: 30, thirst: 5, energy: 30 } });
+        clk.advance(200, g); g.s.t = Math.floor(g.s.t / 1440) * 1440 + h * 60; g.s.walkers = [];
+        const kinds = new Set<string>();
+        for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+          g.hover(toScreen(g.view, x + (i + 0.5) / 6, y + (j + 0.5) / 6));
+          const on = g.shown()?.on; if (on?.kind === 'spot' && cellOf(on.ref?.p ?? on.p).x === x && cellOf(on.ref?.p ?? on.p).y === y) kinds.add(on.ref?.piece ?? g.shown()!.step.id);
+        }
+        if (kinds.has('picklock')) { doors++; expect([...kinds]).toEqual(['picklock']); } else if (kinds.size > 1) rooms++;
+      }
+    }
+    expect(rooms).toBeGreaterThan(1); expect(doors).toBeGreaterThan(1);
   });
 
   it('a passer-by takes a tap and the mouse on their own body, answers, and nobody walks up to them', () => {
