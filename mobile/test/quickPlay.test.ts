@@ -12,7 +12,7 @@ vi.mock('../src/ui/Carriage', async () => (await import('./rn-mock')).carriage()
 
 import { BREAKOUT, CINE, Game, type Store } from '../src/game/game';
 import { GameContext } from '../src/ui/useGame';
-import { needs } from '../src/ui/readouts';
+import { needs, outfit } from '../src/ui/readouts';
 import { setAudioPlatform } from '../../src/survival/audio';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
@@ -95,7 +95,7 @@ describe('a quick play run starts on the count', () => {
   });
 });
 
-describe('a quick play run explains only the step on the mark', () => {
+describe('a quick play run explains only the step on the mark, your outfit and your needs', () => {
   it('no hint, card, word or flash, whatever happens, but "Spotted! Run!"', () => {
     quick();
     const told: string[] = [];
@@ -118,6 +118,13 @@ describe('a quick play run explains only the step on the mark', () => {
     clk.advance(50, g); expect([g.fx!.id, g.beat]).toEqual([was, null]); expect(row()).toMatch(/ping 1\/4.*till \d\d:\d\d/);
     on(2); clk.advance(50, g); expect(g.fx!.id).not.toBe(was); expect(row()).toContain('ping 2/4');
     on(0); clk.advance(50, g); expect(row()).not.toContain('/4');
+  });
+  it('what your outfit and needs mean is there on a hover or a tap, and no other card', async () => {
+    const { drawn, hints } = await import('../src/ui/hint'), rect = { x: 0, y: 0, w: 1, h: 1 };
+    quick();
+    for (const x of [outfit(g.s), ...needs(g)]) { hints.show('a', x, rect, 0, true); expect(drawn(hints.cur, true)?.body).toBe(x); expect(x.text!.length).toBeGreaterThan(20); }
+    hints.show('b', 'City map', rect); expect(drawn(hints.cur, true)).toBeNull(); expect(drawn(hints.cur)?.body).toBe('City map');
+    hints.hide();
   });
   it('the step on the mark shows on the gauges what it fills, as in story', () => {
     quick(); g.s.runner.needs.thirst = 40;
