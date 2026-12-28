@@ -1350,9 +1350,8 @@ function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: numb
   c.globalCompositeOperation = 'source-over';
   ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h);
 }
-/** A flashlight beam as a fan of screen points, cut short where a wall or fence blocks it, or where `sees` ends (the view
- *  from inside a dumpster). */
-export function beamFan(s: SimState, h: Hunter, sees?: (p: Pos) => boolean): { x: number; y: number }[] {
+/** A flashlight beam as a fan of screen points, cut short where a wall or fence blocks it. */
+export function beamFan(s: SimState, h: Hunter): { x: number; y: number }[] {
   const g = grid(s), f = faceOf(s, h), N = 10, pts: Pos[] = [{ ...h.pos }];
   for (let i = 0; i <= N; i++) {
     const a = f - NIGHT.beam.half + (2 * NIGHT.beam.half * i) / N;
@@ -1361,7 +1360,6 @@ export function beamFan(s: SimState, h: Hunter, sees?: (p: Pos) => boolean): { x
     for (; d < NIGHT.beam.reach; d += 0.25) {
       const tm = { x: Math.floor(h.pos.x + cx * d), y: Math.floor(h.pos.y + cy * d) };
       if (g.blocksSight(tm)) break;
-      if (sees && d % 1 === 0 && !sees({ x: h.pos.x + cx * d, y: h.pos.y + cy * d })) break;
     }
     pts.push({ x: h.pos.x + cx * d, y: h.pos.y + cy * d });
   }
@@ -1502,7 +1500,7 @@ function lidView(s: SimState, now: number) {
     }
     ctx.restore();
   };
-  return { has, draw, fan: fanScreen };
+  return { has, draw, fan: fanScreen, up: open > 0.05 };
 }
 /** Asleep (playtest feedback): eyes shut. The street goes dark around you; nobody alive shows, only the red pulse of
  *  footsteps you half hear when a hunter comes within 12 tiles. */
@@ -1529,7 +1527,7 @@ function sleepView(s: SimState, now: number) {
     }
     ctx.restore();
   };
-  return { has, draw, fan: ring };
+  return { has, draw, fan: ring, up: false };
 }
 /** `waypoints`: where you just sent the hero (tile units); buildings open up around them as they do around you. */
 /** The drone (decision 174): a dark quadcopter hanging high over the roofs, its searchlight sweeping below; red and
@@ -2252,13 +2250,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (L && !s.travel) for (const p of people) if ((p.z ?? 0) <= 0) { const y = stairsUnder(d.grid.rows, p.x, p.y); if (y < 0) p.z = y / STOREY; }
 
   // Night: darkness everywhere except under the lights and in flashlight beams (decisions 99, 100). Under a lid or asleep you
-  // see no beam either, and peeking only the part in your view (decision 318).
-  const beams = nightK > 0 ? huntersHere(s).filter((h) => torchOn(s, h) && !filmFolk(film, `h${h.id}`) && inLid(h.pos) && (seen(h.pos) || Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y) < 70)).map((h) => ({ h, fan: beamFan(s, h, lid?.has) })) : [];
+  // see no beam either; peeking, of every beam the part that falls in your view (decision 318).
+  const beams = nightK > 0 && (!lid || lid.up) ? huntersHere(s).filter((h) => torchOn(s, h) && !filmFolk(film, `h${h.id}`) && (seen(h.pos) || Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y) < 70)).map((h) => ({ h, fan: beamFan(s, h) })) : [];
   const huntK = s.travel ? 0 : huntersHere(s).some((h) => h.mode === 'chase') ? 1 : 0, watchK = s.travel ? 0 : Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
   let white = 0, dim = 0;
   // The house you spend the night in comes off entirely: its room stands in its place (dollhouse/rooms.ts `home`).
   if (more.home) RS.wallN.set(d.kind * 4096 + more.home.y * 64 + more.home.x, 0);
   if (L) {
+    L.view = lid ? lid.fan(v).map((p) => ({ x: (p.x / v.w) * 2 - 1, y: 1 - (p.y / v.h) * 2 })) : null;
     for (const b of beams) { L.beam(b.fan.map(tileToCell), 1); if (!film && inBeam(s, b.h, r.pos) && !runnerHidden(s)) { const c = tileToCell(b.h.pos); L.bit('glow', c.x, c.y, 0.3, 0.55 + 0.08 * Math.sin(now / 90), '#ffe9bf', 1); L.bit('spark', c.x, c.y, 0.3, 0.24, '#fff4da', 1, now / 1400, 1, 1); } }
     if (s.drone && !s.travel) sig.drone3(L, s.drone, me.h, now);
     if (r.stun && !s.travel) sig.stun3(L, tileToCell(me.pos), me.h, now);
@@ -2288,10 +2287,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   });
   // The dollhouse beam lies on the street in 3D. Cutting it out of this flat veil too would light the low roofs in front of it.
   // 3D lights the night itself; a lighter veil of the same darkness keeps the rules' light and shadow readable (decision 99).
-  if (nightK > 0) nightShade(ctx, v, s, nightK * (dollhouse() ? 0.2 : NIGHT3D), lights, [...(L ? [] : beams.map((b) => fanToScreen(v, b.fan))), ...(lid ? [lid.fan(v)] : [])]);
+  if (nightK > 0) nightShade(ctx, v, s, nightK * (dollhouse() ? 0.2 : NIGHT3D), lights, [...(L || lid ? [] : beams.map((b) => fanToScreen(v, b.fan))), ...(lid ? [lid.fan(v)] : [])]);
   if (dim > 0) { ctx.fillStyle = `rgba(16,9,30,${dim.toFixed(3)})`; ctx.fillRect(0, 0, v.w, v.h); }
   if (white > 0) { const p = toScreen(v, me.pos.x / SCALE, me.pos.y / SCALE), g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, Math.max(v.w, v.h) * 0.62); g.addColorStop(0, `rgba(255,250,236,${(1.3 * white).toFixed(3)})`); g.addColorStop(0.45, `rgba(255,222,150,${(0.62 * white).toFixed(3)})`); g.addColorStop(1, 'rgba(255,196,110,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, v.w, v.h); }
-  if (!L) for (const b of beams) drawBeam(ctx, v, s, b.h, b.fan, inBeam(s, b.h, r.pos) && !runnerHidden(s), now);
+  if (!L && beams.length) {
+    ctx.save();
+    if (lid) { ctx.beginPath(); lid.fan(v).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.clip(); }
+    for (const b of beams) drawBeam(ctx, v, s, b.h, b.fan, inBeam(s, b.h, r.pos) && !runnerHidden(s), now);
+    ctx.restore();
+  }
   if (!L && s.drone && !s.travel) drawDrone(ctx, v, s, me, now);
   if (up && !s.travel && !r.stun && !v.over) heatMeter(ctx, v, lifted(v, tileToCell(me.pos), me.h), roofHeat(s), now, !!L);
   if (!L && r.stun && !s.travel) { const p = lifted(v, tileToCell(me.pos), me.h); stunSparks(ctx, p, v.tw / 64, now); }

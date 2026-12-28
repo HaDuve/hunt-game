@@ -1,5 +1,5 @@
 // What you see of the hunters from inside a dumpster at night (decision 318): three with their flashlights on, close by.
-// Lid down there must be no beam and no red mark; peeking, only the beam of a hunter in view, cut where the view ends.
+// Lid down there must be no beam and no red mark; peeking, of every beam the part inside the view, also of a hunter who stands outside it.
 // node lidlights.cjs <webDir> <outDir> [label] [w] [h] [dpr] [seed]   (the same seed gives the same street on two builds)
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
@@ -17,7 +17,7 @@ const [dir, out, label = 'after', W = 900, H = 640, dpr = 2, SEED = 7] = process
   await G(() => { const g = window.__game; g.closeControls(); g.skipTips(); g.tip = null; g.tipsOff = true; });
   /** Under the lid of the dumpster with the most open street round it, peeking over edge `peek` (null: lid down). Time stands still. */
   const stage = (peek) => G((peek) => {
-    const g = window.__game, s = g.s, r = s.runner; s.d = 0; s.npcs = s.people[0];
+    const g = window.__game, s = g.s, r = s.runner; s.d = Math.max(0, window.__city.findIndex((d) => d.key === 'harbor')); s.npcs = s.people[s.d];
     const gr = window.__city[s.d].grid, rows = gr.rows;
     let best = null;
     for (let y = 2; y < rows.length - 2; y++) for (let x = 2; x < rows[0].length - 2; x++) {
