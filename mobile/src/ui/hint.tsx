@@ -16,7 +16,7 @@ import { t } from '../../../src/survival/i18n';
 /** A tooltip is a plain string; a card has a title, a line of text, rows with icons, an optional accent colour.
  *  `lead` is the card's headline effect: a big star in the accent colour and bright, bold text, above the rows. */
 export type HintBody = string | { title: string; sub?: string; text?: string; lead?: string; rows?: [string, string][]; tone?: string; icon?: string };
-/** `stat`: it explains your outfit or a need, the only cards a quick play run shows (decision 311). */
+/** `stat`: it explains your outfit or a need, the only cards a quick play run shows (decision 312). */
 type Shown = { id: string; body: HintBody; rect: Rect; stat?: boolean };
 
 class Hints {

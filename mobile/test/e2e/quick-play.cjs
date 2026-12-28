@@ -17,7 +17,7 @@ const [dir, out, W = 390, H = 844, DPR = 1, LANG = 'en'] = process.argv.slice(2)
   await wait(250); await shot('3-count');
   await p.waitForFunction(() => !window.__game.breakout, null, { timeout: 15000 }); await wait(120); await shot('4-go');
   await wait(3500); await shot('5-street');
-  // What your outfit and the needs mean (decision 311): on a mouse's hover or a finger's tap; the shards stay silent.
+  // What your outfit and the needs mean (decision 312): on a mouse's hover or a finger's tap; the shards stay silent.
   const touch = +W < 1000, info = async (name) => {
     const at = p.getByLabel(name).first(), card = () => p.locator('[style*="z-index: 50"], [style*="z-index:50"]').innerText().catch(() => '');
     if (touch) await at.tap(); else await at.hover();

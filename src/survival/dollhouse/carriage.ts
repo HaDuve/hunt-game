@@ -12,7 +12,6 @@ import { Actors, type Person } from './actors';
 import { Clay, type Paint, type V3, withDetail } from './clay';
 import { gather } from './folk';
 import { PAL } from './look';
-import { toyMesh } from './toys';
 
 const { len: LEN, pitch: PITCH, wide: WIDE, cars: CARS, door: DOOR, bench: SEAT, rows: ROWS } = TRAIN;
 /** Heights (cells): the wall under the windows, the windows, the roof line, the rail the straps hang from, the wall cut away in front. */
@@ -151,6 +150,12 @@ const SET_F = `${LIGHT} uniform float uOut; varying vec3 vC; varying vec3 vG; va
   }`;
 
 type Fellow = { a: Anim; pose: PoseState; x: number; z: number };
+/** The ring you have on the street, flat on the carriage floor: in a full train it is how you find yourself. */
+function youRing() {
+  const k = new Clay();
+  k.lathe(0, 0, [[0.185, 0], [0.185, 0.008], [0.155, 0.008], [0.155, 0]], { c: '#ffffff', glow: '#ffffff', power: 0.5, slot: 1 }, 32);
+  return k;
+}
 const TURN = Math.PI / 2;
 export class CarriageScene {
   readonly scene = new THREE.Scene();
@@ -163,7 +168,7 @@ export class CarriageScene {
   private actors: Actors;
   private mats: THREE.ShaderMaterial[] = []; private blank: THREE.DataTexture;
   private tone = { value: new THREE.Color() };
-  private walls!: THREE.Mesh; private stop!: THREE.Mesh; private doors!: [THREE.Mesh, THREE.Mesh]; private marker!: THREE.Mesh;
+  private walls!: THREE.Mesh; private stop!: THREE.Mesh; private doors!: [THREE.Mesh, THREE.Mesh]; private ring!: THREE.Mesh;
   private folk = new Map<string, Fellow>();
   /** The stretch of train in the picture, eased. */
   private view: { x0: number; x1: number } | null = null; private last = 0;
@@ -173,7 +178,7 @@ export class CarriageScene {
     withDetail(detail, () => {
       const inside = this.mat(0), outside = this.mat(1);
       this.mesh(train(), inside); this.walls = this.mesh(tunnel(), outside); this.stop = this.mesh(station(), outside); this.doors = [this.mesh(leaves(-1), inside), this.mesh(leaves(1), inside)];
-      this.marker = this.mesh(toyMesh('marker'), this.mat(0, new THREE.Color(PAL.mint)));
+      this.ring = this.mesh(youRing(), this.mat(0, new THREE.Color(PAL.mint)));
     });
     this.actors = new Actors(this.U, LIGHT, detail); this.scene.add(this.actors.group);
     void gather();
@@ -214,7 +219,7 @@ export class CarriageScene {
     const seen = new Set(people.map((p) => p.a)); for (const [k, f] of this.folk) if (!seen.has(f.a)) this.folk.delete(k);
     this.actors.update(people, [], now, calm);
     (U.uRed.value as THREE.Vector4).set(i.x + 0.12, 0.3, i.z + 0.12, (i.caught ? 2.4 : 1.7) * (calm ? 1 : 0.86 + 0.14 * Math.sin(now / 260)));
-    this.marker.position.set(y.x, (y.sit ? 0.56 : 0.7) + (calm ? 0 : 0.018 * Math.sin(now / 420)), y.z); this.marker.rotation.y = calm ? 0 : 0.5 * Math.sin(now / 900); this.marker.scale.setScalar(0.85);
+    this.ring.position.set(y.x, 0.006, y.z + (y.sit ? 0.2 : 0)); this.ring.scale.setScalar(calm ? 1 : 1 + 0.045 * Math.sin(now / 350));
     this.frame(i.x, w / Math.max(1, h), ms, r.speed, now, calm);
   }
   /** The game's own angle on the world. The picture holds you and the inspector, and closes in as they come. */
