@@ -64,6 +64,7 @@ export const oddBefore = (what: string, doing: string) => (doing === `after.${wh
 export const LEADS: Record<string, { who: string; how: string }> = localize({
   'a ping': { who: 'A hunter sent by a ping', how: 'A ping led them to you' },
   'a speedhunt ping': { who: 'A hunter sent by a speedhunt ping', how: 'A speedhunt ping led them to you' },
+  'two pings close together': { who: 'A hunter searching the block of your last two pings', how: 'Two pings on the same block told them you were hiding there' },
   'another hacker\'s ping': { who: 'A hunter sent by another hacker\'s ping', how: 'Another hacker\'s ping led them to you' },
   'a hacker on the run': { who: 'A hunter after another hacker', how: 'They were after another hacker and ran into you' },
   'a radio call': { who: 'A hunter called in by radio', how: 'A radio call sent them to you' },

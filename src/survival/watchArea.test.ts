@@ -19,7 +19,7 @@ function facing(seed: number, from: number, to: number) {
   return { s, one };
 }
 
-describe('how far hunters see (decision 318)', () => {
+describe('how far hunters see (decision 319)', () => {
   it('is twice as far as you see the street', () => {
     const s = newSim(3);
     expect(HUNTER_VIEW).toBe(2 * VIEW);

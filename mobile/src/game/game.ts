@@ -281,7 +281,7 @@ export class Game {
   /** No tutorial hints (decision 287): the default, until the player says yes on the controls card or in Settings. */
   get tipsOff() { return this.settings.tips !== true; }
   set tipsOff(off: boolean) { this.profile.patchSettings({ tips: !off }); }
-  /** The street shows what each hunter in sight watches (decision 318): off until the player turns it on in Settings. */
+  /** The street shows what each hunter in sight watches (decision 319): off until the player turns it on in Settings. */
   get watchShown() { return this.settings.watch === true; }
   toggleWatch() { this.profile.patchSettings({ watch: !this.watchShown }); this.emit(); }
   /** The controls card also asks a new player whether they want tutorial hints: until they have answered once. */

@@ -40,7 +40,7 @@ const parseUi = (v: unknown, start: number): number => v === undefined ? start :
 /** `ui`: the interface scale (1 = Default). `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it.
  *  `lang`: German or English (i18n.ts), the device's language until the player picks one.
  *  `tips`: the tutorial hints (`tips` in the code), which pause the game (decision 287). Off until the player says yes; missing until they have answered.
- *  `watch`: the street shows what each hunter in sight watches (decision 318); missing is off. */
+ *  `watch`: the street shows what each hunter in sight watches (decision 319); missing is off. */
 export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang; tips?: boolean; watch?: boolean };
 /** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. `start`: its interface size (`startUi`). */
 export const parseSettings = (raw: string | null, finePointer = false, start = 1): Settings => {

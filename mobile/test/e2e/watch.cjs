@@ -1,4 +1,4 @@
-// What hunters see (decisions 318, 319): the street with the setting off and on: the three zones of their cone in a disguise, right after
+// What hunters see (decisions 319, 320): the street with the setting off and on: the three zones of their cone in a disguise, right after
 // digging through a bin, in hacker gear and at night, and the switch in Settings.
 // node watch.cjs <webDir> <outDir> [w=390] [h=844] [lang=en|de] [dpr=2] [look=classic]
 const { chromium } = require('playwright');

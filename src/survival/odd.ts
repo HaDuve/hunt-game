@@ -1,4 +1,4 @@
-// How odd what you do looks to a hunter (decision 319): one table, action by zone, and how much a hunter's state of mind adds to it.
+// How odd what you do looks to a hunter (decision 320): one table, action by zone, and how much a hunter's state of mind adds to it.
 // The sim (sim.ts, `runHunters`) reads it once a tick; nothing here knows about the map. Tune the numbers here and nowhere else.
 import type { Pos } from './world';
 

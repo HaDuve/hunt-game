@@ -10,7 +10,7 @@ describe('balance bot', () => {
     // seed 53's bot now survives past the last day without reaching the backdoor, and 60 → 62 when cars stuck nose to nose
     // got a full second to squeeze past each other, round 7: seed 60's bot then survives past the last day too,
     // and 62 → 63 with the rooms' hours and staff, decision 223: seed 62 is caught before it copies a look,
-    // and 63 → 67 when hunters began to see twice as far, decision 318, for the same reason).
+    // and 63 → 67 when hunters began to see twice as far, decision 319, for the same reason).
     const a = playRun(67), b = playRun(67);
     expect(a.minutes).toBe(b.minutes);
     expect(a.result).not.toBe('timeout');

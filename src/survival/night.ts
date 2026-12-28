@@ -86,7 +86,7 @@ function makeLight(D: District, h: number): Light {
   }
   return { sources: src, map };
 }
-/** A hunter's eyes (decision 319): they see `half` radians either side of where they look, and all round them within `round` tiles. */
+/** A hunter's eyes (decision 320): they see `half` radians either side of where they look, and all round them within `round` tiles. */
 export const VISION = { half: Math.PI / 3, round: 5 };
 /** Is `p` where this hunter is looking? Someone who has not taken a step yet looks every way. */
 export function looksAt(s: SimState, h: Hunter, p: Pos): boolean {

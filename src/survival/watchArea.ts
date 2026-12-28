@@ -1,4 +1,4 @@
-// The ground a hunter watches (decision 318), for the setting that shows it: rays from the hunter in every direction, each cut
+// The ground a hunter watches (decision 319), for the setting that shows it: rays from the hunter in every direction, each cut
 // short at the first wall, fence or closed door, by the same tiles the rules' line of sight reads. Pure reads, no drawing.
 import { Grid, Pos, SCALE } from './world';
 

@@ -1,4 +1,4 @@
-// What a hunter makes of what they see: a cone of view (decision 319) in three zones, and one table of how odd each act is.
+// What a hunter makes of what they see: a cone of view (decision 320) in three zones, and one table of how odd each act is.
 import { describe, expect, it } from 'vitest';
 import { ACT_OF, MIND_K, ODD, ODD_CAP, type Act, type Mind, type Zone, mindOf, oddJump, oddRate, zoneAt } from './odd';
 import { VISION, actsNow, grid, huntersHere, looksAt, newSim, swapLook, tick, watchOf, zonesOf, type SimState } from './sim';

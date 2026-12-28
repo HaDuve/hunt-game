@@ -46,6 +46,10 @@ _Avoid_: Raid, lockdown (that is the night the backdoor opens), manhunt
 Your last three pings, as the hunters remember them. They expect you to go straight on along it. Nothing on your screen draws it.
 _Avoid_: Trace, history
 
+**Block search**:
+What the hunters do after two pings on one block: they take it that you hide there and check every dumpster, roof, shop and park at or between the two. In the code: comb.
+_Avoid_: Sweep (that is the ping itself), raid
+
 ### Saves
 
 **Quick play**:

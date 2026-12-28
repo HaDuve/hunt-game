@@ -1,4 +1,4 @@
-// What a hunter makes of seeing you sprint or change clothes (decisions 313, 319).
+// What a hunter makes of seeing you sprint or change clothes (decisions 313, 320).
 import { describe, expect, it } from 'vitest';
 import { KINDS } from './city';
 import { stepsOf } from './flow';
