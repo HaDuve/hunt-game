@@ -10,7 +10,7 @@ import type { SimState } from './sim';
 // lives to see one; with none called they still end as before), and when ticket.exe joined the hacks (291, seed 7), and when you began
 // to walk right up to a thing before you use it, and seats, terraces and metro rails became solid where they stand (297, every seed), and
 // when hunters began to wait where your last pings point (298, seeds 2, 3, 5, 6 and 7), and when hunters who see you sprint or change clothes got suspicious (313, seeds 3 and 4), and when
-// hunters began to sprint in three ways (316, every seed):
+// hunters began to sprint in three ways (316, every seed), and when they learned that a corner of the map has one way out (318, seeds 5 and 7):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
@@ -18,9 +18,9 @@ const RECORDED: [seed: number, days: number, result: string, t: number, rng: num
   [2, 1, 'caught', 1060, 1017898945, 60, 15, 0, 2],
   [3, 1, 'caught', 2312, 1400631422, 90, 102, 1, 9],
   [4, 1, 'timeout', 2640, 19984786, 134, 160, 2, 8],
-  [5, 1, 'timeout', 2640, 3317952628, 118, 95, 1, 7],
+  [5, 1, 'timeout', 2640, 2013068991, 72, 34, 1, 7],
   [6, 1, 'timeout', 2640, 974857240, 91, 207, 0, 4],
-  [7, 4, 'caught', 2958, 1422445620, 102, 93, 0, 7],
+  [7, 4, 'caught', 2351, 4153433694, 113, 95, 0, 7],
   [11, 4, 'caught', 590, 3884345722, 130, 109, 0, 1],
 ];
 
