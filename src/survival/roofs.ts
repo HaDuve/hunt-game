@@ -26,7 +26,8 @@ export type Roofs = {
 
 /** Gameplay numbers for roofs. */
 export const ROOF = {
-  /** Game minutes to climb a ladder (up or down); hunters are slower. Five times what it was (decision 211). */
+  /** Game minutes a storey takes on a ladder (up or down), at the pace of somebody in a hurry: two to three rungs a second.
+   *  Getting on and stepping over the edge is one storey more (`climbTime`). Hunters are slower. */
   climb: 5, hunterClimb: 10,
   /** Cable ride speed (tiles per game minute) and how long a cable stays hot after a ride. */
   cableSpeed: 9, cableCool: 30,
@@ -35,6 +36,20 @@ export const ROOF = {
   /** From a roof you see this much further than on the street. */
   overlook: 1.25,
 } as const;
+
+/** Game minutes up or down a ladder `storeys` high, at `pace` minutes a storey. */
+export const climbTime = (storeys: number, pace: number = ROOF.climb) => pace * (storeys + 1);
+/** The parts of a climb, in storeys' worth of time: taking hold at the foot; over the edge at the top, which starts with your feet
+ *  `below` storeys under the roof. In between it is rung after rung. */
+export const CLIMB = { on: 0.4, over: 1.2, below: 0.6 } as const;
+/** Where somebody is `k` (0..1) of the way along a ladder `storeys` high: how high their feet are (storeys), how far they have hold
+ *  of it (`on`, 0..1) and how far they are over the edge (`over`, 0..1). Down is up backwards. */
+export function climbAt(k: number, storeys: number, up: boolean): { h: number; on: number; over: number } {
+  const t = Math.min(1, Math.max(0, up ? k : 1 - k)) * (storeys + 1), edge = storeys - CLIMB.below, over = Math.max(0, Math.min(1, (t - CLIMB.on - edge) / CLIMB.over));
+  // Most of the last push is done before you walk in over the edge.
+  const r = Math.min(1, over / 0.62), rise = r * r * (3 - 2 * r);
+  return { h: Math.max(0, Math.min(edge, t - CLIMB.on)) + CLIMB.below * rise, on: Math.min(1, t / CLIMB.on), over };
+}
 
 type Src = { kind: number; grid: Grid; looks?: Uint8Array };
 const cache = new WeakMap<Grid, Roofs>();

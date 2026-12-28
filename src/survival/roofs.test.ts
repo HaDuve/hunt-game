@@ -1,8 +1,9 @@
 // Roofs (decision 174): the layout rules, and the sim rules that ride on them.
 import { describe, expect, it } from 'vitest';
 import { CITY, EDGE } from './city';
-import { CABLE_HANG, CABLE_MAST, LADDER_GAP, ROOF, SMALL, cableAt, islandAt, roofsOf, storeysAt } from './roofs';
-import { DRONE, GRAB_HEIGHT, inGrabReach, newSim, onRoof, queue, roofHeat, roofOptions, roofs, tick, grid, huntersHere, spotsNear, type SimState } from './sim';
+import { RUNG } from './ladder';
+import { CABLE_HANG, CABLE_MAST, LADDER_GAP, ROOF, SMALL, climbAt, climbTime, cableAt, islandAt, roofsOf, storeysAt } from './roofs';
+import { DRONE, GRAB_HEIGHT, inGrabReach, newSim, onRoof, queue, roofHeat, roofOptions, roofs, tick, grid, huntersHere, MIN_PER_SEC, spotsNear, type SimState } from './sim';
 import { dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
@@ -13,7 +14,7 @@ const climbUp = (s: SimState) => {
   s.runner.pos = { ...l.foot }; s.runner.path = []; s.runner.z = 0;
   const o = roofOptions(s, s.runner.pos, 2).find((x) => x.verb === 'climb')!;
   queue(s, { kind: 'spot', ...o });
-  run(s, ROOF.climb + 2);
+  run(s, climbTime(storeysAt(R, l.top)) + 2);
   return l;
 };
 
@@ -117,26 +118,41 @@ describe('roofs in play (decision 174)', () => {
     // Back down the same ladder.
     const down = roofOptions(s, s.runner.pos, 3).find((o) => o.verb === 'descend')!;
     queue(s, { kind: 'spot', ...down });
-    run(s, ROOF.climb + 2);
+    run(s, climbTime(storeysAt(R, l.top)) + 2);
     expect(onRoof(s)).toBe(false);
     expect(grid(s).walkable(s.runner.pos)).toBe(true);
   });
 
-  it('a climb takes five times what it did, and grip.exe takes all of that back (decision 211)', () => {
-    const mins = (gloves: boolean) => {
+  it('a climb takes its time by the storey, and grip.exe makes it five times as fast (decisions 211, 308)', () => {
+    const mins = (tall: boolean, gloves: boolean) => {
       const s = newSim(3);
       calm(s);
       if (gloves) s.buffs = { gloves: s.t + 180 };
-      const l = roofs(s).ladders[0];
+      const R = roofs(s), l = [...R.ladders].sort((a, b) => (storeysAt(R, a.top) - storeysAt(R, b.top)) * (tall ? -1 : 1))[0];
       s.runner.pos = { ...l.foot }; s.runner.path = [];
-      queue(s, { kind: 'spot', ...roofOptions(s, l.foot, 2).find((x) => x.verb === 'climb')! });
+      queue(s, { kind: 'spot', ...roofOptions(s, l.foot, 2).find((x) => x.verb === 'climb' && x.dest === l.id)! });
       const t0 = s.t;
-      for (let i = 0; i < 200 && !onRoof(s); i++) tick(s, 0.1);
-      return s.t - t0;
+      for (let i = 0; i < 1000 && !onRoof(s); i++) tick(s, 0.1);
+      return { took: s.t - t0, st: storeysAt(R, l.top) };
     };
-    const plain = mins(false), hacked = mins(true);
-    expect(plain).toBeGreaterThan(4.5); expect(plain).toBeLessThan(5.6);
-    expect(hacked).toBeGreaterThan(0.8); expect(hacked).toBeLessThan(1.5);
+    const low = mins(false, false), high = mins(true, false), hacked = mins(false, true);
+    expect(high.st).toBeGreaterThan(low.st);
+    for (const m of [low, high]) expect(Math.abs(m.took - ROOF.climb * (m.st + 1))).toBeLessThan(0.7);
+    expect(Math.abs(hacked.took - low.took / 5)).toBeLessThan(0.7);
+    // Two to three rungs a second, at the four game minutes a second of normal speed.
+    const rungs = (1 / RUNG.gap) * (0.2 / 0.61237) / (ROOF.climb / MIN_PER_SEC);
+    expect(rungs).toBeGreaterThan(2); expect(rungs).toBeLessThan(3);
+  });
+
+  it('a climb starts on the ground, ends on the roof, never stops or jumps, and down is up backwards', () => {
+    for (const st of [2, 3, 7, 11]) for (let i = 0, was = climbAt(0, st, true); i <= 400; i++) {
+      const c = climbAt(i / 400, st, true), d = climbAt(1 - i / 400, st, false);
+      if (!i) expect(c).toEqual({ h: 0, on: 0, over: 0 });
+      if (i === 400) { expect(c.h).toBeCloseTo(st); expect(c.over).toBeCloseTo(1); }
+      expect(c.h).toBeGreaterThanOrEqual(was.h - 1e-9); expect(c.h - was.h).toBeLessThan((3 * (st + 1)) / 400);
+      expect(d.h).toBeCloseTo(c.h, 6); expect(d.over).toBeCloseTo(c.over, 6);
+      was = c;
+    }
   });
 
   it('warns after two hours up and sends a drone that zaps you within eight', () => {
@@ -202,12 +218,12 @@ describe('roofs in play (decision 174)', () => {
       const r = s.runner, to = verb === 'climb' ? 1 : 0;
       queue(s, { kind: 'spot', ...roofOptions(s, r.pos, 2).find((x) => x.verb === verb && x.dest === l.id)! });
       const t0 = s.t;
-      for (let i = 0; i < 400 && (r.z ?? 0) !== to; i++) {
+      for (let i = 0; i < 1000 && (r.z ?? 0) !== to; i++) {
         // The hunter gets there once you're `free` of the way along.
         const c = r.current, k = c ? 1 - c.left / c.of! : 0;
         if (k >= free) hold(); else s.hunters[0].blindUntil = s.t + 1, s.hunters[0].pos = { x: 1, y: 1 }, s.hunters[0].mode = 'patrol';
         tick(s, 0.1);
-        if (s.result) return (s.t - t0) / ROOF.climb;
+        if (s.result) return (s.t - t0) / climbTime(storeysAt(roofs(s), roofs(s).ladders[l.id].top));
       }
       expect(r.z).toBe(to);
       return null;

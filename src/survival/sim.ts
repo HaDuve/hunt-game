@@ -20,7 +20,7 @@ import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dis
 import { RUN_STYLES, runStyle, wantsSprint } from './stamina';
 import { doorSpots } from './door';
 import { fmtLeft } from './timeLeft';
-import { ROOF, islandAt, nearestLadder, roofFov, roofsOf, storeysAt } from './roofs';
+import { ROOF, climbAt, climbTime, islandAt, nearestLadder, roofFov, roofsOf, storeysAt } from './roofs';
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } from './fixer';
 import { type Buffs, type Joker, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers, hackPool, SPEED_JOKERS } from './jokers';
@@ -3351,7 +3351,7 @@ function runRunner(s: SimState, dt: number) {
   // A climb or a cable ride is odd for anyone watching.
   if (a.kind === 'spot' && a.verb === 'climb') witnessOOC(s, 20, N_('climbing a building'));
   if (a.kind === 'spot' && a.verb === 'ride') witnessOOC(s, 20, N_('riding a cable'));
-  const left = (a.kind === 'lift' ? ELITE.hold / (1 + skill(s, 'hands')) : a.kind === 'spot' && a.verb === 'ride' && a.land ? dist(a.at, a.land) / ROOF.cableSpeed : DURATION[a.verb] / (a.verb === 'jack' ? 1 + skill(s, 'hands') : 1))
+  const left = (a.kind === 'lift' ? ELITE.hold / (1 + skill(s, 'hands')) : a.kind === 'spot' && a.verb === 'ride' && a.land ? dist(a.at, a.land) / ROOF.cableSpeed : a.kind === 'spot' && (a.verb === 'climb' || a.verb === 'descend') ? climbTime(storeysAt(roofs(s), (a.verb === 'climb' ? a.land : a.at) ?? a.at)) : DURATION[a.verb] / (a.verb === 'jack' ? 1 + skill(s, 'hands') : 1))
     * (a.kind === 'spot' && (a.verb === 'climb' || a.verb === 'descend') ? (buffOn(s, 'gloves') ? JOKER_FX.gloves.k : 1) * (1 - skill(s, 'grip')) : 1);
   r.current = { action: a, left, of: left };
   if (s.street && a.kind === 'spot' && a.verb === 'pickup') r.current.left = r.current.of = STREET.hold;
@@ -3405,8 +3405,10 @@ export function traversal(s: SimState): { from: Pos; to: Pos; k: number; verb: S
 export function inGrabReach(s: SimState, h: Hunter): boolean {
   if (h.climb) return false;
   const r = s.runner, R = roofs(s), m = traversal(s);
-  const at = m ? { x: r.pos.x + (m.to.x - m.from.x) * m.k, y: r.pos.y + (m.to.y - m.from.y) * m.k } : r.pos;
-  const up = m ? m.fromZ + (m.toZ - m.fromZ) * m.k : onRoof(s) ? storeysAt(R, r.pos) : 0;
+  // On a ladder it is where you are drawn: in front of the wall till you step over the edge.
+  const st = m ? Math.abs(m.toZ - m.fromZ) : 0, c = m && m.verb !== 'ride' ? climbAt(m.k, st, m.verb === 'climb') : null, k = m ? (c ? (m.verb === 'climb' ? c.over : 1 - c.over) : m.k) : 0;
+  const at = m ? { x: r.pos.x + (m.to.x - m.from.x) * k, y: r.pos.y + (m.to.y - m.from.y) * k } : r.pos;
+  const up = m ? (c ? c.h : m.fromZ + (m.toZ - m.fromZ) * m.k) : onRoof(s) ? storeysAt(R, r.pos) : 0;
   return dist(h.pos, at) <= GRAB_RANGE && Math.abs(up - (hz(h) ? storeysAt(R, h.pos) : 0)) <= GRAB_HEIGHT;
 }
 /** Hunters who heard or saw a roof move come to look (they climb if it's up there). */
@@ -3514,6 +3516,8 @@ function runDrone(s: SimState, dt: number) {
   if (!up) { dr.phase = 'hunt'; dr.t0 = s.t; dr.until = s.t + DRONE.leave; toast(s, t('🛸 Lost you. The drone circles.')); return; }
   if (s.t >= dr.until) zap(s);
 }
+/** The most game minutes you lie there before a hunter comes over the edge. */
+const ZAP_CLIMB = 20;
 /** The drone zaps you: you drop, stunned, and the nearest hunter climbs up and cuffs you (the scripted end). */
 function zap(s: SimState) {
   const r = s.runner, R = roofs(s), dr = s.drone!;
@@ -3538,7 +3542,9 @@ function zap(s: SimState) {
     }
   }
   h.pos = { ...(from ?? grid(s).nearestWalkable(r.pos)) }; h.z = 0; h.path = []; h.via = null;
-  h.climb = { from: { ...h.pos }, to: { ...(up ?? r.pos) }, z: 1, t0: s.t, until: s.t + ROOF.hunterClimb };
+  // However high the roof, they come over its edge soon: on a tall house they are most of the way up already.
+  const all = climbTime(up ? storeysAt(R, up) : 1, ROOF.hunterClimb), wait = Math.min(all, ZAP_CLIMB);
+  h.climb = { from: { ...h.pos }, to: { ...(up ?? r.pos) }, z: 1, t0: s.t + wait - all, until: s.t + wait };
   h.mode = 'chase'; h.target = { ...r.pos }; h.tz = 1; h.chaseStart = s.t - GRAB_AFTER - 1; h.chaseUntil = s.t + 999; h.giveUpAt = s.t + 999;
   h.lead = N_('a drone');
   toast(s, '', h.pos, { kind: 'hunter', id: h.id }, t('📻 Target down on the roof. Going up.'));
@@ -3995,7 +4001,7 @@ function runHunters(s: SimState, dt: number) {
     else if (h.climb) {
       if (s.t >= h.climb.until) { h.pos = { ...h.climb.to }; h.z = h.climb.z; h.climb = null; h.via = null; h.path = []; h.repathAt = 0; }
     } else if (h.via && dist(h.pos, h.via.at) <= 1.5) {
-      h.climb = { from: { ...h.pos }, to: { ...h.via.land }, z: h.via.z, t0: s.t, until: s.t + (climber(s, h) ? ROOF.climb : ROOF.hunterClimb) };
+      h.climb = { from: { ...h.pos }, to: { ...h.via.land }, z: h.via.z, t0: s.t, until: s.t + climbTime(storeysAt(roofs(s), h.via.z ? h.via.land : h.pos) || 1, climber(s, h) ? ROOF.climb : ROOF.hunterClimb) };
       h.path = [];
     } else if (h.mode === 'patrol') {
       if (hz(h)) { if (!h.path.length || !h.via) hunterGo(s, h, pick(s, patrol), 0); }
