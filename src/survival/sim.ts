@@ -29,7 +29,7 @@ import { oddBefore, sawYou } from './casefile';
 import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, bossOf, eyesOn, goTo, grid, hhmm, hour, huntersHere, hz, inCell, inChase, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
 import { type PingMark, joinTrail, waitAhead } from './trail';
 import { ASSIST, type Open, lineAhead, wayRound } from './steer';
-import { STREET, type PartAct, type Slip, type Street, bare, checking, dressStreet, partNow, partOption, patrolGoal, runStreet, startActing, streetGoal, unwatch, watch } from './street';
+import { STREET, type PartAct, type Slip, type Street, bare, checkNext, checking, dressStreet, partNow, partOption, patrolGoal, runStreet, startActing, streetGoal, unwatch, watch } from './street';
 import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Rival } from './rivals';
 import { blameSomeone, blameable, runSpeedHunt, speedCaught, type Fix, type Speed, type SpeedHooks } from './speedHunt';
 // The kernel and the other hackers live in their own modules (architecture review #4); everything that was public here still is.
@@ -85,6 +85,10 @@ export const CLUE_HINT = 48;
 // HUNTERS_PER_DISTRICT: see simCore.ts.
 /** Suspicion per game minute a hunter gains when it sees you: base + close·(1 − d/range). Disguised players fill far slower. */
 export const SUSPICION = { ooc: { base: 10, close: 40 }, disguised: { base: 0, close: 18 }, decay: 8 };
+/** What a hunter makes of seeing you do this, from as far as they can see you (decision 313). `sprint`: suspicious at once,
+ *  they come and look where you ran. `change`: into other clothes, however you got them: highly suspicious, they come after
+ *  you and don't calm down while they see you. `look`: how long they keep at it after they last saw it. */
+export const SAW = { sprint: 40, change: 80, look: 45 };
 /** Suspicion a hunter keeps after losing you. */
 export const LOST_SUSPICION = 0;
 /** Game minutes after losing you during which a hunter can't pick you out again. */
@@ -432,6 +436,8 @@ export type Runner = Mover & {
   oocUntil: number; clues: number;
   /** What the odd thing you did was (for the debrief). */
   oocWhat?: string;
+  /** When you just changed clothes: hunters look at it once, on their next tick (`sizeUp`). */
+  changed?: number;
   /** When each need hit zero, or null while it's above zero. */
   emptySince: Record<Need, number | null>;
   /** Direct movement (owner, Dec 2026): the way the stick or keys push, in tiles (length 0..1 is how hard), or null. */
@@ -1928,11 +1934,12 @@ function react(s: SimState, lines: string[], only?: Npc) {
 
 /** What tells hunters where you went (decision 34), the soonest first. `by`: the hunter who sees you go. */
 export type Trace = { kind: 'seen' | 'crime' | 'cameras' | 'driver'; delay: number; why: string; by?: Hunter };
+/** The nearest hunter who has you in plain sight right now, or null. */
+export const hunterWatching = (s: SimState): Hunter | null => huntersHere(s).filter((h) => s.t >= h.blindUntil && dist(h.pos, s.runner.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && grid(s).lineOfSight(h.pos, s.runner.pos) && !smokedOut(s, h.pos, s.runner.pos))
+  .sort((a, b) => dist(a.pos, s.runner.pos) - dist(b.pos, s.runner.pos))[0] ?? null;
 /** The traces leaving right now would leave. The mark at a metro or a van reads the same list, so it can't promise more than is true. */
 export function tracesOf(s: SimState, mode: TravelMode, driver?: Npc): Trace[] {
-  const r = s.runner, g = grid(s), out: Trace[] = [];
-  const by = huntersHere(s).filter((h) => s.t >= h.blindUntil && dist(h.pos, r.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos) && !smokedOut(s, h.pos, r.pos))
-    .sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0];
+  const out: Trace[] = [], by = hunterWatching(s);
   if (by) out.push({ kind: 'seen', delay: TRACE_DELAY.seen, why: t('a hunter saw you leave'), by });
   // Somebody saw you jump the barrier or climb into the van just now, and told them which way you went.
   if ((mode === 'subway' || mode === 'van') && s.t - (s.crimeAt ?? -1e9) < CALL.warn) out.push({ kind: 'crime', delay: TRACE_DELAY.crime, why: t('a witness saw you get on') });
@@ -3780,7 +3787,7 @@ const OUTFITS: readonly Role[] = ['worker', 'cleaner', 'visitor', 'local'];
 function newLook(s: SimState, look: Look) {
   const was = s.knownLook && s.knownLook === s.runner.look;
   if (look !== s.runner.look) { earn(s, 'look'); bump(s, 'look'); countFeat(s, 'looks'); }
-  s.runner.look = look;
+  s.runner.look = look; s.runner.changed = s.t;
   if (was && s.knownLook !== look) { s.knownLook = null; toast(s, t('🧥 New clothes. They\'re looking for someone else now.')); }
 }
 /** Crowd cover (playtest feedback): by day, locals in your outfit within `near` tiles shrink how far hunters notice you:
@@ -3865,6 +3872,34 @@ export function aloneAtNight(s: SimState, h: Hunter): boolean {
   const others = s.npcs.filter((n) => n && !npcInBed(s, n) && seen(n.pos)).length + (s.walkers ?? []).filter((w) => w.kind === 'npc' && seen(w.pos)).length;
   return others < LONE_NIGHT.crowd;
 }
+/** What a hunter makes of seeing you sprint or change clothes (decision 313), on top of how close you are. `had`: how
+ *  suspicious they were before this tick. The street test keeps its own rules, and a chase needs no more proof. */
+function sizeUp(s: SimState, h: Hunter, had: number) {
+  const r = s.runner, ran = N_('somebody sprinting'), swapped = N_('somebody changing clothes');
+  if (bare(s) || h.mode === 'chase' || s.t < Math.max(h.blindUntil, h.openUntil ?? 0) || behindElite(s, h)) return;
+  // Older than a moment: you were on your way to another district, and nobody here saw it.
+  if (r.changed !== undefined && s.t - r.changed <= 2) {
+    // They were already making sure of you: that is all the proof they need.
+    if (h.tail) { h.suspicion = 100; return; }
+    h.suspicion = Math.max(h.suspicion, SAW.change);
+    h.mode = 'investigate'; h.lead = swapped; h.role = undefined; h.prey = undefined;
+    if (checksOn(s)) checkNext(s, h, true);
+    h.slip = { k: 'change', until: s.t + STREET.slipShown };
+    toast(s, t('👕 A hunter saw you change clothes. Get out of sight!'), h.pos, { kind: 'hunter', id: h.id }, line(s, h, [t('Did they just change clothes?'), t('New clothes? Hold on…'), t('Hey. Why the new outfit?')]));
+    note(s, 'tracked', t('A hunter saw you change clothes'));
+  } else if (h.mode === 'investigate' && h.lead === swapped) h.suspicion = Math.max(h.suspicion, had);
+  else if (sprinting(s) && (r.path.length || r.drive)) {
+    h.suspicion = Math.max(h.suspicion, SAW.sprint);
+    if (h.mode === 'patrol') {
+      h.mode = 'investigate'; h.lead = ran;
+      if (checksOn(s)) checkNext(s, h, false);
+      h.slip = { k: 'sprint', until: s.t + STREET.slipShown };
+      toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, [t('Why the hurry?'), t('Who runs like that?'), t('Where are they off to?')]));
+    } else if (h.lead !== ran) return;
+  } else return;
+  h.target = { ...r.pos }; h.tz = r.z ?? 0; h.giveUpAt = s.t + SAW.look;
+  if (s.t >= h.repathAt) { h.path = []; h.repathAt = s.t + 1; }
+}
 function runHunters(s: SimState, dt: number) {
   const r = s.runner, g = grid(s), patrol = district(s).patrol;
   trackRunner(s, dt);
@@ -3927,12 +3962,14 @@ function runHunters(s: SimState, dt: number) {
       } else if (s.t - h.tail.seenAt >= TAIL.lost) dropTail(s, h, line(s, h, [t('📻 Lost the one I was tailing. Back to the sweep.'), t('📻 They\'re gone. Sweeping the area.')]));
     }
     if (s.street && !checks) unwatch(s, h);
+    const had = h.suspicion;
     if (checks) watch(s, h, sees, d, dt, sprinting(s));
     else if (sees && d <= range && s.t >= h.blindUntil && !behindElite(s, h)) {
       const k = outOfCharacter(s) ? SUSPICION.ooc : SUSPICION.disguised;
       h.suspicion = Math.min(h.tail && h.suspicion < 100 ? TAIL.cap : 100, h.suspicion + (k.base + k.close * (1 - d / range)) * dt * (lone || loneNight ? LONE.gain : 1) * (1 + NIGHT_SUSPICION * nightK(s.t)));
       if (r.sleep && d < 25) wake(s, t('⚠️ A hunter woke you up!'));
     } else h.suspicion = Math.max(0, h.suspicion - SUSPICION.decay * (1 + skill(s, 'cool')) * dt);
+    if (sees) sizeUp(s, h, had);
 
     if (h.suspicion >= 100 && sees && h.mode !== 'chase' && !inChase(s) && s.perks.includes('streetsmarts') && s.alibiDay !== dayOf(s.t)) believe(s, h);
     else if (h.suspicion >= 100 && sees) {
@@ -4101,6 +4138,7 @@ function runHunters(s: SimState, dt: number) {
       if (speedCaught(s)) countFeat(s, 'speedhunts');
     }
   }
+  r.changed = undefined;
   const low = layingLow(s);
   if (s.wanted > 0 && s.t - s.calmSince > WANTED_DECAY / (low ? CHILL.layLow : 1) / (1 + skill(s, 'heat'))) {
     s.wanted--;
@@ -4617,7 +4655,7 @@ function playNewJoker(s: SimState, j: Joker) {
     }
     case 'badge': s.callWarn = null; toast(s, t('🎫 Your ID now reads "press". Locals leave you be.')); break;
     case 'coffee': if (s.talk) { s.talk.patience += JOKER_FX.coffee.patience; if (s.talk.max !== undefined) s.talk.max += JOKER_FX.coffee.patience; } toast(s, t('☕ A round of coffee on the café\'s tab. Everyone has time for you.')); break;
-    case 'jacket': s.knownLook = null; toast(s, t('🧥 Your clothes shift colour: the description they have is useless.')); break;
+    case 'jacket': s.knownLook = null; r.changed = s.t; toast(s, t('🧥 Your clothes shift colour: the description they have is useless.')); break;
     case 'mask': toast(s, t('👁 facejam.exe on. Cameras and eyes slide off you.')); break;
     case 'scout': launchScout(s); break;
     case 'ticket': toast(s, t('🚇 ticket.exe forges a day ticket. Every barrier opens for you.')); break;

@@ -97,8 +97,8 @@ export function partState(s: SimState): 'in' | 'stale' | 'out' {
 
 // ---------- the run ----------
 /** What gave you away. */
-export type Slip = 'walk' | 'idle' | 'place' | 'stale' | 'sprint' | 'shard';
-export const SLIP_ICON: Record<Slip, string> = { walk: 'steps', idle: 'mask', place: 'pin', stale: 'hourglass', sprint: 'bolt', shard: 'shard' };
+export type Slip = 'walk' | 'idle' | 'place' | 'stale' | 'sprint' | 'shard' | 'change';
+export const SLIP_ICON: Record<Slip, string> = { walk: 'steps', idle: 'mask', place: 'pin', stale: 'hourglass', sprint: 'bolt', shard: 'shard', change: 'shirt' };
 export type Street = {
   /** Places where you passed a check, until you have been `STREET.fresh` tiles away. */
   stale: { place: PartPlace; at: Pos }[];
@@ -158,7 +158,7 @@ export function shardWalk(s: SimState, shard: Pos): number {
   }
   return best;
 }
-const noStreet = (): Street => ({ stale: [], checker: null, lullUntil: 0, fails: 0, tally: { checks: 0, passes: 0, slips: { walk: 0, idle: 0, place: 0, stale: 0, sprint: 0, shard: 0 }, staleChecks: 0 }, last: null });
+const noStreet = (): Street => ({ stale: [], checker: null, lullUntil: 0, fails: 0, tally: { checks: 0, passes: 0, slips: { walk: 0, idle: 0, place: 0, stale: 0, sprint: 0, shard: 0, change: 0 }, staleChecks: 0 }, last: null });
 /** The street test itself, as opposed to acting in the normal game: only your part, the shard and the exit. */
 export const bare = (s: SimState) => !!s.setup.street;
 /** Acting in the normal game: city people in every district keep to the table, and the checks have their state. */
@@ -257,8 +257,17 @@ const says = (s: SimState, h: Hunter, say: string) => toast(s, '', h.pos, { kind
 function slipped(s: SimState, h: Hunter, k: Slip) {
   const st = s.street!;
   h.slip = { k, until: s.t + STREET.slipShown };
-  st.tally.slips[k]++;
+  st.tally.slips[k] = (st.tally.slips[k] ?? 0) + 1; // a run saved before `change` has no count for it
   st.last = { kind: 'slip', hunter: h.id, t: s.t };
+}
+/** They saw you do something from afar (sim.ts, `sizeUp`): their check comes as soon as they reach you, whoever else was just
+ *  satisfied. `slip`: it counts as your first slip, so the next one starts a chase. */
+export function checkNext(s: SimState, h: Hunter, slip: boolean) {
+  if (slip) {
+    if (h.check) h.check.slip ??= 'change';
+    slipped(s, h, 'change'); s.street!.fails = Math.max(s.street!.fails, 1);
+  }
+  h.recheckAt = s.t;
 }
 /** They want you: sim.ts turns this into a chase, as for any hunter who is sure. */
 function sure(s: SimState, h: Hunter) {
