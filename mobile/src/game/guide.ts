@@ -93,6 +93,7 @@ export function guide(): Guide {
         facts: [
           t('With keys, controller or touch, the sign is on what stands right in front of you.'),
           t('With a mouse, the sign is on what is closest to the pointer.'),
+          t('A grey sign means there is nothing to do there for now. It says why, and when it works again.'),
         ] },
       {
         id: 'blend', icon: 'mask', title: t('Blend in'), gist: t('Dress like the people here and do what they do. Then hunters walk past you.'),

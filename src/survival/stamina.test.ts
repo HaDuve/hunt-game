@@ -1,4 +1,4 @@
-// Hunters sprint with their own breath (decisions 211 and 315): who runs when, that the breath runs out, and what running dry costs.
+// Hunters sprint with their own breath (decisions 211 and 316): who runs when, that the breath runs out, and what running dry costs.
 import { describe, expect, it } from 'vitest';
 import { HUNTER_SPRINT, RUN_STYLES, dashes, isClose, needsRest, runStyle, wantsSprint, type SprintView } from './stamina';
 import { HUNTERS_PER_DISTRICT, SPRINT, grid, hunterRuns, huntersHere, newSim, queue, setSprint, tick } from './sim';
@@ -157,7 +157,7 @@ describe('the other two in play', () => {
   });
 });
 
-describe('running dry (decision 315)', () => {
+describe('running dry (decision 316)', () => {
   /** Breath you get back in 10 minutes of standing still. */
   const back = (s: ReturnType<typeof newSim>) => {
     setSprint(s, false); s.runner.path = []; s.runner.queue = []; s.hunters = [];

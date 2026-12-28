@@ -38,11 +38,11 @@ import {
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { jackedIn } from '../../../src/survival/booth';
-import { pillFull } from './pill';
+import { PILL_STILL_MS, pillFull } from './pill';
 import { radarFrame, radarLabels } from './radar';
 import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
-import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, duckMark, fleeMark, helloMark, leaveMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
+import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, duckMark, fleeMark, helloMark, leaveMark, loopStep, spentStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import * as shots from '../../../src/survival/dollhouse/shots';
@@ -522,7 +522,8 @@ export class Game {
     if (!this.started || this.screen !== 'none' || s.result || s.travel || s.scout || this.overview || this.breakout || r.sleep || r.hiding || this.departFx || this.arriveFx) return Z.stand;
     const cur = r.current?.action;
     if ((cur && cur.kind !== 'walk') || s.talk || r.idle) return Z.busy;
-    if (this.shown(now)) return Z.glow;
+    const m = this.shown(now);
+    if (m && !m.step.tells) return Z.glow;
     if (cur || r.queue.length || this.steering) return Z.walk;
     return Z.stand;
   }
@@ -671,6 +672,8 @@ export class Game {
   private nearestTo(pt: { x: number; y: number }): GameMark | null {
     const o = this.roomPieceUnder(pt), on = o && this.markOn(this.spotThing({ p: o.p, spot: o.spot, obj: o }));
     if (on) return { ...on, near: true };
+    const told = o && this.toldOn(this.spotThing({ p: o.p, spot: o.spot, obj: o }));
+    if (told) return { ...told, hover: true };
     const at = this.groundAt(pt.x, pt.y), floor = this.ground({ x: Math.floor(at.x), y: Math.floor(at.y) }), m = floor && this.markOn(floor);
     for (const q of this.thingsBy(at, m ? PICK.front : PICK.around, this.people().map((x) => x.n))) { const k = this.markOn(q.x); if (k) return { ...k, near: true }; }
     return m && { ...m, hover: true };
@@ -761,7 +764,7 @@ export class Game {
     const m = this.hoverMark(), h = pt && !m?.hover ? this.hoverHit() : null;
     this.hoverSig = !m ? '' : `${!m.on ? '' : m.on.kind === 'goal' ? 'goal' : thingKey(m.on)}|${m.step.id}`;
     if (this.hoverSig !== was) this.emit();
-    return { pointer: !!m?.hover || (h?.kind === 'rival' && h.reach) };
+    return { pointer: (!!m?.hover && !m.step.tells) || (h?.kind === 'rival' && h.reach) };
   }
   private hoverSig = '';
   private yawAt = -1e9;
@@ -785,6 +788,9 @@ export class Game {
     if (goal) return (c.m = { ...this.goalMark(goal.at), hover: true });
     const on = this.markUnder(pt, h);
     if (on) return (c.m = { ...on, hover: true });
+    // Right on something you used up: why, and until when.
+    const told = !way && this.toldUnder(h);
+    if (told) return (c.m = { ...told, hover: true });
     return way ? undefined : (c.m = this.nearestTo(pt) ?? this.walkOn());
   }
   /** The mark on the person or object drawn right under the mouse, never on the ground itself. `h`: what the mouse is on. */
@@ -797,6 +803,13 @@ export class Game {
       if (m) return m;
     }
     return null;
+  }
+  /** The tip on the thing the mouse is on (`h`), if it has nothing to do for now. */
+  private toldUnder(h: ReturnType<Game['hoverHit']>): GameMark | null {
+    if (h?.kind !== 'spot') return null;
+    if (h.obj) return this.toldOn(this.spotThing(h));
+    const car = h.spot === 'traffic' ? this.s.traffic?.cars.filter((v) => v.parked).sort((a, b) => dist(a.pos, h.p) - dist(b.pos, h.p))[0] : null;
+    return car ? this.toldOn({ kind: 'spot', spot: 'traffic', p: { x: Math.round(car.pos.x), y: Math.round(car.pos.y) } }) : null;
   }
   /** What a double click here acts on: the person or object under the mouse, or one of the crew in earshot. Null on the
    *  ground, on yourself and on a goal's pin: a double click runs there. */
@@ -835,7 +848,7 @@ export class Game {
   /** A click on your own hero does what the mark says. */
   private heroUnder(pt: { x: number; y: number }) {
     const ms = this.bodyOnScreen(), scale = this.view.tw / 64;
-    return !!ms && offBody(ms, pt, scale) === 0 && !!this.mark() && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
+    return !!ms && offBody(ms, pt, scale) === 0 && !!this.mark() && !this.mark()!.step.tells && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
   }
   /** The goal waiting on your GPS (decision 138), if its pin or the friend waiting there is under this point. */
   private goalUnder(pt: { x: number; y: number }, npc: number | null) {
@@ -855,7 +868,7 @@ export class Game {
     const s = this.s, out: Glow[] = [];
     if (!this.started || this.screen !== 'none' || s.result || s.travel || inputLocked(s) || this.overview) return out;
     const W = NEON.rim;
-    const hm = this.shown(now), tm = hm?.hover ? null : hm?.on;
+    const hm = this.shown(now), tm = hm?.hover || hm?.step.tells ? null : hm?.on;
     if (tm?.kind === 'npc') out.push({ kind: 'npc', id: tm.id, col: W, k: 0.9 });
     else if (tm?.kind === 'spot') out.push({ kind: 'spot', p: tm.p, shape: this.shapeOf(tm.ref), col: W, k: 0.9 });
     else if (tm?.kind === 'hunter') out.push({ kind: 'hunter', id: tm.id, col: W, k: 0.9 });
@@ -1340,6 +1353,9 @@ export class Game {
       }
     }
     if (use && obj && markOf(s, this.spotThing({ p: obj.p, spot: obj.spot, obj }))) { this.use(this.spotThing({ p: obj.p, spot: obj.spot, obj }), go); return; }
+    // A finger on something you used up: up to it, and the mark there says why.
+    const told = how === 'tap' && this.toldTapped({ x: sx, y: sy });
+    if (told) { this.use(told, go); return; }
     // A left click on something you can't stand on (a booth, a bin, a person's spot): walk up to it.
     if (!use && obj && (!g.inBounds(p) || !g.walkable(p))) { this.approach(obj.p); this.emit(); return; }
     if (!g.inBounds(p)) return;
@@ -1362,6 +1378,7 @@ export class Game {
   takeShown(): boolean {
     const m = this.shown();
     if (!m) return false;
+    if (m.step.tells) { sfx.sfx('locked'); return true; }
     const near = this.mark()?.on;
     // The mark Act has too: the same press, with its guard against a double click taking two steps.
     if (!(m.hover || m.near) || !m.on || (near && near.kind !== 'goal' && m.on.kind !== 'goal' && thingKey(near) === thingKey(m.on))) this.act();
@@ -1576,13 +1593,18 @@ export class Game {
   /** What you can choose without a mouse, nearest first: all that has a step to take and stands within PICK.front of the point
    *  PICK.ahead before your face, then the ground there or under you. Never through a wall. */
   actTargets(): ActTarget[] {
-    const s = this.s, r = s.runner, g = grid(s), f = this.face;
+    const s = this.s, r = s.runner, g = grid(s);
     if (!this.started || s.result || s.travel || s.scout || s.escort || inputLocked(s)) return [];
-    const p = glide(r), me = { x: p.x + 0.5, y: p.y + 0.5 }, c = f ? { x: me.x + f.x * PICK.ahead, y: me.y + f.y * PICK.ahead } : me;
+    const { me, c } = this.before();
     const people = onRoof(s) || bare(s) ? [] : s.npcs.filter((n) => n && dist(n.pos, r.pos) < PICK.front + 2 && !npcInBed(s, n) && this.tappable(n) && g.lineOfSight(r.pos, n.pos));
     const out: ActTarget[] = this.thingsBy(c, PICK.front, people, me).filter((q) => markOf(s, q.x)).map((q) => ({ ...q.x, d: q.d }));
     const floor = this.ground({ x: Math.floor(c.x), y: Math.floor(c.y) }) ?? this.ground(r.pos);
     return floor ? [...out, { ...floor, d: 0 }] : out;
+  }
+  /** Where you stand, and the point before your face that chooses. */
+  private before(): { me: Pos; c: Pos } {
+    const p = glide(this.s.runner), f = this.face, me = { x: p.x + 0.5, y: p.y + 0.5 };
+    return { me, c: f ? { x: me.x + f.x * PICK.ahead, y: me.y + f.y * PICK.ahead } : me };
   }
   /** Which way you face, as a unit vector in tiles: where you push, else where you last walked, else what you are using;
    *  null after a jump. */
@@ -1649,6 +1671,19 @@ export class Game {
     const m = duckMark(this.s, x) ?? helloMark(this.s, x) ?? markOf(this.s, x) ?? talkMark(this.s, x), chat = m && chatNow(this.s, x);
     return m && { ...m, on: x, ...(chat ? { chat } : {}) };
   }
+  /** The tip on a thing you used up: there is nothing to take. */
+  private toldOn(x: Thing): GameMark | null { const st = spentStep(this.s, x); return st && { step: st, left: 0, progress: null, on: x }; }
+  /** The used-up thing under a finger, as wide of the mark as one you can use. */
+  private toldTapped(pt: { x: number; y: number }): Thing | null {
+    return objectsAt(this.view, this.objectsHere(), pt, HIT_PAD.tap * this.view.tw / 64).map(({ o }) => this.spotThing({ p: o.p, spot: o.spot, obj: o })).find((x) => this.toldOn(x)) ?? null;
+  }
+  /** The tip on what stands before you, once you stop there: passing by, it would only be in the way. */
+  private toldBefore(): GameMark | null {
+    if (this.frameNow - this.stillSince < PILL_STILL_MS) return null;
+    const { me, c } = this.before();
+    for (const q of this.thingsBy(c, PICK.front, [], me)) { const m = this.toldOn(q.x); if (m) return m; }
+    return null;
+  }
   /** The mark on the goal waiting on your GPS: tapped, it spins while you walk there. */
   private goalMark(at: Pos): GameMark {
     const a = this.s.runner.queue[0], going = a?.kind === 'walk' && dist(a.to, at) < 1;
@@ -1681,12 +1716,12 @@ export class Game {
     const pk = this.picked;
     if (pk) {
       const at = thingPos(s, pk), walking = r.queue[0]?.kind === 'walk' || r.current?.action.kind === 'walk';
-      if (at && (walking || dist(at, r.pos) <= SCALE)) { const m = on(pk); if (m) return m; }
+      if (at && (walking || dist(at, r.pos) <= SCALE)) { const m = on(pk) ?? this.toldOn(pk); if (m) return m; }
       this.picked = null;
     }
     if (r.queue.length && r.queue[0].kind !== 'walk') return null;
     const near = this.actTargets()[0];
-    return near ? on(near) : this.walkOn();
+    return near ? on(near) : this.walkOn() ?? this.toldBefore();
   }
   /** Where the mark points on screen this frame: the top of the thing it is on. */
   markAt(m: GameMark): { x: number; y: number; below?: boolean; tail?: number } | null {
@@ -1817,7 +1852,7 @@ export class Game {
     if (m?.step.id === 'flee' && !m.going) { this.leaveRoom(m.step); return; }
     if (m?.step.id === 'up' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.getUp(); return; }
     if (m?.step.id === 'duck' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.duck(); return; }
-    if (!m || !m.on) { if (!busyNow(s)) sfx.sfx('locked'); return; }
+    if (!m || !m.on || m.step.tells) { if (!busyNow(s)) sfx.sfx('locked'); return; }
     // Under way, or the next step only just came up: a double tap never takes two.
     if (m.progress !== null || this.frameNow - this.stepSince < STEP_GUARD_MS) { sfx.buzz(8); return; }
     if (m.on.kind === 'goal') { this.walkToGoal(m.on.at); return; }

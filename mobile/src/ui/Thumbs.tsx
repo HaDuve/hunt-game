@@ -45,7 +45,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
     // The scout drone is up: the thumb lands it, and only the ways that still do something else are drawn.
     if (x.s.scout) return { flying: true, known: WAYS.filter((w) => w === 'sprint' || w === 'back' || x.profile.knowsSwipe(w)), step: { icon: JOKER_DEFS.scout.icon, word: t('Land'), seen: 'cover' as Seen, going: false, says: true } };
     const m = x.mark();
-    return { flying: false, known: WAYS.filter((w) => x.quick || x.profile.knowsSwipe(w)), step: m && (m.progress === null || m.going || m.step.id === 'up' || m.step.id === 'flee') ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen, going: !!m.going } : null };
+    return { flying: false, known: WAYS.filter((w) => x.quick || x.profile.knowsSwipe(w)), step: m && !m.step.tells && (m.progress === null || m.going || m.step.id === 'up' || m.step.id === 'flee') ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen, going: !!m.going } : null };
   });
   const quick = useGame((x) => x.quick);
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
