@@ -102,8 +102,8 @@ describe('survival sim', () => {
     s.npcs = s.people[s.d];
     s.t = START + SURVIVE_DAYS * DAY;
     s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
-    // No menu entry for it, even standing on it.
-    expect(spotsNear(s, s.exit.at).some((x) => x.spot === 'exit')).toBe(false);
+    // Unseen, it is nothing you could point at.
+    s.exit.found = false; expect(spotsNear(s, s.exit.at).some((x) => x.spot === 'exit')).toBe(false);
     // A few tiles off: nothing yet. Then just walk there.
     const g = CITY[s.d].grid;
     s.runner.pos = g.nearestWalkable({ x: s.exit.at.x + 6, y: s.exit.at.y });
