@@ -153,7 +153,7 @@ export function seatStep(key: string, want: Rest | null, at: Pos, dt: number, hu
   if (!w) WAYS.set(key, (w = { seat: want!.seat, lie: want!.lie, pos: { ...at }, route: want!.seat ? wayTo(want!.seat, at) : [], back: false, k: 0, was: { ...at }, v: 0, dt }));
   w.v += ((dt > 0 ? (dist(w.was, at) * 1000) / dt : 0) - w.v) * Math.min(1, dt / 120); w.was = { ...at }; w.dt = dt;
   const down = w.k > UP, moved = want && (!same(w.seat, want.seat) || (!!w.seat && !!want.seat && !eq(w.seat.hip, want.seat.hip)));
-  if (want && !down) w.lie = want.lie;
+  if (want && (!down || same(w.seat, want.seat))) w.lie = want.lie;
   if (want && moved && !down) { w.seat = want.seat; w.route = want.seat ? wayTo(want.seat, w.pos) : [{ ...at }]; w.back = false; }
   else if (want && w.back && same(w.seat, want.seat)) { w.back = false; w.route = w.seat && !down ? wayTo(w.seat, w.pos) : []; }
   if (want && same(w.seat, want.seat)) go(w, (WALK * dt) / 1000);
@@ -189,10 +189,10 @@ export function onSeat(key: string, P: Float32Array | null | undefined, cc: Pos,
     const k = eased(w, inBin(ps));
     return k > 0.001 ? { x: cc.x + (seat.hip.x - cc.x) * k, y: cc.y + (seat.hip.y - cc.y) * k, yaw: ps?.clip?.name === 'emerge' ? seat.yaw + Math.PI : seat.yaw } : null;
   }
-  const lie = P ? P[LIE] : 0, bent = P ? Math.min(1, P[DROP] / SIT_DROP) * P[WL] : 0, k = eased(w, seat || !view?.lie ? bent : Math.max(bent, lie));
+  const lie = P ? P[LIE] : 0, bent = P ? Math.min(1, P[DROP] / SIT_DROP) * P[WL] : 0, k = eased(w, seat ? bent : Math.min(1, bent + lie * 1.3));
   if (!view || !P) return null;
-  // Lying on the ground the body turns about its feet, as it always did.
-  if (!seat) return k > 0.001 && !view.lie ? { ...cc, perch: { h: 0, k, lie: 0 } } : null;
+  // On the ground too the hips go down first and the body lies back about them, so you can sit up and lie down again.
+  if (!seat) return k > 0.001 ? { ...cc, perch: { h: 0, k, lie } } : null;
   if (k <= 0.001) return null;
   const on = seat.lie, l = on ? lie : 0, hx = seat.hip.x + ((on?.hip.x ?? 0) - seat.hip.x) * l, hy = seat.hip.y + ((on?.hip.y ?? 0) - seat.hip.y) * l;
   return { x: cc.x + (hx - cc.x) * k, y: cc.y + (hy - cc.y) * k, yaw: seat.yaw + ((on?.yaw ?? 0) - seat.yaw) * l, perch: { h: seat.h, k, lie: l } };

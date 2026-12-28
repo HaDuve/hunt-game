@@ -76,12 +76,14 @@ type ClipDef = {
   upper?: boolean;
   /** Not cut short by moving or by a new action (a vault in mid-air). */
   lock?: boolean;
+  /** Where in it (`u`) you sit: on your way to lying, or up from it. The next thing you do sitting or lying goes on from there. */
+  sat?: number;
 };
 export type Clip = {
   name: string; mode: 0 | 1 | 2; ms: number; nk: number; keys: Float32Array; eases: Uint8Array;
   osc: Float32Array; no: number; oscA: number; oscB: number;
   prop: number; fx: number; fxA: number; fxB: number;
-  exit: string | null; upper: boolean; lock: boolean;
+  exit: string | null; upper: boolean; lock: boolean; /** -1: you never sit in it. */ sat: number;
 };
 const STRIDE = BLEND + 1;
 function compile(name: string, d: ClipDef): Clip {
@@ -98,7 +100,7 @@ function compile(name: string, d: ClipDef): Clip {
   return {
     name, mode: d.mode === 'sim' ? 0 : d.mode === 'real' ? 1 : 2, ms: d.ms, nk, keys, eases, osc, no: d.osc?.length ?? 0,
     oscA: d.oscIn?.[0] ?? 0, oscB: d.oscIn?.[1] ?? 1, prop: d.prop ?? 0,
-    fx: d.fx ?? 0, fxA: d.fxIn?.[0] ?? 0, fxB: d.fxIn?.[1] ?? 1, exit: d.exit ?? null, upper: !!d.upper, lock: !!d.lock,
+    fx: d.fx ?? 0, fxA: d.fxIn?.[0] ?? 0, fxB: d.fxIn?.[1] ?? 1, exit: d.exit ?? null, upper: !!d.upper, lock: !!d.lock, sat: d.sat ?? -1,
   };
 }
 
@@ -119,7 +121,7 @@ const SIT: Key = { u: 1, e: 'out', drop: SIT_DROP, hipX: -1.2, ff: 3.4, lean: 0.
 const SIT_DOWN: Key = { u: 0.45, e: 'in', drop: 1.6, lean: 0.25, fx: 1.6, fy: 4.2, bx: 1, by: 4.6 };
 const SIT_OSC: Osc[] = [['hy', 0.12, 2600], ['lean', 0.02, 3200], ['hx', 0.25, 5200, 1]];
 const sitWith = (k: Partial<Key>, prop: Prop, osc: Osc[], glow = 0): ClipDef => ({
-  mode: 'idle', ms: 560, exit: 'stand', prop, keys: [{ u: 0 }, SIT_DOWN, { ...SIT, ...k, glow, propK: prop ? 1 : 0 }], osc: [...SIT_OSC, ...osc],
+  mode: 'idle', ms: 560, exit: 'stand', sat: 1, prop, keys: [{ u: 0 }, SIT_DOWN, { ...SIT, ...k, glow, propK: prop ? 1 : 0 }], osc: [...SIT_OSC, ...osc],
 });
 const BROWSE: ClipDef = {
   mode: 'idle', ms: 460,
@@ -338,17 +340,17 @@ const DEFS: Record<string, ClipDef> = {
   'act:dance': DANCE, 'crowd:cafeIn': DANCE, 'act:listen': sitWith({ hy: -0.1 }, Prop.None, [['hx', 0.25, 5200]]),
   'act:read': sitWith({ fx: 2.2, fy: 1.8, bx: 4.4, by: 2, hy: 0.45 }, Prop.Book, [['fx', 1.2, 3400, 0, 'pulse']]), 'act:browse': BROWSE,
   stand: {
-    mode: 'real', ms: 440,
+    mode: 'real', ms: 440, sat: 0,
     keys: [{ ...SIT, u: 0 }, { u: 0.42, e: 'in', drop: 2.4, lean: 0.45, hipX: -0.4, ff: 1, fx: 3, fy: 4, bx: 2.4, by: 4.4 }, { u: 1, e: 'back', ...REST, drop: 0, lean: 0, hipX: 0, ff: 0 }],
   },
   /** On the grass: kneel, then lie back with your hands behind your head. */
   relax: {
-    mode: 'idle', ms: 760, exit: 'getUp',
+    mode: 'idle', ms: 760, exit: 'getUp', sat: 0.4,
     keys: [{ u: 0 }, { u: 0.4, e: 'in', drop: 3.4, lean: 0.2, fx: 2.4, fy: 6, bx: 2, by: 6 }, { u: 1, e: 'out', lie: 0.8, drop: 0, lean: 0, ff: 1, fx: -2.6, fy: -5.6, bx: -2.2, by: -5.4 }],
     osc: [['hy', 0.1, 2800], ['ff', 0.5, 3600]],
   },
   getUp: {
-    mode: 'real', ms: 850,
+    mode: 'real', ms: 850, sat: 0.5,
     keys: [{ u: 0, lie: 0.8, ff: 1, fx: -2.6, fy: -5.6, bx: -2.2, by: -5.4 }, { u: 0.5, e: 'io', lie: 0, ff: 0, drop: 3.4, lean: 0.5, fx: 3, fy: 6, bx: 2, by: 6 }, { u: 1, e: 'back', ...REST, drop: 0, lean: 0 }],
   },
   /** Browsing: lean in, reach for a shelf, turn things over, eyes moving along. */
@@ -367,23 +369,23 @@ const DEFS: Record<string, ClipDef> = {
   },
   /** Sleep: kneel, curl up on your side, breathe; waking up ends with a stretch. */
   sleep: {
-    mode: 'idle', ms: 760, exit: 'wake',
+    mode: 'idle', ms: 760, exit: 'wake', sat: 0.45,
     keys: [{ u: 0 }, { u: 0.45, e: 'in', drop: 3.6, lean: 0.3, fx: 2.6, fy: 6, bx: 2, by: 6 }, LYING],
     osc: [['sq', 0.04, 3000], ['hy', 0.1, 3000]],
   },
   wake: {
-    mode: 'real', ms: 900,
+    mode: 'real', ms: 900, sat: 0.35,
     keys: [{ ...LYING, u: 0 }, { u: 0.35, e: 'io', lie: 0, ff: 0, drop: 3.4, lean: 0.4, fx: 3, fy: 6, bx: 2, by: 6 },
       { u: 0.72, e: 'out', drop: 0, lean: -0.12, hy: -0.3, fx: -0.6, fy: -6, bx: 0.6, by: -6, sq: -0.06 }, { u: 1, e: 'io', ...REST, lean: 0, hy: 0, sq: 0 }],
   },
   /** On a bench (seat.ts): sit down, lie back along it with your legs over the armrest; you sit up again before you stand. */
   'sleep:bench': {
-    mode: 'idle', ms: 1250, exit: 'wake:bench',
+    mode: 'idle', ms: 1250, exit: 'wake:bench', sat: 0.45,
     keys: [{ u: 0 }, { ...SIT_DOWN, u: 0.2 }, { ...SIT, u: 0.45 }, { u: 1, e: 'io', ...BENCHED }],
     osc: [['sq', 0.02, 3000], ['hy', 0.1, 3000]],
   },
   'wake:bench': {
-    mode: 'real', ms: 1150,
+    mode: 'real', ms: 1150, sat: 0.45,
     keys: [{ ...SIT, ...BENCHED, u: 0 }, { ...SIT, u: 0.45, e: 'io', lie: 0, hy: 0 }, { u: 0.55 }, { u: 0.78, e: 'in', drop: 2.4, lean: 0.4, hipX: -0.4, ff: 1, fx: 3, fy: 4, bx: 2.4, by: 4.4 }, { u: 1, e: 'back', ...REST, drop: 0, lean: 0, hipX: 0, ff: 0 }],
   },
   /** Dozing off indoors: still on the seat, arms in your lap, chin on your chest. */
@@ -429,13 +431,15 @@ export function clipFor(verb: string, spot?: string): string | null {
 // ---------- playing ----------
 /** Crossfade between clips (and in from the walk), in ms. */
 export const XF = 160;
+/** From one thing you do sitting or lying to the next: hands and head take their time, the seat stays under you. */
+const STAY_XF = 340;
 export type PoseState = {
   /** The clip playing (null: none), and what the sim asked for last. */
   clip: Clip | null; want: string | null;
   t0: number; last: number; u: number;
   /** Playing a clip's exit, or finishing a short action after the sim moved on. */
   exiting: boolean; tail: boolean;
-  xf0: number; from: Float32Array; out: Float32Array;
+  xf0: number; xf: number; from: Float32Array; out: Float32Array;
 };
 const tmp = new Float32Array(N);
 const NONE = new Float32Array(N);
@@ -443,11 +447,11 @@ for (const [k, v] of Object.entries(REST)) NONE[CH[k as ChName]] = v!;
 NONE[WU] = 0; NONE[WL] = 0;
 
 export function poseState(): PoseState {
-  return { clip: null, want: null, t0: 0, last: 0, u: 0, exiting: false, tail: false, xf0: -1e9, from: NONE.slice(), out: NONE.slice() };
+  return { clip: null, want: null, t0: 0, last: 0, u: 0, exiting: false, tail: false, xf0: -1e9, xf: XF, from: NONE.slice(), out: NONE.slice() };
 }
 function start(ps: PoseState, name: string | null, now: number, exiting: boolean) {
   ps.from.set(ps.out);
-  ps.xf0 = now; ps.t0 = now; ps.last = now; ps.u = 0; ps.tail = false; ps.exiting = exiting;
+  ps.xf0 = now; ps.xf = XF; ps.t0 = now; ps.last = now; ps.u = 0; ps.tail = false; ps.exiting = exiting;
   ps.clip = name ? CLIPS[name] ?? null : null;
 }
 /** Sample a clip at `u` (and clip time `t` ms for the loops) into `out`. */
@@ -479,16 +483,32 @@ export function sample(c: Clip, u: number, t: number, out: Float32Array) {
  * `want`: the clip the sim state asks for (null: none). `simU`: that action's progress 0..1, or -1 for idle states.
  * `moving`: the person is walking, so the legs go back to the walk cycle (except in a locked clip).
  */
+/** Sitting or lying already, and what comes next is done sitting or lying too: go on from there, without getting up in between
+ *  (owner, Dec 2026). False: it isn't, or you are nearly up. */
+function stayDown(ps: PoseState, want: string | null, now: number): boolean {
+  const c = ps.clip, to = want ? CLIPS[want] : null;
+  if (!c || !to || c.sat < 0 || to.sat < 0) return false;
+  const lying = ps.out[LIE] > 0.1;
+  // Lying: sit up first (the way up ends there, below).
+  if (lying && to.sat === 1) { if (!ps.exiting) start(ps, c.exit, now, true); return true; }
+  if (ps.exiting && !lying && ps.out[DROP] < SIT_DROP * 0.45) return false;
+  start(ps, want, now, false); ps.xf = STAY_XF; ps.t0 = now - to.ms * (lying ? 1 : to.sat);
+  return true;
+}
 export function drive(ps: PoseState, want: string | null, simU: number, now: number, moving: boolean): Float32Array | null {
   const c = ps.clip;
   if (want !== ps.want) {
     ps.want = want;
     if (!c) { if (want) start(ps, want, now, false); }
     else if (c.lock || (ps.exiting && !want)) { /* let it finish */ }
+    else if (stayDown(ps, want, now)) { /* still down */ }
     else if (c.exit && !ps.exiting) start(ps, c.exit, now, true);
     else if (c.mode === 0 && !want && !moving && ps.u < 1) { ps.tail = true; }
     else start(ps, want, now, false);
   }
+  // Sat up from lying: that is all the way up this needs.
+  const up = ps.clip;
+  if (up && ps.exiting && ps.u >= up.sat && ps.want && ps.want !== up.name) stayDown(ps, ps.want, now);
   const cl = ps.clip;
   if (cl) {
     const t = now - ps.t0;
@@ -510,7 +530,7 @@ export function drive(ps: PoseState, want: string | null, simU: number, now: num
     sample(cur, cur.mode === 2 ? Math.min(1, (now - ps.t0) / cur.ms) : ps.u, now - ps.t0, tmp);
     if (moving && !cur.lock) tmp[WL] = 0;
   } else tmp.set(NONE);
-  const k = ease(0, (now - ps.xf0) / XF), o = ps.out, f = ps.from;
+  const k = ease(0, (now - ps.xf0) / ps.xf), o = ps.out, f = ps.from;
   for (let ch = 0; ch < BLEND; ch++) o[ch] = f[ch] + (tmp[ch] - f[ch]) * k;
   // A prop fading out keeps its shape till it's gone.
   if (tmp[PROPK] > 0 || k >= 1) o[PROP] = tmp[PROP]; else o[PROP] = f[PROP];

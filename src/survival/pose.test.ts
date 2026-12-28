@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLEND, BY, FX, CLIPS, DROP, LEAN, LIE, LIFT, N, WL, WU, clipFor, drive, playing, poseState, sample, trigger, XF } from './pose';
+import { BLEND, BY, FX, CLIPS, DROP, LEAN, LIE, LIFT, N, SIT_DROP, WL, WU, clipFor, drive, playing, poseState, sample, trigger, XF } from './pose';
 import { VERB_LABEL } from './sim';
 
 /** Step a pose state at 60 fps; `want(t)` and `u(t)` are what the sim says at time t (ms). */
@@ -96,6 +96,23 @@ describe('action animation clips', () => {
     // Asleep you are flat.
     const s = play(() => 'sleep', () => -1, 2000);
     expect(ch(s.frames[s.frames.length - 1], LIE)).toBeGreaterThan(0.9);
+  });
+
+  it('from sitting to lying, and to the next thing you do sitting, you never get up in between', () => {
+    const seated = Object.keys(CLIPS).filter((n) => CLIPS[n].mode === 2 && CLIPS[n].sat >= 0), bad: string[] = [];
+    expect(seated.length).toBeGreaterThan(10);
+    // A blink where the sim wants nothing (one step ends, the next begins) does not get you up either.
+    for (const gap of [0, 48]) for (const a of seated) for (const b of seated) if (a !== b) {
+      const { frames } = play((t) => (t < 2000 ? a : t < 2000 + gap ? null : b), () => -1, 4600);
+      const mid = frames.filter((f) => f.t > 1900);
+      for (let i = 1; i < mid.length; i++) {
+        const p = mid[i - 1], q = mid[i], low = Math.min(1, ch(q, DROP) / SIT_DROP + ch(q, LIE) * 1.3);
+        if (low < 0.6) bad.push(`${a} > ${b} gets up to ${low.toFixed(2)} @${Math.round(q.t)}`);
+        for (let k = 0; k < BLEND; k++) if (Math.abs(ch(q, k) - ch(p, k)) >= (k === LEAN ? 0.3 : 2.5)) bad.push(`${a} > ${b} ch${k} jumps @${Math.round(q.t)}`);
+      }
+      expect(mid[mid.length - 1].clip, `${a} > ${b}`).toBe(b);
+    }
+    expect(bad).toEqual([]);
   });
 
   it('climbing into a bin sinks you out of sight before the hidden state', () => {
