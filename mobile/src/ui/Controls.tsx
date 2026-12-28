@@ -21,7 +21,7 @@ import { localize, t } from '../../../src/survival/i18n';
 // (`by`, not `on`: localize() leaves keys called `on` alone.)
 type Bind = { by: string; icons: string[]; does: string; lit?: PadBtn[]; glyphs?: PadBtn[] };
 /** The buttons every pointer scheme has on screen, as its last line. */
-const BAR: Bind = localize({ by: 'Bottom bar', icons: ['log', 'map', 'pause', CAT.joker.glyph], does: 'Log, map, speed, hacks' }, ['icons']);
+const BAR: Bind = localize({ by: 'Bottom bar', icons: ['log', 'map', 'pause', CAT.joker.glyph], does: 'Today, map, speed, hacks' }, ['icons']);
 export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds: Bind[] }> = localize({
   mouse: { icon: 'mouse', name: 'Mouse', binds: [
     { by: 'Left-click', icons: ['walk'], does: 'Walk there' },
@@ -47,7 +47,7 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
     { by: 'WASD · ←↑↓→', icons: ['walk'], does: 'Move' }, { by: 'Shift', icons: ['shoe'], does: 'Sprint', lit: ['run'] },
     { by: 'E', icons: ['hand'], does: 'Do what the mark says', lit: ['a'] }, { by: 'F', icons: ['more'], does: 'Next thing', lit: ['y'] },
     { by: 'Esc', icons: ['chevL'], does: 'Back', lit: ['b'] }, { by: 'J', icons: [CAT.joker.glyph], does: CAT.joker.Many, lit: ['x'] },
-    { by: 'M', icons: ['map'], does: 'City map', lit: ['map'] }, { by: 'L', icons: ['log'], does: 'Log', lit: ['log'] },
+    { by: 'M', icons: ['map'], does: 'City map', lit: ['map'] }, { by: 'L', icons: ['log'], does: 'Today', lit: ['log'] },
     { by: 'Space · P', icons: ['pause'], does: 'Pause', lit: ['start'] }, { by: ', · .', icons: ['fast'], does: 'Speed', lit: ['lb', 'rb'] },
     { by: 'Tab', icons: ['gear'], does: 'Settings', lit: ['select'] },
   ] },
@@ -57,7 +57,7 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
     { by: '', glyphs: ['a'], icons: ['hand'], does: 'Do what the mark says', lit: ['a'] }, { by: '', glyphs: ['y'], icons: ['more'], does: 'Next thing', lit: ['y'] },
     { by: '', glyphs: ['b'], icons: ['chevL'], does: 'Back or stop', lit: ['b', 'lb'] },
     { by: '', glyphs: ['x', 'rb'], icons: [CAT.joker.glyph], does: CAT.joker.Many, lit: ['x', 'rb'] },
-    { by: 'D-pad ▲', icons: ['map'], does: 'City map', lit: ['up'] }, { by: 'D-pad ▼', icons: ['log'], does: 'Log', lit: ['down'] },
+    { by: 'D-pad ▲', icons: ['map'], does: 'City map', lit: ['up'] }, { by: 'D-pad ▼', icons: ['log'], does: 'Today', lit: ['down'] },
     { by: 'D-pad ◀ ▶', icons: ['fast'], does: 'Speed', lit: ['left', 'right'] }, { by: '', glyphs: ['start'], icons: ['pause'], does: 'Pause', lit: ['start'] },
     { by: '', glyphs: ['select'], icons: ['gear'], does: 'Settings', lit: ['select'] },
   ] },

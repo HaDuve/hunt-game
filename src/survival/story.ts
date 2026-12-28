@@ -3,7 +3,8 @@ import { CITY } from './city';
 import * as sfx from './audio';
 import { CLUES, CatchScene, exitAt, LogEntry, runDays, SimState, clock, dayOf, hour } from './sim';
 import { doingText, foundYou, isOdd, sawYou } from './casefile';
-import { t, localize, num } from './i18n';
+import { t, localize } from './i18n';
+import { fmtTrip } from './timeLeft';
 import { runSummary } from './rpg';
 import { quickPlay } from './meta';
 import { lineAt, type Beat, type Line, type Script } from './cinescript';
@@ -530,7 +531,7 @@ export function debriefData(s: SimState): Debrief {
   const daysOf = `${rt.days}/${runDays(s)}`, shardsOf = `${rt.shards}/${CLUES}`;
   const stats = [
     { value: String(spots.length), label: t('Times spotted'), icon: 'eye' },
-    { value: `${num(chaseMin / 60, 1)} h`, label: t('Time on the run'), icon: 'hourglass' },
+    { value: fmtTrip(Math.round(chaseMin)), label: t('Time on the run'), icon: 'hourglass' },
     { value: String(sum.close), label: t('Close calls'), icon: 'alert' },
     ...(sum.best ? [{ value: sum.best, label: t('Best chase'), icon: 'steps' }] : []),
     // Quick play has no levels.
