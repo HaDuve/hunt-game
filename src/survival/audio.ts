@@ -4,8 +4,8 @@
 // is always somebody or something, and between two sounds it is quiet. Mixing: music, effects and the world around you, each its own bus into a compressor, a
 // shared reverb send, music ducks under big hits. What the world bus carries comes from somewhere (`Place`, hearing.ts) and goes
 // through your ears (`ear`). Browsers allow sound only after a tap, so nothing plays until unlock() runs inside one.
-import { SHEET, type Take } from './soundSheet';
-import type { Ear, Far, Ground, Place } from './hearing';
+import { CUES, SHEET, type Take } from './soundSheet';
+import type { Ear, Far, Ground, Pass, Place } from './hearing';
 import { type Mood, type Persona, phraseFor } from './babble';
 
 let ctx: AudioContext | null = null;
@@ -15,6 +15,8 @@ let ctx: AudioContext | null = null;
  * port swaps in react-native-audio-api (the same Web Audio API on iOS/Android), AsyncStorage-backed
  * settings and the haptics engine (see mobile/src/platform).
  */
+/** The game's sound files (scripts/sound): short sounds, the stereo cues, everything people say. */
+export type Sheet = 'foley' | 'cues' | 'voices';
 export type AudioPlatform = {
   /** A Web Audio context, or null when there is none. */
   makeContext: () => AudioContext | null;
@@ -28,7 +30,7 @@ export type AudioPlatform = {
   /** Builds the master bus (a compressor where the platform has one). Returns its input. */
   makeMaster?: (c: AudioContext) => AudioNode;
   /** Loads one of the game's recordings (mobile/assets/sound). None: the synth plays everything. */
-  recording?: (c: AudioContext, name: 'foley' | 'voices') => Promise<AudioBuffer>;
+  recording?: (c: AudioContext, name: Sheet) => Promise<AudioBuffer>;
 };
 const webPlatform: AudioPlatform = {
   makeContext: () => {
@@ -450,18 +452,19 @@ export const recordingsReady = () => !!takes.boots && !!voices;
 /** The click that opens a sheet: how far this decoder has shifted it (samples). */
 function clickIn(x: Float32Array, sr: number) { let top = 0; for (let i = 0; i < sr * 0.4; i++) if (Math.abs(x[i]) > Math.abs(x[top])) top = i; return top; }
 function loadSheets(c: AudioContext) {
-  void plat.recording?.(c, 'foley').then((sheet) => {
-    const x = sheet.getChannelData(0), sr = sheet.sampleRate, cut: typeof takes = {}, top = clickIn(x, sr);
-    for (const k of Object.keys(SHEET) as Take[]) cut[k] = SHEET[k].map(([at, secs]) => {
-      const n = Math.floor(secs * sr), from = top + Math.round(at * sr), b = c.createBuffer(1, n, sr);
-      b.copyToChannel(new Float32Array(x.subarray(from, from + n)), 0);
+  const cut = (name: 'foley' | 'cues', spots: Partial<Record<Take, [number, number][]>>) => plat.recording?.(c, name).then((sheet) => {
+    const sides = Array.from({ length: sheet.numberOfChannels }, (_, i) => sheet.getChannelData(i)), sr = sheet.sampleRate, top = clickIn(sides[0], sr), out: typeof takes = {};
+    for (const [k, all] of Object.entries(spots) as [Take, [number, number][]][]) out[k] = all.map(([at, secs]) => {
+      const n = Math.floor(secs * sr), from = top + Math.round(at * sr), b = c.createBuffer(sides.length, n, sr);
+      sides.forEach((x, i) => b.copyToChannel(new Float32Array(x.subarray(from, from + n)), i));
       return b;
     });
-    if (c === ctx) takes = cut;
+    if (c === ctx) takes = { ...takes, ...out };
   }).catch(() => { /* the synth goes on */ });
+  void cut('foley', SHEET); void cut('cues', CUES);
   void plat.recording?.(c, 'voices').then((sheet) => { if (c === ctx) voices = { sheet, from: clickIn(sheet.getChannelData(0), sheet.sampleRate) / sheet.sampleRate }; }).catch(() => { /* nobody speaks */ });
 }
-type Playing = { /** Where it is; none: at your own ears. */ place?: Place | null; gain?: number; /** 1 = as recorded; every time a little different unless `exact`. */ rate?: number; wet?: number; exact?: boolean; at?: number };
+type Playing = { /** Where it is; none: at your own ears. */ place?: Place | null; /** The side it has moved to by its end. */ to?: number; gain?: number; /** 1 = as recorded; every time a little different unless `exact`. */ rate?: number; wet?: number; exact?: boolean; at?: number };
 /** Plays one take of a recording, never the same one twice running. False while there is none. */
 function take(k: Take, p: Playing = {}): boolean {
   const all = takes[k];
@@ -471,14 +474,15 @@ function take(k: Take, p: Playing = {}): boolean {
   lastTake[k] = i;
   const c = ctx, n = c.createBufferSource(), at = c.currentTime + (p.at ?? 0);
   n.buffer = all[i]; n.playbackRate.value = (p.rate ?? 1) * (p.exact ? 1 : rnd(0.94, 1.06));
-  n.connect(p.place ? placed(c, p.place, (p.gain ?? 1) * (p.exact ? 1 : rnd(0.85, 1.1)), p.wet) : own(c, (p.gain ?? 1) * (p.exact ? 1 : rnd(0.88, 1.08)), p.wet));
+  n.connect(p.place ? placed(c, p.place, (p.gain ?? 1) * (p.exact ? 1 : rnd(0.85, 1.1)), p.wet, p.to === undefined ? undefined : { side: p.to, at: at + all[i].duration }) : own(c, (p.gain ?? 1) * (p.exact ? 1 : rnd(0.88, 1.08)), p.wet));
   n.start(at);
   return true;
 }
 /** The way in for a sound out in the world: its loudness, its side, the wall in front of it and the street's echo. */
-function placed(c: AudioContext, p: Place, gain: number, wet = 0.1): AudioNode {
+function placed(c: AudioContext, p: Place, gain: number, wet = 0.1, to?: { side: number; at: number }): AudioNode {
   const g = c.createGain(), pan = c.createStereoPanner(), s = c.createGain();
   g.gain.value = gain * p.gain; pan.pan.value = p.pan; s.gain.value = wet * (0.35 + 1.3 * p.far);
+  if (to) { pan.pan.setValueAtTime(p.pan, c.currentTime); pan.pan.linearRampToValueAtTime(to.side, to.at); }
   g.connect(pan); pan.connect(world); pan.connect(s).connect(worldWet);
   if (p.dull <= 0.02) return g;
   const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 9000 * 0.07 ** p.dull; f.Q.value = 0.5; f.connect(g);
@@ -527,16 +531,21 @@ export function hush(k: number) {
   hushAt = k;
 }
 
-// ---------- far away ----------
-/** How loud each is, how dull the distance makes it, and how often it goes (at least, at most), so many seconds apart. */
-const FAR: Record<Far, { gain: number; dull: number; times?: [number, number]; apart?: number }> = {
-  dog: { gain: 0.1, dull: 0.5, times: [1, 3], apart: 0.6 }, bigDog: { gain: 0.1, dull: 0.55 }, bird: { gain: 0.07, dull: 0.2 }, bell: { gain: 0.1, dull: 0.4, times: [2, 2], apart: 2.6 },
-  car: { gain: 0.12, dull: 0.6 }, owl: { gain: 0.09, dull: 0.3 }, horn: { gain: 0.1, dull: 0.5 },
+// ---------- traffic and what is far away ----------
+/** A vehicle drives past you: it comes from one side and leaves on the other. */
+export function pass(p: Pass) {
+  take(p.kind === 'van' ? 'vanPass' : p.kind === 'bike' ? 'bikePass' : 'carPass', { place: p.place, to: p.to, gain: 0.1, wet: 0.06 });
+}
+/** A driver leans on the horn. `place`: where; none: right in front of you. */
+export function honk(place: Place | null) { if (!take('horn', place ? { place, gain: 0.16, wet: 0.14 } : { gain: 0.16, wet: 0.14 })) sfx('honk'); }
+/** Streets away: which recording, how loud and how dull the distance makes it. */
+const FAR: Record<Far, { k: Take; gain: number; dull: number }> = {
+  traffic: { k: 'carPass', gain: 0.07, dull: 0.5 }, horn: { k: 'horn', gain: 0.06, dull: 0.6 }, car: { k: 'carDoor', gain: 0.12, dull: 0.6 }, metro: { k: 'metroFar', gain: 0.1, dull: 0.3 },
 };
-/** Something streets away, on one side (-1..1): a dog, the bell, a ship. All the air the city needs, with silence in between. */
+/** Something streets away, on one side (-1..1). All the air the city needs, with silence in between. */
 export function far(what: Far, side: number) {
-  const { gain, dull, times: [least, most] = [1, 1], apart = 0 } = FAR[what], n = least + Math.floor(Math.random() * (most - least + 1)), tuned = what === 'bell' || what === 'horn';
-  for (let i = 0; i < n; i++) take(what, { place: { gain: 1, pan: 0.8 * side, dull, far: 1 }, gain, rate: tuned ? 1 : rnd(0.97, 1.03), exact: true, wet: 0.9, at: i * apart * (tuned ? 1 : rnd(0.9, 1.3)) });
+  const { k, gain, dull } = FAR[what];
+  take(k, { place: { gain: 1, pan: 0.8 * side, dull, far: 1 }, gain, rate: rnd(0.97, 1.03), exact: true, wet: 0.5 });
 }
 
 // ---------- bodies ----------

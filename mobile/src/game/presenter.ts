@@ -20,7 +20,7 @@ import { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, type DayCard } fro
 import { anims } from '../../../src/survival/figure';
 import { nightK } from '../../../src/survival/night';
 import { type Mood, personaOf } from '../../../src/survival/babble';
-import { BELL, Feet, HEAR, carries, doing, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
+import { Feet, HEAR, Wheels, carries, doing, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
 import { BUBBLE_FADE, Bubble, View, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
 import { hhmm } from '../../../src/survival/simCore';
 import { quickPlay } from '../../../src/survival/meta';
@@ -57,7 +57,7 @@ const TOAST_FX: Record<string, string> = {
 };
 
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
-export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'hush' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick'>;
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'hush' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk'>;
 export type MusicState = Audio.MusicState;
 
 /** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
@@ -158,7 +158,7 @@ export class Presenter {
   /** Traffic (decision 188): every honk in your district sounds, the ones at you and the ones at someone else. */
   honk() {
     const s = this.host.s;
-    if (s.honkAt !== undefined && s.honkAt !== this.honkHeard) { this.honkHeard = s.honkAt; this.snd.sfx('honk'); }
+    if (s.honkAt !== undefined && s.honkAt !== this.honkHeard) { this.honkHeard = s.honkAt; const c = s.traffic?.cars.find((v) => v.honkAt === s.honkAt); this.snd.honk(c ? hear(s, c.pos, HEAR.horn) : null); }
   }
   /** Street test: a tick as a check begins, a chime when you pass it, a sting and a buzz when you slip. */
   streetCues() {
@@ -247,12 +247,13 @@ export class Presenter {
   }
   // ---------- what you hear around you (decision 324) ----------
   private feet = new Feet();
+  private wheels = new Wheels();
   private heardAt = 0;
   /** In the dumpster: whether the lid is shut, cracked open or you are out; whether you hold your breath, and when your heart beats next. */
   private box: 'out' | 'shut' | 'peek' = 'out';
   private held = false; private beatAt = 0;
-  /** When something sounds far away next (ms), and the hour the bell last looked at. */
-  private farAt = 0; private farHour = -1;
+  /** When something sounds far away next (ms). */
+  private farAt = 0;
   /** Hunters near the dumpster who talk to themselves: what they were up to last, when they speak next, and how often they have. */
   private near = new Map<number, { was: SimState['hunters'][number]['mode']; at: number; n: number }>();
   /** Everybody's steps, something far away now and then, and from inside a dumpster your breath and the hunters' muttering. */
@@ -261,12 +262,13 @@ export class Presenter {
     this.heardAt = now;
     this.snd.ear(this.host.started ? earOf(s) : 'away');
     const still = this.host.speed === 0 || this.host.paused();
-    if (!live) { this.feet.clear(); this.near.clear(); this.box = 'out'; this.snd.hush(0); return; }
+    if (!live) { this.feet.clear(); this.wheels.clear(); this.near.clear(); this.box = 'out'; this.snd.hush(0); return; }
     if (dt < 250) for (const f of this.feet.next(s, now, dt)) {
       this.snd.footfall({ boots: f.boots, run: f.run, ground: groundAt(grid(s).cellAt(f.pos) as string), place: f.place });
       // Under a lid, boots this close go through the tin into your hands: with the sound off, you still know.
       if (f.boots && r.hiding && r.peek == null && dist(f.pos, r.pos) < HEAR.feel) this.snd.buzz(8);
     }
+    if (dt < 250) for (const w of this.wheels.next(s, now, dt)) this.snd.pass(w);
     this.lidMoves(!r.hiding ? 'out' : r.peek != null ? 'peek' : 'shut', now);
     const d = nearestHunter(s)?.d ?? 99;
     if (!still) this.distance(now, d);
@@ -293,16 +295,15 @@ export class Presenter {
       if (now >= this.beatAt) { this.snd.heartbeat(0.5); this.beatAt = now + 1150; }
     } else if (this.held && d >= HEAR.hold + 2) { this.held = false; this.snd.breath('out', 1); }
   }
-  /** The city far away: a dog, a bird, a ship, every ten seconds or twenty, and the bell on its hours. None while a hunter is
-   *  near or after you (you listen to them), nor indoors. */
+  /** The streets you can't see: a car, a horn, the metro, every ten seconds or twenty. None while a hunter is near or after you
+   *  (you listen to them), nor indoors. */
   private distance(now: number, d: number) {
-    const s = this.host.s, ear = earOf(s), h = Math.floor(hour(s.t)), struck = h !== this.farHour && this.farHour >= 0 && BELL.includes(h);
-    this.farHour = h;
+    const s = this.host.s, ear = earOf(s);
     if (!this.farAt) this.farAt = now + 4000;
     if (d < HEAR.tense || ear === 'room' || ear === 'sleep' || this.musicFor() === 'chase') { this.farAt = Math.max(this.farAt, now + 3000); return; }
-    if (!struck && now < this.farAt) return;
-    const all = farOff(district(s).key, nightK(s.t) > 0.5), i = Math.floor(now / 7) % all.length, side = ((Math.floor(now / 3) * 0.618) % 1) * 2 - 1;
-    this.snd.far(struck ? 'bell' : all[i], struck ? 0.4 : side);
+    if (now < this.farAt) return;
+    const all = farOff(grid(s).spots('S').length > 0);
+    this.snd.far(all[Math.floor(now / 7) % all.length], ((Math.floor(now / 3) * 0.618) % 1) * 2 - 1);
     this.farAt = now + 9000 + ((Math.floor(now) * 7919) % 12000);
   }
   /** The hunters near a shut lid say what they are doing: you can't see them, so listen. */

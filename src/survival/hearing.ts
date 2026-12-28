@@ -3,7 +3,7 @@
 // The presenter turns it into sound (audio.ts).
 import { glide, grid, huntersHere, npcInBed } from './simCore';
 import type { Hunter, SimState } from './sim';
-import type { DistrictKey } from './city';
+import type { VehKind } from './traffic';
 import { type Pos, dist } from './world';
 import { strideAt } from './gait';
 import { t } from './i18n';
@@ -17,7 +17,7 @@ export type Place = { gain: number; pan: number; dull: number; far: number };
 
 /** How far things carry (tiles; half a phone's width is about 22). Under a lid there is nothing to see and nothing of your own to
  *  hear, so your ears reach further. `murmur`: a hunter's radio call you can't understand is still somebody talking. */
-export const HEAR = { boots: 22, shoes: 11, talk: 26, shout: 42, murmur: 12, lid: 1.3, /** A hunter this close to your lid: you hold your breath. */ hold: 6, /** This close: it quickens. */ tense: 14, /** Boots this close: you feel them through the tin. */ feel: 9 };
+export const HEAR = { boots: 22, shoes: 11, talk: 26, shout: 42, horn: 50, murmur: 12, lid: 1.3, /** A hunter this close to your lid: you hold your breath. */ hold: 6, /** This close: it quickens. */ tense: 14, /** Boots this close: you feel them through the tin. */ feel: 9 };
 
 const ROOMS = ['i', 'c', 'l', 'y', 'z'];
 export const groundAt = (cell: string): Ground => (['P', 'B', 'f'].includes(cell) ? 'grass' : ROOMS.includes(cell) || cell === 'd' ? 'floor' : 'street');
@@ -112,17 +112,43 @@ export function nearestHunter(s: SimState): { h: Hunter; d: number } | null {
   return best;
 }
 
-// ---------- far away ----------
-/** What a quiet city has: something streets off, now and then. */
-export type Far = 'dog' | 'bigDog' | 'bird' | 'bell' | 'car' | 'owl' | 'horn';
-const GREEN: DistrictKey[] = ['riverside', 'suburbs', 'campus', 'oldtown'], WATER: DistrictKey[] = ['harbor', 'riverside', 'yards', 'underpass'];
-/** What can be heard far off in a district: birds by day and an owl by night where there are trees, ships where there is water. */
-export function farOff(here: DistrictKey, night: boolean): Far[] {
-  const green = GREEN.includes(here), all: Far[] = ['dog', 'car'];
-  if (night) all.push('bigDog'); else all.push('bird');
-  if (green) all.push(...(night ? (['owl', 'owl'] as const) : (['bird', 'bird'] as const)));
-  if (WATER.includes(here)) all.push('horn', 'horn');
-  return all;
+// ---------- traffic ----------
+/** A vehicle driving past: how near it comes (`place`, its side when you first hear it) and the side it leaves on. */
+export type Pass = { kind: VehKind; place: Place; to: number };
+/** You hear a car this many tiles off, and it is loudest this long after it began (ms): the recordings swell that long. */
+const WHEELS = { reach: 18, lead: 1000, apart: 1300 };
+/** Every vehicle that drives past you, once, just before it does. */
+export class Wheels {
+  private seen = new Map<number, { pos: Pos; v: number; at: number; done: boolean }>();
+  private last = -1e9;
+  clear() { this.seen.clear(); }
+  /** `now` and `dt` in real ms. */
+  next(s: SimState, now: number, dt: number): Pass[] {
+    const out: Pass[] = [], me = s.runner.pos, reach = carries(s, WHEELS.reach);
+    if (dt > 0 && s.traffic?.d === s.d) for (const c of s.traffic.cars) {
+      const q = this.seen.get(c.id), d = dist(c.pos, me);
+      if (!q || now - q.at > 500 || d > reach * 2) { this.seen.set(c.id, { pos: { ...c.pos }, v: 0, at: now, done: !!q?.done && d <= reach * 2 }); continue; }
+      const dx = c.pos.x - q.pos.x, dy = c.pos.y - q.pos.y, moved = Math.hypot(dx, dy);
+      q.v += (moved / dt - q.v) * Math.min(1, dt / 150); q.pos = { ...c.pos }; q.at = now;
+      if (q.done || moved < 1e-3 || q.v < 0.002) continue;
+      // How far it still has to go until it is beside you, and how far to the side it passes.
+      const ux = dx / moved, uy = dy / moved, ahead = (me.x - c.pos.x) * ux + (me.y - c.pos.y) * uy;
+      if (ahead < 0) { q.done = d < reach; continue; }
+      if (ahead > q.v * WHEELS.lead) continue;
+      q.done = true;
+      const nearest = { x: c.pos.x + ux * ahead, y: c.pos.y + uy * ahead }, place = hear(s, nearest, WHEELS.reach);
+      if (!place || now - this.last < WHEELS.apart) continue;
+      this.last = now;
+      const side = (p: Pos) => (0.92 * (p.x - me.x - (p.y - me.y))) / Math.SQRT2 / (dist(p, me) + 2.5);
+      out.push({ kind: c.kind, place: { ...place, pan: side(c.pos) }, to: side({ x: nearest.x + ux * ahead, y: nearest.y + uy * ahead }) });
+    }
+    if (this.seen.size > 60) for (const [k, q] of this.seen) if (now - q.at > 4000) this.seen.delete(k);
+    return out;
+  }
 }
-/** The town hall's bell rings at these hours. */
-export const BELL = [6, 12, 18];
+
+// ---------- far away ----------
+/** What you hear of the streets you can't see. Only what the game itself shows when you go there (owner: "we never see those
+ *  ingame"): cars, their horns and doors, and the metro where the district has a station. */
+export type Far = 'traffic' | 'horn' | 'car' | 'metro';
+export const farOff = (station: boolean): Far[] => ['traffic', 'traffic', 'car', 'horn', ...(station ? (['metro', 'metro'] as const) : [])];
