@@ -108,7 +108,7 @@ describe('peeking out of a dumpster (decision 173)', () => {
     // Lid down: invisible however long they stand there.
     run(s, 5);
     expect(h.suspicion).toBe(0);
-    h.pos = { ...at! }; h.path = [];
+    h.pos = { ...at! }; h.path = []; h.heading = Math.atan2(-e.n.y, -e.n.x); h.sweepAmp = 0;
     peek(s, side);
     run(s, 0.5);
     expect(h.suspicion).toBeGreaterThan(0);
