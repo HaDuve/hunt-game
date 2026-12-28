@@ -86,8 +86,18 @@ function makeLight(D: District, h: number): Light {
   }
   return { sources: src, map };
 }
-/** Where a hunter is looking right now: their heading plus a look-around sweep, wide while searching or standing still. */
-export const sweepWant = (h: Hunter) => (h.mode !== 'patrol' || !h.path.length ? NIGHT.sweep.wide : NIGHT.sweep.narrow);
+/** A hunter's eyes (decision 320): they see `half` radians either side of where they look, and all round them within `round` tiles. */
+export const VISION = { half: Math.PI / 3, round: 5 };
+/** Is `p` where this hunter is looking? Someone who has not taken a step yet looks every way. */
+export function looksAt(s: SimState, h: Hunter, p: Pos): boolean {
+  const dx = p.x - h.pos.x, dy = p.y - h.pos.y;
+  if (h.heading === undefined || Math.hypot(dx, dy) <= VISION.round) return true;
+  const a = Math.atan2(dy, dx) - faceOf(s, h);
+  return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) <= VISION.half;
+}
+/** Where a hunter is looking right now: their heading plus a look-around sweep, wide while searching or standing still, none
+ *  while they keep their eyes on you. */
+export const sweepWant = (h: Hunter) => h.eyes ? 0 : (h.mode !== 'patrol' || !h.path.length ? NIGHT.sweep.wide : NIGHT.sweep.narrow);
 export function faceOf(s: SimState, h: Hunter) {
   const amp = h.sweepAmp ?? sweepWant(h);
   return (h.heading ?? 0) + amp * Math.sin((2 * Math.PI * s.t) / NIGHT.sweep.period + h.id * 1.7);

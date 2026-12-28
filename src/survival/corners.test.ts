@@ -1,4 +1,4 @@
-// Decision 319: whoever runs into a corner of the map can only come out along the other side, and hunters know it.
+// Decision 321: whoever runs into a corner of the map can only come out along the other side, and hunters know it.
 import { describe, expect, it } from 'vitest';
 import { CITY, buildCity } from './city';
 import { headOff, onlyWay } from './corners';

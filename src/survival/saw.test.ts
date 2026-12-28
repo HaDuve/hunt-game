@@ -1,9 +1,10 @@
-// What a hunter makes of seeing you sprint or change clothes (decision 313).
+// What a hunter makes of seeing you sprint or change clothes (decisions 313, 320).
 import { describe, expect, it } from 'vitest';
 import { KINDS } from './city';
 import { stepsOf } from './flow';
 import { newMeta, planRun } from './meta';
-import { SAW, type SimState, checksOn, grid, newSim, setSprint, swapLook, tick, useJoker } from './sim';
+import { ODD, ODD_LOOK } from './odd';
+import { type SimState, checksOn, grid, newSim, setSprint, swapLook, tick, useJoker } from './sim';
 import { STREET } from './street';
 import { dist } from './world';
 
@@ -20,6 +21,7 @@ function scene(hour: number, d: number, inSight = true, at0?: { x: number; y: nu
   const h = s.hunters[0], fits = (p: { x: number; y: number }) => g.FLOOR.find((q) => Math.abs(dist(q, p) - d) < 1 && g.lineOfSight(q, p) === inSight);
   const at = at0 ?? g.FLOOR.find((p) => g.cellAt(p) === '.' && fits(p))!;
   r.pos = { ...at }; h.pos = { ...fits(at)! };
+  h.heading = Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x); h.sweepAmp = 0;
   h.path = []; h.mode = 'patrol'; h.target = null; h.suspicion = 0; h.blindUntil = 0; h.lead = null; h.nightTailAfter = 1e9;
   return { s, h, r, g };
 }
@@ -44,7 +46,7 @@ const FAR = 24;
 describe('a hunter who sees you sprint', () => {
   it.each([13, 23])('is suspicious at once and comes to look, from far beyond the usual range (%i:00)', (hour) => {
     const x = scene(hour, FAR); bolt(x);
-    expect(x.h.suspicion).toBeGreaterThanOrEqual(SAW.sprint); expect(x.h.suspicion).toBeLessThan(SAW.change);
+    expect(x.h.suspicion).toBeGreaterThanOrEqual(ODD_LOOK); expect(x.h.suspicion).toBeLessThan(ODD.change.jump![1]);
     expect(x.h).toMatchObject({ mode: 'investigate', lead: 'somebody sprinting', slip: { k: 'sprint' } });
     expect(x.s.toasts.some((t) => t.who?.id === x.h.id && !!t.say)).toBe(true);
   });
@@ -73,7 +75,7 @@ describe('a hunter who sees you sprint', () => {
 describe('a hunter who sees you change clothes', () => {
   it.each([true, false])('is highly suspicious and comes after you (with checks: %s)', (checks) => {
     const x = checks ? scene(13, FAR) : plain(scene(13, FAR)); change(x.s); tick(x.s, 0.25);
-    expect(x.h.suspicion).toBeGreaterThanOrEqual(SAW.change); expect(x.h.suspicion).toBeLessThan(100);
+    expect(x.h.suspicion).toBeGreaterThanOrEqual(ODD.change.jump![1]); expect(x.h.suspicion).toBeLessThan(100);
     expect(x.h).toMatchObject({ mode: 'investigate', lead: 'somebody changing clothes', slip: { k: 'change' } });
     expect(x.s.toasts.some((t) => t.text?.includes('saw you change'))).toBe(true);
     // They stay that sure for as long as they see you.
@@ -82,7 +84,7 @@ describe('a hunter who sees you change clothes', () => {
   it('does not notice behind a wall, and a second look says nothing new', () => {
     const wall = plain(scene(13, FAR, false)); change(wall.s); tick(wall.s, 0.25); expect(wall.h).toMatchObject({ mode: 'patrol', suspicion: 0 });
     const x = plain(scene(13, FAR)); change(x.s); run(x.s, 1);
-    expect(x.s.toasts.filter((t) => t.text?.includes('saw you change')).length).toBe(1); expect(x.r.changed).toBeUndefined();
+    expect(x.s.toasts.filter((t) => t.text?.includes('saw you change')).length).toBe(1); expect(x.r.did).toBeUndefined();
   });
   it('by day it is your first slip: the next one starts a chase', () => {
     const x = scene(13, FAR); change(x.s); x.r.look = 'worker'; tick(x.s, 0.25);

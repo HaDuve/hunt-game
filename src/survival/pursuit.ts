@@ -29,7 +29,7 @@ export type Slot = { role: HuntRole; at: Pos; side?: 'left' | 'right' | 'ahead' 
 const TURN = 2 * SCALE;
 /** Where walking `len` tiles along the heading ends, following the street round corners instead of through walls, and which way
  *  you're going by then. Where the street ends and goes on to one side only, as in the corners of the map, that is the way
- *  (decision 319); `bend` is where. With a choice of two it stops there. */
+ *  (decision 321); `bend` is where. With a choice of two it stops there. */
 export function followStreet(g: Grid, from: Pos, ux: number, uy: number, len: number): { at: Pos; ux: number; uy: number; bend?: Pos } {
   let p = g.nearestWalkable(from), bend: Pos | undefined;
   // Axis directions that don't turn back on the heading, best first.
