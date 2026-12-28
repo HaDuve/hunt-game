@@ -1,4 +1,4 @@
-// Plays a scene in the real game and records what it sounds like (decision 321): a WAV, a film with that sound, and how loud each
+// Plays a scene in the real game and records what it sounds like (decision 322): a WAV, a film with that sound, and how loud each
 // second is on the left and on the right. The page's clock is stepped by hand and the game's audio runs in an
 // OfflineAudioContext that waits for every frame, so a slow computer drops nothing and two builds can be compared.
 // node listen.cjs <webDir> <outDir> [scene] [name] [film: 1|0] [lang] [only: all|sound|music]

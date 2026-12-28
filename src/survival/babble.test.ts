@@ -1,4 +1,4 @@
-// The city's language (decision 321): one word is always the same word, the rhythm follows the real line, and every voice can play it.
+// The city's language (decision 322): one word is always the same word, the rhythm follows the real line, and every voice can play it.
 import { describe, expect, it } from 'vitest';
 import { setLang } from './i18n';
 import { MOST, count, personaOf, plan, tracks, wordFor } from './babble';

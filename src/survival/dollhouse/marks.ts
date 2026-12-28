@@ -21,7 +21,7 @@ export const FLOOR = { pool: 0, ring: 1, dashes: 2, wedge: 3, shock: 4, arrow: 5
 export const BIT = { glow: 0, spark: 1, puff: 2, heart: 3, flake: 4, streak: 5, one: 6, zero: 7, arc: 8, block: 9, clover: 10, curl: 11, crumb: 12, bang: 13 } as const;
 export type Floor = keyof typeof FLOOR;
 export type Bit = keyof typeof BIT;
-const MAX_FLOOR = 192, MAX_BIT = 384, MAX_TOY = 48, MAX_FAN = 8, FAN_PTS = 12, MAX_AREA = 8;
+const MAX_FLOOR = 192, MAX_BIT = 384, MAX_TOY = 48, MAX_FAN = 8, FAN_PTS = 12, MAX_AREA = 8, VIEW_PTS = 16;
 const cols = new Map<string, THREE.Color>();
 const lin = (h: string) => { let c = cols.get(h); if (!c) { c = new THREE.Color(h); cols.set(h, c); } return c; };
 
@@ -32,6 +32,9 @@ export class FxList {
   readonly bAt = new Float32Array(MAX_BIT * 4); readonly bCol = new Float32Array(MAX_BIT * 4); readonly bPar = new Float32Array(MAX_BIT * 4);
   readonly tAt: Record<Toy, Float32Array>; readonly tRot: Record<Toy, Float32Array>; readonly tCol: Record<Toy, Float32Array>;
   readonly fan = new Float32Array(MAX_FAN * FAN_PTS * 4); readonly fanN = new Uint8Array(MAX_FAN);
+  /** Peeking out of a dumpster: your view as it lies on the screen, a fan (your eye first, then its far edge in order; -1..1,
+   *  up is +y). Flashlights show only inside it. */
+  view: readonly { x: number; y: number }[] | null = null;
   /** Per ground a hunter watches: its middle; how far its three zones reach (cells) and where they look (radians); how odd you look
    *  in each (0..1) and strength; and its rays. */
   readonly area = new Float32Array(MAX_AREA * 10); readonly rays: Float32Array[] = [];
@@ -39,7 +42,7 @@ export class FxList {
     this.tAt = {} as never; this.tRot = {} as never; this.tCol = {} as never;
     for (const t of TOYS) { this.tAt[t] = new Float32Array(MAX_TOY * 4); this.tRot[t] = new Float32Array(MAX_TOY * 4); this.tCol[t] = new Float32Array(MAX_TOY * 4); this.nt[t] = 0; }
   }
-  clear() { this.nf = this.nb = this.nFan = this.nArea = 0; for (const t of TOYS) this.nt[t] = 0; }
+  clear() { this.nf = this.nb = this.nFan = this.nArea = 0; this.view = null; for (const t of TOYS) this.nt[t] = 0; }
   /** Paint on the ground: radius `r` in cells; `a` and `b` are the shape's own numbers (see FLOOR_F); `rot` in radians. */
   floor(kind: Floor, x: number, y: number, h: number, r: number, color: string, k = 1, a = 0, b = 0, rot = 0) {
     if (this.nf >= MAX_FLOOR || k <= 0.01) return;
@@ -192,10 +195,21 @@ const TOY_F = `
 const HULL_F = `varying float vK; void main() { if (vK < 0.98) discard; gl_FragColor = vec4(0.014, 0.009, 0.03, 1.0); }`;
 
 // The flashlight: light on the ground and a faint sheet of it in the air, from the hand down to where it lands.
-const FAN_V = `attribute vec4 aFan; attribute float aAir; varying vec3 vF; varying float vAir;
+const FAN_V = `attribute vec4 aFan; attribute float aAir; varying vec3 vF; varying float vAir; varying vec2 vAt;
   void main() { vF = aFan.wzy; vF.z = aAir > 0.5 && aFan.w < 0.001 ? 1.0 : 0.0; vAir = aAir; vF.x = aFan.w; vF.y = aFan.z; vF.z = aFan.y;
-    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); gl_Position.z -= 0.0003; }`;
-const FAN_F = `varying vec3 vF; varying float vAir; void main() { float u = clamp(vF.x / 3.4, 0.0, 1.0), side = 1.0 - smoothstep(0.45, 1.0, abs(vF.z)), k = side * vF.y * (vAir > 0.5 ? 0.28 * (1.0 - u) * (1.0 - u) : (0.3 + 0.5 * smoothstep(0.0, 0.3, u)) * (1.0 - smoothstep(0.45, 1.0, u)));
+    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); gl_Position.z -= 0.0003; vAt = gl_Position.xy / gl_Position.w; }`;
+const FAN_F = `varying vec3 vF; varying float vAir; varying vec2 vAt; uniform vec2 uView[${VIEW_PTS}]; uniform int uViewN;
+  bool inView() {
+    for (int i = 1; i < ${VIEW_PTS - 1}; i++) {
+      if (i + 1 >= uViewN) break;
+      vec2 a = uView[i] - uView[0], b = uView[i + 1] - uView[0], q = vAt - uView[0]; float d = a.x * b.y - a.y * b.x;
+      if (abs(d) < 1e-6) continue;
+      float s = (q.x * b.y - q.y * b.x) / d, t = (a.x * q.y - a.y * q.x) / d;
+      if (s >= -0.001 && t >= -0.001 && s + t <= 1.0) return true;
+    }
+    return false;
+  }
+  void main() { if (uViewN > 0 && !inView()) discard; float u = clamp(vF.x / 3.4, 0.0, 1.0), side = 1.0 - smoothstep(0.45, 1.0, abs(vF.z)), k = side * vF.y * (vAir > 0.5 ? 0.28 * (1.0 - u) * (1.0 - u) : (0.3 + 0.5 * smoothstep(0.0, 0.3, u)) * (1.0 - smoothstep(0.45, 1.0, u)));
     // A crisp bright lip where the light stops, so you can judge its reach.
     if (vAir < 0.5) k += side * vF.y * 0.12 * smoothstep(0.86, 0.9, u) * (1.0 - smoothstep(0.93, 0.98, u));
     gl_FragColor = vec4(vec3(1.0, 0.86, 0.6) * k * 0.85, 0.0); }`;
@@ -226,6 +240,7 @@ export class Marks3D {
   readonly list = new FxList();
   private floors: THREE.Mesh[]; private bits: THREE.Mesh[]; private toys = {} as Record<Toy, THREE.Mesh[]>; private fan: THREE.Mesh; private areas: THREE.Mesh;
   private uniforms: Record<string, THREE.IUniform>;
+  private uView = { uView: { value: Array.from({ length: VIEW_PTS }, () => new THREE.Vector2()) }, uViewN: { value: 0 } };
   constructor(uniforms: Record<string, THREE.IUniform>) {
     this.uniforms = uniforms;
     const L = this.list, quad = (attrs: Record<string, Float32Array>) => {
@@ -259,7 +274,7 @@ export class Marks3D {
     for (const [name, w] of [['position', 3], ['aFan', 4], ['aAir', 1]] as const) { const b = new THREE.BufferAttribute(new Float32Array(n * w), w); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, b); }
     for (let b = 0; b < MAX_FAN * 2; b++) for (let j = 1; j < FAN_PTS - 1; j++) idx.push(b * FAN_PTS, b * FAN_PTS + j, b * FAN_PTS + j + 1);
     g.setIndex(idx);
-    this.fan = put(g, new THREE.ShaderMaterial({ vertexShader: FAN_V, fragmentShader: FAN_F, side: THREE.DoubleSide, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }), 6.5);
+    this.fan = put(g, new THREE.ShaderMaterial({ uniforms: this.uView, vertexShader: FAN_V, fragmentShader: FAN_F, side: THREE.DoubleSide, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }), 6.5);
   }
   /** `MAX_AREA` discs of `AREA_RAYS` slices, a middle and its rim each. */
   private areaMesh() {
@@ -289,6 +304,8 @@ export class Marks3D {
     for (const t of TOYS) flush(this.toys[t], L.nt[t], ['aAt', 'aRot', 'aTint']);
     this.setAreas(L);
     this.fan.visible = L.nFan > 0;
+    const seen = this.uView.uView.value, n = L.view ? Math.min(VIEW_PTS, L.view.length) : 0; this.uView.uViewN.value = n;
+    for (let i = 0; i < n; i++) seen[i].set(L.view![i].x, L.view![i].y);
     if (L.nFan) {
       const g = this.fan.geometry, P = g.getAttribute('position').array as Float32Array, F = g.getAttribute('aFan').array as Float32Array, A = g.getAttribute('aAir').array as Float32Array;
       for (let i = 0; i < L.nFan; i++) for (let air = 0; air < 2; air++) for (let j = 0; j < FAN_PTS; j++) {
