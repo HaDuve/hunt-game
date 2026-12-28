@@ -1,6 +1,6 @@
 import { debriefData } from './story';
 import { describe, expect, it } from 'vitest';
-import { parkedCar, DRAIN, scheduleTarget, serving, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, boothDoor, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, SLEEP_FF, BLACKOUT_SIGHT } from './sim';
+import { parkedCar, DRAIN, scheduleTarget, serving, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, boothDoor, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, FAST_FF, BLACKOUT_SIGHT } from './sim';
 import { glide } from './simCore';
 import { SCALE, VIEW, centre, dist } from './world';
 import { PIGEONS, flockState, flocksOf } from './pigeons';
@@ -403,8 +403,8 @@ describe('survival sim', () => {
     expect(DAY / MIN_PER_SEC / 60).toBeGreaterThanOrEqual(5);
     expect(SPEED.npc * MIN_PER_SEC).toBeLessThanOrEqual(3.6); // tiles (metres) a real second
     expect(SPEED.runner * MIN_PER_SEC).toBeLessThanOrEqual(5.3);
-    // A whole night still passes in seconds.
-    expect((9 * 60) / (MIN_PER_SEC * SLEEP_FF)).toBeLessThanOrEqual(10);
+    // A whole safe night passes at the fast key's speed, in under a minute (decision 304).
+    expect((9 * 60) / (MIN_PER_SEC * FAST_FF)).toBeLessThanOrEqual(45);
   });
   it('people are drawn between tiles, so slow walking stays smooth', () => {
     const m = { pos: { x: 4, y: 4 }, path: [{ x: 5, y: 5 }], progress: Math.SQRT2 / 2 };
