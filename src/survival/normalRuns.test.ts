@@ -13,18 +13,19 @@ import type { SimState } from './sim';
 // hunters began to sprint in three ways (316, every seed), and when hunters began to see twice as far (319, every seed but 1),
 // and when they got a cone of view with three zones and a table of how odd each act is (320, every seed),
 // and when two close pings sent those same hunters through the hiding places between them (318 and 320 together, seed 4),
-// and when hunters began to see 25% less far (325, every seed but 2):
+// and when hunters began to see 25% less far (325, every seed but 2),
+// and when a step in height ended a roof, which moved ladders and cables (330, seeds 3, 5, 7 and 11):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
   [1, 1, 'caught', 1419, 2653395663, 165, 67, 0, 8],
   [2, 1, 'caught', 635, 2549156876, 146, 78, 0, 1],
-  [3, 1, 'timeout', 2640, 4258587184, 92, 93, 1, 6],
+  [3, 1, 'caught', 2390, 2137620586, 49, 23, 1, 7],
   [4, 1, 'timeout', 2640, 2182163681, 155, 145, 1, 6],
-  [5, 1, 'caught', 1351, 141205587, 40, 68, 0, 5],
+  [5, 1, 'caught', 732, 3101898752, 104, 178, 0, 3],
   [6, 1, 'caught', 635, 149696594, 42, 12, 0, 2],
-  [7, 4, 'timeout', 6960, 483312447, 93, 156, 1, 14],
-  [11, 4, 'caught', 636, 21814205, 29, 81, 0, 2],
+  [7, 4, 'caught', 2461, 948797544, 73, 75, 0, 5],
+  [11, 4, 'caught', 649, 4188899107, 24, 102, 0, 2],
 ];
 
 describe('normal runs', () => {

@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Game } from '../src/game/game';
 import type { Store } from '../src/game/profile';
 import { pack, readRun, unpack, writeRun } from '../../src/survival/runSave';
-import { type SimState, START, tick } from '../../src/survival/sim';
+import { islandAt } from '../../src/survival/roofs';
+import { type SimState, START, grid, onRoof, roofs, tick } from '../../src/survival/sim';
 import { snapshots } from '../../src/survival/bot';
 import { setAudioPlatform } from '../../src/survival/audio';
 
@@ -40,6 +41,15 @@ describe('a run as text', () => {
       const play = (x: SimState) => { for (let i = 0; i < 1600 && !x.result; i++) tick(x, 0.25); return unpack(pack(x)); };
       expect(play(back)).toEqual(play(s));
     }
+  });
+  it('on a roof an update took the ladder from you wake up in the street, and never inside a den (decision 330)', () => {
+    const s = running().s, R = roofs(s), n = R.dens[0], lost = R.grid.FLOOR.find((p) => !R.down[islandAt(R, p)])!;
+    const at = (pos: { x: number; y: number }) => { s.runner.pos = { ...pos }; s.runner.z = 1; return readRun(writeRun({ s, extra }))!.s; };
+    const down = at(lost);
+    expect(onRoof(down)).toBe(false); expect(grid(down).walkable(down.runner.pos)).toBe(true);
+    const out = at({ x: n.cell.x * 8 + 2, y: n.cell.y * 8 + 1 });
+    expect(onRoof(out)).toBe(true); expect(R.grid.walkable(out.runner.pos)).toBe(true); expect(islandAt(R, out.runner.pos)).toBe(n.island);
+    expect(at(n.at).runner.pos).toEqual(n.at);
   });
   it('refuses a broken save, one of another format and one on other streets', () => {
     const raw = writeRun({ s: running().s, extra });

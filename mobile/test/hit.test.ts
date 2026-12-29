@@ -582,7 +582,7 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
   it('of two people the mouse has the one nearest to it, friend or not', () => {
     atLadder();
     const me = g.s.runner.pos, n0 = newPeople(2);
-    n0[0].pos = { x: me.x + 6, y: me.y }; n0[1].pos = { x: me.x + 6, y: me.y + 3 }; n0[1].loyal = true;
+    n0[0].pos = { x: me.x - 6, y: me.y }; n0[1].pos = { x: me.x - 6, y: me.y + 3 }; n0[1].loyal = true;
     g.s.npcs = n0; clk.advance(200, g);
     const feet = (i: number) => toScreen(g.view, (n0[i].pos.x + 0.5) / SCALE, (n0[i].pos.y + 0.5) / SCALE);
     drawnNpcs.length = 0; for (const i of [0, 1]) drawnNpcs.push({ id: i, ...feet(i) });

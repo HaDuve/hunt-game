@@ -9,12 +9,12 @@ import type { Pos } from './world';
 import { SCALE, cellOf } from './world';
 import type { District } from './city';
 import { type Facing, PIECES, PLACES, ROOM_SPOTS, type PieceId, type PlaceKind, boxOf } from './places';
-import { type Roofs, cableAt } from './roofs';
+import { DEN, type Roofs, cableAt } from './roofs';
 import { type View, propBoxes, toScreen, wallStands } from './render';
 import type { Backdoor } from './door';
 import { DOOR } from './endfilm';
 import { dollhouse } from './dollhouse/look';
-import { type Badge, type Loops, backdoorOutline, ladderOutline, mastOutline, pieceOutline, propOutline } from './dollhouse/outline';
+import { type Badge, type Loops, backdoorOutline, denOutline, ladderOutline, mastOutline, pieceOutline, propOutline } from './dollhouse/outline';
 
 /** A box in cell units on the ground, `b` and `h` its base and height in stories (the same as render.ts `box`). */
 export type HitBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number };
@@ -39,7 +39,7 @@ export const PROP_SPOT: Record<string, string> = { F: 'fountain', b: 'bin', T: '
 /** Spots that are an object with a shape: pointing at the ground they stand on does nothing. The rest (park grass, rooms,
  *  the sidewalk) are the floor itself, so the tile is the thing. */
 const PROP_SPOTS = new Set(Object.values(PROP_SPOT));
-export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'clue', 'bags', 'exit']);
+export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'den', 'clue', 'bags', 'exit']);
 
 const corners = (b: HitBox): P3[] => {
   const out: P3[] = [];
@@ -108,6 +108,11 @@ export function staticObjects(d: District, R: Roofs): HitObj[] {
       parts.push([{ x: p.x, y: p.y, z: p.h - t }, { x: p.x, y: p.y, z: p.h + t }, { x: q.x, y: q.y, z: q.h - t }, { x: q.x, y: q.y, z: q.h + t }]);
     }
     out.push({ spot: 'cable', dest: c.id, p: c.from, level: 'roof', island: c.island, parts, depth: c.fromCell.x + c.fromCell.y + 1.6, art: once(() => ({ at: { ...fc, z: c.fromH }, loops: [...mastOutline((a.h - c.fromH) * SH), lineLoop(c)] })) });
+  }
+  const bed = once(denOutline);
+  for (const n of R.dens) {
+    const { x, y } = n.cell, b = st(n.cell);
+    out.push({ spot: 'den', dest: n.id, p: n.at, level: 'roof', island: n.island, parts: [corners({ x0: x + DEN.x0, y0: y + DEN.y0, x1: x + DEN.x1, y1: y + DEN.y1, b, h: 1.15 })], depth: x + y + 1.5, whole: true, art: () => ({ at: { x, y, z: b }, loops: bed() }) });
   }
   cache.set(d, out);
   return out;

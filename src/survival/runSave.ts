@@ -2,7 +2,9 @@
 // at the same minute, in the same district, with the same dice. Plain JSON would lose three things the rules rely on:
 // objects held in two places (`npcs` is `people[d]`), endless times (a parked car's Infinity) and holes in lists.
 import { CITY, buildCity } from './city';
-import { type SimState, tick } from './sim';
+import { islandAt } from './roofs';
+import { type SimState, grid, onRoof, roofs, tick } from './sim';
+import { dist } from './world';
 
 /** Raise it when SimState changes in a way old runs can't live with. New optional fields don't need it. */
 export const RUN_FORMAT = 1;
@@ -61,6 +63,15 @@ function streets(): number {
   return h;
 }
 
+/** An update that changes the roofs must not leave you on one without a way down, or inside something that stands there now. */
+function offLostRoof(s: SimState) {
+  const r = s.runner;
+  if (!onRoof(s) || s.travel) return;
+  const R = roofs(s), i = islandAt(R, r.pos);
+  if (i >= 0 && R.down[i]) { if (!R.grid.walkable(r.pos)) r.pos = R.grid.FLOOR.filter((p) => islandAt(R, p) === i).reduce((a, b) => (dist(b, r.pos) < dist(a, r.pos) ? b : a)); return; }
+  r.pos = grid(s).nearestWalkable(r.pos); r.z = 0; r.path = []; r.queue = []; r.current = null; r.sleep = null;
+}
+
 /** The head on the first line, the run on the second. */
 export const writeRun = (r: SavedRun): string => `${JSON.stringify({ v: RUN_FORMAT, t: r.s.t } satisfies RunHead)}\n${pack({ ...r, streets: streets() })}`;
 export function readHead(raw: string | null): RunHead | null {
@@ -77,7 +88,9 @@ export function readRun(raw: string | null): SavedRun | null {
     if (r.s.result) return null;
     buildCity(r.s.setup.keys, r.s.setup.mirror, r.s.setup.layout);
     if (r.streets !== streets()) return null;
-    tick(read().s, 0.25);
+    const copy = read();
+    offLostRoof(copy.s); offLostRoof(r.s);
+    tick(copy.s, 0.25);
     return { s: r.s, extra: r.extra };
   } catch { return null; }
 }

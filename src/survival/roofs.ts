@@ -1,4 +1,5 @@
-// Roofs (decision 174): a second level above the street. The buildings of a block join into roof islands you can walk;
+// Roofs (decision 174): a second level above the street. Neighbouring buildings of the same height join into roof islands you
+// can walk (decision 330); some have a den, a mattress under a little roof of its own, to sleep in;
 // ladders (0 to 3 a block, spread out) are the only way up, and cables run downhill from a higher roof to a lower one or
 // down to the street (decision 209: no leaps, hatches, skylights, rain barrels or roof gardens any more).
 // Pure geometry, deterministic per district layout: the sim and both renderers read the same answers.
@@ -11,13 +12,16 @@ import { Fov, Grid, INDOOR, Pos, SCALE, VIEW, centre, dist, roomAt, type Cell } 
 export type Ladder = { id: number; cell: Pos; face: 'S' | 'E'; top: Pos; foot: Pos; island: number };
 /** A cable slung downhill: ride from `from` (a roof) to `to`, a lower roof (`toIsland` >= 0) or the street (-1). */
 export type Cable = { id: number; from: Pos; fromCell: Pos; fromH: number; to: Pos; toCell: Pos; toH: number; island: number; toIsland: number };
+/** A bed up on a roof (decision 330): the hut of a stairwell on the north edge of `cell`, its tin roof carried on over a mattress.
+ *  `at`: the roof tile you lie down from. */
+export type Den = { id: number; cell: Pos; at: Pos; island: number };
 export type Roofs = {
   /** Walkable roof tiles (every tile of every roof cell); everything else is solid. Same tile coordinates as the street. */
   grid: Grid;
   CW: number; CH: number;
   /** Per cell: storeys of a roof you can stand on (0: none) and its island (-1: none). */
   h: Uint8Array; island: Int16Array; islands: number;
-  ladders: Ladder[]; cables: Cable[];
+  ladders: Ladder[]; cables: Cable[]; dens: Den[];
   /** Per tile: for a roof tile at the edge, the street tile right below it (key), else -1. From the street you see onto a roof only there. */
   foot: Int32Array;
   /** Per island: a ladder reaches it (so nobody is ever stuck up there). */
@@ -57,8 +61,10 @@ const cache = new WeakMap<Grid, Roofs>();
 const LADDERS = [0.2, 0.62, 0.88];
 /** No two ladder feet closer than this many tiles (two and a half roof cells), so they spread over the district. */
 export const LADDER_GAP = 20;
-/** Roof groups (neighbours over a one-cell gap) this many cells or bigger always get a ladder. */
-const MIN_GROUP = 2;
+/** Roofs this many cells or bigger get a ladder where one fits, and a den if there is room for one. */
+const ROOMY = 2;
+/** A den in its cell (cells from the corner): the ground it covers, the hut's side of it, the mattress and how high you lie. */
+export const DEN = { x0: 0.04, y0: 0.05, x1: 0.93, y1: 0.42, hut: 0.33, bed: [0.36, 0.11, 0.91, 0.36], h: 0.06, front: [0.66, 0.48], hip: [0.68, 0.24] } as const;
 /** Small buildings get no ladder (decision 211): under `storeys` high, or a roof of one cell under `lone` storeys. */
 export const SMALL = { storeys: 2, lone: 4 };
 
@@ -83,7 +89,7 @@ export function roofsOf(d: Src): Roofs {
       const st = storiesAt(d, x, y);
       if (st > 0) h[y * CW + x] = st;
     }
-  // Islands: roof cells joined side by side.
+  // Islands: roof cells joined side by side at the same height (decision 330). A taller house beside yours is a wall, a lower one a drop.
   let islands = 0;
   for (let i = 0; i < CW * CH; i++) {
     if (!h[i] || island[i] >= 0) continue;
@@ -92,7 +98,7 @@ export function roofsOf(d: Src): Roofs {
       const k = st.pop()!, x = k % CW, y = (k / CW) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy, n = ny * CW + nx;
-        if (nx < 0 || ny < 0 || nx >= CW || ny >= CH || !h[n] || island[n] >= 0) continue;
+        if (nx < 0 || ny < 0 || nx >= CW || ny >= CH || h[n] !== h[k] || island[n] >= 0) continue;
         island[n] = islands; st.push(n);
       }
     }
@@ -100,8 +106,6 @@ export function roofsOf(d: Src): Roofs {
   }
   const roof = (x: number, y: number) => x >= 0 && y >= 0 && x < CW && y < CH && h[y * CW + x] > 0;
   const isl = (x: number, y: number) => (roof(x, y) ? island[y * CW + x] : -1);
-  const roofRows = rows.map((row, y) => [...row].map((_, x) => (roof(x, y) ? 'R' : '#')).join(''));
-  const grid = new Grid(roofRows, 0);
   const W = g.W;
 
   const blocks = new Map<string, { x: number; y: number }[]>();
@@ -109,29 +113,13 @@ export function roofsOf(d: Src): Roofs {
     const b = blockOf(x, y), k = `${b.bx},${b.by}`;
     (blocks.get(k) ?? blocks.set(k, []).get(k)!).push({ x, y });
   }
-  // Neighbours: roofs a one-cell gap apart, at most a storey higher or lower. They share a ladder.
-  const pairsOf: [number, number][] = [];
-  const pairs = new Set<string>();
-  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) for (const [dx, dy] of [[1, 0], [0, 1]]) {
-    if (!roof(x, y)) continue;
-    const gx = x + dx, gy = y + dy, bx = x + 2 * dx, by = y + 2 * dy;
-    if (roof(gx, gy) || !roof(bx, by) || rows[gy]?.[gx] === 'G') continue;
-    const ia = isl(x, y), ib = isl(bx, by), key = ia < ib ? `${ia}:${ib}` : `${ib}:${ia}`;
-    if (ia === ib || pairs.has(key) || Math.abs(h[y * CW + x] - h[by * CW + bx]) > 1) continue;
-    pairs.add(key);
-    pairsOf.push([ia, ib]);
-  }
-
   // Ladders (decision 181): 0 to 3 a block, on a south or east wall above open street (the two walls the camera sees).
-  // 30% fewer than before, so each one goes where it opens up new roof: first onto roofs no other ladder reaches (by
-  // ladder), never within LADDER_GAP of another ladder's foot; then one more onto any roof group still left out.
+  // 30% fewer than before, so each one goes where it opens up new roof: first onto the biggest roof no other ladder reaches,
+  // never within LADDER_GAP of another ladder's foot; then one more onto any roomy roof still left out.
   const ladders: Ladder[] = [];
-  const group = new Int32Array(islands).map((_, i) => i);
-  const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i])));
-  for (const [a, b] of pairsOf) group[root(a)] = root(b);
   const laddered = new Set<number>();
-  const spaced = (l: Ladder) => ladders.every((o) => dist(o.foot, l.foot) >= LADDER_GAP);
-  const take = (l: Ladder) => { ladders.push({ ...l, id: ladders.length }); laddered.add(root(l.island)); };
+  const spaced = (l: Ladder, gap = LADDER_GAP) => ladders.every((o) => dist(o.foot, l.foot) >= gap);
+  const take = (l: Ladder) => { ladders.push({ ...l, id: ladders.length }); laddered.add(l.island); };
   const cellsOf = new Int32Array(islands);
   for (let k = 0; k < h.length; k++) if (h[k]) cellsOf[island[k]]++;
   const small = (c: Pos) => { const st = h[c.y * CW + c.x]; return st < SMALL.storeys || (cellsOf[island[c.y * CW + c.x]] === 1 && st < SMALL.lone); };
@@ -149,23 +137,21 @@ export function roofsOf(d: Src): Roofs {
       if (!g.walkable(foot)) continue;
       cands.push({ id: 0, cell: c, face, top, foot, island: island[c.y * CW + c.x] });
     }
-    cands.sort((a, b) => hash(a.cell.x, a.cell.y, a.face === 'S' ? 903 : 904) - hash(b.cell.x, b.cell.y, b.face === 'S' ? 903 : 904));
+    cands.sort((a, b) => cellsOf[b.island] - cellsOf[a.island] || hash(a.cell.x, a.cell.y, a.face === 'S' ? 903 : 904) - hash(b.cell.x, b.cell.y, b.face === 'S' ? 903 : 904));
     let n = 0;
     // New roof first, then other islands of this block; always spaced out.
     for (const pass of [0, 1]) for (const l of cands) {
       if (n >= want) break;
-      if (!spaced(l) || (pass === 0 && laddered.has(root(l.island)))) continue;
+      if (!spaced(l) || (pass === 0 && laddered.has(l.island))) continue;
       if (pass === 1 && ladders.slice(ladders.length - n).some((t) => t.island === l.island)) continue;
       take(l); n++;
     }
     spare.push(...cands);
   }
-  // Every roof group of two cells or more still without a way up gets one ladder (spaced out if it can be); a
-  // small building stays out of reach.
-  const size = new Int32Array(islands);
-  for (let k = 0; k < h.length; k++) if (h[k]) size[root(island[k])]++;
-  for (const strict of [true, false]) for (const l of spare)
-    if (!laddered.has(root(l.island)) && size[root(l.island)] >= MIN_GROUP && (!strict || spaced(l))) take(l);
+  // Every roomy roof still without a way up gets one ladder, spaced out if it can be, else at half the distance; a small
+  // building stays out of reach.
+  for (const gap of [LADDER_GAP, LADDER_GAP / 2]) for (const l of spare)
+    if (!laddered.has(l.island) && cellsOf[l.island] >= ROOMY && spaced(l, gap)) take(l);
 
   // Which islands have a way down (a ladder): cables only land there.
   const down = new Uint8Array(islands);
@@ -248,7 +234,30 @@ export function roofsOf(d: Src): Roofs {
     }
   }
 
-  const out: Roofs = { grid, CW, CH, h, island, islands, ladders, cables: live, foot, down };
+  // The foot of a taller house takes the last row of tiles of the lower roof beside it, so nobody walks from one height to another.
+  const solid: Pos[] = [];
+  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    if (!roof(x, y) || !roof(x + dx, y + dy) || h[(y + dy) * CW + x + dx] <= h[y * CW + x]) continue;
+    for (let i = 0; i < SCALE; i++) solid.push({ x: x * SCALE + (dx ? (dx > 0 ? SCALE - 1 : 0) : i), y: y * SCALE + (dy ? (dy > 0 ? SCALE - 1 : 0) : i) });
+  }
+  // Dens: one on every roomy roof with a ladder, on a cell with nothing else to use, its back to the north edge.
+  const taken = new Set([...ladders.map((l) => l.cell), ...live.flatMap((c) => [c.fromCell, c.toCell])].map((c) => c.y * CW + c.x)), dens: Den[] = [];
+  for (let i = 0; i < islands; i++) {
+    if (!down[i] || cellsOf[i] < ROOMY) continue;
+    let cell: Pos | null = null, best = -1;
+    for (let y = 1; y < CH; y++) for (let x = 0; x < CW; x++) {
+      if (isl(x, y) !== i || rows[y][x] !== '#' || taken.has(y * CW + x) || isl(x, y - 1) === i) continue;
+      const v = hash(x, y, 930);
+      if (v > best) { best = v; cell = { x, y }; }
+    }
+    if (!cell) continue;
+    const { x, y } = cell, on = (a: number) => Math.round(a * SCALE);
+    for (let ty = 0; ty < on(DEN.y1); ty++) for (let tx = 0; tx < on(DEN.x1); tx++) solid.push({ x: x * SCALE + tx, y: y * SCALE + ty });
+    dens.push({ id: dens.length, cell, at: { x: x * SCALE + Math.floor(DEN.front[0] * SCALE), y: y * SCALE + on(DEN.y1) }, island: i });
+  }
+  const grid = new Grid(rows.map((row, y) => [...row].map((_, x) => (roof(x, y) ? 'R' : '#')).join('')), 0, undefined, undefined, solid);
+
+  const out: Roofs = { grid, CW, CH, h, island, islands, ladders, cables: live, dens, foot, down };
   cache.set(d.grid, out);
   return out;
 }

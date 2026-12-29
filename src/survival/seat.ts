@@ -6,8 +6,9 @@
 import { DROP, LIE, type PoseState, SIT_DROP, WL, ease } from './pose';
 import { BED, PIECES, type PieceId, pieceFor, sitOf, yourBed } from './places';
 import { BENCH, TERRACE, terraceAt } from './props';
-import { BIN_FOOT, type SimState, district, grid, onRoof, placeAt as kindAt, roomIn, shelterBed } from './sim';
+import { BIN_FOOT, type SimState, district, grid, onRoof, roofs, placeAt as kindAt, roomIn, shelterBed } from './sim';
 import { npcPart, placeAt } from './street';
+import { DEN } from './roofs';
 import { type Grid, type Pos, SCALE, cellOf, dist, doorFacing } from './world';
 
 /** Tiles a real second on the way to the seat, and when you leave in a hurry; behind the sim, faster than it moves by `CATCH`. */
@@ -75,6 +76,11 @@ export function bedSeat(c: Pos): Seat {
   const y = c.y + yourBed(c.x), x = (u: number): Pos => ({ x: c.x + u, y });
   return { id: `z${c.x},${c.y}`, front: x(BED.foot + 0.12), hip: x(BED.foot - 0.05), yaw: 0, h: BED.h, lie: { hip: x(BED.pillow + 0.27), yaw: 0 } };
 }
+/** The mattress in the den on roof cell `c`: you sit down on its edge and lie back, head by the hut. */
+export const denSeat = (c: Pos): Seat => {
+  const at = ([u, w]: readonly [number, number]): Pos => ({ x: c.x + u, y: c.y + w });
+  return { id: `D${c.x},${c.y}`, front: at(DEN.front), hip: at(DEN.hip), yaw: Math.PI / 2, h: DEN.h, lie: { hip: at(DEN.hip), yaw: 0 } };
+};
 /** The sofa bed of the home at cell `c` (dollhouse/rooms.ts `home`), and the way to it from the door (`homeWay`). */
 export const HOME_BED = (c: Pos, way: Pos[]): Seat => ({ id: `home${c.x},${c.y}`, front: { x: c.x + 0.62, y: c.y + 0.84 }, hip: { x: c.x + 0.62, y: c.y + 0.61 }, yaw: Math.PI / 2, h: 0.135, lie: { hip: { x: c.x + 0.68, y: c.y + 0.57 }, yaw: 0 }, way: () => way });
 /** In at the door of the home at cell `c`: from the doorstep, or, where a wall stands between, from just inside it; then round the sofa. */
@@ -93,6 +99,10 @@ function binSeat(bin: Pos, at: Pos): Seat {
 /** What you are about to sit or lie down on, or do already. */
 export function yourRest(s: SimState): Rest | null {
   const r = s.runner, a = r.current?.action, spot = a?.kind === 'spot' ? a : null;
+  if (onRoof(s) && !s.travel && (spot?.spot === 'den' || (!a && r.sleep))) {
+    const n = roofs(s).dens.reduce<{ cell: Pos; at: Pos } | null>((q, m) => (q && dist(q.at, r.pos) <= dist(m.at, r.pos) ? q : m), null);
+    return n && { seat: denSeat(n.cell), lie: true };
+  }
   if (s.travel || s.stay || onRoof(s)) return !a && !r.sleep && !r.idle && !r.hiding && s.scout ? { seat: null, lie: false } : null;
   const g = grid(s), room = roomIn(s), bed = shelterBed(s) ?? (spot?.verb === 'bed' ? room : null);
   if (bed) return { seat: bedSeat(bed), lie: true };
