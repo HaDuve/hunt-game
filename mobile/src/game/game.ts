@@ -22,7 +22,7 @@ import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, quickPlay, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist, doorFacing, roomDoorCell } from '../../../src/survival/world';
-import { roomBox, type RoomBox } from '../../../src/survival/sight';
+import { SIGHT, roofReach, roomBox, type RoomBox } from '../../../src/survival/sight';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { SCOUT_H, scoutCell } from '../../../src/survival/hackFx';
 import { ROOM_SPOTS } from '../../../src/survival/places';
@@ -554,7 +554,7 @@ export class Game {
     return this.engageZ;
   }
   /** How close the camera sits (log of CLOSE), how dark the street out of sight is, and how much the room you're in is lit alone. */
-  private near = 0; private dark = 0; private roomK = 0; private room: RoomBox | null = null;
+  private near = 0; private dark = 0; private far: number = SIGHT.far; private roomK = 0; private room: RoomBox | null = null;
   private closeAt = 0;
   /** The room you're in: a place with a door, or the home you're staying at. Not on its roof, and not while a trip or a shot plays. */
   private roomNow(): RoomBox | null {
@@ -572,12 +572,15 @@ export class Game {
     const room = this.roomNow(), k = this.camCut() ? 1 : 1 - Math.exp(-dt / CLOSE.ms), to = (a: number, b: number) => { const n = a + (b - a) * k; return Math.abs(b - n) < 0.002 ? b : n; };
     if (room) this.room = room;
     this.near = to(this.near, Math.log(!play ? CLOSE.wide : up ? CLOSE.roof : CLOSE.street));
-    this.dark = to(this.dark, play && !up && !shot && !wide ? 1 : 0);
+    // Up on a roof only what you can't see from there goes dim, and the higher you are the further you see.
+    const h = play && !s.scout ? runnerLevel(s).h : 0;
+    this.dark = to(this.dark, !play || shot ? 0 : h > 0 ? SIGHT.roof : up || wide ? 0 : 1);
+    this.far = to(this.far, h > 0 ? roofReach(h) : SIGHT.far);
     this.roomK = to(this.roomK, room && !wide ? 1 : 0);
     if (!this.roomK) this.room = null;
     // A dumpster has its own dark (decision 173), and so does a trip's map.
     const own = (s.runner.hiding && !s.scout) || s.travel ? 0 : 1;
-    this.view.dark = this.dark * own; this.view.room = this.room; this.view.roomK = this.roomK * own;
+    this.view.dark = this.dark * own; this.view.far = this.far; this.view.room = this.room; this.view.roomK = this.roomK * own;
     const on = this.roomK ? this.shown(now)?.on : null; this.view.pick = on?.kind === 'spot' ? on.ref?.piece ?? null : null;
     this.view.doorPill = this.onDoor(this.shown(now));
   }

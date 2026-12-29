@@ -660,6 +660,7 @@ export const DE: Record<string, string> = {
   "Stay out of lamp light and flashlight beams.": "Meide Laternenlicht und Taschenlampen.",
   "Followed? Walk on calmly, or slip out of sight.": "Folgt dir jemand? Geh ruhig weiter oder verschwinde aus dem Blick.",
   "Hunters climb ladders too, but slower than you.": "Jäger klettern auch, aber langsamer als du.",
+  "The higher the roof, the further you see.": "Je höher das Dach, desto weiter siehst du.",
   "Cables take you to another roof or down to the street.": "Seile bringen dich auf ein anderes Dach oder hinunter zur Straße.",
   "You can only walk on to a roof of the same height.": "Zu Fuß kommst du nur auf ein gleich hohes Dach.",
   "Mattresses up there hide you from drones and the street.": "Auf den Matratzen dort oben sehen dich weder Drohnen noch die Straße.",

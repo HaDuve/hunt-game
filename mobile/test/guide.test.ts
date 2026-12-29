@@ -23,6 +23,7 @@ import { QUICK_DAYS } from '../../src/survival/meta';
 import { ODD } from '../../src/survival/odd';
 import { PARTS } from '../../src/survival/street';
 import { ROOF } from '../../src/survival/roofs';
+import { roofReach } from '../../src/survival/sight';
 import { glyphOf, splitLead } from '../../src/survival/icons';
 import { DE } from '../../src/survival/i18n.de';
 import { setLang } from '../../src/survival/i18n';
@@ -74,6 +75,7 @@ describe('the guide follows the rules', () => {
   });
   it('what it says without a number holds', () => {
     expect(Math.min(...Object.values(LETHAL))).toBe(LETHAL.thirst); // "thirst ends a run fastest"
+    expect(roofReach(3)).toBeGreaterThan(roofReach(1)); // "the higher the roof, the further you see"
     expect(ROOF.hunterClimb).toBeGreaterThan(ROOF.climb); // "hunters climb slower"
     expect(PING.every / 60).toBeGreaterThanOrEqual(3); expect(PING.every / 60).toBeLessThanOrEqual(12); // "every few hours"
     expect(Math.min(PING.perDay, PING.perStar)).toBeGreaterThan(0); // "each day and each star brings them sooner"

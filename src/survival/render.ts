@@ -3,11 +3,12 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { ALARM_PANEL, FITS, type Facing, PLACES, type PieceId, type PlaceKind, turn, turnBox } from './places';
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
-import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt, roomDoorCell } from './world';
+import { Cell, Pos, SCALE, cellOf, centre, doorFacing, openSides, roomAt, roomDoorCell } from './world';
 import { raysOf } from './watchArea';
 import { type Zones, heatOf } from './odd';
 import { guestPos, guestsOf } from './guests';
-import { easeSight, dimBox, roomBox, sightMap, type RoomBox } from './sight';
+import { glassFor } from './glass';
+import { SIGHT, easeSight, dimBox, roomBox, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
 import { BOOTH, FOOT, TERRACE, terraceAt, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance, stranger, rngOf } from './meta';
@@ -21,7 +22,7 @@ import { LADDER_BAR, LADDER_NIGHT_GLOW, RUNG, ladderPieces } from './ladder';
 import { storiesAt } from './heights';
 import { type Backdoor, DOOR, type Film, FILM, backdoorOf, doorOpen, filmFolk, filmMe } from './endfilm';
 import { OUT, type OnLadder } from './climb';
-import { CABLE_HANG, cableAt, climbAt, roofsOf, storeysAt as roofStoreys, seesAcross } from './roofs';
+import { CABLE_HANG, cableAt, climbAt, roofsOf, storeysAt as roofStoreys, overlook, seesAcross } from './roofs';
 import { artOn, drawGlyph, drawLabel, labelWidth, sayParts } from './icons';
 import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './radioLook';
 import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pieceSpot, pointing, runnerPose } from './figure';
@@ -42,7 +43,7 @@ import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
 import { linesOut, washLines } from './washline';
-import { spotWait, shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, VISION, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
+import { spotWait, shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, VISION, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, locked, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
 import { glide, hhmm, roadsShut, streetPing, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -121,6 +122,8 @@ const freshState = () => ({
   fociZ: [] as number[],
   /** How many of the first foci get your own clearance (you, then your waypoints): a wider cut and the soft sink ahead. */
   heroFoci: 1,
+  /** You are up on the roofs: every building stays up. */
+  fociUp: false,
   frameDt: 16,
   /** This frame's ladders (2D, night): their strokes and the outlines of the buildings drawn in front of them. */
   ladderGlow: [] as { pts: number[]; w: number; hulls: { x: number; y: number }[][] }[],
@@ -171,7 +174,7 @@ const PING_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The pill stands on the backdoor and says what its sign would. */ doorPill?: boolean; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
+export type View = { /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; /** How far the light goes (cells): further from a roof. */ far?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The pill stands on the backdoor and says what its sign would. */ doorPill?: boolean; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
   /** The radar view: the screen between these is free, and names and plates stay off (hacking audit, 6). */ wide?: { top: number; bottom: number } | null;
   /** Standing in front of something you can use: which way you keep looking (radians, tiles). */ meYaw?: number;
   /** The setting is on: draw the ground each hunter in sight watches (decision 319). */
@@ -501,18 +504,20 @@ function underRoof(d: District, p: Pos): boolean {
 }
 /** What walls down works from: points buildings must not hide (cell units), how high each stands (storeys) and how
  *  many of the first get your own clearance (you, then your waypoints). */
-export type Foci = { at: Pos[]; z: number[]; hero: number };
+export type Foci = { at: Pos[]; z: number[]; hero: number; /** You are up on the roofs (not on a ladder): nothing sinks or lifts. */ up?: boolean };
 /**
  * Walls down, the target height factor for one building cell (1 = full, 0 = flat), before easing.
  * On the street (decision 137): buildings hiding you, what you tapped or a hunter after you sink; a shop's roof lifts
  * while someone is inside; houses just ahead of you sink softly so the street stays open.
- * Up on a roof (decision 174; QA: the city vanished around you up there): only foci up on the roofs count, and only a
- * building taller than the roof such a focus stands on, and in front of it, sinks. Your own roof, its neighbours, ladders,
- * cables and the street below stay; nothing on the street (waypoints, people, a shop someone is in) lifts or sinks.
+ * Up on a roof (decision 329): everything stays as it is built. A taller building in front of you turns to glass where it
+ * covers you and your roof (glass.ts). On a ladder only a building taller than where you hang, and in front of you, sinks; nothing on the street
+ * (waypoints, people, a shop someone is in) lifts or sinks. The same goes for a hunter on a roof while you are on the street.
+ * A closed place you are not in (`shut`, decision 329) keeps its roof on whatever is in it or behind it: sunk, it would show its inside.
  * The city's two far edges (decision 310): the camera looks from the south, so the north and west rows have the whole
  * city before them and stay up. Only somebody inside a row, on a road out, can have its next house before them.
  */
-export function wallTarget(v: View, d: District, x: number, y: number, shop: boolean, st: number, F: Foci): number {
+export function wallTarget(v: View, d: District, x: number, y: number, shop: boolean, st: number, F: Foci, shut = false): number {
+  if (F.up || shut) return 1;
   const sh = v.tw * 0.2, full = st * sh, up = (F.z[0] ?? 0) > 0, far = x < EDGE || y < EDGE;
   const blocks = (!up && shop && roofLifted(d, x, y, F.at.filter((_, i) => !((F.z[i] ?? 0) > 0)))) || F.at.some((f, i) => {
     if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
@@ -550,8 +555,8 @@ export function wallTarget(v: View, d: District, x: number, y: number, shop: boo
   return soft;
 }
 /** Walls down, as a height factor for one building cell (1 = full, 0 = flat), eased over time. */
-function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, st: number) {
-  const want = wallTarget(v, d, x, y, shop, st, { at: RS.foci, z: RS.fociZ, hero: RS.heroFoci });
+function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, st: number, shut = false) {
+  const want = wallTarget(v, d, x, y, shop, st, { at: RS.foci, z: RS.fociZ, hero: RS.heroFoci, up: RS.fociUp }, shut);
   const k = `${d.kind}:${x}:${y}`;
   const f0 = RS.wallF.get(k) ?? 1;
   const f1 = f0 + (want - f0) * Math.min(1, RS.frameDt / 160);
@@ -1703,7 +1708,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const me = runnerLevel(s);
   RS.frameDt = dtMs;
   const wps = s.travel ? [] : waypoints.map(tileToCell);
-  RS.heroFoci = 1 + wps.length;
+  RS.heroFoci = 1 + wps.length; RS.fociUp = me.h > 0 && !me.climb && !s.travel && !v.over;
   // In a room the street keeps its signs, rings and name tags to itself (indoor audit): only what is in the room is said.
   const indoors = (v.roomK ?? 0) > 0.5 && !!v.room, sameRoom = (p: Pos) => { const q = v.room, c = tileToCell(p); return !!q && c.x >= q.x0 && c.x < q.x1 && c.y >= q.y0 && c.y < q.y1; };
   const inside = roomIn(s), centreOf = (c: Pos) => ({ x: c.x + 0.5, y: c.y + 0.5 });
@@ -1725,6 +1730,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const p = toScreen(v, x + 0.5, y + 0.5);
     return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw * 0.5 && p.y < v.h + v.tw * 3;
   };
+  // A closed place shows nothing of its inside unless you are in it (or have picked its lock).
+  const shutFrom = (x: number, y: number) => { const c = roomCell(g, centre({ x, y })); return !!c && !(inside && inside.x === c.x && inside.y === c.y) && locked(s, c); };
+  // What stays up in front of you turns to glass there: up on a roof a taller building, on the street a closed place. Asleep too, not in a dumpster.
+  const glassMe = tileToCell(me.climb || me.h > 0 ? me.pos : anims.get('runner') ?? me.pos), glass = s.travel || s.stay || v.over || (lid && s.runner.hiding) || inside ? null
+    : glassFor(g.CW, g.CH, glassMe, me.h, (x, y) => (me.h > 0 ? R.h[y * g.CW + x] === me.h : R.st[y * g.CW + x] === 0),
+      (x, y) => { const st = R.st[y * g.CW + x]; return st > me.h + 0.01 && (RS.fociUp || (isShop(d, x, y) && shutFrom(x, y))) ? st : 0; });
   const sprites: Sprite[] = [];
   // With gatecrash.exe running the barriers let you through: they swing open, their lamps turn mint and the signs name the next district again.
   const barred = roadsShut(s) && !v.scene && !v.over, shutTill = barred && shutIn(s) ? hhmm(s.speed!.hunt!.until) : null;
@@ -1735,7 +1746,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       const tm = g.rows[y][x] as Cell;
       if (lid && LID_HIDES.has(tm) && !lid.has({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE })) continue;
       // The geometry is already on the GPU; only the walls-down factors and the gate signs are worked out here.
-      if (tm === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, tm !== '#', storiesAt(d, x, y));
+      if (tm === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, tm !== '#', storiesAt(d, x, y), tm !== '#' && shutFrom(x, y));
       else if (tm === 'G' && !indoors && !v.scene && !v.over) sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y, shutTill) });
     }
   // Roof gear without 3D (decision 174): ladders as two rails up the wall, cables as a sagging line between masts.
@@ -1855,8 +1866,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.beginPath(); ctx.ellipse(end.x, end.y, 8, 4, 0, 0, 7); ctx.stroke();
   }
   // Fog of war: what you can see, as a small texture the 3D renderer smooths over the ground.
-  fog3(s, g, vis);
-  sight3(s, g, vis, dtMs, v.dark ?? 0);
+  const high = me.h > 0 && !air ? me : null;
+  fog3(s, g, vis, !!high);
+  sight3(s, g, vis, dtMs, v.dark ?? 0, high);
   if (!lid && !s.travel && !v.over) gpsGround(ctx, v, s, now, L);
 
   // People.
@@ -2314,7 +2326,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const eyes = eyesAt(s), sightAt = tileToCell(eyes === s.runner.pos ? anims.get('runner') ?? me.pos : eyes);
   RS.R3!.frame(scene3D(d, s.exit.d === d.id ? backdoorOf(s) : undefined), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
-    sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0 } : null,
+    sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, far: v.far ?? SIGHT.far, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0 } : null,
+    glass,
     booth: booth && { x: booth.x, y: booth.y, door: booth.door, held },
     binLid: RS.binOpen,
     walls: RS.wallN, kind: d.kind, smoke, calm: !!v.calm, room: roomLit(s, v.pick), vehicles: vehs3, vans, more, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
@@ -2335,7 +2348,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (!L && r.stun && !s.travel) { const p = lifted(v, tileToCell(me.pos), me.h); stunSparks(ctx, p, v.tw / 64, now); }
   if (lid) lid.draw(ctx, v);
   // Vision: the world beyond what you can see fades into dusk (the close camera's own dark, sight.ts, takes over from it).
-  const dusk = 0.5 * (1 - Math.max(v.dark ?? 0, v.roomK ?? 0));
+  const dusk = 0.5 * (1 - Math.max(Math.min(1, (v.dark ?? 0) / SIGHT.roof), v.roomK ?? 0));
   if (!s.travel && dusk > 0.01) {
     const c = tileToCell(air ?? glide(r)), p = toScreen(v, c.x, c.y);
     const R = (40 / SCALE) * v.tw / Math.SQRT2;
@@ -2498,7 +2511,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
   // Out on the street the district behaves as in a run: the walls in front of the four of you go down, a shop's roof lifts
   // while someone is inside (the hideout as they walk out of it), and anyone under a roof that is still on stays hidden.
   if (f.sink > 0.12) {
-    RS.foci = people.map((p) => ({ x: p.x, y: p.y })); if (st.van) RS.foci.push({ x: st.ox + st.van.x, y: st.oz + st.van.z }); RS.fociZ = []; RS.heroFoci = RS.foci.length;
+    RS.foci = people.map((p) => ({ x: p.x, y: p.y })); if (st.van) RS.foci.push({ x: st.ox + st.van.x, y: st.oz + st.van.z }); RS.fociZ = []; RS.heroFoci = RS.foci.length; RS.fociUp = false;
     for (let k = 0; k < g.CW + g.CH - 1; k++)
       for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
         const y = k - x, tm = g.rows[y][x] as Cell, p = toScreen(v, x + 0.5, y + 0.5);
@@ -2599,27 +2612,28 @@ function atlas3(v: View, all: Fig[]) {
   figs.forEach((f, i) => figure(c, { tw } as View, { x: ((i % cols) + 0.5) * cw, y: (Math.floor(i / cols) + 0.9) * ch }, f.look, f.a, f.seed, place[i].show ? { ...f.o, noHead: true } : f.o));
   return { canvas: RS.atlas, cols, rows, at, heads };
 }
-/** Fog of war as a small texture: two samples per cell each way, smoothed on the GPU. */
-function fog3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }) {
-  const k = `${s.d}|${Math.round(s.runner.pos.x)},${Math.round(s.runner.pos.y)}${s.scout ? `|${Math.round(s.scout.at.x)},${Math.round(s.scout.at.y)}` : ''}`, W = g.CW * 2, H = g.CH * 2;
+/** Fog of war as a small texture: two samples per cell each way, smoothed on the GPU. Up high there is none: `sight3` has the view from there. */
+function fog3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }, high = false) {
+  const k = `${s.d}|${Math.round(s.runner.pos.x)},${Math.round(s.runner.pos.y)}${s.scout ? `|${Math.round(s.scout.at.x)},${Math.round(s.scout.at.y)}` : ''}${high ? '|up' : ''}`, W = g.CW * 2, H = g.CH * 2;
   if (k === RS.fogKey && RS.fogBuf?.length === W * H) return;
   RS.fogKey = k;
   if (RS.fogBuf?.length !== W * H) RS.fogBuf = new Uint8Array(W * H);
   for (let j = 0; j < H; j++)
     for (let i = 0; i < W; i++) {
       const x = i >> 1, y = j >> 1, c = g.rows[y][x];
-      RS.fogBuf[j * W + i] = c === '#' || c === 'f' || vis.has(g.key({ x: Math.floor((x + (i & 1 ? 0.75 : 0.25)) * SCALE), y: Math.floor((y + (j & 1 ? 0.75 : 0.25)) * SCALE) })) ? 255 : 0;
+      RS.fogBuf[j * W + i] = high || c === '#' || c === 'f' || vis.has(g.key({ x: Math.floor((x + (i & 1 ? 0.75 : 0.25)) * SCALE), y: Math.floor((y + (j & 1 ? 0.75 : 0.25)) * SCALE) })) ? 255 : 0;
     }
 }
 /** The light where you can see (sight.ts), followed smoothly as you walk; a new district or a first look starts settled. */
-function sight3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }, dt: number, dark: number) {
-  const n = g.CW * g.CH * 4, k = RS.fogKey, fresh = RS.sightBuf?.length !== n || RS.sightKey.split('|')[0] !== k.split('|')[0] || dark < 0.02;
+function sight3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }, dt: number, dark: number, high: Level | null) {
+  const n = g.CW * g.CH * 4, k = high ? `${RS.fogKey},${Math.round(high.pos.x)},${Math.round(high.pos.y)},${Math.round(high.h * 2)}` : RS.fogKey, fresh = RS.sightBuf?.length !== n || RS.sightKey.split('|')[0] !== k.split('|')[0] || dark < 0.02;
   if (RS.sightWant?.length !== n) RS.sightWant = new Uint8Array(n);
   if (fresh && RS.sightBuf?.length !== n) RS.sightBuf = new Uint8Array(n);
   if (RS.sightKey !== k) {
     RS.sightKey = k;
     const tile = (i: number, j: number) => ({ x: Math.floor(((i + 0.5) / 2) * SCALE), y: Math.floor(((j + 0.5) / 2) * SCALE) });
-    sightMap(g.rows, (i, j) => vis.has(g.key(tile(i, j))), tileToCell(eyesAt(s)), RS.sightWant!, (i, j) => g.blocksSight(tile(i, j)));
+    if (high) RS.sightWant!.set(overlook(roofs(s), high.pos, high.h));
+    else sightMap(g.rows, (i, j) => vis.has(g.key(tile(i, j))), tileToCell(eyesAt(s)), RS.sightWant!, (i, j) => g.blocksSight(tile(i, j)));
     // From the window seat the street has the light and the room behind you goes dim.
     const c = eyesAt(s) === s.runner.pos ? null : roomIn(s), box = c && roomBox(g.rows, c.x, c.y);
     if (box) dimBox(RS.sightWant!, g.CW, box);
