@@ -204,14 +204,15 @@ export function YouGlow({ x, y, tone = T.amber, dim = true }: { x: number; y: nu
     </G>
   );
 }
-/** You on the in-run map: the pin, with "You are here" on a tag in the same colour. `tag` is the tag's centre (`youTagAt`). */
-export function YouHere({ x, y, tag, tone = T.amber }: { x: number; y: number; tag: { x: number; y: number }; tone?: string }) {
+/** You on the in-run map: the pin, with "You are here" on a tag in the same colour. `tag` is the tag's centre (`youTagAt`); null: the pin
+ *  alone, on a map that shows something else first. */
+export function YouHere({ x, y, tag, tone = T.amber }: { x: number; y: number; tag: { x: number; y: number } | null; tone?: string }) {
   const text = youTagText(), w = youTagWidth(text);
   return (
     <G>
       <YouPin x={x} y={y} tone={tone} />
-      <Rect x={tag.x - w / 2} y={tag.y - YOU_TAG_H / 2} width={w} height={YOU_TAG_H} rx={YOU_TAG_H / 2} fill={tone} stroke={K.shadow} strokeWidth={1.6} />
-      <SvgText fontFamily={sans} x={tag.x} y={tag.y + 3.7} fontSize={10.5} fontWeight="800" fill={K.shadow} textAnchor="middle">{text}</SvgText>
+      {tag ? <><Rect x={tag.x - w / 2} y={tag.y - YOU_TAG_H / 2} width={w} height={YOU_TAG_H} rx={YOU_TAG_H / 2} fill={tone} stroke={K.shadow} strokeWidth={1.6} />
+      <SvgText fontFamily={sans} x={tag.x} y={tag.y + 3.7} fontSize={10.5} fontWeight="800" fill={K.shadow} textAnchor="middle">{text}</SvgText></> : null}
     </G>
   );
 }

@@ -15,9 +15,8 @@ import { T } from './theme';
 import { t, localize } from '../../../src/survival/i18n';
 
 /** One icon on the map: its centre in the map's viewBox, its radius there (or a box), its card and a spoken label.
- *  `d`: the district it sits in, so a press can set a waypoint on it. `pad`: a controller ring stop.
- *  `auto`: where the ring starts. */
-export type MapMark = { key: string; x: number; y: number; r?: number; w?: number; h?: number; label: string; card: HintBody; d?: number; pad?: boolean; auto?: boolean };
+ *  `d`: the district it sits in, so a press can set a waypoint on it. `pad`: a controller ring stop. */
+export type MapMark = { key: string; x: number; y: number; r?: number; w?: number; h?: number; label: string; card: HintBody; d?: number; pad?: boolean; };
 
 /** Smallest spot a finger or cursor gets, in screen points, whatever the icon's size. */
 export const MARK_MIN = 18;
@@ -40,7 +39,7 @@ function Mark({ m, rect, W, H, onPick, level }: { m: MapMark; rect: ReturnType<t
   const hint = useHint(m.card);
   const spot = onPick ? markOnPlan(m, W, H) : null;
   const pick = () => { if (!spot || m.d === undefined || !onPick) return false; feel.press('confirm'); onPick(m.d, spot.x, spot.y); return true; };
-  const f = useFocusable({ press: () => { pick(); }, disabled: !m.pad, autoFocus: m.auto, level, tip: m.card, info: !spot });
+  const f = useFocusable({ press: () => { pick(); }, disabled: !m.pad, level, tip: m.card, info: !spot });
   const setRef = (n: unknown) => { hint.ref.current = n; f.ref.current = n; };
   const tone = typeof m.card === 'string' ? T.cyan : m.card.tone ?? T.cyan;
   return (

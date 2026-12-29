@@ -369,7 +369,7 @@ export const cityMapData = (x: Game) => {
     };
 };
 /** What the map's sheet needs besides the drawing: its header, the strip and the crew's row. */
-const MAP_HEAD = 58, STRIP = { row: 44, facts: 18, edge: 32 } as const, MAP_REST = MAP_HEAD + STRIP.row + STRIP.facts + STRIP.edge + 28 + 42;
+const MAP_HEAD = 58, STRIP = { row: 44, facts: 18, edge: 32, says: 22 } as const, MAP_REST = MAP_HEAD + STRIP.row + STRIP.facts + STRIP.edge + 28 + 42;
 /** The widest the drawing gets on a big screen. */
 const MAP_W = 720;
 /** What goes with the ride's picture: the header, the stops and the pill. */
@@ -418,7 +418,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%">
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
             {m.shut ? <ShutArt W={W} H={H} /> : null}
-            {tr ? null : <YouGlow {...you} />}
+            {tr || news.length ? null : <YouGlow {...you} />}
             {m.nodes.map((c) => {
               const p = P(c.id), here = !tr && c.id === m.d;
               return (
@@ -459,7 +459,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
             })}
             {/* A note made this area smaller: how large it was stays as a faint outline. */}
             {news.map((n) => (n.was ? <Circle key={n.key} cx={n.was.x} cy={n.was.y} r={n.was.r} fill={n.col} fillOpacity={0.08} stroke={n.col} strokeOpacity={0.9} strokeWidth={1.4} strokeDasharray="2 4" /> : null))}
-            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : <YouHere {...you} tag={youTagAt(you, youTagWidth(youTagText()), W, H, [...marks.filter((k) => k.key !== 'you'), ...news.map((n) => ({ x: n.note.x, y: n.note.y, w: NOTE.w, h: NOTE.h })), ...CITY.map((c) => { const o = P(c.id), b = plateAt(c.id, W, H); return { x: o.x + b.x, y: o.y + b.y, w: b.w, h: b.h }; })])} />}
+            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : <YouHere {...you} tag={news.length ? null : youTagAt(you, youTagWidth(youTagText()), W, H, [...marks.filter((k) => k.key !== 'you'), ...CITY.map((c) => { const o = P(c.id), b = plateAt(c.id, W, H); return { x: o.x + b.x, y: o.y + b.y, w: b.w, h: b.h }; })])} />}
           </Svg>
           {/* The lead you just read takes the eye instead of you. */}
           {tr ? null : news.length ? news.map((n) => <NewsMark key={n.key} n={n} W={W} H={H} />) : <YouPulse {...you} W={W} H={H} />}
@@ -473,9 +473,9 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
         {/* As tall as the pill with all its lines and one of them wrapped, so nothing moves when you press it. */}
         {m.caught ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.caught} /></View>
           : m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
-          : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? news[0]?.d ?? m.pin?.d ?? m.d} news={news} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} />}
+          : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? news[0]?.d ?? m.pin?.d ?? m.d} news={news} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} onGo={() => { if (g.mapSettling()) return; const n = m.signals.find((x) => x.news && x.d === news[0].d) ?? m.door!.area!; g.setPin(news[0].d, n.x, n.y); g.closeMap(); }} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
-        {m.crew.length ? (
+        {m.crew.length && !news.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ alignItems: 'center', gap: u(6), paddingHorizontal: u(14), paddingBottom: u(14) }}>
             <Text style={font('sm', '700', { color: T.muted, marginRight: u(2) })}>{t('Crew')}</Text>
             {m.crew.map((x) => (
@@ -496,9 +496,10 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
 const crewTone = (c: string) => (hueGap(c, T.amber) < 60 ? DP.wood : c);
 /** One district in two rows of fixed height: its name and what you know is there now, with the waypoint's button beside them,
  *  then what makes it worth going. With no lead at all it says how to get one. */
-function PlaceStrip({ m, d, news, spot, pointed, onSet }: { m: CityMapData; d: number; news: News[]; spot: { d: number } | null; pointed: boolean; onSet: () => void }) {
+function PlaceStrip({ m, d, news, spot, pointed, onSet, onGo }: { m: CityMapData; d: number; news: News[]; spot: { d: number } | null; pointed: boolean; onSet: () => void; /** Sets the waypoint on the new lead. */ onGo: () => void }) {
   const g = useGameObj(), n = m.nodes[d], c = CITY[d], tone = readable(c.color);
   const lost = !pointed && !m.tr && !m.door && !m.nodes.some((x) => x.sig);
+  // A new lead says one thing: where to look, and the button that takes you there. All else waits for the plain map.
   const here = news.filter((x) => x.d === d), says = here.length ? newsLine(here) : null;
   const facts: [string, string, string][] = [];
   if (m.shut) facts.push(['🚧', t('Shut till {0}', m.shut), T.dangerSoft]);
@@ -514,62 +515,65 @@ function PlaceStrip({ m, d, news, spot, pointed, onSet }: { m: CityMapData; d: n
           <Text numberOfLines={1} style={word('lg', '800', { color: tone, flexShrink: 1 })}>{c.name}</Text>
         </View>
         {spot ? <Btn tier="primary" sound="none" onPress={onSet}>{t('Set waypoint')}</Btn>
+          : says ? <Btn icon="pin" sound="none" autoFocus onPress={onGo}>{t('Set waypoint')}</Btn>
           : m.pin && !m.tr ? <Btn icon="close" onPress={() => g.clearPin()} sound="back" accessibilityLabel={t('Clear the waypoint')}>{t('Clear')}</Btn> : null}
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), height: u(STRIP.facts), overflow: 'hidden' }}>
+      {says ? <Text numberOfLines={2} style={font('base', '700', { color: T.ink, minHeight: u(STRIP.says) })}>{says}</Text> : <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), height: u(news.length ? STRIP.says : STRIP.facts), overflow: 'hidden' }}>
         {facts.map(([icon, text, col], i) => (
           <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), flexShrink: i === facts.length - 1 ? 1 : 0 }}><Icon e={icon} size="sm" color={col} /><Text numberOfLines={1} style={font('sm', '700', { color: col, flexShrink: 1 })}>{text}</Text></View>
         ))}
       </View>
-      {m.quick && !says ? null : <Text numberOfLines={2} style={font('sm', lost || says ? '700' : '600', { color: lost || says ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{says ?? (lost ? t('No lead yet. Chat with locals or read a notice board.') : c.edge)}</Text>}
+      {m.quick || news.length ? null : <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No lead yet. Chat with locals or read a notice board.') : c.edge}</Text>}
+      </>}
     </View>
   );
 }
 // ---------- what a note just said (decision 328) ----------
-/** The paper note over a new mark, in map units. */
-const NOTE = { w: 26, h: 30, gap: 15 } as const;
+/** The paper note in the middle of a new circle, in map units: as large as `h`, smaller in a small circle so its edge still shows. */
+const NOTE = { h: 30, least: 17, fill: 1.2 } as const;
 type Ring = { x: number; y: number; r: number };
-type News = Ring & { key: string; d: number; door: boolean; e: 'shard' | 'door'; col: string; /** The area before the note, if it only got smaller. */ was: Ring | null; /** The paper's centre: over the mark, or under it at the map's upper edge. */ note: Pos };
+type News = Ring & { key: string; d: number; door: boolean; e: 'shard' | 'door'; col: string; /** The area before the note, if it only got smaller. */ was: Ring | null };
 /** The areas on the open map that come from the note you just read. */
 export function newsMarks(m: CityMapData, W: number, H: number): News[] {
   const all = [...m.signals.map((x) => ({ ...x, door: false })), ...(m.door?.area ? [{ ...m.door.area, d: m.door.d, door: true }] : [])];
   return all.flatMap((x, i) => {
     if (!x.news) return [];
     const p = mapCentre(x.d, W, H), b = planBox(x.d, W, H), ring = (q: Ring): Ring => ({ x: p.x + (q.x - 0.5) * b.w, y: p.y + (q.y - 0.5) * b.h, r: Math.max(3, q.r * b.w) });
-    const at = ring(x), up = at.y - NOTE.gap - NOTE.h > 0 ? -1 : 1;
-    return [{ ...at, key: `nw${i}`, d: x.d, door: x.door, e: x.door ? 'door' as const : 'shard' as const, col: x.door ? T.mint : T.cyan, was: x.news === 'new' ? null : ring(x.news), note: { x: at.x, y: at.y + up * (NOTE.gap + NOTE.h / 2) } }];
+    return [{ ...ring(x), key: `nw${i}`, d: x.d, door: x.door, e: x.door ? 'door' as const : 'shard' as const, col: x.door ? T.mint : T.cyan, was: x.news === 'new' ? null : ring(x.news) }];
   });
 }
 /** What the note says, in one line under the map. */
 function newsLine(news: News[]) {
   const n = news[0];
-  if (news.length > 1) return t('The note narrows it down: look inside the smaller circles.');
-  if (n.was) return n.door ? t('The note narrows it down: the backdoor is inside the smaller circle.') : t('The note narrows it down: the shard is inside the smaller circle.');
-  return n.door ? t('The note points to the backdoor: it is somewhere inside this circle.') : t('The note points to a shard: it is somewhere inside this circle.');
+  if (news.length > 1) return t('Look in the smaller circles.');
+  if (n.was) return n.door ? t('The backdoor is in the smaller circle.') : t('The shard is in the smaller circle.');
+  return n.door ? t('The backdoor is in this circle.') : t('A shard is hidden in this circle.');
 }
+const AreaRing = ({ x, y, r: R, col }: Ring & { col: string }) => <Circle cx={x} cy={y} r={R} fill={col} fillOpacity={0.2} stroke={col} strokeWidth={1.8} strokeDasharray="3 2.5" />;
 /** A search area: its circle to scale, and what is hidden in it. */
 function AreaArt({ x, y, r: R, e, col }: Ring & { e: string; col: string }) {
   return (
     <G>
-      <Circle cx={x} cy={y} r={R} fill={col} fillOpacity={0.2} stroke={col} strokeWidth={1.8} strokeDasharray="3 2.5" />
+      <AreaRing x={x} y={y} r={R} col={col} />
       <Circle cx={x} cy={y} r={8} fill={col} stroke={T.void} strokeWidth={1.6} />
       <IconG e={e} x={x} y={y} size={10} color={T.void} weight={2.2} />
     </G>
   );
 }
 /** The mark a note put on the map: its circle closes in (from the size it had, or from wide), rings spread from it, and the
- *  note itself lands on it. Placed in % of the map's box, like YouPulse. */
+ *  note itself lands in its middle, in place of the usual icon. Placed in % of the map's box, like YouPulse. */
 function NewsMark({ n, W, H }: { n: News; W: number; H: number }) {
-  const still = useReducedMotion(), half = Math.max(n.r, 8) + 2, wide = n.was ? Math.min(3, n.was.r / n.r) : 2.4;
+  const still = useReducedMotion(), half = n.r + 2, h = Math.max(NOTE.least, Math.min(NOTE.h, n.r * NOTE.fill)), wide = n.was ? Math.min(3, n.was.r / n.r) : 2.4;
   const box = (x: number, y: number, w: number, h: number) => ({ position: 'absolute', left: `${((x - w / 2) / W) * 100}%`, top: `${((y - h / 2) / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%` }) as const;
   return (
     <>
       {/* Not round a smaller circle: they would hide the outline of the old one. */}
       {still || n.was ? null : [0, 1000].map((d) => <Animated.View key={d} pointerEvents="none" style={[box(n.x, n.y, YOU_GLOW * 2, YOU_GLOW * 2), { borderRadius: 999, borderWidth: u(3), borderColor: n.col }, youRing(900 + d)]} />)}
       <Animated.View pointerEvents="none" style={[box(n.x, n.y, half * 2, half * 2), closeIn(wide)]}>
-        <Svg viewBox={`${-half} ${-half} ${half * 2} ${half * 2}`} width="100%" height="100%"><AreaArt x={0} y={0} r={n.r} e={n.e} col={n.col} /></Svg>
+        <Svg viewBox={`${-half} ${-half} ${half * 2} ${half * 2}`} width="100%" height="100%"><AreaRing x={0} y={0} r={n.r} col={n.col} /></Svg>
       </Animated.View>
-      <Animated.View pointerEvents="none" style={[box(n.note.x, n.note.y, NOTE.w, NOTE.h), pinDown]}>
+      <Animated.View pointerEvents="none" style={[box(n.x, n.y, h * 26 / 30, h), pinDown]}>
         <Svg viewBox="-13 -15 26 30" width="100%" height="100%">
           <G transform="rotate(-5)">
             <Rect x={-10} y={-11.5} width={20} height={24} rx={1.5} fill={DP.cream} stroke={T.void} strokeWidth={1.4} />
@@ -610,10 +614,10 @@ export function cityMarks(m: CityMapData, W: number, H: number): MapMark[] {
   if (m.shut) for (const [a, b] of ROADS) { const q = roadMid(a, b, W, H); if (q) out.push({ key: `sh${a}-${b}`, x: q.x, y: q.y, r: 9, label: t('Road shut, {0} to {1}', CITY[a].name, CITY[b].name), card: MARK_CARD.shut(CITY[a].name, CITY[b].name, m.shut), pad: true }); }
   for (const c of m.nodes) {
     const p = mapCentre(c.id, W, H), sz = planBox(c.id, W, H);
-    m.signals.filter((x) => x.d === c.id).forEach((x, i) => { const q = at(c.id, x.x, x.y); out.push({ key: `sg${c.id}-${i}`, ...q, r: Math.max(3, x.r * sz.w), label: t('Shard signal in {0}', c.name), card: MARK_CARD.signal(c.name), d: c.id, pad: true, auto: !!x.news }); });
+    m.signals.filter((x) => x.d === c.id).forEach((x, i) => { const q = at(c.id, x.x, x.y); out.push({ key: `sg${c.id}-${i}`, ...q, r: Math.max(3, x.r * sz.w), label: t('Shard signal in {0}', c.name), card: MARK_CARD.signal(c.name), d: c.id, pad: true }); });
     if (c.exit) { const q = exitOnPlan(c.id, c.exit, W, H); out.push({ key: `ex${c.id}`, x: p.x + q.x, y: p.y + q.y, r: 12, label: t('Backdoor in {0}', c.name), card: MARK_CARD.exit(c.name, m.door!.when, m.door!.key), d: c.id, pad: true }); }
     const area = m.door?.d === c.id ? m.door.area : null;
-    if (area) out.push({ key: `da${c.id}`, ...at(c.id, area.x, area.y), r: Math.max(3, area.r * sz.w), label: t('Backdoor area in {0}', c.name), card: MARK_CARD.area(c.name, m.door!.when), d: c.id, pad: true, auto: !!area.news });
+    if (area) out.push({ key: `da${c.id}`, ...at(c.id, area.x, area.y), r: Math.max(3, area.r * sz.w), label: t('Backdoor area in {0}', c.name), card: MARK_CARD.area(c.name, m.door!.when), d: c.id, pad: true });
   }
   if (m.goal) { const q = at(m.goal.d, m.goal.x, m.goal.y); out.push({ key: 'goal', ...q, r: 13, label: t('GPS goal'), card: MARK_CARD.goal(m.goal.icon), d: m.goal.d, pad: true }); }
   else if (m.pin) { const q = at(m.pin.d, m.pin.x, m.pin.y); out.push({ key: 'pin', ...q, r: 12, label: t('Waypoint in {0}', CITY[m.pin.d].name), card: MARK_CARD.pin(CITY[m.pin.d].name), d: m.pin.d, pad: true }); }

@@ -164,12 +164,14 @@ describe('the map opens on what a note said (decision 328)', () => {
     const { CityMap, cityMapData, cityMarks, newsMarks } = await import('../src/ui/Overlays');
     run(); const c = read(); settle();
     expect(g.mapOpen).toBe(true); expect(g.paused()).toBe(true);
-    const m = cityMapData(g)!, [n] = newsMarks(m, W, H), mark = cityMarks(m, W, H).find((x) => x.auto)!;
+    const m = cityMapData(g)!, [n] = newsMarks(m, W, H), mark = cityMarks(m, W, H).find((x) => x.key.startsWith('sg'))!;
     expect(n).toMatchObject({ d: c.d, door: false, was: null });
-    // The controller's ring starts on it, and it sits on the same spot.
+    // The paper lies in the middle of the circle, where the shard's icon is on the plain map.
     expect(mark.key).toBe(`sg${c.d}-0`); expect(mark.x).toBeCloseTo(n.x, 5); expect(mark.y).toBeCloseTo(n.y, 5);
     const html = render(h(CityMap, { maxWidth: 370, maxHeight: 820 }));
-    expect(html).toContain('New lead'); expect(html).toContain('The note points to a shard'); expect(html).toContain(CITY[c.d].name);
+    expect(html).toContain('New lead'); expect(html).toContain('A shard is hidden in this circle.'); expect(html).toContain(CITY[c.d].name);
+    // Nothing else on it asks for attention: no tag on you, no crew, one button.
+    expect(html).not.toContain('YOU ARE HERE'); expect(html).not.toContain(g.s.rivals![0].name); expect(html.split('Set waypoint').length).toBeGreaterThan(1);
     // A press meant for the street sets no waypoint.
     expect(g.mapSettling()).toBe(true); clk.advance(600, g); expect(g.mapSettling()).toBe(false);
     // Only once: opened again it is the city map, with the shard as a mark like any other.
