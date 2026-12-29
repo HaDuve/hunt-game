@@ -16,7 +16,7 @@ import { NOIR } from './neon';
 import { type PlaceKind, stateAt } from './places';
 import { ROOM_GLOW, signLevel } from './dollhouse/glow';
 import { LADDER, LADDER_BAR, LADDER_NIGHT_GLOW, ladderPieces } from './ladder';
-import { cableAt, type Roofs } from './roofs';
+import { DEN, cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
 import { BOOTH } from './props';
 import { COVER, GLASS, GLASS_GLSL, type Glass } from './glass';
@@ -99,7 +99,7 @@ export type Scene3D = {
   /** Dollhouse look only: what its builder needs on top (dollhouse/town.ts). */
   town?: Town;
   /** Roof gear (decision 174): what the roofs.ts rules use, drawn as they are. */
-  gear?: Pick<Roofs, 'ladders' | 'cables'> & { /** Can anyone ever stand on this cell's roof? */ walk?: (x: number, y: number) => boolean; /** The house wall the backdoor is in: nothing else is built there. */ bare?: { x: number; y: number; face: 'S' | 'E' }; /** The house walls with a washing line (washline.ts). */ lines?: readonly { x: number; y: number; face: 'S' | 'E' }[] };
+  gear?: Pick<Roofs, 'ladders' | 'cables' | 'dens'> & { /** Can anyone ever stand on this cell's roof? */ walk?: (x: number, y: number) => boolean; /** The house wall the backdoor is in: nothing else is built there. */ bare?: { x: number; y: number; face: 'S' | 'E' }; /** The house walls with a washing line (washline.ts). */ lines?: readonly { x: number; y: number; face: 'S' | 'E' }[] };
 };
 /** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
 export type Figs = { canvas: Surface2D; cols: number; rows: number; /** The sheet holds nothing to show: `at` only places the shadows (dollhouse look). */ hidden?: boolean; at: { x: number; y: number; /** Storeys up (roofs, decision 174). */ z?: number }[]; fresh?: boolean;
@@ -785,6 +785,14 @@ export class Renderer3D {
         at(a, b2, y0, y1, d - 0.008, d, rail ? col(PAL.plumLight) : fill, rail ? o : { ...o, ...lit });
       };
       for (const [a, b2, y0, y1] of ladderPieces(h)) piece(u + a, u + b2, y0, y1);
+    }
+    // Dens: a tin roof on posts over a mattress (the dollhouse builds its own, town.ts).
+    if (!doll) for (const n of gear.dens) {
+      const { x, y } = n.cell, h = st(x, y) * SH, o = roofOf(n.cell), tin = col('#7d8a94'), [bx0, by0, bx1, by1] = DEN.bed;
+      g.box(x + DEN.x0, h, y + DEN.y0, x + DEN.hut, h + 0.3, y + DEN.y1, col('#c9bfae'), col('#c9bfae'), o);
+      g.box(x + bx0, h, y + by0, x + bx1, h + DEN.h, y + by1, col('#d98c3f'), col('#6b4a34'), o);
+      g.box(x + DEN.x0, h + 0.3, y + DEN.y0, x + DEN.x1, h + 0.33, y + DEN.y1, tin, tin, o);
+      g.box(x + DEN.x1 - 0.03, h, y + DEN.y1 - 0.03, x + DEN.x1, h + 0.3, y + DEN.y1, mast, mast, o);
     }
     for (const c of gear.cables) {
       const a = cableAt(c, 0), b = cableAt(c, 1);

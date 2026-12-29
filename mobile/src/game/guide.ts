@@ -177,7 +177,9 @@ export function guide(): Guide {
         facts: [
           t('The higher the roof, the further you see.'),
           t('Hunters climb ladders too, but slower than you.'),
+          t('You can only walk on to a roof of the same height.'),
           t('Cables take you to another roof or down to the street.'),
+          t('Mattresses up there hide you from drones and the street.'),
           t('Stay too long and a drone comes.'),
         ],
       },

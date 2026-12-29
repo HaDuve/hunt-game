@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Game } from '../src/game/game';
 import type { Store } from '../src/game/profile';
 import { pack, readRun, unpack, writeRun } from '../../src/survival/runSave';
-import { type SimState, START, tick } from '../../src/survival/sim';
+import { islandAt } from '../../src/survival/roofs';
+import { type SimState, START, grid, onRoof, roofs, tick } from '../../src/survival/sim';
 import { snapshots } from '../../src/survival/bot';
 import { setAudioPlatform } from '../../src/survival/audio';
 
@@ -39,6 +40,32 @@ describe('a run as text', () => {
       // Compared as values: a field that was undefined when saved comes back later in its object, which changes only the text.
       const play = (x: SimState) => { for (let i = 0; i < 1600 && !x.result; i++) tick(x, 0.25); return unpack(pack(x)); };
       expect(play(back)).toEqual(play(s));
+    }
+  });
+  it('on a roof an update took the ladder from you wake up in the street, and never inside a den (decision 330)', () => {
+    const s = running().s, R = roofs(s), n = R.dens[0], lost = R.grid.FLOOR.find((p) => !R.down[islandAt(R, p)])!;
+    const at = (pos: { x: number; y: number }) => { s.runner.pos = { ...pos }; s.runner.z = 1; return readRun(writeRun({ s, extra }))!.s; };
+    const down = at(lost);
+    expect(onRoof(down)).toBe(false); expect(grid(down).walkable(down.runner.pos)).toBe(true);
+    const out = at({ x: n.cell.x * 8 + 2, y: n.cell.y * 8 + 1 });
+    expect(onRoof(out)).toBe(true); expect(R.grid.walkable(out.runner.pos)).toBe(true); expect(islandAt(R, out.runner.pos)).toBe(n.island);
+    expect(at(n.at).runner.pos).toEqual(n.at);
+  });
+  it('lets go of a ladder or cable an update moved, so it never sets you down on a roof with no way off (decision 330)', () => {
+    const s = running().s, R = roofs(s), lost = R.grid.FLOOR.find((p) => !R.down[islandAt(R, p)])!, l = R.ladders[0], c = R.cables[0];
+    const go = (z: 0 | 1, pos: { x: number; y: number }, verb: 'climb' | 'ride', dest: number, land: { x: number; y: number }, queued = false) => {
+      s.runner.pos = { ...pos }; s.runner.z = z; s.runner.path = [];
+      const action = { kind: 'spot' as const, spot: verb === 'climb' ? 'ladder' as const : 'cable' as const, verb, dest, at: { ...pos }, land: { ...land } };
+      s.runner.queue = queued ? [action] : []; s.runner.current = queued ? null : { action, left: 2, of: 4 };
+      const back = readRun(writeRun({ s, extra }))!.s;
+      for (let i = 0; i < 200; i++) tick(back, 0.25);
+      return back;
+    };
+    for (const queued of [false, true]) {
+      expect(onRoof(go(0, l.foot, 'climb', l.id, lost, queued))).toBe(false);
+      expect(islandAt(R, go(1, c.from, 'ride', c.id, lost, queued).runner.pos)).toBe(c.island);
+      // One that still hangs there goes on.
+      expect(onRoof(go(0, l.foot, 'climb', l.id, l.top, queued))).toBe(true);
     }
   });
   it('refuses a broken save, one of another format and one on other streets', () => {

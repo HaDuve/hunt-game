@@ -1732,8 +1732,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   };
   // A closed place shows nothing of its inside unless you are in it (or have picked its lock).
   const shutFrom = (x: number, y: number) => { const c = roomCell(g, centre({ x, y })); return !!c && !(inside && inside.x === c.x && inside.y === c.y) && locked(s, c); };
-  // What stays up in front of you turns to glass there: up on a roof a taller building, on the street a closed place.
-  const glassMe = tileToCell(me.climb || me.h > 0 ? me.pos : anims.get('runner') ?? me.pos), glass = s.travel || s.stay || v.over || lid || inside ? null
+  // What stays up in front of you turns to glass there: up on a roof a taller building, on the street a closed place. Asleep too, not in a dumpster.
+  const glassMe = tileToCell(me.climb || me.h > 0 ? me.pos : anims.get('runner') ?? me.pos), glass = s.travel || s.stay || v.over || (lid && s.runner.hiding) || inside ? null
     : glassFor(g.CW, g.CH, glassMe, me.h, (x, y) => (me.h > 0 ? R.h[y * g.CW + x] === me.h : R.st[y * g.CW + x] === 0),
       (x, y) => { const st = R.st[y * g.CW + x]; return st > me.h + 0.01 && (RS.fociUp || (isShop(d, x, y) && shutFrom(x, y))) ? st : 0; });
   const sprites: Sprite[] = [];
@@ -2786,7 +2786,7 @@ function scene3D(d: District, door?: Backdoor): Scene3D {
     }
   RS.REC = null;
   const rf = roofsOf(d);
-  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, lines: washLines(d), walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: door && !door.shed ? { x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' : 'S' } : undefined } });
+  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, dens: rf.dens, lines: washLines(d), walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: door && !door.shed ? { x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' : 'S' } : undefined } });
 }
 /**
  * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the

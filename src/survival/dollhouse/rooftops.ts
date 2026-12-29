@@ -4,6 +4,7 @@ import { blend } from '../neon';
 import { PAL } from './look';
 import type { Clay, Paint, V3 } from './clay';
 import type { Quarter } from './districts';
+import { DEN } from '../roofs';
 
 export type Top = 'gable' | 'hip' | 'mansard' | 'saw' | 'vault' | 'glass' | 'step' | 'hut';
 /** All in a cell's own frame, y 0 on the roof, 0.34 at most: no shape reaches past the roof's far corner on screen, so none hides more street. */
@@ -59,6 +60,24 @@ function hut(k: Clay, u: number, w: number, wall: string, tile: string, trim: st
     k.box(0.1, 0, 0.41, 0.28, 0.21, 0.432, { c: [PAL.teal, PAL.clay, PAL.amber][seed % 3], r: 0.01 }); k.ball(0.25, 0.1, 0.436, 0.01, 0.01, 0.01, { c: PAL.cream }, 5, 4); k.box(0.33, 0.12, 0.41, 0.42, 0.2, 0.428, { c: trim, r: 0.006 });
     k.ball(0.19, 0.25, 0.44, 0.016, 0.016, 0.016, { c: '#ffe3ae', glow: PAL.bulb }, 6, 4);
   });
+}
+/** A den (roofs.ts): the hut of a stairwell whose tin roof runs on over a mattress somebody left there. */
+export function den(k: Clay, wall: string, tile: string, trim: string, seed: number) {
+  const { x0, y0, x1, y1, hut: u, bed: [a, w0, b, w1], h } = DEN, wood: Paint = { c: PAL.wood, r: 0.006, foot: 0.8 }, cloth = [PAL.clay, PAL.teal, '#e3a23a'][seed % 3], side = blend(wall, PAL.cream, 0.14);
+  const roof = (x: number) => 0.385 - 0.1 * x;
+  k.slab([[u, 0], [u, roof(u)], [x0, roof(x0)], [x0, 0]], y0, y1 - 0.02, { c: side, r: 0.008, foot: 0.85 });
+  k.box(x0 + 0.05, 0, y1 - 0.022, x0 + 0.21, 0.24, y1 - 0.002, { c: [PAL.teal, PAL.clay, PAL.amber][(seed + 1) % 3], r: 0.01 }); k.ball(x0 + 0.18, 0.12, y1 + 0.002, 0.01, 0.01, 0.01, { c: PAL.cream }, 5, 4);
+  // Boards at the back keep the wind out, two posts hold the tin.
+  for (let i = 0; i < 4; i++) k.box(u, 0.015 + i * 0.07, y0, x1 - 0.01, 0.075 + i * 0.07, y0 + 0.016, { ...wood, c: i % 2 ? PAL.wood : PAL.woodLight });
+  for (const w of [y0 + 0.02, y1 - 0.015]) k.tube([[x1 - 0.02, 0, w], [x1 - 0.02, roof(x1), w]], 0.011, { c: PAL.woodDark, foot: 0.8 }, 5);
+  k.slab([[x1 + 0.04, roof(x1 + 0.04)], [x1 + 0.04, roof(x1 + 0.04) + 0.024], [x0 - 0.03, roof(x0 - 0.03) + 0.024], [x0 - 0.03, roof(x0 - 0.03)]], y0 - 0.03, y1 + 0.03, { c: tile, r: 0.006, hi: 0.35, under: true });
+  for (let i = 0; i <= 8; i++) { const x = x0 + ((x1 - x0) * i) / 8; k.tube([[x, roof(x) + 0.028, y0 - 0.025], [x, roof(x) + 0.028, y1 + 0.025]], 0.007, { c: blend(tile, PAL.cream, 0.25) }, 4); }
+  // The bed: a pallet, a mattress, a pillow by the hut and a blanket pushed down to the foot.
+  k.box(a, 0, w0, b, 0.022, w1, wood); k.box(a + 0.008, 0.02, w0 + 0.008, b - 0.008, h, w1 - 0.008, { c: PAL.cream, r: 0.014, hi: 0.3 }); k.box(a + 0.015, h - 0.004, w0 + 0.03, a + 0.1, h + 0.024, w1 - 0.03, { c: '#f4e3c8', r: 0.014, hi: 0.35 });
+  k.box(b - 0.16, h - 0.028, w0, b + 0.002, h + 0.01, w1 + 0.003, { c: cloth, r: 0.01, hi: 0.3 }); for (const x of [b - 0.12, b - 0.05]) k.box(x, h - 0.029, w0 - 0.001, x + 0.022, h + 0.012, w1 + 0.005, { c: PAL.cream, r: 0.004 });
+  // A lamp under the tin, so you find it at night.
+  k.tube([[u + 0.03, roof(u), y1 - 0.02], [u + 0.03, roof(u) - 0.045, y1 - 0.02]], 0.004, { c: PAL.plum }, 3); k.ball(u + 0.03, roof(u) - 0.06, y1 - 0.02, 0.02, 0.024, 0.02, { c: '#ffe3ae', glow: PAL.bulb, power: 1.4, foot: 1 }, 7, 5);
+  k.box(x0 - 0.004, roof(x0) - 0.05, y1 - 0.004, u + 0.01, roof(x0) - 0.035, y1 + 0.002, { c: trim, r: 0.004 });
 }
 /** One slim tall thing on a far roof corner, where it stands in nobody's way: a striped stack, a tank on legs, or a lattice mast. */
 export function spike(k: Clay, kind: number, tile: string, accent: string) {

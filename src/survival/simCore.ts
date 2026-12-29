@@ -53,6 +53,8 @@ export const huntersHere = (s: SimState) => s.hunters.filter((h) => h.district =
 export const roofs = (s: SimState): Roofs => roofsOf(district(s));
 /** Up on a roof. */
 export const onRoof = (s: SimState) => (s.runner.z ?? 0) === 1;
+/** Asleep in a den (decision 330): under a little roof of its own, so neither the street nor a drone finds you, only who comes up. */
+export const inDen = (s: SimState) => onRoof(s) && !!s.runner.sleep;
 /** The grid you walk on now: the roofs while you're up there. */
 export const rgrid = (s: SimState): Grid => (onRoof(s) ? roofs(s).grid : grid(s));
 export const hz = (h: Hunter): 0 | 1 => h.z ?? 0;
@@ -67,6 +69,7 @@ export const roadsShut = (s: SimState) => !!s.speed?.hunt;
 export function eyesOn(s: SimState, p: Pos, pz: 0 | 1 = 0, range = Infinity, at: Pos = s.runner.pos): boolean {
   const r = s.runner, rz = r.z ?? 0;
   if (!pz && !rz) return dist(p, at) <= range && grid(s).lineOfSight(p, at) && !vehicleHides(s.traffic ?? undefined, p, at);
+  if (!pz && inDen(s)) return false;
   return seesAcross(roofs(s), grid(s), p, pz, at, rz, pz ? range * ROOF.overlook : range);
 }
 /** Random walkable tile inside a cell, near its middle. */

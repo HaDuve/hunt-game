@@ -29,7 +29,7 @@ import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } fr
 import { type Buffs, type Joker, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers, hackPool, SPEED_JOKERS } from './jokers';
 import { t, N_, localize, lower, num } from './i18n';
 import { oddBefore, sawYou } from './casefile';
-import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, bossOf, eyesOn, goTo, grid, hhmm, hour, huntersHere, hz, inCell, inChase, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
+import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, bossOf, eyesOn, goTo, grid, hhmm, hour, huntersHere, hz, inCell, inChase, inDen, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
 import { type PingMark, joinTrail, waitAhead } from './trail';
 import { COMB, COMB_LEAD, type Comb, type Stop, closePings, combStops, nextStop, stopCost } from './comb';
 import { ASSIST, type Open, lineAhead, wayRound } from './steer';
@@ -271,7 +271,7 @@ export type SpotKind = 'fountain' | 'bin' | 'bench' | 'park' | 'clue' | 'exit' |
   /** A car parked at the curb (traffic.ts): the action names it by `veh`. */
   | 'traffic'
   /** Roofs (decision 174). */
-  | 'ladder' | 'cable'
+  | 'ladder' | 'cable' | 'den'
   /** Laundry bags left at a drop-off (laundry.ts). */
   | 'bags'
   /** Washing lines in the yards (washline.ts). */
@@ -291,7 +291,7 @@ export type SpotVerb = 'drink' | 'search' | 'sleep' | 'pickup' | 'leave' | 'go' 
   | 'alarm'
   /** Street test (street.ts): act the part of your outfit. */
   | 'act';
-/** What you can do up on a roof (decision 174); everything else waits until you climb down. */
+/** What you can do up on a roof (decision 174), besides sleeping in a den; everything else waits until you climb down. */
 export const ROOF_VERBS = new Set<SpotVerb>(['descend', 'ride']);
 /** Moves between levels: you travel from the action's spot to its landing while it runs. */
 export const MOVE_VERBS = new Set<SpotVerb>(['climb', 'descend', 'ride']);
@@ -1267,7 +1267,8 @@ export function queue(s: SimState, a: Action) {
   // Already playing it right here: a second press changes nothing (it must not cost you a check).
   if (s.street && a.kind === 'spot' && a.verb === 'act' && !r.queue.length && r.idle?.act === a.act && eq(cellOf(a.at), cellOf(r.pos))) return;
   // Taps go to the level you're on (owner, decision 174): ladders are the way between.
-  if (onRoof(s) ? a.kind === 'npc' || a.kind === 'lift' || (a.kind === 'spot' && !ROOF_VERBS.has(a.verb)) : a.kind === 'spot' && ROOF_VERBS.has(a.verb)) return;
+  const upThere = a.kind === 'spot' && (a.spot === 'den' || ROOF_VERBS.has(a.verb));
+  if (onRoof(s) ? a.kind !== 'walk' && !upThere : upThere) return;
   leaveFlow(s);
   // From inside the dumpster you can dig through it without climbing out (decision 173).
   // With the Hobo perk you sleep in it too (decision 275).
@@ -3356,12 +3357,13 @@ function countFeat(s: SimState, stat: FeatStat) {
   const more = todo.some((x) => x !== k && (s.rpg!.stats[FEATS[x].stat] ?? 0) >= FEATS[x].need);
   toast(s, more ? t('🔓 {0} earned too: you keep one of them after this run.', PERKS[k].name) : t('🔓 {0} earned: it’s yours after this run.', PERKS[k].name));
 }
-/** Asleep: rough in the open, in a dumpster with the lid down, a nap indoors, or a bed at the shelter (if one is free). */
+/** Asleep: rough in the open, in a den on a roof, in a dumpster with the lid down, a nap indoors, or a bed at the shelter (if one is free). */
 function bedDown(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
   const r = s.runner;
   if (inChase(s)) return;
   // Under the lid nobody sees you sleep, and a hunter who walks past doesn't wake you.
   if (r.hiding) { r.peek = null; r.sleep = { quality: 'rough' }; toast(s, t('💤 You pull the lid shut and doze off.')); return; }
+  if (a.spot === 'den') { r.sleep = { quality: 'rough' }; toast(s, t('💤 You crawl under the little roof and doze off.')); return; }
   if (a.verb === 'sleep') { r.sleep = { quality: 'rough' }; witnessOOC(s, 30, N_('sleeping rough')); toast(s, t('💤 You bed down in the open.')); return; }
   r.sleep = { quality: a.verb === 'bed' ? 'couch' : 'rough', until: a.verb === 'nap' ? s.t + LIMIT.napMax : undefined };
   toast(s, a.verb === 'bed' ? t('🛏️ A bed in the shelter. Out of sight till morning.') : t('💤 You doze off indoors, out of sight.'));
@@ -3599,7 +3601,7 @@ function runRunner(s: SimState, dt: number) {
  *  minutes past the warning). It flies `speed` tiles a minute, sees you on a roof within `sight` tiles, locks on for
  *  `lock` minutes (get off the roof and it loses you), then zaps. Off the roofs it searches `leave` minutes and goes. */
 export const DRONE = { warn: 120, likely: 480, known: 2, decay: 2, k: 7.7e-8, speed: 10, sight: 16, lock: 1.5, leave: 15 };
-/** The ladders and cables near `p` on your level, as spot options. */
+/** The ladders, cables and dens near `p` on your level, as spot options. */
 export function roofOptions(s: SimState, p: Pos, reach: number): SpotOption[] {
   const R = roofs(s), out: SpotOption[] = [];
   if (!onRoof(s)) {
@@ -3609,6 +3611,7 @@ export function roofOptions(s: SimState, p: Pos, reach: number): SpotOption[] {
   const isl = islandAt(R, p);
   for (const l of R.ladders) if (l.island === isl && dist(l.top, p) <= reach) out.push({ at: l.top, land: l.foot, spot: 'ladder', verb: 'descend', dest: l.id, label: t('🪜 Climb down') });
   for (const c of R.cables) if (c.island === isl && dist(c.from, p) <= reach) out.push({ at: c.from, land: c.to, spot: 'cable', verb: 'ride', dest: c.id, label: c.toIsland < 0 ? t('🧗 Cable down to the street') : t('🧗 Ride the cable') });
+  for (const n of R.dens) if (n.island === isl && dist(n.at, p) <= reach) out.push({ at: n.at, spot: 'den', verb: 'sleep', dest: n.id });
   for (const o of out) { const w = spotWait(s, o.verb, o.at); if (w.wait > 0) { o.wait = w.wait; o.why = w.why; } }
   return out;
 }
@@ -3707,6 +3710,8 @@ export const roofHeat = (s: SimState) => { const st = s.roof; return st ? (st.ti
 function runRoofHeat(s: SimState, dt: number) {
   const up = onRoof(s) && !s.travel;
   const st = s.roof ?? (s.roof = { time: 0, known: false, warned: false });
+  // Asleep in a den the heat stands still: you neither show up there nor cool off.
+  if (inDen(s)) return void (s.drone && runDrone(s, dt));
   if (up && !buffOn(s, 'dronejam')) st.time += dt * (1 - skill(s, 'thermal'));
   else { st.time = Math.max(0, st.time - dt * DRONE.decay); if (st.time === 0) { st.known = false; st.warned = false; } }
   const rate = st.known ? DRONE.known : 1, eff = st.time * rate;
@@ -3733,7 +3738,7 @@ function runDrone(s: SimState, dt: number) {
   const fly = (to: Pos, k = 1) => { const dx = to.x - dr.pos.x, dy = to.y - dr.pos.y, m = Math.hypot(dx, dy), v = DRONE.speed * k * dt; if (m <= v) dr.pos = { ...to }; else dr.pos = { x: dr.pos.x + (dx / m) * v, y: dr.pos.y + (dy / m) * v }; return m <= v; };
   if (dr.phase === 'leave') { if (fly(edgeNear(s, dr.pos), 1.5) || s.t > dr.until) s.drone = null; return; }
   if (blackout(s)) { dr.phase = 'leave'; dr.until = s.t + 30; toast(s, t('🛸 The drone loses its signal in the blackout.')); return; }
-  const up = onRoof(s) && !runnerHidden(s);
+  const den = inDen(s), up = onRoof(s) && !runnerHidden(s) && !den;
   if (dr.phase === 'hunt') {
     if (up && dist(dr.pos, r.pos) <= DRONE.sight) { dr.phase = 'lock'; dr.until = s.t + DRONE.lock; toast(s, t('🛸 The drone has you! Get down!'), r.pos); markRoofKnown(s); return; }
     if (fly(dr.aim)) {
@@ -3741,7 +3746,7 @@ function runDrone(s: SimState, dt: number) {
       const off = up ? 10 : 30;
       dr.aim = { x: r.pos.x + (rand(s) - 0.5) * 2 * off, y: r.pos.y + (rand(s) - 0.5) * 2 * off };
     }
-    if (!up && s.t > dr.t0 + DRONE.leave && (s.roof?.time ?? 0) < DRONE.warn) { dr.phase = 'leave'; dr.until = s.t + 30; }
+    if (!up && s.t > dr.t0 + DRONE.leave && (den || (s.roof?.time ?? 0) < DRONE.warn)) { dr.phase = 'leave'; dr.until = s.t + 30; }
     return;
   }
   // Locked on: it hangs over you until the zap; get off the roof first and it loses you.
@@ -4641,7 +4646,7 @@ function locate(s: SimState, radius: number) {
   const r = s.runner, p = s.ping;
   // On a trip the ping hits where you left from; under a roof or in a dumpster it's vaguer.
   const d = s.travel ? s.travel.from : s.d;
-  const covered = r.sleep?.quality === 'couch' || r.hiding || (!s.travel && !onRoof(s) && INDOOR.has(grid(s).cellAt(r.pos)));
+  const covered = r.sleep?.quality === 'couch' || r.hiding || (!s.travel && (inDen(s) || (!onRoof(s) && INDOOR.has(grid(s).cellAt(r.pos)))));
   const R = Math.max(PING.minRadius, radius * (1 - PING.shrinkPerStar * s.wanted)) * (covered ? PING.coveredMul : 1) * (corpHas(s, 'uplink') ? SKILL_K.uplink : 1) * (1 + skill(s, 'smear'));
   // 🎭 Ghost echo: every other ping locks onto a copy of you somewhere else in the district.
   if (s.rpg && implant(s, 'echo') && !(p.decoy && p.decoy.d === d) && (s.rpg.pings = (s.rpg.pings ?? 0) + 1) % 2 === 0) p.decoy = { d, at: echoSpot(s, d, r.pos) };

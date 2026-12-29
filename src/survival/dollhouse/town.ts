@@ -10,7 +10,7 @@ import { bench, booth, boothDoor, boothReceiver, clothesBin, crates, cup, dumpst
 import { icon, screen, signFace, wallSign } from './signs';
 import { quarter, pickOf, type Quarter } from './districts';
 import { canvas, club, container, curtain, deck, finish, pillar, ribs, shed, tentTop } from './facade';
-import { cableMast, crest, eave, hut, spike, topOff } from './rooftops';
+import { cableMast, crest, den as bedUnderTin, eave, hut, spike, topOff } from './rooftops';
 import { board, junk, metro } from './kerbside';
 import { landmark } from './landmarks';
 import { bush, flowers, gate, hedge, picket, rock, tree, tub } from './nature';
@@ -50,7 +50,7 @@ export class TownBuilder {
   private cafe = new Map<string, number>(); private pads = 0;
   /** Walls that carry a ladder, a washing line, a neon sign or the backdoor: nothing else hangs there. */
   private q: Quarter; private quiet = new Set<string>(); private peak = '';
-  private ladders = new Set<string>(); private lines = new Set<string>(); private signAt = new Map<string, Piece>();
+  private ladders = new Set<string>(); private lines = new Set<string>(); private dens = new Set<string>(); private signAt = new Map<string, Piece>();
   constructor(private sc: Scene3D, private town: Town, private st: (x: number, y: number) => number, private pieces: readonly Piece[]) {
     this.q = quarter(town.kind);
     this.k.edge = this.thin.edge = [0.05, 0.062, 0.115];
@@ -59,7 +59,8 @@ export class TownBuilder {
     for (const l of sc.gear?.lines ?? []) { const key = `${l.x},${l.y},${l.face === 'S' ? 0 : 1}`; this.ladders.add(key); this.lines.add(key); }
     for (const p of pieces) if (p.kind === 'sign' && p.glow) { const key = `${p.cell},${p.x0 >= p.cell[0] + 1 ? 1 : 0}`; if (!this.ladders.has(key)) this.signAt.set(key, p); }
     // Roofs with a way on or off keep their middle clear; the landmark takes the tallest of the others.
-    const g = sc.gear; for (const c of [...(g?.ladders ?? []).map((l) => l.cell), ...(g?.cables ?? []).flatMap((c2) => [c2.fromCell, c2.toCell])]) this.quiet.add(`${c.x},${c.y}`);
+    const g = sc.gear; for (const c of [...(g?.ladders ?? []).map((l) => l.cell), ...(g?.cables ?? []).flatMap((c2) => [c2.fromCell, c2.toCell]), ...(g?.dens ?? []).map((n) => n.cell)]) this.quiet.add(`${c.x},${c.y}`);
+    for (const n of g?.dens ?? []) this.dens.add(`${n.cell.x},${n.cell.y}`);
     let best = -1; for (const b of sc.blds) { const mid = Math.hypot(b.x + 0.5 - sc.CW / 2, b.y + 0.5 - sc.CH / 2), v = b.st + (b.look ? -3 : 0) - mid * 0.12 + rnd(b.x, b.y, 48) * 0.3; if (!b.shop && !this.quiet.has(`${b.x},${b.y}`) && b.x > 0 && b.y > 0 && b.x < sc.CW - 1 && b.y < sc.CH - 1 && v > best) { best = v; this.peak = `${b.x},${b.y}`; } }
     this.cafe = barLooks(town.rooms);
   }
@@ -157,7 +158,8 @@ export class TownBuilder {
       if (shy && !this.sc.gear?.walk?.(x, y) && rnd(x, y, 57) < 0.8) k.at([x, H, y], () => topOff(k, own, this.q, wall, this.tileColour(b), turn, b.seedL));
       else {
         this.roof(b, H, wall, trim); const c = blend(trim, PAL.cream, 0.2);
-        if (!b.noWin && !cafe && rnd(x, y, 58) < 0.5) { if (low(0, -1) && turn) k.at([x, H, y + 0.02], () => crest(k, own, wall, c, b.seedL)); else if (low(-1, 0)) k.at([x + 0.02, H, y + 1], () => crest(k, own, wall, c, b.seedL), [0, Math.PI / 2, 0]); }
+        if (this.dens.has(`${x},${y}`)) k.at([x, H, y], () => bedUnderTin(k, wall, this.tileColour(b), c, b.seedR));
+        else if (!b.noWin && !cafe && rnd(x, y, 58) < 0.5) { if (low(0, -1) && turn) k.at([x, H, y + 0.02], () => crest(k, own, wall, c, b.seedL)); else if (low(-1, 0)) k.at([x + 0.02, H, y + 1], () => crest(k, own, wall, c, b.seedL), [0, Math.PI / 2, 0]); }
         else if (shy && low(0, -1) && low(-1, 0) && rnd(x, y, 59) < 0.85) { if (rnd(x, y, 61) < 0.55) k.at([x + 0.24, H, y + 0.24], () => spike(k, Math.floor(rnd(x, y, 62) * 3), this.tileColour(b), this.q.wood[b.seedR % 3])); else k.at([x, H, y], () => hut(k, 0.06, 0.06, wall, this.tileColour(b), c, b.seedR), [0, 0, 0], [0.86, 0.9, 0.86]); }
       }
     }
@@ -258,7 +260,7 @@ export class TownBuilder {
     const { k } = this, { x, y } = b, base = this.roofColour(b), q = (x0: number, z0: number, x1: number, z1: number, c: string, h = 0.002) => k.panel([x + x0, H + h, y + z1], [x + x1, H + h, y + z1], [x + x1, H + h, y + z0], [x + x0, H + h, y + z0], { c, out: [0, 1, 0] });
     for (const t of [0.25, 0.75]) q(0, t - 0.008, 1, t + 0.008, blend(base, PAL.ink, 0.35)); if (rnd(x, y, 33) < 0.45) { const u = 0.1 + rnd(x, y, 34) * 0.45, w = 0.1 + rnd(x, y, 35) * 0.4; q(u, w, u + 0.32, w + 0.24, blend(base, '#cbb7d8', 0.16), 0.003); q(u, w + 0.22, u + 0.32, w + 0.24, blend(base, PAL.ink, 0.3), 0.004); }
     const r = rnd(x, y, 30), a = 0.24 + 0.3 * rnd(x, y, 31), e = 0.24 + 0.3 * rnd(x, y, 32), iron: Paint = { c: PAL.steelLight, r: 0.014, hi: 0.3, foot: 0.75 };
-    if (b.noWin) return;
+    if (b.noWin || this.dens.has(`${x},${y}`)) return;
     if (!this.isCafe(b) && rnd(x, y, 37) < 0.16) this.skyline(x, y, H);
     if (this.isCafe(b)) { if (!b.doorL && !b.doorR) { k.at([x + 0.2, H, y + 0.2], () => planter(k, 0, 0, 1.1, 0.2)); k.at([x, H, y], () => { this.stringLights(); }); } else k.at([x + 0.5, H, y + 0.5], () => { const v = this.cafe.get(`${x},${y}`); if (!v) this.holo(b.doorR && !b.doorL); else if (v === 1) this.bigCup(); else this.catSign(); }); return; }
     // Each district has its own things on its roofs; a landing pad is a rare sight (two to a district).
