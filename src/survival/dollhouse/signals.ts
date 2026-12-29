@@ -202,6 +202,9 @@ export function laundryBag(L: FxList, at: XY, who: number, k: number) {
   L.floor('pool', at.x, at.y, 0, 0.19, '#1a1128', 0.35 * k); L.toy('laundry', at.x, at.y, 0.008, trimOf(who), k, 0.35, 0.62);
 }
 
+/** The washing on line `id`, on the wall whose middle is at `at` (cells): shirts in warm colours, like the bags. `east`: which wall. */
+export function washingOut(L: FxList, at: XY, id: number, east: boolean, k: number) { L.toy('washing', at.x, at.y, 0, trimOf(id), k, east ? Math.PI / 2 : 0); }
+
 /** A laundry bag at someone's hip, swinging a little with the walk: this one has clothes to swap. `face`: which way they stand, as in `Anim`; `at` in cells. */
 export function bagAtHip(L: FxList, at: XY, face: number, who: number, k: number, now: number, calm: boolean) {
   const fx = face > 0 ? 1 : 0, fy = 1 - fx;

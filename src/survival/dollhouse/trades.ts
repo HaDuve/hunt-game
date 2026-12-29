@@ -27,6 +27,7 @@ const LOOKS: Partial<Record<PlaceKind, Theme>> = {
   foodHall: { wall: '#dfe3d4', top: '#e8953a', panel: '#9fb8b0', rug: '#e8953a', counter: PAL.steel, seat: ['#e8953a', PAL.teal] },
   lobbyBar: { wall: '#b9828c', top: PAL.amber, panel: '#6a3350', rug: '#7a2f3c', counter: '#5a2f52', seat: ['#a8485a', PAL.amber] },
   club: { wall: '#7a5a9a', top: PAL.magenta, panel: NIGHT, rug: NIGHT, counter: '#5a2f6a', seat: [PAL.magenta, PAL.cyan] },
+  boutique: { wall: '#f0dac4', top: '#a03a5e', panel: '#b65a78', rug: '#d98aa8', counter: '#8a3f5a', seat: ['#d98aa8', PAL.cream] },
   arcade: { wall: '#8f78b4', top: PAL.magenta, panel: NIGHT, rug: NIGHT, counter: NIGHT, seat: [PAL.magenta, PAL.cyan] },
   ticketHall: { wall: '#c4d8e2', top: '#3f7fa8', panel: '#3f7fa8', rug: '#3f7fa8', counter: '#3f7fa8', seat: [PAL.teal, PAL.teal] },
 };
@@ -130,6 +131,20 @@ const bigCabinet = (k: Clay, lit: Lit, x: number, c: string, s: string, seed: nu
 export function arcadeRoom(k: Clay, lit: Lit, seed: number) {
   for (const [i, c] of ['#5a3f86', '#2f6f8c', '#8a3f5a'].entries()) bigCabinet(k, lit, 0.1 + i * 0.285, c, [PAL.magenta, PAL.cyan, PAL.amber][i], seed + i * 11);
   k.box(0.3, 0.009, 0.34, 0.92, 0.015, 0.9, lit('#3a2a5e', 0.6)); for (let i = 0; i < 10; i++) { const u = 0.35 + (i % 5) * 0.115, w = 0.42 + Math.floor(i / 5) * 0.26 + 0.05 * (i % 2); k.box(u, 0.0155, w, u + 0.04, 0.018, w + 0.04, lit([PAL.magenta, PAL.cyan, PAL.amber][i % 3], 0.4, { r: 0.001 })); }
+}
+/** A shirt or a coat on a hanger, seen from its side: `x` along the rail, its shoulders under the bar at height `y`. */
+const hung = (k: Clay, lit: Lit, x: number, y: number, z: number, h: number, c: string) => { k.box(x - 0.02, y - h, z - 0.05, x + 0.02, y - 0.03, z + 0.05, lit(c, 0.5, { r: 0.014, hi: 0.3 })); k.box(x - 0.017, y - 0.055, z - 0.034, x + 0.017, y - 0.014, z + 0.034, lit(c, 0.5, { r: 0.014, hi: 0.3 })); k.tube([[x, y - 0.018, z], [x, y + 0.006, z]], 0.004, lit(PAL.steel, 0.4), 4); };
+export function boutiqueRoom(k: Clay, lit: Lit, seed: number) {
+  // A long rail on the back wall, shoes under it, hats on the board over it.
+  const bar = lit(PAL.steelLight, 0.45); for (const x of [0.1, 0.5, 0.9]) k.tube([[x, 0, 0.15], [x, 0.3, 0.15]], 0.008, bar, 5); k.tube([[0.09, 0.3, 0.15], [0.91, 0.3, 0.15]], 0.009, bar, 5);
+  for (let i = 0; i < 15; i++) { const x = 0.135 + i * 0.052; if (Math.abs(x - 0.5) > 0.022) hung(k, lit, x, 0.3, 0.15, 0.15 + 0.06 * hash(seed, i, 711), cloth[Math.floor(hash(seed, Math.floor(i / 2), 712) * cloth.length)]); }
+  for (let i = 0; i < 6; i++) for (const w of [-0.016, 0.016]) k.ball(0.17 + i * 0.13 + w, 0.02, 0.17, 0.012, 0.016, 0.032, lit([PAL.woodDark, PAL.clay, PAL.plumMid][i % 3], 0.5), 7, 5);
+  k.box(0.08, 0.365, 0.05, 0.92, 0.379, 0.17, lit(PAL.woodLight, 0.52, { under: true })); for (const [x, c] of [[0.2, PAL.amber], [0.42, '#3f6f9c'], [0.76, PAL.clay]] as const) { k.lathe(x, 0.11, [[0.058, 0.38], [0.058, 0.387], [0.034, 0.392], [0.032, 0.42], [0, 0.426]], lit(c, 0.5), 12); }
+  // The tall mirror on the other wall, a round rug before it, and the till.
+  k.box(0.055, 0.03, 0.42, 0.075, 0.42, 0.66, lit(PAL.wood, 0.5, { r: 0.01 })); k.box(0.074, 0.05, 0.44, 0.08, 0.4, 0.64, { c: '#d4ecf2', glow: '#4a6f8a', gloss: 1, r: 0.003, foot: 1 }); k.tube([[0.082, 0.12, 0.47], [0.082, 0.32, 0.55]], 0.004, { c: '#ffffff', glow: '#8fb8d8', foot: 1 }, 3);
+  k.lathe(0.26, 0.6, [[0.17, 0.009], [0.17, 0.016], [0, 0.016]], lit('#d98aa8', 0.6), 20); k.lathe(0.26, 0.6, [[0.12, 0.0165], [0, 0.0175]], lit(PAL.cream, 0.6), 20);
+  k.box(0.55, 0, 0.5, 0.85, 0.18, 0.65, lit('#8a3f5a')); for (let i = 0; i < 4; i++) k.box(0.565 + i * 0.07, 0.03, 0.645, 0.62 + i * 0.07, 0.15, 0.658, lit(blend('#8a3f5a', PAL.cream, 0.25))); k.box(0.535, 0.18, 0.485, 0.865, 0.2, 0.668, lit(PAL.woodLight, 0.55));
+  k.box(0.74, 0.2, 0.53, 0.83, 0.25, 0.62, lit(PAL.plumMid)); k.at([0.785, 0.25, 0.56], () => k.box(-0.035, 0, -0.008, 0.035, 0.05, 0.004, { c: PAL.mint, glow: '#1c7a55', r: 0.003 }), [-0.3, 0, 0]); for (let i = 0; i < 3; i++) k.box(0.575 + i * 0.003, 0.2 + i * 0.018, 0.53, 0.675 - i * 0.003, 0.218 + i * 0.018, 0.62, lit([PAL.teal, PAL.cream, PAL.amber][i], 0.5, { r: 0.007, hi: 0.3 }));
 }
 export function ticketRoom(k: Clay, lit: Lit, seed: number) {
   // The departure board fills the wall; the machine you buy at stands under it, a bench on either side.

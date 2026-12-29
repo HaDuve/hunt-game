@@ -82,6 +82,17 @@ const FRONT: Record<PlaceKind, (p: Plan) => void> = {
     p.box(1.5, 0.21, 0.052, 1.84, 0.37, 0.062, p.lit(PAL.cream, 0.4)); p.tube([[1.53, 0.25, 0.066], [1.62, 0.33, 0.066], [1.81, 0.33, 0.066]], 0.006, p.lit(PAL.clay, 0.3)); p.tube([[1.53, 0.33, 0.067], [1.66, 0.25, 0.067], [1.81, 0.25, 0.067]], 0.006, p.lit(PAL.cyan, 0.3));
     plant(p, 1.66, 0.84);
   },
+  boutique(p) {
+    mat(p, '#b65a78');
+    // The rail by the door, under a light: what you can walk off with.
+    const bar = p.lit(PAL.steelLight, 0.45); for (const u of [1.16, 1.58]) { p.tube([[u, 0.012, 0.165], [u, 0.36, 0.165]], 0.009, bar); p.tube([[u, 0.012, 0.09], [u, 0.012, 0.24]], 0.009, bar); } p.tube([[1.15, 0.36, 0.165], [1.59, 0.36, 0.165]], 0.01, bar);
+    for (let i = 0; i < 7; i++) { const u = 1.205 + i * 0.055, h = 0.17 + 0.05 * ((i * 3) % 4) / 3, c = [PAL.teal, PAL.amber, '#d98aa8', '#3f6f9c', PAL.cream, PAL.clay, '#8a5a9c'][i], o = p.glow(c, blend(c, '#000000', 0.62)); p.box(u - 0.021, 0.33 - h, 0.1, u + 0.021, 0.325, 0.232, { ...o, r: 0.016 }); p.box(u - 0.018, 0.3, 0.125, u + 0.018, 0.342, 0.207, { ...o, r: 0.016 }); p.tube([[u, 0.338, 0.165], [u, 0.366, 0.165]], 0.004, bar); }
+    p.strip(1.14, 0.4, 0.09, 1.6);
+    // A tailor's dummy in the window, in today's best.
+    const wood = p.lit(PAL.woodDark, 0.6), dress = p.lit('#c8486e', 0.42, { hi: 0.35 }); p.lathe(1.76, 0.17, [[0.055, 0.008], [0.055, 0.02], [0.012, 0.032], [0.01, 0.14]], wood, 12); p.lathe(1.76, 0.17, [[0.074, 0.11], [0.07, 0.125], [0.036, 0.235], [0.05, 0.3], [0.046, 0.34], [0.018, 0.362], [0.016, 0.385], [0, 0.39]], dress, 14); p.lathe(1.76, 0.17, [[0.04, 0.225], [0.043, 0.235], [0.04, 0.246]], p.lit(PAL.amber, 0.4), 12); p.ball(1.76, 0.4, 0.17, 0.016, 0.014, 0.016, wood);
+    // Folded shirts on a table.
+    p.table(1.2, 0.78, 1.62, 0.9, 0.1, PAL.woodLight); for (let i = 0; i < 3; i++) for (let r = 0; r < 3 - (i % 2); r++) p.box(1.225 + i * 0.13 + r * 0.002, 0.122 + r * 0.021, 0.795, 1.335 + i * 0.13 - r * 0.002, 0.143 + r * 0.021, 0.885, p.lit(COLOURS[(i * 3 + r * 2 + 1) % 8], 0.48, { r: 0.008, hi: 0.3 }));
+  },
   arcade(p) {
     p.box(1.12, 0.009, 0.4, 1.86, 0.015, 0.74, p.lit('#3a2a5e', 0.6)); for (let i = 0; i < 12; i++) p.box(1.16 + (i % 6) * 0.115, 0.0155, 0.44 + Math.floor(i / 6) * 0.15 + 0.03 * (i % 2), 1.19 + (i % 6) * 0.115, 0.018, 0.47 + Math.floor(i / 6) * 0.15 + 0.03 * (i % 2), p.lit([PAL.magenta, PAL.cyan, PAL.amber][i % 3], 0.4, { r: 0.001 }));
     cabinet(p, 1.15, '#5a3f86', true); cabinet(p, 1.45, '#3f6f9c', false); cabinet(p, 1.7, '#8a3f5a', false);

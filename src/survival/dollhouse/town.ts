@@ -14,6 +14,7 @@ import { cableMast, crest, eave, hut, spike, topOff } from './rooftops';
 import { board, junk, metro } from './kerbside';
 import { landmark } from './landmarks';
 import { bush, flowers, gate, hedge, picket, rock, tree, tub } from './nature';
+import { pegLine } from './washing';
 import { PLACES, type PlaceKind, stateAt, turn } from '../places';
 import { doorFacing } from '../world';
 import { glowCode, pieceAt } from './glow';
@@ -47,14 +48,15 @@ export class TownBuilder {
   boothAt: { x: number; y: number }[] = [];
   private binAt: { x: number; y: number }[] = [];
   private cafe = new Map<string, number>(); private pads = 0;
-  /** Walls that carry a ladder, a neon sign or the backdoor: nothing else hangs there. */
+  /** Walls that carry a ladder, a washing line, a neon sign or the backdoor: nothing else hangs there. */
   private q: Quarter; private quiet = new Set<string>(); private peak = '';
-  private ladders = new Set<string>(); private signAt = new Map<string, Piece>();
+  private ladders = new Set<string>(); private lines = new Set<string>(); private signAt = new Map<string, Piece>();
   constructor(private sc: Scene3D, private town: Town, private st: (x: number, y: number) => number, private pieces: readonly Piece[]) {
     this.q = quarter(town.kind);
     this.k.edge = this.thin.edge = [0.05, 0.062, 0.115];
     for (const l of sc.gear?.ladders ?? []) this.ladders.add(`${l.cell.x},${l.cell.y},${l.face === 'S' ? 0 : 1}`);
     const w = sc.gear?.bare; if (w) this.ladders.add(`${w.x},${w.y},${w.face === 'S' ? 0 : 1}`);
+    for (const l of sc.gear?.lines ?? []) { const key = `${l.x},${l.y},${l.face === 'S' ? 0 : 1}`; this.ladders.add(key); this.lines.add(key); }
     for (const p of pieces) if (p.kind === 'sign' && p.glow) { const key = `${p.cell},${p.x0 >= p.cell[0] + 1 ? 1 : 0}`; if (!this.ladders.has(key)) this.signAt.set(key, p); }
     // Roofs with a way on or off keep their middle clear; the landmark takes the tallest of the others.
     const g = sc.gear; for (const c of [...(g?.ladders ?? []).map((l) => l.cell), ...(g?.cables ?? []).flatMap((c2) => [c2.fromCell, c2.toCell])]) this.quiet.add(`${c.x},${c.y}`);
@@ -128,6 +130,7 @@ export class TownBuilder {
         if ((look === 'neon' || den) && !bare) { club(k, lo * SH, H, wall, neon, neon === PAL.magenta ? PAL.cyan : PAL.magenta, seed); if (sg) wallSign(k, 0.93, H - 0.27, sg.glow!, sg.on ?? 0, x * 7 + y, false, this.q.signs, f); return; }
         if (look === 'tower' && !bare) { curtain(k, lo * SH, H, wall, seed, neon); if (board >= 0) wallSign(k, 0.5, board * fh + fh * 0.52, sg!.glow!, sg!.on ?? 0, x * 7 + y, true, this.q.signs); return; }
         finish(k, look === 'stone' ? 7 : look === 'timber' ? 6 : b.face ?? 0, lo * SH, H, wall, trim, seed);
+        if (this.lines.has(key)) k.at([0.5, 0, 0], () => pegLine(k));
         let shown = 0;
         for (let i = 0; i < n; i++) {
           const v0 = i * fh; if (v0 + 0.02 < lo * SH) continue;
@@ -400,6 +403,9 @@ export class TownBuilder {
         // The sign you find the place by: a cup in neon on a round board over the door, bulbs along the fascia.
         k.at([0.505, 0.74, 0.075], () => { k.at([0, 0, 0], () => k.lathe(0, 0, [[0.19, -0.03], [0.19, 0.0], [0.178, 0.012], [0, 0.012]], { c: PAL.ink, top: PAL.ink, foot: 1 }, 32), [Math.PI / 2, 0, 0]); k.tube(Array.from({ length: 17 }, (_, i) => [Math.cos((i / 16) * 6.2832) * 0.175, Math.sin((i / 16) * 6.2832) * 0.175, 0.016] as V3), 0.008, { c: PAL.magenta, glow: PAL.magenta, foot: 1 }, 4); k.at([0.02, -0.015, 0.024], () => icon(k, ['cup', 'heart', 'cat'][(this.cafe.get(`${b.x},${b.y}`) ?? 0) % 3], 0, 0, 0.25, PAL.amber, PAL.cyan, 0, 0.012)); });
         for (let i = 0; i < 8; i++) if (i < 2 || i > 5) k.ball(0.08 + i * 0.12, 0.632, 0.05, 0.015, 0.018, 0.015, { c: PAL.bulb, glow: PAL.bulb, foot: 1 }, 6, 4);
+      } else if (place === 'boutique') {
+        // A hanger in neon: the shop with something to wear.
+        k.at([0.505, 0.72, 0.075], () => { k.box(-0.2, -0.13, -0.03, 0.2, 0.14, 0.006, { c: PAL.ink, r: 0.02, hi: 0.3, foot: 1 }); k.tube([[-0.18, -0.11, 0.012], [0.18, -0.11, 0.012], [0.18, 0.12, 0.012], [-0.18, 0.12, 0.012], [-0.18, -0.11, 0.012]], 0.007, { c: PAL.amber, glow: PAL.amber, foot: 1 }, 4); k.at([0, 0.01, 0.018], () => icon(k, 'hanger', 0, 0, 0.23, PAL.magenta, PAL.cyan, 0, 0.011)); });
       }
     }, [0, 0, 0], [1, s, 1]);
     if (door) {
