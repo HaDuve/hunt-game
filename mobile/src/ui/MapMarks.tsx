@@ -16,7 +16,7 @@ import { t, localize } from '../../../src/survival/i18n';
 
 /** One icon on the map: its centre in the map's viewBox, its radius there (or a box), its card and a spoken label.
  *  `d`: the district it sits in, so a press can set a waypoint on it. `pad`: a controller ring stop. */
-export type MapMark = { key: string; x: number; y: number; r?: number; w?: number; h?: number; label: string; card: HintBody; d?: number; pad?: boolean };
+export type MapMark = { key: string; x: number; y: number; r?: number; w?: number; h?: number; label: string; card: HintBody; d?: number; pad?: boolean; };
 
 /** Smallest spot a finger or cursor gets, in screen points, whatever the icon's size. */
 export const MARK_MIN = 18;
@@ -91,7 +91,6 @@ export const MARK_CARD = {
   rumour: (name: string): HintBody => ({ title: t('Shard rumour'), sub: name, icon: 'shard', tone: T.cyan, text: t('Word on the street says there’s a shard in this district. Ask around to narrow it down.') }),
   exit: (name: string, when: string, key: boolean): HintBody => ({ title: t('Backdoor'), sub: `${name} · ${when}`, icon: 'door', tone: T.mint, text: key ? t('You have the whole key. Reach this door unseen to escape the city.') : t('Your way out. You still need the whole key to go through.') }),
   area: (name: string, when: string): HintBody => ({ title: t('Backdoor area'), sub: `${name} · ${when}`, icon: 'door', tone: T.mint, text: t('The backdoor is somewhere inside this circle. Walk its streets until you see it.') }),
-  rival: (who: string, c: string): HintBody => ({ title: who, sub: t('Other hacker · last ping'), icon: 'ping', tone: c, text: t('Where the corp last pinged them. The mark fades as the ping gets old.') }),
   goal: (icon: string): HintBody => ({ title: t('GPS goal'), sub: { '🚗': t('A lift'), '🏠': t('Safehouse'), '🛋️': t('A couch for the night') }[icon] ?? t('Where you’re headed'), icon, tone: T.amber, text: t('Where your GPS is taking you. Follow the gold trail on the street.') }),
   pin: (name: string): HintBody => ({ title: t('Waypoint'), sub: name, icon: 'pin', tone: T.amber, text: t('The spot you marked. Your GPS routes you here. Clear it under the map.') }),
   from: (name: string): HintBody => ({ title: t('Set off from'), sub: name, icon: 'pin', tone: T.mint, text: t('Where this trip began.') }),

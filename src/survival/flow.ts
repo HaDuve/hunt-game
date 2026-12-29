@@ -278,7 +278,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
   if (c && !running) {
     const room = cellOf(spotAt), at = placeAt(district(s), room) && locked(s, room) ? opensAt(s, room) : '';
     if (inChase(s)) return [step('shut', 'lock', t('Closed'), '', '', 'neutral', null, { notes: [{ text: t('Opens at {0}', at) }] })];
-    out.push(step('picklock', 'lock', t('Pick the lock'), t('No witnesses inside'), crimeLoss(s) || t('Alarm in 1 hour'), 'crime', { ...c, kind: 'spot' }, { big: true, notes: [{ text: t('Closed till {0}', at) }] }));
+    out.push(step('picklock', 'lock', t('Pick the lock'), placeAt(district(s), room) === 'boutique' && !outfitGood(s) ? t('A new outfit, no witnesses') : t('No witnesses inside'), crimeLoss(s) || t('Alarm in 1 hour'), 'crime', { ...c, kind: 'spot' }, { big: true, notes: [{ text: t('Closed till {0}', at) }] }));
     return out;
   }
   // A speedhunt has shut the metro and the vans: the mark only says so.
@@ -319,6 +319,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'shop':
       drink('tap');
       add(o('snack'), (a) => step('snack', 'food', t('Pocket a snack'), '', crimeLoss(s), 'crime', a, { preview: fills(s, 'hunger', FOOD.snack) }), need.hunger < NEED_OK);
+      add(o('shoplift'), (a) => step('shoplift', 'shirt', t('Steal an outfit'), t('One that fits in here'), changeLoss(s, crimeLoss(s)), 'crime', a, { big: true }), !outfitGood(s));
       add(o('ticket'), (a) => step('ticket', 'ticket', t('Take a lost ticket'), t('Nobody checks your next ride'), t('Hunters learn where you went'), 'neutral', a), !s.ticket);
       add(o('play'), (a) => step('play', 'pad', t('Play on'), t('Blend in while you play'), '', 'cover', a));
       { const k = placeAt(district(s), roomCell(grid(s), x.p) ?? cellOf(x.p));
@@ -354,6 +355,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Find a lead'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', changeLoss(s, oddLoss(s)), 'odd', a), !outfitGood(s)); break;
     case 'bags': add(o('take'), stealStep(s), !outfitGood(s)); break;
+    case 'line': add(o('unpeg'), (a) => step('unpeg', 'shirt', t('Steal the washing'), t('Get a new outfit'), changeLoss(s, crimeLoss(s)), 'crime', a), !outfitGood(s)); break;
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) || quickPlay(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
     case 'subway': { const cost = rideCost(s, 'subway', x.p); add(o('go'), (a) => step('board', 'metro', t('Get on'), cost.grabbed ? '' : t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), cost.loss, barrierOpen(s) ? 'neutral' : 'crime', a, { runs: true, big: true, notes: cost.notes })); break; }
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Escape the district'), rideCost(s, 'van').loss, free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
@@ -385,8 +387,8 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
 
 /** What a place can be done with for a while, and the icon it says so with. */
 const SPENT_ICON: Partial<Record<SpotVerb, string>> = {
-  drink: 'fountain', tap: 'tapwater', sink: 'tapwater', read: 'board', news: 'news', swap: 'shirt', take: 'laundry', dryer: 'washer', tip: 'phone', jack: 'terminal', soup: 'soup', leftovers: 'croissant',
-  bread: 'croissant', snack: 'food', trays: 'food', bed: 'bed', ticket: 'ticket', jacket: 'jacket', play: 'pad', restroom: 'restroom', records: 'folder', ride: 'zip', alarm: 'car', sleep: 'zzz',
+  drink: 'fountain', tap: 'tapwater', sink: 'tapwater', read: 'board', news: 'news', swap: 'shirt', take: 'laundry', unpeg: 'shirt', dryer: 'washer', tip: 'phone', jack: 'terminal', soup: 'soup', leftovers: 'croissant',
+  bread: 'croissant', snack: 'food', trays: 'food', bed: 'bed', ticket: 'ticket', shoplift: 'shirt', jacket: 'jacket', play: 'pad', restroom: 'restroom', records: 'folder', ride: 'zip', alarm: 'car', sleep: 'zzz',
 };
 /** Tricks that rest everywhere once you did them anywhere: this very thing may be one you never touched. */
 const RESTS_ALL: ReadonlySet<SpotVerb> = new Set(['tip', 'alarm', 'soup', 'leftovers']);
@@ -399,7 +401,9 @@ const WAIT_STEP = 5;
 export function spentStep(s: SimState, x: Thing): Step | null {
   if (x.kind !== 'spot' || bare(s) || inChase(s) || s.result || s.travel || s.escort || markOf(s, x)) return null;
   const mine = spotsNear(s, ROOM_SPOTS.has(x.spot) ? x.ref?.p ?? x.p : x.p).filter((o) => o.spot === x.spot && SPENT_ICON[o.verb] && (o.verb !== 'sleep' || o.spot === 'den') && (!x.ref || belongs(x.ref, o)) && (o.verb !== 'jack' || (!!s.rpg && !quickPlay(s))));
-  const tell = (o: SpotOption, word: string, note = '', icon?: string) => step('spent', SPENT_ICON[o.verb]!, word, '', '', 'neutral', null, { tells: true, ...(note ? { notes: [{ icon, text: note }] } : {}) });
+  const tell = (o: Pick<SpotOption, 'verb'>, word: string, note = '', icon?: string) => step('spent', SPENT_ICON[o.verb]!, word, '', '', 'neutral', null, { tells: true, ...(note ? { notes: [{ icon, text: note }] } : {}) });
+  // An empty line: by day, and once you took what hung there.
+  if (x.spot === 'line' && !mine.some((o) => !o.wait)) return tell({ verb: 'unpeg' }, t('Nothing on the line'), t('Washing hangs here at night'), 'moon');
   // Whatever is ready first is what you wait for.
   const next = mine.filter((o) => (o.wait ?? 0) > 0).sort((a, b) => a.wait! - b.wait!)[0];
   if (next) return tell(next, RESTS_ALL.has(next.verb) ? t('Not again yet') : t('Already used'), t('Again in {0}', fmtTrip(Math.ceil(next.wait! / WAIT_STEP) * WAIT_STEP)), 'hourglass');
@@ -407,7 +411,7 @@ export function spentStep(s: SimState, x: Thing): Step | null {
     const need = FILLS[o.verb];
     if (need && s.runner.needs[need] >= NEED_OK) return tell(o, need === 'thirst' ? t('Not thirsty') : need === 'hunger' ? t('Not hungry') : t('Not tired'));
     if ((o.verb === 'read' || o.verb === 'news') && !noticesLeft(s, o.verb === 'news', x.p)) return leadsLeft(s) ? tell(o, t('Already read'), t('Other boards may know more')) : tell(o, t('Nothing new'), t('You know every lead'));
-    if ((o.verb === 'swap' || o.verb === 'take' || o.verb === 'dryer') && outfitGood(s)) return tell(o, t('Your outfit still works'));
+    if ((o.verb === 'swap' || o.verb === 'take' || o.verb === 'dryer' || o.verb === 'shoplift' || o.verb === 'unpeg') && outfitGood(s)) return tell(o, t('Your outfit still works'));
     if (o.verb === 'ticket' && s.ticket) return tell(o, t('You have a ticket'));
   }
   return null;

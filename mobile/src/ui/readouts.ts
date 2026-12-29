@@ -6,6 +6,7 @@ import { N_, localize, t } from '../../../src/survival/i18n';
 import { JOKER_DEFS, JOKER_FX, type Joker, activeBuffs } from '../../../src/survival/jokers';
 import { partState } from '../../../src/survival/street';
 import { LOOK, type Game } from '../game/game';
+import { partLines } from '../game/parts';
 import { NEED_LOW } from '../game/pill';
 import { fmtLeft } from '../game/timeLeft';
 import type { HintBody } from './hint';
@@ -24,7 +25,7 @@ export type Readout = Card & { icon: string; tone: string; label: string };
 export type Hidden = 'known' | 'off' | 'out' | 'in' | 'stale';
 export const HIDDEN_TONE: Record<Hidden, string> = { known: T.danger, off: T.ink2, out: T.amber, in: T.mint, stale: T.amber };
 const HIDDEN = {
-  known: { title: N_('Outfit known'), text: N_('Every hunter knows this outfit. Swap clothes (a clothes bin, a laundromat, or someone with a laundry bag) to go unseen.') },
+  known: { title: N_('Outfit known'), text: N_('Every hunter knows this outfit. Swap clothes (clothes bin, laundry, clothes shop, a washing line at night) to go unseen.') },
   off: { title: N_('No part to play'), text: N_('Your outfit has nothing to do now. Hunters notice you by how close you are.') },
   out: { title: N_('Out of part'), text: N_('A hunter who checks you now gets suspicious. Do what people dressed like you do.') },
   in: { title: N_('In part'), text: N_('Hold still. A hunter who checks you now walks on, and stops watching for a moment.') },
@@ -34,9 +35,10 @@ export function hiddenNow(s: Game['s']): Hidden {
   return outfitKnown(s) ? 'known' : s.street && checksOn(s) ? partState(s) : 'off';
 }
 export const lookName = (look: keyof typeof LOOK) => LOOK[look][1].replace(/ \(.*\)/, '');
+/** The card says what people in this outfit do, a line for each: where to stand, and when. */
 export function outfit(s: Game['s']): Readout & { state: Hidden } {
   const state = hiddenNow(s), h = HIDDEN[state], look = s.runner.look, name = lookName(look);
-  return { state, icon: LOOK[look][0], tone: HIDDEN_TONE[state], title: t(h.title), sub: name, text: t(h.text), label: `${name}. ${t(h.title)}` };
+  return { state, icon: LOOK[look][0], tone: HIDDEN_TONE[state], title: t(h.title), sub: name, text: t(h.text), rows: partLines(look).map((x): [string, string] => [x.icon, x.text]), label: `${name}. ${t(h.title)}` };
 }
 
 // ---------- needs ----------
@@ -150,5 +152,5 @@ export function foot(g: Game) {
 export function allReadouts(g: Game): Readout[] {
   const s = g.s, f = foot(g), sh = speedhunt(s), pg = ping(s);
   return [...(sh ? [sh] : []), outfit(s), ...needs(g), ...(pingShown(s, pg) ? [pg] : []), wanted(s), shards(s), door(s), ...(f ? [...f.hacks, f.coverCard, f.level, f.breathCard] : [])]
-    .map(({ icon, tone, title, sub, text, label }) => ({ icon, tone, title, sub, text, label }));
+    .map(({ icon, tone, title, sub, text, rows, label }) => ({ icon, tone, title, sub, text, rows, label }));
 }

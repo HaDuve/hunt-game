@@ -98,7 +98,7 @@ export type Scene3D = {
   /** Dollhouse look only: what its builder needs on top (dollhouse/town.ts). */
   town?: Town;
   /** Roof gear (decision 174): what the roofs.ts rules use, drawn as they are. */
-  gear?: Pick<Roofs, 'ladders' | 'cables' | 'dens'> & { /** Can anyone ever stand on this cell's roof? */ walk?: (x: number, y: number) => boolean; /** The house wall the backdoor is in: nothing else is built there. */ bare?: { x: number; y: number; face: 'S' | 'E' } };
+  gear?: Pick<Roofs, 'ladders' | 'cables' | 'dens'> & { /** Can anyone ever stand on this cell's roof? */ walk?: (x: number, y: number) => boolean; /** The house wall the backdoor is in: nothing else is built there. */ bare?: { x: number; y: number; face: 'S' | 'E' }; /** The house walls with a washing line (washline.ts). */ lines?: readonly { x: number; y: number; face: 'S' | 'E' }[] };
 };
 /** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
 export type Figs = { canvas: Surface2D; cols: number; rows: number; /** The sheet holds nothing to show: `at` only places the shadows (dollhouse look). */ hidden?: boolean; at: { x: number; y: number; /** Storeys up (roofs, decision 174). */ z?: number }[]; fresh?: boolean;

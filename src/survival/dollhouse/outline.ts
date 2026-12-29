@@ -12,6 +12,7 @@ import { cableMast, den } from './rooftops';
 import { type Room, ROOMS, fitOut } from './rooms';
 import type { Town } from './town';
 import { barLooks } from './trades';
+import { pegLine, washing } from './washing';
 
 type XY = { x: number; y: number };
 /** Closed loops in cell widths on screen, from the screen point of the model's origin. */
@@ -128,6 +129,8 @@ export const denOutline = () => traceModel((k) => den(k, '#ffffff', '#ffffff', '
 export const mastOutline = (h: number) => traceModel((k) => cableMast(k, 0, h));
 /** The backdoor, shut, from the middle of its threshold; turned the way actors.ts hangs it in its wall. */
 export const backdoorOutline = (d: Backdoor) => traceModel((k) => k.at([0, 0, 0], () => backdoor(k, !!d.shed), [0, d.nx ? 0 : -Math.PI / 2, 0]));
+/** A washing line, `full` or empty, from the middle of its wall's foot. */
+export const washlineOutline = (face: 'S' | 'E', full: boolean) => traceModel((k) => k.at([0, 0, 0], () => { pegLine(k); if (full) washing(k); }, [0, face === 'E' ? Math.PI / 2 : 0, 0]));
 /** A ladder up a wall `h` high, from its foot on the wall's line. `f`: how far the wall stands (walls down), 1 = all of it. */
 export const ladderOutline = (face: 'S' | 'E', h: number, f: number) => traceModel((k) => {
   const { b, d } = LADDER_BAR;

@@ -27,14 +27,16 @@ import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { SCOUT_H, scoutCell } from '../../../src/survival/hackFx';
 import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
-import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, doorObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
+import { linesOut, washLines } from '../../../src/survival/washline';
+import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, lineObject, belongs, clueObject, doorObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
-  CLUES, JACK, traversal, checksOn, shardsNeeded, FAST_FF, safeAsleep, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
+  CLUES, JACK, freshNotice, type Notice, traversal, checksOn, shardsNeeded, FAST_FF, safeAsleep, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, newSim, npcInBed, hail, type Stranger, queue, rewalk, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, loopPace, liftable, liftHolds, outOfCharacter,
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
   onboardK,
+  spotWait,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { jackedIn } from '../../../src/survival/booth';
@@ -62,7 +64,7 @@ import { clearOfCard, type CardBox } from './dayGoal';
 export { STREET_TIPS, TIPS, TIP_CALM_MS, tipFor } from './tips';
 export type { Tip } from './tips';
 import { sceneFor, titleFrame } from '../../../src/survival/titleScene';
-import { DOOR_COL, GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnWalkers, drawnGuests, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { wallStands, DOOR_COL, GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnWalkers, drawnGuests, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 import { LANGS, type Lang, N_, localize, setLang, t } from '../../../src/survival/i18n';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
@@ -74,13 +76,13 @@ export const VERB_ICON: Record<string, string> = {
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
   browse: '🛒', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳',
   alarm: '📡', act: '🎭',
-  snack: '🍔', watch: '👁️', restroom: '🚻', ticket: '🎫', play: '🎮', bread: '🥐', trays: '🍔', jacket: '🧥', crowd: '🎵', records: '📁', picklock: '🔒',
+  snack: '🍔', watch: '👁️', restroom: '🚻', ticket: '🎫', play: '🎮', bread: '🥐', trays: '🍔', shoplift: '👕', unpeg: '👕', jacket: '🧥', crowd: '🎵', records: '📁', picklock: '🔒',
 };
 export const SPOT_TITLE: Record<string, string> = localize({
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Metro', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
-  ladder: '🪜 Ladder', cable: '🧗 Cable', den: '🛏️ Mattress', traffic: '🚗 Parked car', bags: '🧺 Laundry bag', part: '🎭 Your part',
+  ladder: '🪜 Ladder', cable: '🧗 Cable', den: '🛏️ Mattress', traffic: '🚗 Parked car', bags: '🧺 Laundry bag', line: '👕 Washing line', part: '🎭 Your part',
 });
 
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
@@ -176,9 +178,11 @@ export const CHASE_CALM_MS = HEAD_MS.lost + 200;
 const CONTROLS_SEEN = 'controls';
 /** The beat after a pause menu (map, log, jokers, settings) closes before the next busy state takes the screen. */
 export const MENU_CALM_MS = 400;
+/** The map a note opened ignores presses this long (ms). */
+const NOTICE_SETTLE_MS = 450;
 /** Why a chat or sleep can't start: a chase is on (busy states take turns; the chase can't wait). */
-/** Turn order when several busy screens wait at once (lower first): the new-day card, the level-up, the joker draft. */
-export const BUSY_PRIORITY = { newday: 0, trade: 5, levelup: 10, draft: 20 } as const;
+/** Turn order when several busy screens wait at once (lower first): the new-day card, the map with a note's lead, the level-up, the joker draft. */
+export const BUSY_PRIORITY = { newday: 0, trade: 5, levelup: 10, draft: 20, notice: 3 } as const;
 /** What a level-up must not cut into (playtest: "levelups don't disrupt chats or chases"): a conversation, a chase or
  *  being spotted, sleep, a trip, the catch. The street's own busy states; the pick stays banked meanwhile. */
 export const levelBusy = (s: SimState): 'chat' | 'chase' | 'sleep' | 'travel' | 'end' | null =>
@@ -265,6 +269,8 @@ export class Game {
   started = false;
   zoom = 0;
   mapOpen = false;
+  /** The map opened by itself on what a note said (decision 328): the marks it shows as new, and since when. */
+  mapNews: { marks: Notice[]; at: number } | null = null;
   logOpen = false;
   /** What the log's sheet shows: what happened, or every sign on the console by name (HUD audit, problem 14). */
   logView: 'log' | 'signs' = 'log';
@@ -460,6 +466,7 @@ export class Game {
     // The big plate (the whole key, the backdoor found, the lockdown) is read before anything opens over it.
     b.register({ kind: 'plate', active: () => !!this.cues.beat?.big && !this.s.result });
     b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null && !this.s.scout && !this.cues.lane.danger, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
+    b.register({ kind: 'notice', active: () => false, want: () => !!this.s.notice && freshNotice(this.s).length > 0, open: () => this.openNotice(), priority: BUSY_PRIORITY.notice });
     b.register({ kind: 'trade', active: () => !!this.trade, want: () => !!this.s.trade, open: (now) => this.openTrade(now), calmMs: MENU_CALM_MS, priority: BUSY_PRIORITY.trade });
     b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
     b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
@@ -714,7 +721,7 @@ export class Game {
   /** The street's objects, or your roof's: also what stands beside a doorway while you are in it. */
   private outdoorObjects(): HitObj[] {
     const s = this.s, R = roofs(s), up = onRoof(s), list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
-    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); const door = this.doorHere(); if (door) list.push(door); }
+    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); for (const q of washLines(district(s))) if (dist(q.at, s.runner.pos) < 60 && wallStands(district(s), q.x, q.y) > 0.9 && g.lineOfSight(s.runner.pos, q.at)) list.push(lineObject(q, linesOut(s.t) && !spotWait(s, 'unpeg', q.at).wait)); const door = this.doorHere(); if (door) list.push(door); }
     return list;
   }
   /** The backdoor, as soon as it is drawn: you have seen it, and it is in this district. */
@@ -1193,7 +1200,16 @@ export class Game {
   /** A tap on the console, or the button in the log: the card that names every sign up there. */
   openSigns() { if (this.lvl || this.trade || this.s.setup.street || this.quick) return; sfx.sfx('paper'); this.logOpen = true; this.logView = 'signs'; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
-  toggleMap() { if (this.lvl || this.trade || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
+  toggleMap() { if (this.lvl || this.trade || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; if (this.mapOpen) this.takeNotice(); this.logOpen = false; this.emit(); }
+  /** What a note said goes on the map now open, once: the next time you open it, it is a mark like the others. */
+  private takeNotice() {
+    const marks = freshNotice(this.s);
+    this.mapNews = marks.length ? { marks, at: this.frameNow } : null; this.s.notice = undefined;
+  }
+  /** You read a note (decision 328): the map opens by itself and shows where it points. */
+  private openNotice() { this.jOpen = false; this.logOpen = false; this.mapOpen = true; this.takeNotice(); sfx.sfx('data'); this.emit(); }
+  /** The map came up by itself a moment ago: a press meant for the street must not close it or set a waypoint. */
+  mapSettling() { return !!this.mapNews && this.frameNow - this.mapNews.at < NOTICE_SETTLE_MS; }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
   /** Ⓑ, Esc and Android's back button, on every menu alike (owner, Dec 2026): closes what lies on top, else goes one step
    *  back. Where you have to choose first (an implant, a perk, the ending) or can't leave (the metro) it answers "no". In the

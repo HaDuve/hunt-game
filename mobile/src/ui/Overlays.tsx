@@ -9,7 +9,7 @@ import { CITY, ROADS } from '../../../src/survival/city';
 import { hhmm, roadsShut } from '../../../src/survival/simCore';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
-import { JOKER_INFO, stopsAhead, dayOf, doorIn, doorLead, exitAt, runDays, exitOpen, shardsNeeded, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
+import { JOKER_INFO, stopsAhead, dayOf, doorIn, doorLead, exitAt, runDays, exitOpen, shardsNeeded, gpsGoal, goalIcon, clock, huntersHere, jokerRunning, jokerWait, UPLOAD_SEC, inkOn, rivalColour } from '../../../src/survival/sim';
 import { type Game, type GameMark } from '../game/game';
 import { JOKER_DEFS, JOKER_GROUPS } from '../../../src/survival/jokers';
 import { RARITY } from '../../../src/survival/rpg';
@@ -27,7 +27,7 @@ import { A, DOLL, DP, font, grad, panel, r, sans, T, tabular, TOUCH, TOUCH_SM, t
 import { Icon, IconG, IconText } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
 import { Btn, CloseBtn, IconBtn, MicroGrid, Paused, Section, SheetHead } from './kit';
-import { fadeIn, slideIn, youRing } from './anim';
+import { closeIn, fadeIn, pinDown, slideIn, youRing } from './anim';
 import Carriage, { warmCarriage } from './Carriage';
 import { rideLabel, rideShown } from './ridePicture';
 import { PAL } from '../../../src/survival/dollhouse/look';
@@ -299,6 +299,9 @@ function Signs({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number })
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={word('base', '800', { color: T.ink })}>{x.title}{x.sub ? <Text style={font('md', '700', { color: x.tone })}>{`  ${x.sub}`}</Text> : null}</Text>
                 <Text style={font('md', '500', { color: T.ink2 })}>{x.text}</Text>
+                {x.rows?.map(([ic, tx]) => (
+                  <View key={tx} style={{ flexDirection: 'row', alignItems: 'center', gap: u(6), marginTop: u(3) }}><Icon e={ic} size="sm" color={x.tone} /><Text style={font('md', '600', { flex: 1, color: T.ink })}>{tx}</Text></View>
+                ))}
               </View>
             </View>
           ))}
@@ -328,6 +331,13 @@ const stationAt = (d: number): Pos => CITY[d].grid.spots('S')[0];
 export const cityMapData = (x: Game) => {
     const s = x.s, tr = s.travel;
     if (!(x.mapOpen || tr) || x.departFx) return null;
+    // A search area in the district's plan (0..1 of its width and height), and whether a note just put it there: `news` is the
+    // area it had before, or 'new'.
+    const area = (d: number, hint: Pos, r: number) => ({ x: Math.round(hint.x / CITY[d].grid.W * 400) / 400, y: Math.round(hint.y / CITY[d].grid.H * 400) / 400, r: Math.round(r / CITY[d].grid.W * 400) / 400 });
+    const marked = (d: number, hint: Pos, r: number, door: boolean) => {
+      const n = tr ? undefined : x.mapNews?.marks.find((q) => q.d === d && q.door === door && q.hint.x === hint.x && q.hint.y === hint.y);
+      return { ...area(d, hint, r), news: !n ? null : n.from ? area(d, n.from.hint, n.from.r) : ('new' as const) };
+    };
     return {
       held: x.onHold(),
       // A speedhunt has shut every way out until then.
@@ -335,15 +345,13 @@ export const cityMapData = (x: Game) => {
       // During a trip you're still where you set off (the sim moves you on arrival): the route starts there.
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 },
       tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, at: tr.at, start: tr.loop && tr.loop.passed ? stationAt(tr.from) : s.runner.pos, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
-      // Other hackers' last pings (QA feedback): where the corp last placed them; old pings fade.
-      // A trip map leaves the crew out: they change nothing about where you get off (metro audit, 11).
-      rivals: tr ? [] : (s.rivals ?? []).filter((x) => x.caught === null && x.last).map((x) => ({ name: x.name, c: rivalColour(x), d: x.last!.d, x: Math.round(x.last!.at.x / CITY[x.last!.d].grid.W * 200) / 200, y: Math.round(x.last!.at.y / CITY[x.last!.d].grid.H * 200) / 200, fade: Math.round(Math.max(0.35, 1 - (s.t - x.last!.t) / (RIVALS.shown * 2)) * 10) / 10 })),
+      // The other hackers: who is still free. Where they were pinged stays off the map (owner, Dec 2026: decision 328).
       crew: tr ? [] : (s.rivals ?? []).map((x) => ({ name: x.name, c: rivalColour(x), out: x.caught !== null })),
       // Each known signal's search area, in the district's plan (0..1 of its width and height).
-      signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, x: Math.round(c.hint.x / CITY[c.d].grid.W * 400) / 400, y: Math.round(c.hint.y / CITY[c.d].grid.H * 400) / 400, r: Math.round(c.r / CITY[c.d].grid.W * 400) / 400 })),
+      signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, ...marked(c.d, c.hint, c.r, false) })),
       // The backdoor: its search area until you have seen it, and how long until it opens.
       door: doorLead(s) === 'lost' ? null : { d: s.exit.d, when: exitOpen(s) ? t('open now') : t('opens in {0}', fmtLeft(doorIn(s))), left: exitOpen(s) ? t('open now') : fmtLeft(doorIn(s)), key: s.runner.clues >= shardsNeeded(s),
-        area: doorLead(s) === 'signal' ? { x: Math.round(s.exit.hint!.x / CITY[s.exit.d].grid.W * 400) / 400, y: Math.round(s.exit.hint!.y / CITY[s.exit.d].grid.H * 400) / 400, r: Math.round(s.exit.r! / CITY[s.exit.d].grid.W * 400) / 400 } : null },
+        area: doorLead(s) === 'signal' ? marked(s.exit.d, s.exit.hint!, s.exit.r!, true) : null },
       // Where you're headed (decision 138): the same gold pin as on the street.
       goal: (() => { const e = tr ? null : gpsGoal(s); return e ? { d: s.d, icon: goalIcon(e), x: Math.round(e.at.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(e.at.y / CITY[s.d].grid.H * 200) / 200 } : null; })(),
       nodes: CITY.map((c) => ({ friends: contactsOf(s).filter((k) => k.d === c.id).map((k) => k.name), id: c.id, icon: c.icon, name: c.name, exit: doorLead(s) === 'found' && s.exit.d === c.id ? { x: s.exit.at.x, y: s.exit.at.y } : null, sub: c.hasSubway, van: c.hasVans, sig: s.clues.some((k) => k.known && k.d === c.id), seen: c.id === s.d ? huntersHere(s).length : undefined })),
@@ -364,7 +372,7 @@ export const cityMapData = (x: Game) => {
     };
 };
 /** What the map's sheet needs besides the drawing: its header, the strip and the crew's row. */
-const MAP_HEAD = 58, STRIP = { row: 44, facts: 18, edge: 32 } as const, MAP_REST = MAP_HEAD + STRIP.row + STRIP.facts + STRIP.edge + 28 + 42;
+const MAP_HEAD = 58, STRIP = { row: 44, facts: 18, edge: 32, says: 22 } as const, MAP_REST = MAP_HEAD + STRIP.row + STRIP.facts + STRIP.edge + 28 + 42;
 /** The widest the drawing gets on a big screen. */
 const MAP_W = 720;
 /** What goes with the ride's picture: the header, the stops and the pill. */
@@ -394,17 +402,17 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
   const metro = metroPath(W, H);
   const tr = m.tr, ride = m.ride && !flat && rideShown() ? rideFrame(maxWidth, maxHeight) : null;
   const side = beside(maxWidth, maxHeight);
-  // On the metro the list of stops names the next one.
-  const title = m.stops.length ? t('Metro') : tr ? t('To {0}', CITY[tr.to].name) : t('City map');
-  const titleIcon = tr ? RIDE_ICON[tr.mode] : 'map';
   // A click and Ⓐ set the waypoint on the spot; a finger, which covers what it points at, picks it and the strip's button sets it.
-  const set = (d: number, x: number, y: number) => { setSpot(null); g.setPin(d, x, y); };
-  const pick = (d: number, x: number, y: number) => { if (g.lastPointer === 'touch' && nav.mode !== 'controller' && nav.mode !== 'keyboard') { feel.press('tap'); setSpot({ d, x, y }); } else set(d, x, y); };
-  const marks = cityMarks(m, W, H);
+  const set = (d: number, x: number, y: number) => { if (g.mapSettling()) return; setSpot(null); g.setPin(d, x, y); };
+  const pick = (d: number, x: number, y: number) => { if (g.mapSettling()) return; if (g.lastPointer === 'touch' && nav.mode !== 'controller' && nav.mode !== 'keyboard') { feel.press('tap'); setSpot({ d, x, y }); } else set(d, x, y); };
+  const marks = cityMarks(m, W, H), news = newsMarks(m, W, H);
+  // On the metro the list of stops names the next one.
+  const title = m.stops.length ? t('Metro') : tr ? t('To {0}', CITY[tr.to].name) : news.length ? t('New lead') : t('City map');
+  const titleIcon = tr ? RIDE_ICON[tr.mode] : news.length ? 'board' : 'map';
   // Your pin and tag go over everything else on the map, so no district, icon or name can hide you.
   const home = P(m.d), plan = planBox(m.d, W, H), you = { x: home.x + (m.you.x - 0.5) * plan.w, y: home.y + (m.you.y - 0.5) * plan.h };
   return (
-    <SheetBackdrop onClose={() => g.closeMap()} maxWidth={side ? (ride ?? F).w + SIDE_W + 16 : Math.max(Math.min(360, maxWidth), (ride ?? F).w + 16)}>
+    <SheetBackdrop onClose={() => { if (!g.mapSettling()) g.closeMap(); }} maxWidth={side ? (ride ?? F).w + SIDE_W + 16 : Math.max(Math.min(360, maxWidth), (ride ?? F).w + 16)}>
       <View style={[panel, { overflow: 'hidden' }]}>
         <Head title={title} icon={titleIcon} note={!tr ? m.door ? t('Backdoor · {0}', m.door.left) : undefined : tr.mode === 'subway' ? t('Stop in {0} min', tr.eta) : t('{0} min', tr.eta)} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} />} />
         <View style={side ? { flexDirection: 'row', alignItems: 'center', paddingLeft: u(8), paddingBottom: u(8) } : null}>
@@ -413,35 +421,22 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%">
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
             {m.shut ? <ShutArt W={W} H={H} /> : null}
-            {tr ? null : <YouGlow {...you} />}
+            {tr || news.length ? null : <YouGlow {...you} />}
             {m.nodes.map((c) => {
               const p = P(c.id), here = !tr && c.id === m.d;
               return (
                 <G key={c.id} transform={`translate(${p.x},${p.y})`}>
                   <DistrictLabel id={c.id} W={W} H={H} scale={F.w / W} tone={here ? T.mint : undefined} />
-                  {[...m.signals.map((x) => ({ ...x, e: 'shard', col: T.cyan })), ...(m.door?.area ? [{ ...m.door.area, d: m.door.d, e: 'door', col: T.mint }] : [])].filter((x) => x.d === c.id).map((x) => {
+                  {[...m.signals.map((x) => ({ ...x, e: 'shard', col: T.cyan })), ...(m.door?.area ? [{ ...m.door.area, d: m.door.d, e: 'door', col: T.mint }] : [])].filter((x) => x.d === c.id && !x.news).map((x) => {
                     const w = planBox(c.id, W, H).w, h = planBox(c.id, W, H).h, R = Math.max(3, x.r * w);
                     const cx = (x.x - 0.5) * w, cy = (x.y - 0.5) * h;
                     return (
                       <G key={`${x.e}${cx},${cy}`}>
-                        <Circle cx={cx} cy={cy} r={R} fill={x.col} fillOpacity={0.2} stroke={x.col} strokeWidth={1.8} strokeDasharray="3 2.5" />
-                        <Circle cx={cx} cy={cy} r={8} fill={x.col} stroke={T.void} strokeWidth={1.6} />
-                        <IconG e={x.e} x={cx} y={cy} size={10} color={T.void} weight={2.2} />
+                        <AreaArt x={cx} y={cy} r={R} e={x.e} col={x.col} />
                       </G>
                     );
                   })}
                   {c.exit ? <G transform={`translate(${exitOnPlan(c.id, c.exit, W, H).x},${exitOnPlan(c.id, c.exit, W, H).y})`}><Circle r={12} fill={T.mint} stroke={T.void} strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color={T.void} weight={2.2} /></G> : null}
-                  {stackPings(m.rivals.filter((x) => x.d === c.id).map((x) => ({ ...x, cx: (x.x - 0.5) * planBox(c.id, W, H).w, cy: (x.y - 0.5) * planBox(c.id, W, H).h }))).map((x) => {
-                    const text = x.names.length > 1 ? t('{0} crew', x.names.length) : x.names[0].toUpperCase(), w = text.length * 7.2 + 10, tone = crewTone(x.c);
-                    return (
-                      <G key={x.names.join()} opacity={x.fade}>
-                        {x.at.map((q, i) => <G key={i}><Circle cx={q.cx} cy={q.cy} r={9} fill={`${tone}33`} stroke={tone} strokeWidth={1.6} strokeDasharray="2 3" /><Circle cx={q.cx} cy={q.cy} r={2.4} fill={tone} stroke={T.void} strokeWidth={0.8} /></G>)}
-                        {/* A dark tag edged in their hoodie colour, so the name reads over any district plan. */}
-                        <Rect x={x.cx - w / 2} y={x.cy - 26} width={w} height={14} rx={3} fill={T.void} stroke={tone} strokeWidth={1.2} />
-                        <SvgText fontFamily={sans} x={x.cx} y={x.cy - 15.8} fontSize={10} fontWeight="800" fill={T.ink} textAnchor="middle">{text}</SvgText>
-                      </G>
-                    );
-                  })}
                   {m.goal && m.goal.d === c.id ? (
                     <G transform={`translate(${(m.goal.x - 0.5) * planBox(c.id, W, H).w},${(m.goal.y - 0.5) * planBox(c.id, W, H).h})`}>
                       <Circle r={13} fill="none" stroke={GPS} strokeOpacity={0.45} strokeWidth={1.5} />
@@ -465,9 +460,12 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
                 </G>
               );
             })}
-            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : <YouHere {...you} tag={youTagAt(you, youTagWidth(youTagText()), W, H, [...marks.filter((k) => k.key !== 'you'), ...CITY.map((c) => { const o = P(c.id), b = plateAt(c.id, W, H); return { x: o.x + b.x, y: o.y + b.y, w: b.w, h: b.h }; })])} />}
+            {/* A note made this area smaller: how large it was stays as a faint outline. */}
+            {news.map((n) => (n.was ? <Circle key={n.key} cx={n.was.x} cy={n.was.y} r={n.was.r} fill={n.col} fillOpacity={0.08} stroke={n.col} strokeOpacity={0.9} strokeWidth={1.4} strokeDasharray="2 4" /> : null))}
+            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : <YouHere {...you} tag={news.length ? null : youTagAt(you, youTagWidth(youTagText()), W, H, [...marks.filter((k) => k.key !== 'you'), ...CITY.map((c) => { const o = P(c.id), b = plateAt(c.id, W, H); return { x: o.x + b.x, y: o.y + b.y, w: b.w, h: b.h }; })])} />}
           </Svg>
-          {tr ? null : <YouPulse {...you} W={W} H={H} />}
+          {/* The lead you just read takes the eye instead of you. */}
+          {tr ? null : news.length ? news.map((n) => <NewsMark key={n.key} n={n} W={W} H={H} />) : <YouPulse {...you} W={W} H={H} />}
           {/* Point at a district and the strip below says what is there; press anywhere in one to mark the spot (O1 + D3). */}
           {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={pick} onLook={(d) => setLook(d)} />}
           {/* Every icon explains itself: hover, long-press or the ring. A press on one still sets a waypoint there. */}
@@ -478,9 +476,9 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
         {/* As tall as the pill with all its lines and one of them wrapped, so nothing moves when you press it. */}
         {m.caught ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.caught} /></View>
           : m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
-          : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? m.pin?.d ?? m.d} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} />}
+          : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? news[0]?.d ?? m.pin?.d ?? m.d} news={news} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} onGo={() => { if (g.mapSettling()) return; const n = m.signals.find((x) => x.news && x.d === news[0].d) ?? m.door!.area!; g.setPin(news[0].d, n.x, n.y); g.closeMap(); }} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
-        {m.crew.length ? (
+        {m.crew.length && !news.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ alignItems: 'center', gap: u(6), paddingHorizontal: u(14), paddingBottom: u(14) }}>
             <Text style={font('sm', '700', { color: T.muted, marginRight: u(2) })}>{t('Crew')}</Text>
             {m.crew.map((x) => (
@@ -497,24 +495,15 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
     </SheetBackdrop>
   );
 }
-/** Pings of the crew that would print their names over each other become one: "2 crew". */
-type Ping = { name: string; c: string; fade: number; cx: number; cy: number };
-export function stackPings(pings: Ping[]): { names: string[]; c: string; fade: number; cx: number; cy: number; at: { cx: number; cy: number }[] }[] {
-  const out: ReturnType<typeof stackPings> = [];
-  for (const p of pings) {
-    const near = out.find((q) => q.at.some((a) => Math.abs(a.cx - p.cx) < 56 && Math.abs(a.cy - p.cy) < 18));
-    if (near) { near.names.push(p.name); near.at.push({ cx: p.cx, cy: p.cy }); near.fade = Math.max(near.fade, p.fade); near.c = T.ink2; near.cx = near.at.reduce((n, a) => n + a.cx, 0) / near.at.length; near.cy = Math.min(...near.at.map((a) => a.cy)); }
-    else out.push({ names: [p.name], c: p.c, fade: p.fade, cx: p.cx, cy: p.cy, at: [{ cx: p.cx, cy: p.cy }] });
-  }
-  return out;
-}
 /** A hacker's hoodie colour on the map. Amber is your waypoint and what you can do, so an amber hoodie turns to wood. */
 const crewTone = (c: string) => (hueGap(c, T.amber) < 60 ? DP.wood : c);
 /** One district in two rows of fixed height: its name and what you know is there now, with the waypoint's button beside them,
  *  then what makes it worth going. With no lead at all it says how to get one. */
-function PlaceStrip({ m, d, spot, pointed, onSet }: { m: CityMapData; d: number; spot: { d: number } | null; pointed: boolean; onSet: () => void }) {
+function PlaceStrip({ m, d, news, spot, pointed, onSet, onGo }: { m: CityMapData; d: number; news: News[]; spot: { d: number } | null; pointed: boolean; onSet: () => void; /** Sets the waypoint on the new lead. */ onGo: () => void }) {
   const g = useGameObj(), n = m.nodes[d], c = CITY[d], tone = readable(c.color);
   const lost = !pointed && !m.tr && !m.door && !m.nodes.some((x) => x.sig);
+  // A new lead says one thing: where to look, and the button that takes you there. All else waits for the plain map.
+  const here = news.filter((x) => x.d === d), says = here.length ? newsLine(here) : null;
   const facts: [string, string, string][] = [];
   if (m.shut) facts.push(['🚧', t('Shut till {0}', m.shut), T.dangerSoft]);
   if (m.door?.d === d) facts.push(['door', m.door.area ? t('Backdoor area · {0}', m.door.left) : t('Backdoor · {0}', m.door.left), T.mint]);
@@ -529,15 +518,75 @@ function PlaceStrip({ m, d, spot, pointed, onSet }: { m: CityMapData; d: number;
           <Text numberOfLines={1} style={word('lg', '800', { color: tone, flexShrink: 1 })}>{c.name}</Text>
         </View>
         {spot ? <Btn tier="primary" sound="none" onPress={onSet}>{t('Set waypoint')}</Btn>
+          : says ? <Btn icon="pin" sound="none" autoFocus onPress={onGo}>{t('Set waypoint')}</Btn>
           : m.pin && !m.tr ? <Btn icon="close" onPress={() => g.clearPin()} sound="back" accessibilityLabel={t('Clear the waypoint')}>{t('Clear')}</Btn> : null}
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), height: u(STRIP.facts), overflow: 'hidden' }}>
+      {says ? <Text numberOfLines={2} style={font('base', '700', { color: T.ink, minHeight: u(STRIP.says) })}>{says}</Text> : <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), height: u(news.length ? STRIP.says : STRIP.facts), overflow: 'hidden' }}>
         {facts.map(([icon, text, col], i) => (
           <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), flexShrink: i === facts.length - 1 ? 1 : 0 }}><Icon e={icon} size="sm" color={col} /><Text numberOfLines={1} style={font('sm', '700', { color: col, flexShrink: 1 })}>{text}</Text></View>
         ))}
       </View>
-      {m.quick ? null : <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No lead yet. Chat with locals or read a notice board.') : c.edge}</Text>}
+      {m.quick || news.length ? null : <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No lead yet. Chat with locals or read a notice board.') : c.edge}</Text>}
+      </>}
     </View>
+  );
+}
+// ---------- what a note just said (decision 328) ----------
+/** The paper note in the middle of a new circle, in map units: as large as `h`, smaller in a small circle so its edge still shows. */
+const NOTE = { h: 30, least: 17, fill: 1.2 } as const;
+type Ring = { x: number; y: number; r: number };
+type News = Ring & { key: string; d: number; door: boolean; e: 'shard' | 'door'; col: string; /** The area before the note, if it only got smaller. */ was: Ring | null };
+/** The areas on the open map that come from the note you just read. */
+export function newsMarks(m: CityMapData, W: number, H: number): News[] {
+  const all = [...m.signals.map((x) => ({ ...x, door: false })), ...(m.door?.area ? [{ ...m.door.area, d: m.door.d, door: true }] : [])];
+  return all.flatMap((x, i) => {
+    if (!x.news) return [];
+    const p = mapCentre(x.d, W, H), b = planBox(x.d, W, H), ring = (q: Ring): Ring => ({ x: p.x + (q.x - 0.5) * b.w, y: p.y + (q.y - 0.5) * b.h, r: Math.max(3, q.r * b.w) });
+    return [{ ...ring(x), key: `nw${i}`, d: x.d, door: x.door, e: x.door ? 'door' as const : 'shard' as const, col: x.door ? T.mint : T.cyan, was: x.news === 'new' ? null : ring(x.news) }];
+  });
+}
+/** What the note says, in one line under the map. */
+function newsLine(news: News[]) {
+  const n = news[0];
+  if (news.length > 1) return t('Look in the smaller circles.');
+  if (n.was) return n.door ? t('The backdoor is in the smaller circle.') : t('The shard is in the smaller circle.');
+  return n.door ? t('The backdoor is in this circle.') : t('A shard is hidden in this circle.');
+}
+const AreaRing = ({ x, y, r: R, col }: Ring & { col: string }) => <Circle cx={x} cy={y} r={R} fill={col} fillOpacity={0.2} stroke={col} strokeWidth={1.8} strokeDasharray="3 2.5" />;
+/** A search area: its circle to scale, and what is hidden in it. */
+function AreaArt({ x, y, r: R, e, col }: Ring & { e: string; col: string }) {
+  return (
+    <G>
+      <AreaRing x={x} y={y} r={R} col={col} />
+      <Circle cx={x} cy={y} r={8} fill={col} stroke={T.void} strokeWidth={1.6} />
+      <IconG e={e} x={x} y={y} size={10} color={T.void} weight={2.2} />
+    </G>
+  );
+}
+/** The mark a note put on the map: its circle closes in (from the size it had, or from wide), rings spread from it, and the
+ *  note itself lands in its middle, in place of the usual icon. Placed in % of the map's box, like YouPulse. */
+function NewsMark({ n, W, H }: { n: News; W: number; H: number }) {
+  const still = useReducedMotion(), half = n.r + 2, h = Math.max(NOTE.least, Math.min(NOTE.h, n.r * NOTE.fill)), wide = n.was ? Math.min(3, n.was.r / n.r) : 2.4;
+  const box = (x: number, y: number, w: number, h: number) => ({ position: 'absolute', left: `${((x - w / 2) / W) * 100}%`, top: `${((y - h / 2) / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%` }) as const;
+  return (
+    <>
+      {/* Not round a smaller circle: they would hide the outline of the old one. */}
+      {still || n.was ? null : [0, 1000].map((d) => <Animated.View key={d} pointerEvents="none" style={[box(n.x, n.y, YOU_GLOW * 2, YOU_GLOW * 2), { borderRadius: 999, borderWidth: u(3), borderColor: n.col }, youRing(900 + d)]} />)}
+      <Animated.View pointerEvents="none" style={[box(n.x, n.y, half * 2, half * 2), closeIn(wide)]}>
+        <Svg viewBox={`${-half} ${-half} ${half * 2} ${half * 2}`} width="100%" height="100%"><AreaRing x={0} y={0} r={n.r} col={n.col} /></Svg>
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[box(n.x, n.y, h * 26 / 30, h), pinDown]}>
+        <Svg viewBox="-13 -15 26 30" width="100%" height="100%">
+          <G transform="rotate(-5)">
+            <Rect x={-10} y={-11.5} width={20} height={24} rx={1.5} fill={DP.cream} stroke={T.void} strokeWidth={1.4} />
+            <IconG e={n.e} x={0} y={-1} size={12} color={T.void} weight={2.2} />
+            <Path d="M-6,8H6" stroke={T.void} strokeOpacity={0.45} strokeWidth={1.4} strokeLinecap="round" />
+            <Circle cx={0} cy={-11} r={2.6} fill={T.coral} stroke={T.void} strokeWidth={1} />
+          </G>
+        </Svg>
+      </Animated.View>
+    </>
   );
 }
 /** Rings of light spreading from where you are, so the eye lands there first. Placed in % of the map's box, which has the
@@ -573,7 +622,6 @@ export function cityMarks(m: CityMapData, W: number, H: number): MapMark[] {
     const area = m.door?.d === c.id ? m.door.area : null;
     if (area) out.push({ key: `da${c.id}`, ...at(c.id, area.x, area.y), r: Math.max(3, area.r * sz.w), label: t('Backdoor area in {0}', c.name), card: MARK_CARD.area(c.name, m.door!.when), d: c.id, pad: true });
   }
-  for (const x of m.rivals) { const q = at(x.d, x.x, x.y); out.push({ key: `rv${x.name}`, ...q, r: 9, label: t('{0}, last ping', x.name), card: MARK_CARD.rival(x.name, x.c), d: x.d, pad: true }); }
   if (m.goal) { const q = at(m.goal.d, m.goal.x, m.goal.y); out.push({ key: 'goal', ...q, r: 13, label: t('GPS goal'), card: MARK_CARD.goal(m.goal.icon), d: m.goal.d, pad: true }); }
   else if (m.pin) { const q = at(m.pin.d, m.pin.x, m.pin.y); out.push({ key: 'pin', ...q, r: 12, label: t('Waypoint in {0}', CITY[m.pin.d].name), card: MARK_CARD.pin(CITY[m.pin.d].name), d: m.pin.d, pad: true }); }
   out.push(...baseMarks(W, H, null, true));

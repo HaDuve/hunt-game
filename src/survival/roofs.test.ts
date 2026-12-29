@@ -53,10 +53,10 @@ describe('roof layout (decision 174)', () => {
       for (let k = 0; k < R.h.length; k++) if (R.h[k]) { cells++; if (up[R.island[k]]) reach++; }
     }
     expect(ladders / blocks).toBeLessThan(1.05); // was 1.32 before decision 181
-    // Since a step in height ends a roof (decision 330), more roofs need a ladder of their own: 16% stand nearer than that, none nearer than half; 46% stood within 2 cells of another before 181.
-    expect(close / ladders).toBeLessThan(0.2);
+    // Since a step in height ends a roof (decision 330), more roofs need a ladder of their own: 23% stand nearer than that (19% before the clothes shops of decision 331 changed a few houses), none nearer than half; 46% stood within 2 cells of another before 181.
+    expect(close / ladders).toBeLessThan(0.25);
     for (const d of CITY) for (const a of roofsOf(d).ladders) for (const b of roofsOf(d).ladders) if (a.id < b.id) expect(dist(a.foot, b.foot)).toBeGreaterThanOrEqual(LADDER_GAP / 2);
-    // Without leaps between roofs (decision 209) a roof needs its own ladder or a cable: 97% of the area before, 70% then, 63% without ladders on small buildings (decision 211), 32% since a step in height ends a roof (decision 330).
+    // Without leaps between roofs (decision 209) a roof needs its own ladder or a cable: 97% of the area before, 70% then, 63% without ladders on small buildings (decision 211), 31% since a step in height ends a roof (decision 330).
     expect(reach / cells).toBeGreaterThan(0.3);
   });
 
