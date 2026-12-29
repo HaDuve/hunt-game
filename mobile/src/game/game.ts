@@ -1083,7 +1083,7 @@ export class Game {
     this.trade = { ...tr, phase: 'spin', at: this.frameNow };
     this.spinTickAt = this.frameNow;
     if (this.reducedMotion) { this.landTrade(); return; }
-    sfx.sfx('joker'); sfx.whoosh(0.6); sfx.buzz([15, 25, 15]);
+    sfx.sfx('joker'); sfx.buzz([15, 25, 15]);
     this.emit();
   }
   /** The reel's clock: ticks that slow to a crawl, then it lands. */
@@ -1870,7 +1870,7 @@ export class Game {
     this.shoutAt.set(id, this.frameNow);
     const say = lines[Math.floor(this.frameNow / 997 + id) % lines.length];
     this.cues.say({ kind: 'runner', id: 0 }, say, this.frameNow);
-    sfx.voice(240, 3, 'happy'); sfx.buzz(10);
+    sfx.buzz(10);
     // A nod back, a moment later.
     this.later(() => { if (s.rivals?.[id]?.body) { this.cues.say({ kind: 'rival', id }, [t('On it!'), t('You too!'), t('See you out there!'), t('Thanks!'), t('Move it!')][(id + r.clues) % 5], this.frameNow); this.emit(); } }, 900);
     this.emit();
@@ -2469,7 +2469,7 @@ export class Game {
       if (w.path.length) w.set({ ...w.path[Math.min(k, w.path.length - 1)] });
     }
     const lines = this.crewScene().lines;
-    if (b.said === 0 && e >= BREAKOUT.cams && b.crew.length) { b.said = 1; this.cues.say({ kind: 'rival', id: b.crew[b.crew.length - 1] }, lines[2], now); sfx.voice(200, 4, 'flat'); }
+    if (b.said === 0 && e >= BREAKOUT.cams && b.crew.length) { b.said = 1; this.cues.say({ kind: 'rival', id: b.crew[b.crew.length - 1] }, lines[2], now); }
     const n = Math.floor((e - BREAKOUT.count) / BREAKOUT.beat);
     if (n >= 0 && n < 3 && b.said < 2 + n) { b.said = 2 + n; sfx.tick(1.2 + n * 0.2); sfx.buzz(20); }
     if (e >= BREAKOUT.count + 3 * BREAKOUT.beat) this.breakoutGo();

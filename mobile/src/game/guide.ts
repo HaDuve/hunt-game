@@ -130,7 +130,7 @@ export function guide(): Guide {
           t('Corners, doors, fences and ladders shake them off.'),
           t('Stay out of the corners of the map: often a dead end.'),
           t('Sprint in short bursts, before you run out of breath.'),
-          t('A dumpster hides you, but only if nobody sees you climb in.'),
+          t('A dumpster hides you if nobody sees you climb in. Listen for heavy boots.'),
           t('Each time they spot you, you get a wanted star. Stars make hunters faster.'),
           t('Lie low and the stars fade.'),
         ],

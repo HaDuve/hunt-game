@@ -1,7 +1,9 @@
 // The presenter (presenter.ts) on a hand-built sim with a fake sound port, plus the new-day card's turn-taking in Game.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Presenter, SPOT_COOLDOWN_MS, SPOT_SIGN_MS, type PresenterHost, type SoundPort } from '../src/game/presenter';
+import { doorFx, Presenter, SPOT_COOLDOWN_MS, SPOT_SIGN_MS, type PresenterHost, type SoundPort, wearyOf } from '../src/game/presenter';
 import { CITY } from '../../src/survival/city';
+import { SCALE } from '../../src/survival/world';
+import type { Vehicle } from '../../src/survival/traffic';
 import { contactsOf, dayGoals, DAY_GAP, RUNNER_TALL, besideCard, clearOfCard } from '../src/game/dayGoal';
 import { BREAKOUT, CINE, DAY_CARD_MS, DEPLOY, Game, LEVEL_CALM_MS as LEVEL_CALM, Store, dayCardText } from '../src/game/game';
 import { DAY, START, SURVIVE_DAYS, newSim, type SimState } from '../../src/survival/sim';
@@ -99,12 +101,12 @@ describe('headline beats the game raises carry their meaning (#51)', () => {
     expect(snd.names()).toContain('chime');
     expect(p.hitStopUntil).toBeGreaterThan(200);
   });
-  it('wanted rising is a slam and a star on the console, never a card or a flash over the street', () => {
+  it('wanted rising is a blow for every star and a star on the console, never a card or a flash over the street', () => {
     const { s, p, snd, at } = running();
     s.wanted += 1;
     p.director(at(200)); p.spotted();
     expect(p.beat).toBeNull(); expect(p.fx).toBeNull();
-    expect(snd.names()).toContain('slam');
+    expect(snd.calls.filter((c) => c.name === 'star').map((c) => c.args[0])).toEqual([s.wanted]);
   });
   it('losing them is good', () => {
     const { s, p, at } = running();
@@ -196,6 +198,133 @@ describe('rain on the dumpster lid (#52 follow-up)', () => {
       expect(rain()).toBeGreaterThan(0);
     } finally { setWeather(null); }
   });
+});
+
+describe('in a dumpster you listen (decision 326)', () => {
+  /** You under a shut lid at midday with nobody about; `hunter(dx, dy)` puts one near you. */
+  const box = () => {
+    const k = setup(), { s, p, snd, at } = k;
+    s.npcs = []; s.walkers = []; s.rivals = []; s.leads = [];
+    for (const h of s.hunters) h.district = (s.d + 1) % CITY.length;
+    s.runner.hiding = true; s.runner.bin = { ...s.runner.pos }; s.runner.peek = null;
+    const h = s.hunters[0];
+    const hunter = (dx: number, dy: number) => { h.district = s.d; h.pos = { x: s.runner.pos.x + dx, y: s.runner.pos.y + dy }; h.path = []; h.progress = 0; h.mode = 'patrol'; h.climb = null; return h; };
+    let now = 0;
+    const run = (secs: number, each: (dt: number) => void = () => {}) => { for (const end = now + secs * 1000; now < end;) { now += 1000 / 60; each(1 / 60); p.updateToasts(at(now)); p.director(now); } return snd.calls.splice(0); };
+    const of = (calls: typeof snd.calls, n: string) => calls.filter((c) => c.name === n).map((c) => c.args[0] as Record<string, any>);
+    return { ...k, h, hunter, run, of };
+  };
+  it('a hunter walks past: boots from left to right, and a buzz while they are close', () => {
+    const { h, hunter, run, of } = box();
+    hunter(-14, 14);
+    const heard = run(10, (dt) => { h.pos.x += 2.8 * dt; h.pos.y -= 2.8 * dt; }), feet = of(heard, 'footfall');
+    expect(feet.length).toBeGreaterThan(10);
+    expect(feet.every((f) => f.boots)).toBe(true);
+    expect(feet[0].place.pan).toBeLessThan(-0.5); expect(feet.at(-1)!.place.pan).toBeGreaterThan(0.5);
+    const buzzes = of(heard, 'buzz').length;
+    expect(buzzes).toBeGreaterThan(0); expect(buzzes).toBeLessThan(feet.length);
+  });
+  it('you hold your breath while they stand at the lid and let it go when they leave; the music makes room', () => {
+    const { h, hunter, run, of, snd } = box();
+    const calm = run(9);
+    // One breath out after the climb, then quiet.
+    expect(of(calm, 'breath')).toEqual(['out']);
+    const quiet = (c: typeof calm) => Math.max(...of(c, 'hush') as unknown as number[]);
+    hunter(3, 0);
+    const near = run(6);
+    expect(of(near, 'breath')).toEqual(['in']);
+    expect(of(near, 'heartbeat').length).toBeGreaterThan(3);
+    expect(quiet(near)).toBeGreaterThan(quiet(calm));
+    h.pos.x += 20;
+    expect(of(run(0.2), 'breath')[0]).toBe('out');
+    expect(snd.calls).toEqual([]);
+  });
+  it('a hunter near by mutters what they are doing; the words stand over the dumpster', () => {
+    const { s, p, h, hunter, run, of } = box();
+    hunter(8, 0); h.mode = 'investigate';
+    const line = () => p.bubbles.find((b) => b.who.kind === 'hunter');
+    const search = run(3);
+    expect(['They can\'t be far.', 'Where did they go?', 'They went this way.', 'Look in every corner.']).toContain(line()!.say);
+    expect(line()!.overheard).toBe(true);
+    expect(of(search, 'speak')[0]).toMatchObject({ text: line()!.say, mood: 'search', mumbled: false });
+    run(4); h.mode = 'patrol'; run(1);
+    expect(['Nobody here. On I go.', 'Gone. Forget it.', 'What a waste of time.']).toContain(line()!.say);
+    // Head out: you see them, nothing to guess.
+    s.runner.peek = 0; run(5);
+    expect(of(run(20), 'speak')).toEqual([]);
+  });
+  it('a call you can\'t listen in on is a voice without words, and only close by; a scanner has the words, from anywhere', () => {
+    const { s, h, hunter, run, of } = box();
+    s.buffs = {}; s.revealUntil = 0; h.mode = 'chase';
+    const call = () => { s.toasts.push({ t: s.t, text: '', who: { kind: 'hunter', id: h.id }, say: '📻 Flanking left.' }); return of(run(0.1), 'speak'); };
+    hunter(6, 0); h.mode = 'chase'; run(0.1);
+    expect(call()).toMatchObject([{ mumbled: true }]);
+    expect(call()[0].radio).toBeUndefined();
+    hunter(24, 0); h.mode = 'chase';
+    expect(call()).toEqual([]);
+    s.buffs = { scanner: s.t + 240 };
+    expect(call()).toMatchObject([{ radio: true, text: 'Flanking left.' }]);
+  });
+  it('far away something sounds now and then, but never while a hunter is near', () => {
+    const { hunter, run, of } = box();
+    const calm = of(run(60), 'far').length;
+    expect(calm).toBeGreaterThan(2); expect(calm).toBeLessThan(9);
+    hunter(5, 0);
+    expect(of(run(30), 'far')).toEqual([]);
+  });
+  it('the lid: up and shut behind you, a creak to look out; nothing of it goes on once you are out', () => {
+    const { s, run, snd } = box(), lids = (c: typeof snd.calls) => c.filter((x) => x.name === 'lid').map((x) => x.args);
+    expect(lids(run(1))).toEqual([['up'], ['down']]);
+    s.runner.peek = 0; expect(lids(run(1))).toEqual([['up', true]]);
+    s.runner.peek = null; expect(lids(run(1))).toEqual([['down', true]]);
+    s.runner.hiding = false; const out = run(4);
+    expect(lids(out)).toEqual([['up'], ['down']]);
+    expect(out.some((c) => c.name === 'breath')).toBe(false);
+    expect(out.filter((c) => c.name === 'hush').at(-1)!.args[0]).toBe(0);
+  });
+});
+
+describe('the street and the hour (decision 326)', () => {
+  it('a car that drives past is heard passing, and its horn from where it is', () => {
+    const { s, p, snd, at } = setup(), me = s.runner.pos, car = { id: 1, kind: 'car', pos: { x: me.x - 12, y: me.y + 12 } } as unknown as Vehicle;
+    s.npcs = []; s.walkers = [];
+    for (let now = 0; now < 3000; now += 1000 / 60) { s.traffic = { d: s.d, cars: [car], seq: 1, next: 1e9 }; car.pos = { x: car.pos.x + 0.15, y: car.pos.y - 0.15 }; p.updateToasts(at(now)); p.director(now); }
+    const gone = snd.calls.filter((c) => c.name === 'pass').map((c) => c.args[0] as { id: number; place: { pan: number } }), sides = snd.calls.filter((c) => c.name === 'steer').map((c) => c.args[0] as { id: number; pan: number });
+    expect(gone).toHaveLength(1); expect(gone[0].place.pan).toBeLessThan(0);
+    // While it is heard it stands where you see it: every frame, over to the other side.
+    expect(sides.length).toBeGreaterThan(60); expect(sides.every((q) => q.id === gone[0].id)).toBe(true); expect(sides[0].pan).toBeLessThan(0); expect(sides.at(-1)!.pan).toBeGreaterThan(0.3);
+    s.honkAt = car.honkAt = 77; p.honk(); p.honk();
+    const horns = snd.calls.filter((c) => c.name === 'honk');
+    expect(horns).toHaveLength(1); expect((horns[0].args[0] as { pan: number }).pan).toBeGreaterThan(0.3);
+    car.pos = { x: me.x + 400, y: me.y }; s.honkAt = car.honkAt = 78; p.honk();
+    expect(snd.calls.filter((c) => c.name === 'honk')).toHaveLength(1);
+  });
+  it('the music follows the clock and what is going on', () => {
+    const { s, p } = setup(), day = Math.floor(s.t / DAY) * DAY;
+    s.walkers = []; for (const h of s.hunters) h.district = (s.d + 1) % CITY.length;
+    const at = (h: number) => { s.t = day + h * 60; return p.musicFor(); };
+    expect([8, 16, 17, 20, 21, 3, 6].map(at)).toEqual(['day', 'day', 'dusk', 'dusk', 'night', 'night', 'day']);
+    s.runner.hiding = true; expect(p.musicFor()).toBe('hidden');
+    const h = s.hunters[0]; h.district = s.d; h.mode = 'investigate'; expect(p.musicFor()).toBe('tension');
+    h.mode = 'chase'; expect(p.musicFor()).toBe('chase');
+  });
+  it('it goes dull with your lowest need, and only when that is nearly gone', () => {
+    const { s, p, snd, at } = setup(), n = s.runner.needs, weary = (hunger: number) => { Object.assign(n, { thirst: 90, hunger, energy: 90 }); return wearyOf(s); };
+    expect(weary(80)).toBe(0); expect(weary(25)).toBe(0); expect(weary(10)).toBeGreaterThan(0.4); expect(weary(0)).toBe(1);
+    p.director(at(100)); expect(snd.last('music')!.args[2]).toBe(1);
+  });
+});
+
+it('people are heard from where they stand, and not from across the district', () => {
+  const { s, p, snd, at } = setup(), n = s.npcs[0], me = s.runner.pos;
+  n.pos = { x: me.x + 5, y: me.y - 5 };
+  p.say({ kind: 'npc', id: n.id }, 'Sure, take this!', at(1000));
+  expect(snd.last('speak')!.args[0]).toMatchObject({ text: 'Sure, take this!', mood: 'happy' });
+  expect((snd.last('speak')!.args[0] as { place: { pan: number } }).place.pan).toBeGreaterThan(0.4);
+  snd.calls.length = 0;
+  n.pos = { x: me.x + 90, y: me.y };
+  p.say({ kind: 'npc', id: n.id }, 'Hello.', at(9000));
+  expect(snd.names()).not.toContain('speak');
 });
 
 // ---- The new-day card's turn in the busy queue: Game wires the presenter into it. ----
@@ -299,5 +428,12 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
     expect(g.beat).toBeNull();
     clk.advance(DAY_CARD_MS, g);
     expect(g.dayCard).toBeNull(); expect(g.beat).toMatchObject({ kind: 'clue' });
+  });
+});
+
+describe('doors', () => {
+  it('a shop slides, a shelter clanks, and a garden, which has no door, makes no sound', () => {
+    const at = (rows: string[]) => doorFx(rows, { x: 1.5 * SCALE, y: 0.5 * SCALE });
+    expect(at(['idf'])).toBe('door'); expect(at(['zdf'])).toBe('doorMetal'); expect(at(['fdf'])).toBeNull();
   });
 });
