@@ -16,9 +16,9 @@ import { looksAt } from './night';
  *  on their own `every`-minute rhythm (staggered). In your district a rival ping pulls `hunters` patrolling hunter(s) to search
  *  it for `search` min. A ping ends in a catch `found` min later with chance (`catchBase` + `catchPerDay` per day after the
  *  first) × hunters in that district / HUNTERS_PER_DISTRICT (clamped to `crowd`). They wander every `move` min, and change
- *  district with chance `travel`. Their last pings show on the maps for `shown` min. Each hacker still free delays your own
+ *  district with chance `travel`. Each hacker still free delays your own
  *  pings by `split` min. */
-export const RIVALS = { count: 3, split: 15, every: 240, hunters: 1, search: 30, found: 20, catchBase: 0.04, catchPerDay: 0.03, crowd: [0.5, 2] as const, move: 90, wander: 24, travel: 0.15, shown: 240 };
+export const RIVALS = { count: 3, split: 15, every: 240, hunters: 1, search: 30, found: 20, catchBase: 0.04, catchPerDay: 0.03, crowd: [0.5, 2] as const, move: 90, wander: 24, travel: 0.15 };
 /** A speedhunt ping on another hacker (speedHunt.ts): the chance it gets them, × the same `crowd` as above. */
 const SPEED_CATCH = 0.08;
 /** Other hackers in the flesh (decision 154). In your district a hacker is a body on the street: the crew leaves the hideout
@@ -54,11 +54,11 @@ export const BODY = { run: 1.485, doomed: 0.99, walk: 0.99, notice: 22, held: 15
 export const RIVAL_HANDLES = ['Byte', 'Wisp', 'Lumen', 'Dyno', 'Fennec', 'Corvid', 'Sparrow', 'Velvet'];
 export type Rival = {
   id: number; name: string; d: number; at: Pos; next: number; moveAt: number;
-  /** Their hoodie colour (index into HOODS): one each, never yours. Marks their pings on the maps. */
+  /** Their hoodie colour (index into HOODS): one each, never yours. Marks them on the street and in the crew's row under the map. */
   hood: number;
   /** New Game+ (decision 151): one of your old crew, in the hoodie they escaped in. */
   crew?: boolean;
-  /** Their last ping (shown on the maps), when they will be caught (rolled at a ping), and when they were. */
+  /** Their last ping (a ring on your street, never on the map: decision 328), when they will be caught (rolled at a ping), and when they were. */
   last: { d: number; at: Pos; r: number; t: number } | null; doomAt: number | null; caught: number | null;
   /** On the street in your district (decision 154), or null. */
   body?: RivalBody | null;

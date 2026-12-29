@@ -1,4 +1,4 @@
-// What stands in front of you turns to glass where it covers you or the ground you stand on (decision 328), instead of sinking or
+// What stands in front of you turns to glass where it covers you or the ground you stand on (decision 329), instead of sinking or
 // letting you show through a solid wall: a taller building while you are up on a roof, a locked place on the street.
 // Pure data and the shader's half of it; render3d.ts cuts the hole and lays the glass over it.
 

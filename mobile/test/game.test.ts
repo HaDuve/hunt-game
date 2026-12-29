@@ -1510,7 +1510,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.view.roomK).toBe(0); expect(g.view.room).toBeNull();
     const l = roofs(g.s).ladders[0];
     stand(l.top, 1);
-    // Decision 328: up there only what you can't see goes dim, and not as dark as on the street.
+    // Decision 329: up there only what you can't see goes dim, and not as dark as on the street.
     expect(g.view.dark).toBe(SIGHT.roof); expect(g.view.tw / base).toBeLessThan(1);
     expect(g.view.far).toBeCloseTo(roofReach(storeysAt(roofs(g.s), l.top)), 1);
     stand(out);

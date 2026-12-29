@@ -509,10 +509,10 @@ export type Foci = { at: Pos[]; z: number[]; hero: number; /** You are up on the
  * Walls down, the target height factor for one building cell (1 = full, 0 = flat), before easing.
  * On the street (decision 137): buildings hiding you, what you tapped or a hunter after you sink; a shop's roof lifts
  * while someone is inside; houses just ahead of you sink softly so the street stays open.
- * Up on a roof (decision 328): everything stays as it is built. A taller building in front of you turns to glass where it
+ * Up on a roof (decision 329): everything stays as it is built. A taller building in front of you turns to glass where it
  * covers you and your roof (glass.ts). On a ladder only a building taller than where you hang, and in front of you, sinks; nothing on the street
  * (waypoints, people, a shop someone is in) lifts or sinks. The same goes for a hunter on a roof while you are on the street.
- * A closed place you are not in (`shut`, decision 328) keeps its roof on whatever is in it or behind it: sunk, it would show its inside.
+ * A closed place you are not in (`shut`, decision 329) keeps its roof on whatever is in it or behind it: sunk, it would show its inside.
  * The city's two far edges (decision 310): the camera looks from the south, so the north and west rows have the whole
  * city before them and stay up. Only somebody inside a row, on a road out, can have its next house before them.
  */

@@ -5,7 +5,7 @@ const CW = 10, CH = 10, me = { x: 4.5, y: 4.5 };
 /** Your roof (two storeys) is cells (4, 4) and (4, 5); `tall` stand beside it. */
 const roof = (tall: Record<string, number>) => glassFor(CW, CH, me, 2, (x, y) => x === 4 && (y === 4 || y === 5), (x, y) => tall[`${x},${y}`] ?? 0);
 
-describe('what stands in front of you turns to glass (decision 328)', () => {
+describe('what stands in front of you turns to glass (decision 329)', () => {
   it('a building covers a point when it is between it and the camera, and high enough', () => {
     expect(covers(5, 4, 5, 4.8, 4.5, 0.65)).toBe(true);
     expect(covers(5, 5, 5, 4.5, 4.5, 0.65)).toBe(true);

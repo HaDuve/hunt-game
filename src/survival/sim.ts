@@ -660,6 +660,8 @@ export type SimState = {
    *  you have seen the door itself. `trail`: the district your false trail leads the lockdown to. `called`: the last countdown
    *  said out loud (hours). Runs saved before you had to look for it, and the street test, have only `d` and `at`. */
   exit: { d: number; at: Pos; hint?: Pos; r?: number; known?: boolean; found?: boolean; trail?: number; called?: number };
+  /** What a notice board or the papers just told you: the city map opens on it once (decision 328), then it is gone. */
+  notice?: Notice[];
   travel: Travel | null;
   leads: Lead[];
   /** A mob hunt in district `d` (decision 95): who came over, and when they split up again. */
@@ -1831,7 +1833,16 @@ export const endTalk = (s: SimState, why?: string, say?: string) => {
 };
 
 /** Something you heard: a shard's rough place, or the backdoor's. */
-export type Heard = { d: number; door?: boolean };
+export type Heard = { d: number; door?: boolean; clue?: Clue };
+/** A search area a note put on the map or made smaller: whose, where it is now, and the one it had before (none: it is new). */
+export type Notice = { d: number; door: boolean; hint: Pos; r: number; from?: { hint: Pos; r: number } };
+/** The search area of a shard or of the backdoor, for a note. Null for a door without one (an old save). */
+function noticeOf(c: Clue | SimState['exit'], door: boolean, from?: Notice['from']): Notice | null {
+  return c.hint && c.r !== undefined ? { d: c.d, door, hint: { ...c.hint }, r: c.r, from } : null;
+}
+/** The note you just read, as far as the map still shows it: a shard you took or a door you found meanwhile is no news. */
+export const freshNotice = (s: SimState): Notice[] => (s.notice ?? []).filter((n) => n.door ? doorLead(s) === 'signal' && s.exit.d === n.d && samePos(s.exit.hint, n.hint) : s.clues.some((c) => c.known && c.d === n.d && samePos(c.hint, n.hint)));
+const samePos = (a: Pos | undefined, b: Pos) => !!a && a.x === b.x && a.y === b.y;
 /** The search area moves halfway to what it hides and shrinks to half its size. */
 function narrow(c: { at: Pos; hint?: Pos; r?: number }) {
   const h = c.hint ?? c.at;
@@ -1843,14 +1854,18 @@ const doorRough = (s: SimState) => doorLead(s) === 'signal' && s.exit.d === s.d 
 /** Notice board or library papers: narrow down a rumour here, or pick up a new one (once per board or paper rack). */
 function readNotices(s: SimState, papers: boolean, at: Pos) {
   const here = s.clues.filter((c) => c.known && c.d === s.d && c.r > MIN_HINT), door = doorRough(s);
-  for (const c of here) narrow(c);
-  if (door) narrow(s.exit);
+  const notes: (Notice | null)[] = [], smaller = (c: Clue | SimState['exit'], isDoor: boolean) => { const was = noticeOf(c, isDoor); narrow(c); notes.push(noticeOf(c, isDoor, was ? { hint: was.hint, r: was.r } : undefined)); };
+  for (const c of here) smaller(c, false);
+  if (door) smaller(s.exit, true);
+  if (notes.length) s.notice = notes.filter((n) => n !== null);
   if (here.length) { toast(s, papers ? t('📰 A story about odd interference on the radio narrows the 📶 signal down.') : t('📌 A crew tag scrawled on a flyer narrows the 📶 signal down.')); return; }
   if (door) { toast(s, papers ? t('📰 An old street plan narrows the 🚪 backdoor down.') : t('📌 An arrow scrawled on a flyer narrows the 🚪 backdoor down.')); return; }
   const k = `rumour@${useKey(s, papers ? 'news' : 'read', at)}`;
   const c = s.used[k] ? null : hearRumour(s);
   if (c) {
     s.used[k] = 1;
+    const n = noticeOf(c.clue ?? s.exit, !!c.door);
+    if (n) s.notice = [n];
     toast(s, c.door ? papers ? t('📰 A small item on a steel door nobody owns: the 🚪 backdoor is {0}.', whereRumour(s, c)) : t('📌 A crew tag shows a door: the 🚪 backdoor is {0}.', whereRumour(s, c))
       : papers ? t('📰 A small item on radio interference: a 📶 shard signal {0}.', whereRumour(s, c)) : t('📌 A crew tag hidden in the flyers: a 📶 shard signal {0}.', whereRumour(s, c)));
     return;
@@ -1873,7 +1888,7 @@ export function hearRumour(s: SimState): Heard | null {
   const d = c ? c.d : s.exit.d;
   note(s, 'rumour', c ? t('Heard of a shard signal in {0}', CITY[d].name) : t('Heard of the backdoor in {0}', CITY[d].name));
   earn(s, 'rumour'); bump(s, 'rumour');
-  return { d, door: !c };
+  return { d, door: !c, clue: c ?? undefined };
 }
 const whereRumour = (s: SimState, c: Heard) => c.d === s.d ? t('right here in this district') : t('in {0} {1}', CITY[c.d].icon, CITY[c.d].name);
 const rumourLine = (s: SimState, c: Heard) => c.door
