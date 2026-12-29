@@ -76,6 +76,13 @@ describe('recordings', () => {
     // A step, a voice, a car door and a horn; now and then the hunter's keys as well.
     expect(pans.length).toBeGreaterThanOrEqual(4); expect(pans.every((n) => n.pan.value === -0.8)).toBe(true);
   });
+  it('a shut lid keeps the highs and the middle of the street out, and lets them back in when it opens', () => {
+    /** The dullest filter on the way from a sound to the speaker (Hz). */
+    const dullest = (n: Node, hz = Infinity): number => (n === speaker ? hz : n.to.length ? Math.max(...n.to.map((x) => dullest(x, n.kind === 'BiquadFilter' ? Math.min(hz, (n as unknown as { frequency: { value: number } }).frequency.value) : hz))) : 0);
+    const boot = () => { nodes = []; sfx.footfall({ boots: true, run: false, ground: 'street', place: NEAR }); return dullest(playing()[0]); };
+    sfx.ear('lid'); expect(boot()).toBeLessThan(500);
+    sfx.ear('street'); expect(boot()).toBeGreaterThan(9000);
+  });
   it('a car that drives past goes where you see it go', () => {
     sfx.pass({ id: 7, kind: 'car', place: NEAR });
     const pan = nodes.find((n) => n.kind === 'StereoPanner')!.pan;
@@ -84,7 +91,7 @@ describe('recordings', () => {
     sfx.steer({ id: 8, pan: -1 }); expect(pan.value).toBe(0.6);
   });
   it('every cue the game asks for has one, and menus and stings are in stereo', () => {
-    for (const cue of [() => sfx.boom(), () => sfx.tick(), sfx.glitch, sfx.alarm, () => sfx.heartbeat(), () => sfx.torchClick(), sfx.warnSting, sfx.smokeBomb, () => sfx.whoosh(1), () => sfx.whoosh(2), sfx.sting, sfx.fanfare, () => sfx.levelUp(), () => sfx.epicDrop(true), () => sfx.chime(), () => sfx.pickup(3), sfx.relief, sfx.squelch, sfx.radar, sfx.clock, sfx.slam, () => sfx.star(2), sfx.triumph, sfx.flatline, ...['door', 'doorWood', 'doorGlass', 'doorHeavy', 'doorMetal', 'gardenGate', 'joker', 'inject', 'climb', 'drone'].map((k) => () => sfx.sfx(k))]) {
+    for (const cue of [() => sfx.boom(), () => sfx.tick(), sfx.glitch, sfx.alarm, () => sfx.heartbeat(), () => sfx.torchClick(), sfx.warnSting, sfx.smokeBomb, () => sfx.whoosh(1), () => sfx.whoosh(2), sfx.sting, sfx.fanfare, () => sfx.levelUp(), () => sfx.epicDrop(true), () => sfx.chime(), () => sfx.pickup(3), sfx.relief, sfx.squelch, sfx.radar, sfx.clock, sfx.slam, () => sfx.star(2), sfx.triumph, sfx.flatline, ...['door', 'doorWood', 'doorGlass', 'doorHeavy', 'doorMetal', 'joker', 'inject', 'climb', 'drone'].map((k) => () => sfx.sfx(k))]) {
       nodes = []; cue(); expect(playing().length).toBeGreaterThan(0); expect(playing().every((n) => n.buffer!.x.length > 0)).toBe(true);
     }
     nodes = []; sfx.radar(); expect((playing()[0].buffer as unknown as { numberOfChannels: number }).numberOfChannels).toBe(2);

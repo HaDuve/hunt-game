@@ -27,11 +27,12 @@ npm run sound -- music chase chase1 chase2 chase3     # then cut the loops
 npm run sound -- foley                                # and the sheets of short sounds
 ```
 
-`bed-day.mp3` and `bed-win.mp3` are two ACE-Step loops: what is held in them, without the drums, lies under day, dusk and the escape.
+The four `bed-*.mp3` are ACE-Step loops. What is held in them, without what is struck, lies under day, dusk and night, and is most of the title,
+of suspicion and of hiding: there is no drum in the music (owner, Dec 2026).
 
 # Music
 
-The other pieces (those without `by` in `music.json`) were made by [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5) (MIT) with
+Sleep (the piece without `by` in `music.json`) and the four beds were made by [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5) (MIT) with
 [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) (commit `dea01b4`, models `acestep-v15-turbo-Q8_0`, `acestep-5Hz-lm-1.7B-Q8_0`),
 from the descriptions in [`music.json`](../music.json): instrumental, 42 seconds, with its key and tempo. The raw pieces are too big to keep
 here; `mobile/assets/sound/music` has the finished loops. A new one goes to `node_modules/.cache/sound/music/<piece>.wav`; `bpm` and `from`

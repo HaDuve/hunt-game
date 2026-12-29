@@ -1,91 +1,103 @@
 {
  "menu": {
-  "text": "Epic cyberpunk main theme. Big electronic drums, deep analog bass, soaring wide synth lead melody, shimmering arpeggios, vast pads. Mysterious, stylish, heroic. Polished cinematic video game score, clear and spacious mix",
+  "text": "Epic cyberpunk main theme. Big electronic drums, deep analog bass, soaring wide synth lead melody, shimmering arpeggios, vast pads. Mysterious, stylish, heroic. Polished cinematic video game score, clear and spacious mix. Then its drums taken out.",
   "key": "D minor",
-  "bpm": 83.99,
-  "from": 11.43
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235,
+  "over": "ACE-Step"
  },
  "day": {
   "text": "Morning in the city without a drum kit: warm pads, soft electric piano, harp and marimba over a round bass, a slow analog arpeggio.",
   "key": "D minor",
   "by": "orchestra",
   "bpm": 85,
-  "from": 2.8235
+  "from": 2.8235,
+  "over": "ACE-Step"
  },
  "dayTwo": {
   "text": "The same street and the same chords, a round later: the cellos take the melody.",
   "key": "D minor",
   "by": "orchestra",
   "bpm": 85,
-  "from": 2.8235
+  "from": 2.8235,
+  "over": "ACE-Step"
  },
  "dusk": {
   "text": "The day with the light going: the same chords, darker pads, low cellos, half the notes.",
   "key": "D minor",
   "by": "orchestra",
   "bpm": 85,
-  "from": 2.8235
+  "from": 2.8235,
+  "over": "ACE-Step"
  },
  "night": {
-  "text": "Cyberpunk night drive downtempo. Slow deep electronic drums, warm analog sub bass, glowing vintage synth pads, lonely electric piano melody with long reverb. Neon rain, melancholic, beautiful. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix",
+  "text": "The dusk with the light gone: the same chords, the deepest pads, half of the day's tune on an electric piano, one harp note every other bar.",
   "key": "D minor",
+  "by": "orchestra",
   "bpm": 85,
-  "from": 2.82
+  "from": 2.8235,
+  "over": "ACE-Step"
  },
  "nightTwo": {
-  "text": "The night piece again with its drums a long way off.",
+  "text": "The same night a round later: a cello instead of the piano.",
   "key": "D minor",
   "by": "orchestra",
   "bpm": 85,
-  "from": 2.8235
+  "from": 2.8235,
+  "over": "ACE-Step"
  },
  "tension": {
-  "text": "Cyberpunk stealth electronica. Muted pulsing analog bass ostinato, crisp ticking electronic percussion, dark evolving pads, sparse uneasy synth plucks. Careful, suspicious, watched. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix",
-  "key": "D minor",
-  "bpm": 85,
-  "from": 5.64
- },
- "tensionHigh": {
-  "text": "The tension piece with cellos that shiver, plucked strings as a clock, a slow heart and low horns.",
+  "text": "Cyberpunk stealth electronica. Muted pulsing analog bass ostinato, crisp ticking electronic percussion, dark evolving pads, sparse uneasy synth plucks. Careful, suspicious, watched. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix. Then its drums taken out, with plucked cellos and a plucked bass where they were.",
   "key": "D minor",
   "by": "orchestra",
   "bpm": 85,
-  "from": 2.8235
+  "from": 2.8235,
+  "over": "ACE-Step"
+ },
+ "tensionHigh": {
+  "text": "The tension piece with cellos that shiver, plucked cellos as a clock, a plucked bass that runs, and low horns.",
+  "key": "D minor",
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235,
+  "over": "ACE-Step"
  },
  "chase": {
-  "text": "No star: a ticking analog bass, plucked and bowed cellos, a heartbeat for a drum.",
+  "text": "No star: a ticking analog bass, plucked and bowed cellos. There is no drum in any of the four.",
   "key": "D minor",
   "by": "orchestra",
   "bpm": 85,
   "from": 2.8235
  },
  "chase1": {
-  "text": "One star: the cellos dig in, an analog arpeggio, a deep drum on every beat.",
+  "text": "One star: the cellos dig in, an analog arpeggio, the basses strike every beat.",
   "key": "D minor",
   "by": "orchestra",
   "bpm": 85,
   "from": 2.8235
  },
  "chase2": {
-  "text": "Two stars: violas, tuba and trombones, timpani.",
+  "text": "Two stars: violas, tuba and trombones, the horns far off.",
   "key": "D minor",
   "by": "orchestra",
   "bpm": 85,
   "from": 2.8235
  },
  "chase3": {
-  "text": "Three stars: everybody plays, violins on top, the horns call, the drums run.",
+  "text": "Three stars: everybody plays, violins on top, the horns call, the basses run.",
   "key": "D minor",
   "by": "orchestra",
   "bpm": 85,
   "from": 2.8235
  },
  "hidden": {
-  "text": "Cyberpunk ambient electronica without drums. Glowing vintage synth pads in slow warm chords, soft sparse electric piano notes with long reverb, quiet deep analog bass. Hiding in the dark, intimate, tender, beautiful. Even from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix",
+  "text": "Cyberpunk ambient electronica without drums. Glowing vintage synth pads in slow warm chords, soft sparse electric piano notes with long reverb, quiet deep analog bass. Hiding in the dark, intimate, tender, beautiful. Even from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix. Then what was struck in it made softer.",
   "key": "D minor",
-  "bpm": 85.0,
-  "from": 11.295,
-  "loud": -20
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235,
+  "over": "ACE-Step"
  },
  "sleep": {
   "text": "Dreamy cyberpunk ambient lullaby. Soft warm synth pads, gentle slow electric piano notes, airy choir-like textures, no drums. Peaceful, safe, tender. Even and flowing from the first bar to the last. Polished cinematic video game score, clear and spacious mix",
@@ -95,7 +107,7 @@
   "loud": -20.0
  },
  "win": {
-  "text": "Triumphant synthwave, sunrise over the city, its snare taken out.",
+  "text": "The sun comes up over the city: warm chords, a deep bass, a harp that takes its time, one horn.",
   "key": "D major",
   "by": "orchestra",
   "bpm": 85,

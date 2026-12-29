@@ -35,6 +35,12 @@ def level(notes,big,secs): # notes that run up the stairs, and a warm chord to s
     for q,inst,pan in(('D3','Tenor Trombone - sustain',.3),('A3','F Horn - sustain',-.3),('D2','Tuba - sustain',0)): t.note(inst,q,hit,.2,.6,dur=secs-hit-1.1,pan=pan,send=.6,att=.04,rel=1,hum=0)
     for i,q in enumerate(['A5','D6']+(['F#6','A6'] if big else [])): t.note('Glockenspiel',q,hit+.12+i*.11,.13,.5,dur=1.4,pan=(-1)**i*.4,send=.7,rel=.6,hum=0); t.put(key(M(q)-12,1.5,.5),hit+.12+i*.11,.12,(-1)**i*-.4,.6)
     return out([t,p],secs,-3,1.0,None,-3)
+def escape(): # you are out: a harp runs up slowly into one warm chord of horns. No hit, no drum
+    t=Track(); p=Track()
+    for i,n in enumerate(['D4','A4','D5','F#5']): t.note('Harp',n,i*.15,.34,.55,dur=2.2,pan=-.3+.2*i,send=.55,rel=.8,hum=0)
+    pad(p,['D3','A3','D4','F#4'],.15,2.2,.2,1100,.5,1.3,.6); sub(t,'D2',.3,2.4,.2)
+    for q,inst,pan in(('D3','Tenor Trombone - sustain',.3),('A3','F Horn - sustain',-.3),('D2','Tuba - sustain',0)): t.note(inst,q,.3,.17,.5,dur=2.0,pan=pan,send=.6,att=.35,rel=1.2,hum=0)
+    return out([t,p],3.9,-4,1.4,None,-4)
 def hack(): # fast fingers on a keyboard, return, and the system says yes
     t=Track(); t.put(clip(388485,.35,1.0,.55,140,6500,1.08,.05),0,1,.1,.08); t.put(clip(330900,4.55,.16,.5,120,4500,.9),1.06,1,-.1,.1); thump(t,1.07,.28,70,120,.16)
     for i,(n,at) in enumerate((('A4',1.22),('D5',1.36))): t.put(key(n,1.1,.8),at,.34,(-.3,.3)[i],.35); t.put(pluck(M(n)-12,.2,900,i),at,.2,0,.2)
@@ -45,10 +51,15 @@ def flick(j): # a hologram that jumps: soft blips over a short hum
     thump(t,.12,.3,60,120,.2); return out(t,.6,-6,.25,3500)
 def beep(f,secs): # a tracker's: round, even, no bell in it
     n=int(secs*SR); t=np.arange(n)/SR; return ((np.sin(2*np.pi*f*t)+.18*np.sin(6*np.pi*f*t)+.3*np.sin(np.pi*f*t))*np.clip(t/.004,0,1)*np.clip((secs-t)/.02,0,1)).astype('f4')
-def ping(): # they have got you: the tracker's beeps come faster, close and dry, and lock on
+def ping(): # they have got you: the tracker's beeps come faster and louder, and the lock is the loudest: two long beeps over a deep, uneasy hit
     t=Track(); at=0
-    for i,gap in enumerate((.27,.2,.14,.1,.1)): t.put(beep(740,.055),at,.4,0,.04); at+=gap
-    t.put(beep(988,.26),at,.42,0,.12); thump(t,at,.8,48,105,.4); t.note('Timpani','D2',at,.35,.5,dur=.7,send=.25,rel=.4,hum=0); return out(t,1.9,-4,.6,3800,0,.8,.9)
+    for i,gap in enumerate((.27,.2,.14,.1,.1)): t.put(beep(698,.055),at,.30+.03*i,0,.04); at+=gap
+    n=int(.55*SR); fall=np.linspace(1,0,n)**.7
+    for f,g in((698,.55),(349,.35)): t.put(beep(f,.15),at,g,0,.08); t.put(beep(f,.55)*fall,at+.21,g*1.1,0,.16)
+    for d,g in((0,1),(.21,.7)):
+        thump(t,at+d,1.1*g,48,120,.55); t.note('Timpani','D2',at+d,.55*g,.8,dur=1.0,send=.3,rel=.5,hum=0)
+        for inst,p,q in(('Tuba - staccato','D2',.5),('Tenor Trombone - staccato','D3',.32),('F Horn - staccato','Eb3',.24)): t.note(inst,p,at+d,q*g,.9,dur=.5,send=.35,rel=.25,hum=0)
+    return out(t,2.4,-4,.8,3800,0,.8,1.2)
 def warn(): # somebody reaches for the phone: strings draw breath, two low notes ask
     t=Track(); [t.note('Cello Section - tremolo',p,0,.35,.8,dur=.75,pan=q,send=.5,att=.6,rel=.25,hum=0) for p,q in(('D3',-.3),('Eb3',.3))]
     for i,(p,at) in enumerate((('D3',.62),('Eb3',.80))): t.note('Cello Section - spiccato',p,at,.7,.9,dur=.35,send=.5,rel=.2,hum=0); t.note('F Horn - staccato',p,at,.35,.8,dur=.4,send=.6,rel=.2,hum=0); t.note('Timpani',M(p)-12,at,.4,.7,dur=.8,send=.4,rel=.4,hum=0); t.put(key(M(p)+24,.4,.5),at,.12,0,.4)
@@ -75,7 +86,7 @@ def quad(seed=3,secs=3.2): # a remote-controlled helicopter over a square, and f
     x=(y/abs(y).max()*.55+r[:,None]*.5)*(.25+.75*np.exp(-((t-1.35)/.75)**2))[:,None]*np.minimum(1,t/.4)[:,None]; return x/abs(x).max()*.5
 SHEETS={ # several takes on one sheet stand half a second apart
  'spotted':[spotted],'stars':[lambda:star(1),lambda:star(2),lambda:star(3)],'levelup':[lambda:level(['D4','F#4','A4','D5','F#5','A5'],False,2.9)],'epic':[lambda:level(['D4','F#4','A4','D5','F#5','A5','D6','F#6'],True,3.8)],
- 'hack':[hack],'flick':[lambda:flick(0),lambda:flick(1),lambda:flick(2)],'ping':[ping],'warn':[warn],'boom':[boom],'heart':[heart],'implant':[implant],'siren':[siren],'quad':[quad]}
+ 'escape':[escape],'hack':[hack],'flick':[lambda:flick(0),lambda:flick(1),lambda:flick(2)],'ping':[ping],'warn':[warn],'boom':[boom],'heart':[heart],'implant':[implant],'siren':[siren],'quad':[quad]}
 def play(names):
     for n in names:
         gap=np.zeros((SR//2,2),'f4'); parts=[f().astype('f4') for f in SHEETS[n]]; yield n,np.concatenate([p for q in parts for p in(q,gap)]),[len(p)/SR for p in parts]

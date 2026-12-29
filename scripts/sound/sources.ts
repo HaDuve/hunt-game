@@ -67,8 +67,6 @@ export const SOURCES = {
   officeDoor: { id: 153231, by: 'noemicp', title: 'Closing door office.wav', file: 'fsd50k/eval/153231.wav' },
   heavyDoor: { id: 360497, by: 'chrillz3r', title: 'Office door', file: 'fsd50k/dev/360497.wav' },
   metalDoor: { id: 83507, by: 'bsumusictech', title: 'Metal door in MU 1.WAV', file: 'fsd50k/eval/83507.wav' },
-  gateHinge: { id: 399453, by: 'celadon_noise', title: 'cemeterygate3.aif', file: 'fsd50k/dev/399453.wav' },
-  gateThump: { id: 401041, by: 'eardeer', title: 'GateShutThumps.wav', file: 'fsd50k/dev/401041.wav' },
   metalSteps: { id: 39473, by: 'hello_flowers', title: '0129_Walking on Metal 1.wav', file: 'fsd50k/dev/39473.wav' },
   typing: { id: 388485, by: 'VeronicaStratton', title: 'Keyboard Fast Typing.wav', file: 'fsd50k/dev/388485.wav' },
 } satisfies Record<string, Source>;
@@ -154,7 +152,7 @@ export const CUES: Record<string, Cut | Cut[]> = {
   boom: { from: 'boom', at: [[0, 2.6]], peak: -2, low: 28, tail: 0.8 },
   heart: { from: 'heart', at: [[0, 0.62]], peak: -3, low: 28, tail: 0.05 },
   impact: { from: 'impact', at: [[0, 3.3]], peak: -2, low: 30, tail: 1.5, wide: 0.4 },
-  triumph: { from: 'victory', at: [[2.85, 3.25]], peak: -2, low: 40, tail: 0.5, eq: 'treble=g=-10:f=2500:t=o:w=1.5' },
+  triumph: { from: 'escape', at: [[0, 3.9]], peak: -3, low: 40, tail: 1 },
   relief: { from: 'calm', at: [[2.88, 3.3]], peak: -4, low: 60, soft: 0.02, tail: 1.2 },
   shard: { from: 'glass', at: [[2.93, 1.5]], peak: -4, low: 450, tail: 0.9 },
   // Air
@@ -163,16 +161,16 @@ export const CUES: Record<string, Cut | Cut[]> = {
   // Things you use
   torch: { from: 'flashlight', at: [[10.89, 0.16], [13.73, 0.16], [16.31, 0.16]], peak: -5, low: 150, wide: 0.2 },
   phone: { from: 'keypad', at: [[1.29, 2.5]], peak: -6, low: 200, tail: 0.1, wide: 0.2 },
-  slide: [{ from: 'liftDoor', at: [[2.33, 1.75]], peak: -4, low: 70, tail: 0.5, wide: 0.4 }, { from: 'shopDoor', at: [[0, 2.1]], peak: -5, low: 70, tail: 0.4, wide: 0.4 }],
-  // Doors, one for each kind of house: a shop's slides (above), a café's is light wood, a laundry's glass, a library's heavy, a shelter's steel.
+  slide: { from: 'liftDoor', at: [[2.33, 1.75]], peak: -4, low: 70, tail: 0.5, wide: 0.4 },
+  // The chime over a corner shop's door. It rang at every second visit once; the owner missed it (Dec 2026).
+  shopChime: { from: 'shopDoor', at: [[0, 2.4]], peak: -5, low: 300, high: 5000, tail: 0.9, wide: 0.4 },
+  // Doors, one for each kind of house: a shop's slides (above), a café's is light wood, a laundry's glass, a library's heavy. A shelter's is a lock and a dull steel door: the
+  // hinge of the first one squealed at 7 kHz ("like an insect").
   woodDoor: { from: 'woodDoor', at: [[0.1, 0.75]], peak: -5, low: 90, high: 7000, wide: 0.3 },
   woodShut: { from: 'woodDoor', at: [[1.45, 0.6]], peak: -4, low: 90, high: 7000, tail: 0.15, wide: 0.3 },
   glassDoor: { from: 'officeDoor', at: [[0.25, 1.3]], peak: -5, low: 80, high: 6000, tail: 0.3, wide: 0.3 },
   heavyDoor: { from: 'heavyDoor', at: [[3.9, 1.6]], peak: -4, low: 60, high: 6000, tail: 0.3, wide: 0.3 },
-  metalDoor: { from: 'metalDoor', at: [[3.6, 1]], peak: -9, low: 60, high: 4500, tail: 0.2, wide: 0.3 },
-  metalShut: { from: 'metalDoor', at: [[5.1, 1.7]], peak: -4, low: 50, high: 4500, tail: 0.6, wide: 0.3 },
-  gateOpen: { from: 'gateHinge', at: [[0.1, 0.7]], peak: -10, low: 120, high: 4000, soft: 0.03, tail: 0.2, wide: 0.3 },
-  gateShut: { from: 'gateThump', at: [[0.1, 0.8]], peak: -4, low: 50, high: 5000, tail: 0.3, wide: 0.3 },
+  metalShut: { from: 'metalDoor', at: [[5.1, 1.7]], peak: -4, low: 45, high: 1400, tail: 0.6, wide: 0.3 },
   smoke: { from: 'energy', at: [[1.98, 3.6]], peak: -2, low: 45, tail: 1.6, wide: 0.6 },
   decoy: { from: 'energy', at: [[0.28, 0.62]], peak: -4, low: 90, tail: 0.15, wide: 0.5 },
   washer: { from: 'dryer', at: [[5.18, 3.2]], peak: -4, low: 60, high: 2800, soft: 0.3, tail: 1, wide: 0.5 },

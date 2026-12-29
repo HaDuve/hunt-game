@@ -57,7 +57,9 @@ let master: GainNode, musicBus: GainNode, musicTone: BiquadFilterNode, duck: Gai
 /** The echo of the music and of the effects: each follows its own slider, mute, muffle and duck, like the sound it belongs to. */
 let musicWet: GainNode, musicWetTone: BiquadFilterNode, duckWet: GainNode, sfxWet: GainNode;
 /** The street around you: everything on it has a place. `worldTone`: what stands between it and your ears. */
-let world: GainNode, worldTone: BiquadFilterNode, worldWet: GainNode, worldWetTone: BiquadFilterNode, tin: GainNode;
+let world: GainNode, worldTone: BiquadFilterNode, worldWet: GainNode, worldWetTone: BiquadFilterNode;
+/** The close walls of a dumpster: what you do in there (`tin`) and what comes in from outside (`den`) echo a little. */
+let tin: GainNode, den: GainNode;
 /** The music makes room for what you listen to (`hush`). */
 let hushed: GainNode, hushedWet: GainNode;
 const KEY = 'survive.sound', MKEY = 'survive.music', VKEY = 'survive.vibrate';
@@ -66,8 +68,8 @@ export let soundOn = read(KEY);
 export let musicOn = read(MKEY);
 /** Vibration has its own switch (interactability pass, Dec 2026): it used to follow the sound switch. */
 export let vibrateOn = read(VKEY);
-/** Loudness, measured with mobile/test/e2e/listen.cjs (decision 326): a dumpster and a street play around -27 LUFS, a chase around -25. */
-const MASTER_VOL = 1.7, MUSIC_VOL = 0.26, SFX_VOL = 1.1;
+/** Loudness, measured with mobile/test/e2e/listen.cjs (decision 326): a street plays around -30 LUFS, a dumpster -31, a chase -29. */
+const MASTER_VOL = 1.25, MUSIC_VOL = 0.26, SFX_VOL = 1.1;
 /** How loud each is (menu audit, 8), 0.1 to 1 in tenths; 1 is the full mix. Off is the switch above, so turning it on again
  *  brings back the loudness you had. */
 const levelKey = (k: string) => `${k}.level`;
@@ -126,7 +128,7 @@ export function unlock() {
   sfxWet = gain(soundEcho()); sfxWet.connect(verbIn);
   world = gain(EARS.street.world); worldTone = tone(); world.connect(worldTone).connect(sfxBus);
   worldWet = gain(EARS.street.world); worldWetTone = tone(); worldWet.connect(worldWetTone).connect(sfxWet);
-  tin = gain(0); const box = c.createConvolver(), boxOut = gain(0.5); box.buffer = tinImpulse(c); tin.connect(box).connect(boxOut).connect(sfxBus);
+  tin = gain(0); den = gain(0); const box = c.createConvolver(), boxOut = gain(0.5); box.buffer = lidImpulse(c); worldTone.connect(den); for (const g of [tin, den]) g.connect(box); box.connect(boxOut).connect(sfxBus);
   listening = null; score = null; loadSheets(c);
   // Save battery: no sound and no scheduling while the tab is hidden.
   plat.onHidden((hidden) => { if (!ctx) return; away = hidden; if (hidden) { void ctx.suspend(); clearInterval(timer); timer = 0; } else { void ctx.resume(); keepTime(); } });
@@ -196,18 +198,18 @@ const makeRoom = (at: number, secs: number, near: number) => { for (const { gain
 /** One recording as a cue: which, how loud, how much echo, faster or slower, and how much later. */
 type Shot = { k: Take; gain: number; wet?: number; rate?: number; at?: number; /** This take of it, not any. */ pick?: number };
 const fire = (...all: Shot[]) => { for (const q of all) take(q.k, { ...q, exact: q.rate !== undefined }); };
-export function boom(size = 1) { duckMusic(0.45); fire({ k: 'boom', gain: 0.5 * size, wet: 0.12 }); }
+export function boom(size = 1) { duckMusic(0.45); fire({ k: 'boom', gain: 0.4 * size, wet: 0.12 }); }
 /** A small click. `pitch`: higher for more. */
 export function tick(pitch = 1, vol = 0.045) { fire({ k: 'uiClick', gain: vol * 1.6, rate: 0.9 + 0.25 * (pitch - 0.6), wet: 0 }); }
 /** A hologram flickers. */
 export function glitch() { fire({ k: 'flick', gain: 0.16, wet: 0.06 }); }
-/** The city's alarm: the lockdown. Sirens wind up on the roofs. */
-export function alarm() { duckMusic(0.4, 3.5); fire({ k: 'siren', gain: 0.3, wet: 0.1 }); }
+/** The city's alarm: the lockdown. Sirens wind up on the roofs, streets away. */
+export function alarm() { duckMusic(0.6, 3.5); fire({ k: 'siren', gain: 0.12, wet: 0.08 }); }
 export function heartbeat(v = 1) { fire({ k: 'heart', gain: 0.2 * v, wet: 0 }); }
 /** A flashlight switching on nearby (decision 100). */
 export function torchClick(near = 1) { fire({ k: 'torch', gain: 0.22 * Math.max(0.25, Math.min(1, near)), wet: 0.06 }); }
 /** A local about to call you in (decision 103). */
-export function warnSting() { duckMusic(0.55, 0.6); fire({ k: 'warn', gain: 0.24, wet: 0.05 }); }
+export function warnSting() { duckMusic(0.55, 0.6); fire({ k: 'warn', gain: 0.18, wet: 0.05 }); }
 /** Smoke bomb (decision 175): a pop and the long hiss of the cloud. */
 export function smokeBomb() { duckMusic(0.5, 1.4); fire({ k: 'smoke', gain: 0.4, wet: 0.12 }); }
 export function whoosh(secs = 1.6) { fire(secs > 1.2 ? { k: 'bigWhoosh', gain: 0.24, wet: 0.08 } : { k: 'whoosh', gain: 0.2, wet: 0.06 }); }
@@ -217,14 +219,15 @@ export function sting() {
   const now = Date.now(), again = now - stung < 12_000;
   if (now - stung < 3000) return;
   stung = now;
-  duckMusic(again ? 0.6 : 0.35, again ? 0.6 : 1.2); fire({ k: 'spotted', gain: again ? 0.16 : 0.34, wet: 0.05 });
+  duckMusic(again ? 0.6 : 0.35, again ? 0.6 : 1.2); fire({ k: 'spotted', gain: again ? 0.1 : 0.21, wet: 0.05 });
 }
-/** Escaped (playtest feedback: "more celebratory"): a hit under a wide bright chord, and what you carried rings out. In D major, like the music that follows. */
-export function fanfare() { duckMusic(0.2, 3); fire({ k: 'triumph', gain: 0.5, wet: 0.15 }, { k: 'impact', gain: 0.3, wet: 0.1 }, ...[0.5, 0.62, 0.74, 0.9].map((at, i) => glass([-3, 1, 4, 9][i], 0.1, at, 0.25))); }
+/** Escaped: one wide bright chord and two notes over it, in D major like the music that follows. It was a hit and four notes more: "way too much
+ *  going on" (owner, Dec 2026). */
+export function fanfare() { duckMusic(0.2, 3); fire({ k: 'triumph', gain: 0.13, wet: 0.12 }, glass(-3, 0.06, 0.6, 0.25), glass(4, 0.06, 0.85, 0.25)); }
 /** Level up (decision 171): notes run up the stairs to a warm chord. `v` scales it (a queued pick is smaller). */
-export function levelUp(v = 1) { duckMusic(0.3, 1.8); fire({ k: 'levelup', gain: 0.28 * v, wet: 0.06 }); }
+export function levelUp(v = 1) { duckMusic(0.3, 1.8); fire({ k: 'levelup', gain: 0.17 * v, wet: 0.06 }); }
 /** An epic (or legendary) implant drops on the level-up slot machine (owner QA, Dec 2026): the same run, longer and wider. */
-export function epicDrop(legendary = false) { duckMusic(0.25, 2.4); fire({ k: 'epic', gain: legendary ? 0.32 : 0.28, wet: 0.08 }); if (legendary) fire({ k: 'boom', gain: 0.2, at: 0.6, wet: 0.08 }); }
+export function epicDrop(legendary = false) { duckMusic(0.25, 2.4); fire({ k: 'epic', gain: legendary ? 0.21 : 0.18, wet: 0.08 }); if (legendary) fire({ k: 'boom', gain: 0.14, at: 0.6, wet: 0.08 }); }
 /** The glass note is an F; `up` semitones above it. */
 const glass = (up: number, gain: number, at = 0, wet = 0.2): Shot => ({ k: 'shard', gain, rate: 2 ** (up / 12), at, wet });
 /** The scale of the whole score (F major's and D minor's five open notes), in semitones above F: whatever rings, rings in tune with the music. */
@@ -238,12 +241,12 @@ export function relief() { fire({ k: 'relief', gain: 0.3, wet: 0.15 }); }
 /** A hunter's radio keying up nearby (QA round, Dec 2026). */
 export function squelch() { fire({ k: 'radio', gain: 0.09, wet: 0.04 }); }
 /** Everybody's position is asked for: a tracker's beeps come faster and lock on to you. */
-export function radar() { duckMusic(0.6, 0.9); fire({ k: 'ping', gain: 0.24, wet: 0.03 }); }
+export function radar() { duckMusic(0.6, 0.9); fire({ k: 'ping', gain: 0.21, wet: 0.03 }); }
 export function clock() { fire({ k: 'uiClick', gain: 0.05, rate: 0.8, wet: 0 }); }
 export function slam() { duckMusic(0.6, 0.6); fire({ k: 'steelDoor', gain: 0.13, wet: 0.08 }, { k: 'boom', gain: 0.16, wet: 0.05 }); }
 /** A star more: as many blows as you now have stars, each a step higher, and handcuffs click. */
-export function star(n: number) { duckMusic(0.45, 1); fire({ k: 'star', gain: 0.32, pick: Math.max(0, Math.min(2, n - 1)), wet: 0.05 }); }
-export function triumph() { duckMusic(0.3, 2); fire({ k: 'triumph', gain: 0.42, wet: 0.15 }); }
+export function star(n: number) { duckMusic(0.45, 1); fire({ k: 'star', gain: 0.2, pick: Math.max(0, Math.min(2, n - 1)), wet: 0.05 }); }
+export function triumph() { duckMusic(0.3, 2); fire({ k: 'triumph', gain: 0.18, wet: 0.15 }); }
 export function flatline() { fire(...[0, 0.9, 2.1, 3.8].map((at, i) => ({ k: 'heart' as const, gain: 0.25 * (1 - i * 0.22), rate: 1 - i * 0.04, at, wet: 0 })), { k: 'relief', gain: 0.25, rate: 0.5, at: 4.4, wet: 0.3 }); }
 export const buzz = (ms: number | number[]) => { if (vibrateOn) plat.vibrate(ms); };
 
@@ -256,10 +259,10 @@ const FX = {
   // Body and places
   drink: [{ k: 'gulps', gain: 0.2, wet: 0.02 }], slurp: [{ k: 'gulps', gain: 0.18, rate: 1.1, wet: 0.02 }], tap_water: [{ k: 'tap', gain: 0.2, wet: 0.04 }], eat: [{ k: 'bite', gain: 0.17, wet: 0.02 }],
   rummage: [{ k: 'bag', gain: 0.24, wet: 0.04 }], lid: [{ k: 'lidDown', gain: 0.24, wet: 0.1 }], cloth: [{ k: 'zip', gain: 0.16, wet: 0.03 }], mirror: [{ k: 'zip', gain: 0.14, wet: 0.03 }, glass(4, 0.08, 0.5)],
-  sleep: [{ k: 'relief', gain: 0.22, rate: 0.75, wet: 0.3 }], wake: [{ k: 'uiOpen', gain: 0.1, rate: 0.85, wet: 0.15 }], door: [{ k: 'slide', gain: 0.15, wet: 0.06 }],
+  sleep: [{ k: 'relief', gain: 0.22, rate: 0.75, wet: 0.3 }], wake: [{ k: 'uiOpen', gain: 0.1, rate: 0.85, wet: 0.15 }], door: [{ k: 'shopChime', gain: 0.1, wet: 0.04 }, { k: 'slide', gain: 0.1, at: 0.12, wet: 0.05 }],
   // The other doors: one for each kind of house (presenter.ts `DOOR_FX`).
   doorWood: [{ k: 'woodDoor', gain: 0.13, wet: 0.05 }, { k: 'woodShut', gain: 0.13, at: 0.6, wet: 0.05 }], doorGlass: [{ k: 'glassDoor', gain: 0.15, wet: 0.05 }], doorHeavy: [{ k: 'heavyDoor', gain: 0.18, wet: 0.12 }],
-  doorMetal: [{ k: 'metalDoor', gain: 0.16, wet: 0.08 }, { k: 'metalShut', gain: 0.16, at: 0.7, wet: 0.12 }], gardenGate: [{ k: 'gateOpen', gain: 0.12, wet: 0.03 }, { k: 'gateShut', gain: 0.14, at: 0.6, wet: 0.04 }], hop: [{ k: 'fence', gain: 0.3, wet: 0.06 }],
+  doorMetal: [{ k: 'unlock', gain: 0.16, wet: 0.05 }, { k: 'metalShut', gain: 0.2, at: 0.75, wet: 0.12 }], hop: [{ k: 'fence', gain: 0.3, wet: 0.06 }],
   phone: [{ k: 'phone', gain: 0.18, wet: 0.04 }], shop: [{ k: 'slide', gain: 0.1, wet: 0.05 }, { k: 'cardBeep', gain: 0.1, at: 0.9, wet: 0.05 }], dryer: [{ k: 'washer', gain: 0.22, wet: 0.05 }], coin: [{ k: 'coins', gain: 0.18, wet: 0.03 }],
   gift: [glass(0, 0.12, 0, 0.15), glass(7, 0.1, 0.1)], love: [glass(-5, 0.1), glass(4, 0.1, 0.12)],
   pickup: [glass(2, 0.14, 0, 0.12)], no: [{ k: 'uiDeny', gain: 0.1, rate: 0.85, wet: 0.04 }], bad: [{ k: 'uiDeny', gain: 0.13, rate: 0.7, wet: 0.08 }], joker: [{ k: 'hack', gain: 0.3, wet: 0.03 }], decoy: [{ k: 'decoy', gain: 0.24, wet: 0.1 }],
@@ -341,11 +344,12 @@ function own(c: AudioContext, gain: number, wet = 0.05, rings = true): AudioNode
 }
 
 // ---------- your ears ----------
-/** What each place does to the world (`world`: loudness, `tone`: Hz it is dulled at), and how much the tin rings with your own
- *  noises (`tin`). Under a lid the street is dull but nearer: there is nothing else to listen to. */
-const EARS: Record<Ear, { world: number; tone: number; tin: number }> = {
-  street: { world: 1.2, tone: 18000, tin: 0 }, room: { world: 1.2, tone: 18000, tin: 0 }, peek: { world: 2, tone: 7000, tin: 0.06 },
-  lid: { world: 2.2, tone: 7000, tin: 0.12 }, sleep: { world: 1.1, tone: 900, tin: 0 }, away: { world: 0, tone: 18000, tin: 0 },
+/** What each place does to the world (`world`: loudness, `tone`: Hz it is dulled at) and to the music (`music`: Hz), and how much the close
+ *  walls answer your own noises (`tin`) and the world's (`den`). Steel keeps the highs and the middle out: under a lid you hear the low half of the
+ *  street, boots, engines and the hum of voices, and it is nearer, because there is nothing else to listen to. */
+const EARS: Record<Ear, { world: number; tone: number; music: number; tin: number; den: number }> = {
+  street: { world: 1.05, tone: 18000, music: 18000, tin: 0, den: 0 }, room: { world: 1.05, tone: 18000, music: 18000, tin: 0, den: 0 }, peek: { world: 1.6, tone: 3500, music: 6000, tin: 0.06, den: 0.05 },
+  lid: { world: 2.4, tone: 340, music: 900, tin: 0.14, den: 0.25 }, sleep: { world: 1, tone: 900, music: 18000, tin: 0, den: 0 }, away: { world: 0, tone: 18000, music: 18000, tin: 0, den: 0 },
 };
 let listening: Ear | null = null;
 /** Where you listen from (hearing.ts `earOf`). Call every frame. */
@@ -355,15 +359,19 @@ export function ear(e: Ear) {
   listening = e;
   for (const g of [world, worldWet]) g.gain.setTargetAtTime(k.world, t, fast);
   for (const f of [worldTone, worldWetTone]) f.frequency.setTargetAtTime(k.tone, t, fast);
-  tin.gain.setTargetAtTime(k.tin, t, fast);
+  tin.gain.setTargetAtTime(k.tin, t, fast); den.gain.setTargetAtTime(k.den, t, fast);
+  toneMusic(fast * 2);
 }
-/** A dumpster from inside: a few dull modes of sheet steel over a slap of close walls, a third of a second. */
-function tinImpulse(c: AudioContext) {
-  const sr = c.sampleRate, n = Math.floor(sr * 0.36), b = c.createBuffer(2, n, sr), modes = [131, 187, 242, 318, 421, 540, 688, 871, 1130, 1480, 1960];
+/** A dumpster from inside: three slaps off close walls and a short dull tail. No ringing steel: that made voices sound like robots (owner, Dec 2026). */
+function lidImpulse(c: AudioContext) {
+  const sr = c.sampleRate, n = Math.floor(sr * 0.5), b = c.createBuffer(2, n, sr), a = 1 - Math.exp((-2 * Math.PI * 700) / sr);
   for (let ch = 0; ch < 2; ch++) {
-    const d = new Float32Array(n);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp((-i / sr) * 75) * 0.8;
-    modes.forEach((f, m) => { const w = (2 * Math.PI * f * (ch ? 1.004 : 0.997)) / sr, fall = 11 + m * 4.5, a = 0.32 / (1 + m * 0.22), ph = m * 2.4 + ch; for (let i = 0; i < n; i++) d[i] += a * Math.sin(w * i + ph) * Math.exp((-i / sr) * fall); });
+    const d = new Float32Array(n), slaps = [[0.034, 1], [0.071, 0.6], [0.118, 0.36]].map(([at, g]) => [Math.floor(sr * at * (ch ? 1.09 : 1)), g]);
+    for (let i = 0, y = 0, z = 0; i < n; i++) {
+      let x = (Math.random() * 2 - 1) * 0.1 * Math.exp((-i / sr) * 13);
+      for (const [at, g] of slaps) if (i >= at && i < at + sr * 0.0012) x += g;
+      y += a * (x - y); z += a * (y - z); d[i] = z;
+    }
     b.copyToChannel(d, ch);
   }
   return b;
@@ -381,7 +389,7 @@ export function hush(k: number) {
 const driving = new Map<number, AudioParam>();
 /** A vehicle drives past you. `steer` keeps it on the side where you see it. */
 export function pass(p: Pass) {
-  const n = take(p.kind === 'van' ? 'vanPass' : p.kind === 'bike' ? 'bikePass' : 'carPass', { place: p.place, gain: 0.15, wet: 0.06, side: (dial) => driving.set(p.id, dial) });
+  const n = take(p.kind === 'van' ? 'vanPass' : p.kind === 'bike' ? 'bikePass' : 'carPass', { place: p.place, gain: 0.13, wet: 0.06, side: (dial) => driving.set(p.id, dial) });
   if (n) n.onended = () => { driving.delete(p.id); };
 }
 /** Call every frame with where each of them is now (hearing.ts `Wheels.sides`). */
@@ -390,7 +398,7 @@ export function steer({ id, pan }: Side) { if (ctx) driving.get(id)?.setTargetAt
 export function honk(place: Place | null) { take('horn', { place, gain: 0.2, wet: 0.14 }); }
 /** Streets away: which recording, how loud and how dull the distance makes it. */
 const FAR: Record<Far, { k: Take; gain: number; dull: number }> = {
-  traffic: { k: 'carPass', gain: 0.05, dull: 0.5 }, horn: { k: 'horn', gain: 0.055, dull: 0.6 }, car: { k: 'carDoor', gain: 0.12, dull: 0.6 }, metro: { k: 'metroFar', gain: 0.1, dull: 0.3 },
+  traffic: { k: 'carPass', gain: 0.042, dull: 0.5 }, horn: { k: 'horn', gain: 0.055, dull: 0.6 }, car: { k: 'carDoor', gain: 0.12, dull: 0.6 }, metro: { k: 'metroFar', gain: 0.1, dull: 0.3 },
 };
 /** Something streets away, on one side (-1..1). All the air the city needs, with silence in between. */
 export function far(what: Far, side: number) {
@@ -401,13 +409,13 @@ export function far(what: Far, side: number) {
 // ---------- bodies ----------
 /** Your own footsteps: soft shoes on what you walk on. */
 export function step(ground: Ground) {
-  take(ground === 'grass' ? 'grass' : ground === 'floor' ? 'tile' : 'shoes', { gain: ground === 'grass' ? 0.05 : 0.07, rate: ground === 'grass' ? 1.12 : 1 });
+  take(ground === 'grass' ? 'grass' : ground === 'floor' ? 'tile' : 'shoes', { gain: ground === 'grass' ? 0.042 : 0.058, rate: ground === 'grass' ? 1.12 : 1 });
 }
 /** Somebody else's footstep. Boots are a hunter's: heavy, with the gear on their belt; everybody else wears soft shoes. */
 export function footfall(p: { boots: boolean; run: boolean; ground: Ground; place: Place }) {
-  const { boots, run, ground, place } = p;
-  if (!boots) { take(ground === 'grass' ? 'grass' : ground === 'floor' ? 'tile' : 'shoes', { place, gain: (ground === 'grass' ? 0.06 : 0.085) * (run ? 1.4 : 1), rate: 1.06 }); return; }
-  take(ground === 'grass' ? 'grass' : 'boots', { place, gain: (ground === 'grass' ? 0.17 : 0.2) * (run ? 1.5 : 1), rate: run ? 0.98 : 0.9 });
+  const { boots, run, ground, place } = p, near = listening === 'lid' ? 1.4 : 1; // the ground carries a boot into the steel
+  if (!boots) { take(ground === 'grass' ? 'grass' : ground === 'floor' ? 'tile' : 'shoes', { place, gain: (ground === 'grass' ? 0.052 : 0.073) * (run ? 1.4 : 1), rate: 1.06 }); return; }
+  take(ground === 'grass' ? 'grass' : 'boots', { place, gain: (ground === 'grass' ? 0.15 : 0.175) * (run ? 1.5 : 1) * near, rate: run ? 0.98 : 0.9 });
   if (Math.random() < 0.3) take('keys', { place, gain: run ? 0.06 : 0.04, at: 0.03 });
 }
 /** Your own breath, in or out. `v`: how hard. */
@@ -432,10 +440,9 @@ export function speak(q: Say): number {
   talking = talking.filter((t) => t > now);
   if (!said || talking.length >= TALKERS) return 0;
   const rate = q.who.rate * (q.mood === 'alert' ? 1.05 : 1) * rnd(0.985, 1.015), secs = said[1] / rate, g = VOICE_VOL * (q.mood === 'alert' ? 1.3 : q.mood === 'idle' ? 0.85 : 1) * (q.mumbled ? 0.6 : 1), n = c.createBufferSource();
-  // Behind the lid a voice is soft and dry. An echo there, or the tin's ring, turns speech into a robot's (owner, Dec 2026).
-  const shut = listening === 'lid', dry = q.place ? placed(c, q.place, g, shut ? 0 : 0.07) : own(c, g, shut ? 0 : 0.04, false);
-  let out: AudioNode = dry, at = now + 0.02;
-  if (shut) { const soft = c.createBiquadFilter(); soft.type = 'highshelf'; soft.frequency.value = 1300; soft.gain.value = -11; soft.connect(dry); out = soft; }
+  // Through a shut lid only the hum of a voice comes (`EARS`), no louder than in the street and without its echo.
+  const shut = listening === 'lid';
+  let out: AudioNode = q.place ? placed(c, q.place, g * (shut ? 0.6 : 1), shut ? 0 : 0.07) : own(c, g, shut ? 0 : 0.04, false), at = now + 0.02;
   if (q.radio || q.mumbled) {
     const hp = c.createBiquadFilter(), lp = c.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = q.mumbled ? 160 : 420; hp.Q.value = 0.6; lp.type = 'lowpass'; lp.frequency.value = q.mumbled ? 620 : 2900; lp.Q.value = 0.7;
@@ -453,6 +460,12 @@ let state: MusicState = 'off', wantedNow = 0, wearyNow = 0, score: Score | null 
 /** Another window or app is in front: silent, and the score's clock stands still. */
 let away = false;
 export const musicState = () => state;
+/** How dull the music is: weariness dulls it (not in a chase, not asleep), and so does a shut lid. */
+function toneMusic(secs: number) {
+  if (!ctx) return;
+  const hz = Math.min(EARS[listening ?? 'street'].music, 18000 * 0.1 ** (state === 'sleep' || state === 'chase' ? 0 : wearyNow));
+  for (const f of [musicTone, musicWetTone]) f.frequency.setTargetAtTime(hz, ctx.currentTime, secs);
+}
 /** What the music is about now. `wanted`: your stars; `weary` 0..1: starving, parched or dead tired, and everything goes dull. */
 export function music(next: MusicState, wanted = 0, weary = 0) {
   const c = ctx, turned = next !== state;
@@ -460,7 +473,7 @@ export function music(next: MusicState, wanted = 0, weary = 0) {
   if (!c) return;
   if (turned || Math.abs(weary - wearyNow) > 0.04) {
     wearyNow = weary;
-    for (const f of [musicTone, musicWetTone]) f.frequency.setTargetAtTime(18000 * 0.1 ** (next === 'sleep' || next === 'chase' ? 0 : weary), c.currentTime, 0.8);
+    toneMusic(0.8);
   }
   if (turned) conduct();
   keepTime();

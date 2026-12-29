@@ -1,6 +1,6 @@
 # chase.py: one chase in D minor for zero to three stars. The four pieces share every chord and every beat, so the game can slide from one to
-# the next in the middle of a bar; each star adds players. 0: a ticking bass, plucked cellos. 1: the cellos dig in, an analog arpeggio, a drum
-# on the beat. 2: violas, low brass, timpani. 3: everybody, with the horns calling.
+# the next in the middle of a bar; each star adds players. 0: a ticking bass, plucked cellos. 1: the cellos dig in, an analog arpeggio. 2:
+# violas, low brass, the horns far off. 3: everybody, with the horns calling. No drums: the basses, cellos and tuba strike the beat together.
 from players import *
 CH=['D','D','Bb','G','D','Eb','G','A']; ROOT={'D':'D','Bb':'Bb','G':'G','Eb':'Eb','A':'A'}
 TRI={'D':['D3','A3','D4','F4'],'Bb':['D3','Bb3','D4','F4'],'G':['D3','Bb3','D4','G4'],'Eb':['Eb3','Bb3','Eb4','G4'],'A':['E3','A3','C#4','E4']}
@@ -24,16 +24,13 @@ def bass(bright,g):
         r=M(LOW[c]); r=r if r>=31 else r+12
         for s in range(16): tr.put(pluck(r+(12 if s in(3,9,14) else 0),S16*.9,bright*(.75+.25*ACC[s]),s%3),T(b,s),g*(.6+.4*ACC[s]),0,.06)
     return tr
-def drums(pat,g,k): # pat: list of (sixteenth, strength)
-    tr=Track(); at=[]
-    for b in range(8):
-        for s,v in pat(b): tr.put(k,T(b,s),g*v,0,.12); at.append(T(b,s))
-    return tr,at
-def timp(pat,g,vel=.6,pan=.1,send=.4,low=0):
+def pulse(pat,g,vel,brass=0.): # where a drum would be: the whole low end takes one short note together (there is no drum in the music, owner, Dec 2026)
     tr=Track()
     for b,c in enumerate(CH):
-        r=M(LOW[c]); r=r+12 if r<38 else r
-        for s,v in pat(b): tr.note('Timpani',r-low,T(b,s),g*v,vel*v,dur=1.1,pan=pan,send=send,rel=.7,hum=.003)
+        r=M(LOW[c]); lo=r if r>=31 else r+12
+        for s,v in pat(b):
+            tr.put(pluck(lo,S16*2.4,150+110*vel*v,s%3),T(b,s),g*v,0,.12); tr.note('Cello Section - spiccato',lo if lo>=36 else lo+12,T(b,s),g*.7*v,vel*v,dur=.24,pan=.12,send=.35,rel=.15,hum=.003)
+            if brass: tr.note('Tuba - staccato',lo,T(b,s),g*brass*v,vel*v,dur=.32,pan=-.1,send=.4,rel=.18,hum=.003)
     return tr
 def held(inst,octs,g,vel,pan,swell=.5,bars=1,send=.4,tri=False):
     tr=Track()
@@ -43,7 +40,7 @@ def held(inst,octs,g,vel,pan,swell=.5,bars=1,send=.4,tri=False):
             ps=[M(p)+o for p in TRI[c]] if tri else [M(LOW[c])+o]
             for i,p in enumerate(ps): tr.note(inst,p,T(b,0),g,vel,dur=BAR*bars*.97,pan=pan+(i-1.5)*.18*tri,send=send,att=swell,rel=.35,hum=.012)
     return tr
-GONG=next(n['id'] for n in NOTES if 'gong_hit_mf_3' in n['title']); P={}
+P={}
 def arp(bright,g,up=0): # the city's own voice: an analog arpeggio, left and right in turn
     tr=Track()
     for b,c in enumerate(CH):
@@ -62,11 +59,9 @@ def make():
     heart=lambda b:[(0,1),(3,.55),(8,.85),(11,.45)]
     four=lambda b:[(0,1),(4,.8),(8,.95),(12,.8)]+([(14,.6)] if b%2 else [])
     war=lambda b:[(0,1),(3,.75),(6,.8),(8,.6),(10,.75),(12,.95),(14,.6)]+([(13,.55),(15,.7)] if b%4==3 else [])
-    k=kick(); kk=kick(40,120,.6)
-    P['k0'],_=drums(heart,.42,k); P['k1'],_=drums(four,.5,k); P['k2'],_=drums(four,.55,k); P['k3'],_=drums(war,.6,kk)
-    P['t1']=timp(lambda b:[(0,1)],.38,.5); P['t2']=timp(lambda b:[(0,1),(6,.6),(12,.75)]+([(14,.7)] if b%2 else []),.42,.65)
-    P['t3']=timp(lambda b:[(0,1),(3,.7),(6,.8),(10,.7),(12,.9),(14,.8)]+([(15,.7)] if b%2 else []),.44,.9)
-    P['roll']=Track(); [P['roll'].note('Timpani - rolls','A2',T(b,0),.34,.8,dur=BAR,pan=.1,send=.5,att=BAR*.95,rel=.15,hum=0) for b in(7,)]; P['roll'].note('Timpani - rolls','G2',T(3,8),.2,.6,dur=BAR/2,pan=.1,send=.5,att=BAR*.45,rel=.15,hum=0)
+    P['p0'],P['p1'],P['p2'],P['p3']=pulse(heart,.40,.5),pulse(four,.44,.7),pulse(four,.44,.8,.7),pulse(war,.46,.95,.8)
+    P['rise']=Track() # the last bar leans into the first
+    for i,p in enumerate(('A2','E3','A3')): P['rise'].note('Cello Section - tremolo',p,T(7,0),.24,.8,dur=BAR,pan=.3-.3*i,send=.5,att=BAR*.95,rel=.15,hum=0)
     P['trem']=held('Cello Section - tremolo',(12,),.16,.6,.2,.8); P['tremHi']=held('Violin Section - tremolo',(36,),.09,.8,-.3,.8)
     P['tuba']=held('Tuba - sustain',(0,),.24,.6,.05,.25); P['bone']=held('Tenor Trombone - sustain',(12,),.24,.8,.35,.9)
     P['stab']=Track()
@@ -76,15 +71,14 @@ def make():
     P['horn']=Track() # the hunters' call: long, low horns
     for b,s,p,d in [(0,0,'D3',6),(0,6,'F3',2),(0,8,'E3',4),(0,12,'D3',4),(1,0,'A3',16),(2,0,'Bb3',6),(2,6,'A3',2),(2,8,'G3',4),(2,12,'F3',4),(3,0,'G3',16),(4,0,'D3',6),(4,6,'F3',2),(4,8,'A3',4),(4,12,'D4',4),(5,0,'Eb4',12),(5,12,'D4',4),(6,0,'Bb3',6),(6,6,'A3',2),(6,8,'G3',8),(7,0,'A3',16)]:
         for q,pn,g in((0,-.4,.13),(-12,.3,.10)): P['horn'].note('F Horn - sustain' if d>3 else 'F Horn - staccato',M(p)+q,T(b,s),g,.9,dur=d*S16*.96,pan=pn,send=.55,att=.05,rel=.18)
-    P['gong']=Track(); P['gong'].put(raw(GONG)[:int(6*SR)]*np.linspace(1,0,int(6*SR)),0,.16,0,.4)
 LV=[ # part, gain per level
  ('pad',(1,.95,.85,.7)),('sub',(1,1,1,.9)),('bass0',(0,0,0,0)),('bass1',(1,1,0,0)),('bass2',(0,0,1,0)),('bass3',(0,0,0,1.1)),
  ('arp1',(.45,1,0,0)),('arp2',(0,0,1,0)),('arp3',(0,0,0,1)),
  ('tick',(1,.7,0,0)),('celloSoft',(.6,1,0,0)),('cello',(0,0,1,1)),('viola',(0,0,.8,1)),('violin',(0,0,.0,1)),('violinHi',(0,0,0,.8)),
- ('k0',(1,0,0,0)),('k1',(0,.85,0,0)),('k2',(0,0,1,0)),('k3',(0,0,0,1)),('t1',(0,1,0,0)),('t2',(0,0,1,0)),('t3',(0,0,0,1)),('roll',(0,0,.7,1)),
- ('trem',(.5,.8,1,1)),('tremHi',(0,0,.0,1)),('tuba',(0,0,.9,1)),('bone',(0,0,1,1)),('stab',(0,0,0,1)),('horn',(0,0,0,1)),('gong',(0,0,.4,1))]
+ ('p0',(1,0,0,0)),('p1',(0,1,0,0)),('p2',(0,0,1,0)),('p3',(0,0,0,1)),('rise',(0,.5,.9,1.1)),
+ ('trem',(.5,.8,1,1)),('tremHi',(0,0,.0,1)),('tuba',(0,0,.9,1)),('bone',(0,0,1,1)),('stab',(0,0,.45,1.15)),('horn',(0,0,.35,1.15))]
 LOUD=[-19,-18,-17,-16]
 def play():
     make(); S={k:mix(v,.9) for k,v in P.items()}
-    for k in S: S[k]=S[k] if k[0]=='k' or k=='sub' or k[:4] in('bass','t1','t2','t3','roll') else hp(S[k],70)
+    for k in S: S[k]=S[k] if k[0]=='p' and k!='pad' or k=='sub' or k[:4]=='bass' else hp(S[k],70)
     for l in range(4): yield 'chase'+(str(l) if l else ''),glue(shelf(sum(S[k]*g[l] for k,g in LV if g[l]),2600,-7 if l==3 else -6),-1.5,LOUD[l])

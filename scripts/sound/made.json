@@ -3,8 +3,16 @@
   "text": "Cyberpunk downtempo electronica. Punchy modern electronic drums, thick warm analog bass line, shimmering plucked synth arpeggios, wide evolving pads. Cool, confident, curious (its held notes lie under day and dusk)",
   "by": "ACE-Step"
  },
- "bed-win": {
-  "text": "Triumphant cyberpunk synthwave. Uplifting big electronic drums, bright soaring synth lead, warm analog bass, sparkling arpeggios, wide euphoric pads. Freedom, victory, sunrise (the way out is made of it)",
+ "bed-hidden": {
+  "text": "Cyberpunk ambient electronica without drums. Glowing vintage synth pads in slow warm chords, soft sparse electric piano notes with long reverb, quiet deep analog bass. Hiding in the dark, intimate, tender, beautiful. Even from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix",
+  "by": "ACE-Step"
+ },
+ "bed-menu": {
+  "text": "Epic cyberpunk main theme. Big electronic drums, deep analog bass, soaring wide synth lead melody, shimmering arpeggios, vast pads. Mysterious, stylish, heroic. Polished cinematic video game score, clear and spacious mix",
+  "by": "ACE-Step"
+ },
+ "bed-tension": {
+  "text": "Cyberpunk stealth electronica. Muted pulsing analog bass ostinato, crisp ticking electronic percussion, dark evolving pads, sparse uneasy synth plucks. Careful, suspicious, watched. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix",
   "by": "ACE-Step"
  },
  "boom": {
@@ -21,6 +29,10 @@
  },
  "epic": {
   "text": "A rare implant: the same run, longer, on a wider chord",
+  "by": "orchestra"
+ },
+ "escape": {
+  "text": "You are out: a harp runs up into one warm chord of horns",
   "by": "orchestra"
  },
  "flick": {
@@ -74,10 +86,6 @@
  "stars": {
   "text": "One, two or three stars: as many blows of timpani, tuba and cellos, each a step higher, and a ratchet of handcuffs",
   "by": "orchestra"
- },
- "victory": {
-  "text": "Short triumphant cyberpunk stinger. Two bold synth brass hits with big cinematic drums, the last chord rings out wide and bright and fades to silence. Victory, AAA game sound design",
-  "by": "ACE-Step"
  },
  "warn": {
   "text": "Somebody is about to call you in: cellos draw breath, two low notes of horn and cello",

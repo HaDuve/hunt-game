@@ -43,7 +43,7 @@ const read = (f: string, sr: number, filters: string) => readSides(f, sr, filter
 const sidesOf = (f: string) => Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', f]).toString().trim());
 const peakOf = (x: Float32Array) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), rmsOf = (x: Float32Array) => Math.sqrt(x.reduce((q, v) => q + v * v, 0) / x.length);
 /** What was asked for, the tempo it came out in, where its first bar starts (seconds), and how loud its loop is made (dB, on average). */
-const SCORE = SCORE_JSON as Record<string, { text: string; key: string; bpm: number; from: number; loud?: number; /** Played by scripts/sound/orchestra, not generated: it sets its own loudness. */ by?: 'orchestra' }>;
+const SCORE = SCORE_JSON as Record<string, { text: string; key: string; bpm: number; from: number; loud?: number; /** Played by scripts/sound/orchestra, not generated: it sets its own loudness. */ by?: 'orchestra'; /** What the orchestra plays over. */ over?: 'ACE-Step' }>;
 const db = (v: number) => 10 ** (v / 20);
 /** One sound: a channel, or two. */
 type Part = { key: string; x: Float32Array[] };
@@ -206,7 +206,7 @@ under the MIT licence, run with [acestep.cpp](https://github.com/ServeurpersoCom
 
 | Piece | Description | By |
 |---|---|---|
-${Object.entries(SCORE).map(([k, m]) => `| ${k} | ${m.text} | ${m.by ?? 'ACE-Step'} |`).join('\n')}
+${Object.entries(SCORE).map(([k, m]) => `| ${k} | ${m.text} | ${m.by ? (m.over ? `${m.by}, over ${m.over}` : m.by) : 'ACE-Step'} |`).join('\n')}
 
 ## Voices
 

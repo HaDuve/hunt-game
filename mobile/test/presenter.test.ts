@@ -1,7 +1,8 @@
 // The presenter (presenter.ts) on a hand-built sim with a fake sound port, plus the new-day card's turn-taking in Game.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Presenter, SPOT_COOLDOWN_MS, SPOT_SIGN_MS, type PresenterHost, type SoundPort, wearyOf } from '../src/game/presenter';
+import { doorFx, Presenter, SPOT_COOLDOWN_MS, SPOT_SIGN_MS, type PresenterHost, type SoundPort, wearyOf } from '../src/game/presenter';
 import { CITY } from '../../src/survival/city';
+import { SCALE } from '../../src/survival/world';
 import type { Vehicle } from '../../src/survival/traffic';
 import { contactsOf, dayGoals, DAY_GAP, RUNNER_TALL, besideCard, clearOfCard } from '../src/game/dayGoal';
 import { BREAKOUT, CINE, DAY_CARD_MS, DEPLOY, Game, LEVEL_CALM_MS as LEVEL_CALM, Store, dayCardText } from '../src/game/game';
@@ -427,5 +428,12 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
     expect(g.beat).toBeNull();
     clk.advance(DAY_CARD_MS, g);
     expect(g.dayCard).toBeNull(); expect(g.beat).toMatchObject({ kind: 'clue' });
+  });
+});
+
+describe('doors', () => {
+  it('a shop slides, a shelter clanks, and a garden, which has no door, makes no sound', () => {
+    const at = (rows: string[]) => doorFx(rows, { x: 1.5 * SCALE, y: 0.5 * SCALE });
+    expect(at(['idf'])).toBe('door'); expect(at(['zdf'])).toBe('doorMetal'); expect(at(['fdf'])).toBeNull();
   });
 });

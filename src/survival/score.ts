@@ -19,7 +19,7 @@ export function bedFor(state: MusicState, wanted = 0, round = 0): Bed | null {
   return stars ? stars[Math.max(0, Math.min(stars.length - 1, Math.floor(wanted)))] : all[round % all.length];
 }
 /** How loud each state plays: you hide and sleep softly, and a chase is allowed to push. */
-const LEVEL: Record<MusicState, number> = { off: 0, menu: 0.9, day: 0.74, dusk: 0.74, night: 0.62, tension: 0.76, chase: 1.05, hidden: 0.8, sleep: 0.6, victory: 0.9 };
+const LEVEL: Record<MusicState, number> = { off: 0, menu: 0.9, day: 0.74, dusk: 0.74, night: 0.62, tension: 0.76, chase: 1.05, hidden: 0.7, sleep: 0.6, victory: 0.72 };
 /** Pieces kept ready at most (each is 8 MB of memory): the one that plays, the two a hunter would bring, the chase with a star more, and the last one. */
 const KEPT = 5;
 /** A change is made this long before its beat (seconds); `tick` has to come round at least that often. */

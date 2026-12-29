@@ -62,9 +62,10 @@ const TOAST_FX: Record<string, string> = {
 /** How far gone you are, 0..1: from a quarter left of your lowest need down to nothing. The music goes dull with you. */
 export const wearyOf = (s: SimState) => Math.min(1, Math.max(0, (25 - Math.min(...Object.values(s.runner.needs))) / 25));
 
-/** How the door of each kind of room sounds (world.ts INDOOR); a door without a room is a garden gate. */
+/** How the door of each kind of room sounds (world.ts INDOOR). */
 const DOOR_FX: Partial<Record<Cell | '', string>> = { i: 'door', c: 'doorWood', l: 'doorGlass', y: 'doorHeavy', z: 'doorMetal' };
-export const doorFx = (rows: string[], p: Pos) => DOOR_FX[roomAt(rows, Math.floor(p.x / SCALE), Math.floor(p.y / SCALE))] ?? 'gardenGate';
+/** Null for a garden: its way in is an arch without a door. */
+export const doorFx = (rows: string[], p: Pos) => DOOR_FX[roomAt(rows, Math.floor(p.x / SCALE), Math.floor(p.y / SCALE))] ?? null;
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
 export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'steer' | 'hush' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk'>;
 export type MusicState = Audio.MusicState;
@@ -233,7 +234,8 @@ export class Presenter {
     if (this.lastPos) this.stepAcc += dist(this.lastPos, r.pos);
     this.lastPos = { ...r.pos };
     const cell = grid(s).cellAt(r.pos) as string;
-    if (cell === 'd' && this.lastCell !== 'd') this.snd.sfx(doorFx(grid(s).rows, r.pos));
+    const door = cell === 'd' && this.lastCell !== 'd' ? doorFx(grid(s).rows, r.pos) : null;
+    if (door) this.snd.sfx(door);
     this.lastCell = cell;
     // One sound a step, as long as the drawn stride (gait.ts).
     const step = (anims.get('runner')?.stride ?? 5) / 2;

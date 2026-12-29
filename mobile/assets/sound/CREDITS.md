@@ -32,7 +32,7 @@ each clip's licence.
 | metro | [subway door sounds and train leaving (outside)](https://freesound.org/s/418498/) | derjuli |
 | gateBeep | [Japan_Tokyo_Train_Station_Check_In_Out_Card_2.wav](https://freesound.org/s/364877/) | RutgerMuller |
 | cardBeep | [Japan_Tokyo_Train_Station_Check_In_Out_Card_3.wav](https://freesound.org/s/364876/) | RutgerMuller |
-| slide | [7'11 Sliding Door](https://freesound.org/s/399092/) | plasterbrain |
+| shopChime | [7'11 Sliding Door](https://freesound.org/s/399092/) | plasterbrain |
 | truckDoor | [Open & Close Car Door in Large Shed.wav](https://freesound.org/s/379916/) | theneedle.tv |
 | steelDoor | [door metal big heavy close kinda slam thud echo offmic.wav](https://freesound.org/s/406197/) | kyles |
 | fence | [Fence Rattle 2 Rear.wav](https://freesound.org/s/189223/) | Starvolt |
@@ -71,9 +71,7 @@ each clip's licence.
 | woodDoor, woodShut | [Wooden Door, Open, Soft Close, Hard Close](https://freesound.org/s/352439/) | Kinoton |
 | glassDoor | [Closing door office.wav](https://freesound.org/s/153231/) | noemicp |
 | heavyDoor | [Office door](https://freesound.org/s/360497/) | chrillz3r |
-| metalDoor, metalShut | [Metal door in MU 1.WAV](https://freesound.org/s/83507/) | bsumusictech |
-| gateOpen | [cemeterygate3.aif](https://freesound.org/s/399453/) | celadon_noise |
-| gateShut | [GateShutThumps.wav](https://freesound.org/s/401041/) | eardeer |
+| metalShut | [Metal door in MU 1.WAV](https://freesound.org/s/83507/) | bsumusictech |
 | rung | [0129_Walking on Metal 1.wav](https://freesound.org/s/39473/) | hello_flowers |
 | typing | [Keyboard Fast Typing.wav](https://freesound.org/s/388485/) | VeronicaStratton |
 
@@ -89,7 +87,6 @@ a sound model under the Apache 2.0 licence, run with [openmoss](https://github.c
 | shard | Six separate single notes on a glassy digital bell synth, each ringing out for a second with a short clean echo, silence between them. No drums, no bass. Collecting data shards, cyberpunk game interface | ACE-Step |
 | uiClick | Five short digital glitch bursts, corrupted data, electric crackle and bit-crushed stutter, separated by silence. Cyberpunk hacking | MOSS-SoundEffect |
 | uiOpen, uiClose | Four futuristic holographic panels opening and closing, soft electronic swish with a subtle digital chirp, separated by silence. Cyberpunk game interface, clean, premium | MOSS-SoundEffect |
-| triumph | Short triumphant cyberpunk stinger. Two bold synth brass hits with big cinematic drums, the last chord rings out wide and bright and fades to silence. Victory, AAA game sound design | ACE-Step |
 
 ## Played by the orchestra
 
@@ -112,6 +109,7 @@ hits these recordings, CC0 1.0 as well:
 |---|---|
 | boom | A deep clean drum with a long dark hall |
 | epic | A rare implant: the same run, longer, on a wider chord |
+| triumph | You are out: a harp runs up into one warm chord of horns |
 | flick | A hologram flickers: three soft blips, in three versions |
 | hack | Hacking: fast typing, the return key, and two notes that say yes |
 | heart | A heartbeat of two clean low drums |
@@ -131,21 +129,21 @@ under the MIT licence, run with [acestep.cpp](https://github.com/ServeurpersoCom
 
 | Piece | Description | By |
 |---|---|---|
-| menu | Epic cyberpunk main theme. Big electronic drums, deep analog bass, soaring wide synth lead melody, shimmering arpeggios, vast pads. Mysterious, stylish, heroic. Polished cinematic video game score, clear and spacious mix | ACE-Step |
-| day | Morning in the city without a drum kit: warm pads, soft electric piano, harp and marimba over a round bass, a slow analog arpeggio. | orchestra |
-| dayTwo | The same street and the same chords, a round later: the cellos take the melody. | orchestra |
-| dusk | The day with the light going: the same chords, darker pads, low cellos, half the notes. | orchestra |
-| night | Cyberpunk night drive downtempo. Slow deep electronic drums, warm analog sub bass, glowing vintage synth pads, lonely electric piano melody with long reverb. Neon rain, melancholic, beautiful. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix | ACE-Step |
-| nightTwo | The night piece again with its drums a long way off. | orchestra |
-| tension | Cyberpunk stealth electronica. Muted pulsing analog bass ostinato, crisp ticking electronic percussion, dark evolving pads, sparse uneasy synth plucks. Careful, suspicious, watched. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix | ACE-Step |
-| tensionHigh | The tension piece with cellos that shiver, plucked strings as a clock, a slow heart and low horns. | orchestra |
-| chase | No star: a ticking analog bass, plucked and bowed cellos, a heartbeat for a drum. | orchestra |
-| chase1 | One star: the cellos dig in, an analog arpeggio, a deep drum on every beat. | orchestra |
-| chase2 | Two stars: violas, tuba and trombones, timpani. | orchestra |
-| chase3 | Three stars: everybody plays, violins on top, the horns call, the drums run. | orchestra |
-| hidden | Cyberpunk ambient electronica without drums. Glowing vintage synth pads in slow warm chords, soft sparse electric piano notes with long reverb, quiet deep analog bass. Hiding in the dark, intimate, tender, beautiful. Even from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix | ACE-Step |
+| menu | Epic cyberpunk main theme. Big electronic drums, deep analog bass, soaring wide synth lead melody, shimmering arpeggios, vast pads. Mysterious, stylish, heroic. Polished cinematic video game score, clear and spacious mix. Then its drums taken out. | orchestra, over ACE-Step |
+| day | Morning in the city without a drum kit: warm pads, soft electric piano, harp and marimba over a round bass, a slow analog arpeggio. | orchestra, over ACE-Step |
+| dayTwo | The same street and the same chords, a round later: the cellos take the melody. | orchestra, over ACE-Step |
+| dusk | The day with the light going: the same chords, darker pads, low cellos, half the notes. | orchestra, over ACE-Step |
+| night | The dusk with the light gone: the same chords, the deepest pads, half of the day's tune on an electric piano, one harp note every other bar. | orchestra, over ACE-Step |
+| nightTwo | The same night a round later: a cello instead of the piano. | orchestra, over ACE-Step |
+| tension | Cyberpunk stealth electronica. Muted pulsing analog bass ostinato, crisp ticking electronic percussion, dark evolving pads, sparse uneasy synth plucks. Careful, suspicious, watched. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix. Then its drums taken out, with plucked cellos and a plucked bass where they were. | orchestra, over ACE-Step |
+| tensionHigh | The tension piece with cellos that shiver, plucked cellos as a clock, a plucked bass that runs, and low horns. | orchestra, over ACE-Step |
+| chase | No star: a ticking analog bass, plucked and bowed cellos. There is no drum in any of the four. | orchestra |
+| chase1 | One star: the cellos dig in, an analog arpeggio, the basses strike every beat. | orchestra |
+| chase2 | Two stars: violas, tuba and trombones, the horns far off. | orchestra |
+| chase3 | Three stars: everybody plays, violins on top, the horns call, the basses run. | orchestra |
+| hidden | Cyberpunk ambient electronica without drums. Glowing vintage synth pads in slow warm chords, soft sparse electric piano notes with long reverb, quiet deep analog bass. Hiding in the dark, intimate, tender, beautiful. Even from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix. Then what was struck in it made softer. | orchestra, over ACE-Step |
 | sleep | Dreamy cyberpunk ambient lullaby. Soft warm synth pads, gentle slow electric piano notes, airy choir-like textures, no drums. Peaceful, safe, tender. Even and flowing from the first bar to the last. Polished cinematic video game score, clear and spacious mix | ACE-Step |
-| win | Triumphant synthwave, sunrise over the city, its snare taken out. | orchestra |
+| win | The sun comes up over the city: warm chords, a deep bass, a harp that takes its time, one horn. | orchestra |
 
 ## Voices
 
