@@ -3,6 +3,7 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { ALARM_PANEL, FITS, type Facing, PLACES, type PieceId, type PlaceKind, turn, turnBox } from './places';
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
+import { puddleDepth, underWater } from './puddles';
 import { Cell, Pos, SCALE, cellOf, centre, doorFacing, openSides, roomAt, roomDoorCell } from './world';
 import { raysOf } from './watchArea';
 import { type Zones, heatOf } from './odd';
@@ -2646,6 +2647,11 @@ const dangerRGB = [1, 3, 5].map((i) => parseInt(NEON.danger.slice(i, i + 2), 16)
 const NEON_CYCLE = ['#22e6ff', '#ff3fd0', '#ffb02e', '#3dff9a'];
 /** A district's static scene as the 3D renderer builds it (tests read the boxes props draw: what you see is what you get). */
 export const staticScene = (d: District): Scene3D => scene3D(d);
+/** Is there a puddle at `p` (tiles), as the picture shows it now? None before the district was drawn. */
+export function puddleAt(d: District, p: Pos, wet: number) {
+  const sc = RS.scene3, x = p.x / SCALE, y = p.y / SCALE;
+  return !!sc?.surf && wet > 0 && sc.key.includes(`${d.id}|${d.key}|`) && underWater(puddleDepth(x, y, sc.surf[Math.floor(y) * sc.CW + Math.floor(x)] ?? 3), wet);
+}
 /** The boxes, balls and signs a street object you can use is built from (fountain, bench, bin, café table, metro, van,
  *  phone booth, notice board, clothes bin). The 3D scene builds them from this, and so do the hit shapes (`propBoxes`):
  *  what you see is what you point at. */

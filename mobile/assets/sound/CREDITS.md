@@ -54,7 +54,13 @@ each clip's licence.
 | whoosh | [Woosh_Low_Short_01.wav](https://freesound.org/s/425704/) | moogy73 |
 | impact | [Big impact.wav](https://freesound.org/s/430977/) | AudioPapkin |
 | carAlarm | [caralarm.wav](https://freesound.org/s/150981/) | soundingoffagain |
-| rain | [January rain on a roof.aif](https://freesound.org/s/333509/) | mmorgaine |
+| rainLid | [January rain on a roof.aif](https://freesound.org/s/333509/) | mmorgaine |
+| rainStreet | [Rain Hitting Puddle](https://freesound.org/s/369494/) | blewis20 |
+| rainPane | [skylight_rain.aif](https://freesound.org/s/352419/) | joseph.larralde |
+| splash | [footsteps in a water puddle](https://freesound.org/s/249911/) | hintringer |
+| carSplash | [running through a puddle](https://freesound.org/s/249930/) | hintringer |
+| carSplash | [Small Splash (field recording walk with daughter - rec 3).wav](https://freesound.org/s/425140/) | gis_sweden |
+| wetTyres | [Cars driving on a wet road (2).MP3](https://freesound.org/s/396489/) | macdaddyno1 |
 | torch | [Flashlight clicking.wav](https://freesound.org/s/366897/) | Marissrar |
 | phone | [Cell phone buttons.wav](https://freesound.org/s/344424/) | BMatrix |
 | washer | [ClothesDryer2.wav](https://freesound.org/s/257542/) | MaudeCat |

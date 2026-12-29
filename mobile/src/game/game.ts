@@ -2100,7 +2100,7 @@ export class Game {
     this.cues.seen(s.toasts);
     this.savedHour = Math.floor(s.t / 60);
     this.spoils = null; this.giveUpAsk = false;
-    sfx.stopDrone(); sfx.lidRain(0);
+    sfx.stopDrone(); sfx.rain(0, 0);
     this.screen = 'none';
     this.land(false);
     if (levelBusy(s) === 'chase') this.speed = 0;
@@ -2141,7 +2141,7 @@ export class Game {
     this.loadRun(this.runSeed, this.setup);
     this.spoils = null; this.streetAim = null; this.streetRuns++;
     this.tip = null; this.tipHeld = false; this.lastTipAt = this.nextTipCheck = -1e9;
-    sfx.stopDrone(); sfx.lidRain(0);
+    sfx.stopDrone(); sfx.rain(0, 0);
     this.screen = 'none';
     this.land();
   }
@@ -2174,7 +2174,7 @@ export class Game {
   intro() {
     sfx.unlock();
     this.profile.markIntroSeen();
-    sfx.stopDrone(); sfx.lidRain(0);
+    sfx.stopDrone(); sfx.rain(0, 0);
     this.screen = 'intro';
     this.introRoom = false;
     // Your handle on your name plate from the first shot (it is the one the run will use).
@@ -2329,7 +2329,7 @@ export class Game {
   /** Quick play: no briefing and no opening. You stand on the street and the count is at 3. */
   private countIn() {
     this.loadRun(this.runSeed, this.setup);
-    sfx.stopDrone(); sfx.lidRain(0);
+    sfx.stopDrone(); sfx.rain(0, 0);
     this.screen = 'breakout';
     this.breakoutStreet(true);
   }
@@ -2339,7 +2339,7 @@ export class Game {
     const m = this.meta;
     this.setup = { ...this.setup, perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots), crew: m.ng ? rivalCrew(m) : undefined };
     this.loadRun(this.runSeed, this.setup);
-    sfx.stopDrone(); sfx.lidRain(0);
+    sfx.stopDrone(); sfx.rain(0, 0);
     const s = this.s;
     // Only the officers stand in the lineup (owner QA, Dec 2026): the boss, then the elites, nearest first; your nemesis
     // too if they're still a rookie. The rookies are the "+N" tile.
@@ -2616,7 +2616,7 @@ export class Game {
     const beaten = this.spoils?.settled.nemesis?.kind === 'beaten' ? this.spoils.settled.nemesis.rec : null;
     this.finale = { crew: [...m.crew], nemesis: m.nemesis ?? beaten, runs: m.runs, wins: m.wins, districts: m.unlocked.length, contacts: m.contacts.length, ng: m.ng + 1, stage: 'end' };
     this.screen = 'finale';
-    sfx.stopDrone(); sfx.lidRain(0); sfx.triumph(); sfx.buzz([30, 60, 30, 60, 120]);
+    sfx.stopDrone(); sfx.rain(0, 0); sfx.triumph(); sfx.buzz([30, 60, 30, 60, 120]);
     this.emit();
   }
   /** The ending's ▶ (decision 182): the credits start to roll, and the corp breaks into them. Only from here is New
@@ -2813,7 +2813,7 @@ export class Game {
     const s = this.s, res = s.result!;
     // Saved before the film plays: closing the game during it never loses the run.
     this.settleRun();
-    sfx.music('off'); sfx.lidRain(0);
+    sfx.music('off'); sfx.rain(0, 0);
     // Only the city and its people stay on screen: the alarm, what was being said and the cards go (the world's own markers: View.over).
     this.radio = null; this.alert = null; this.cues.clearForEnding();
     this.flags.chased = false; this.flags.starving = false;
