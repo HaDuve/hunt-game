@@ -50,6 +50,10 @@ export const SOURCES = {
   impact: { id: 430977, by: 'AudioPapkin', title: 'Big impact.wav', file: 'fsd50k/dev/430977.wav' },
   carAlarm: { id: 150981, by: 'soundingoffagain', title: 'caralarm.wav', file: 'fsd50k/dev/150981.wav' },
   rain: { id: 333509, by: 'mmorgaine', title: 'January rain on a roof.aif', file: 'fsd50k/dev/333509.wav' },
+  puddle: { id: 369494, by: 'blewis20', title: 'Rain Hitting Puddle', file: 'fsd50k/dev/369494.wav' },
+  skylight: { id: 352419, by: 'joseph.larralde', title: 'skylight_rain.aif', file: 'fsd50k/eval/352419.wav' },
+  wetSteps: { id: 249911, by: 'hintringer', title: 'footsteps in a water puddle', file: 'fsd50k/dev/249911.wav' },
+  wetRoad: { id: 396489, by: 'macdaddyno1', title: 'Cars driving on a wet road (2).MP3', file: 'fsd50k/eval/396489.wav' },
   flashlight: { id: 366897, by: 'Marissrar', title: 'Flashlight clicking.wav', file: 'fsd50k/eval/366897.wav' },
   keypad: { id: 344424, by: 'BMatrix', title: 'Cell phone buttons.wav', file: 'fsd50k/dev/344424.wav' },
   dryer: { id: 257542, by: 'MaudeCat', title: 'ClothesDryer2.wav', file: 'fsd50k/dev/257542.wav' },
@@ -76,6 +80,7 @@ export const SOURCES = {
  *  this many Hz is cut. `high`: and what is sharp above this many. `soft` and `tail`: how long it fades in and out. `wide`: how
  *  far a cue spreads left and right. `eq`: more filters, as ffmpeg writes them. */
 export type Cut = { from: string; at: [number, number][]; peak: number; low: number; high?: number; soft?: number; tail?: number; wide?: number; eq?: string; /** Sharp because it really is: a car's horn. Everything else that is this sharp stops the build (build.ts `bite`). */ sharp?: boolean; /** Plays round and round: its end is faded into its beginning over half a second. */ loop?: boolean };
+const drops = (top: number) => `alimiter=limit=${top}:attack=0.5:release=25:level=0`;
 /** The street: one channel, the game says where it is. */
 export const CUTS: Record<string, Cut | Cut[]> = {
   boots: { from: 'boots', at: [[0.085, 0.34], [0.685, 0.34], [1.245, 0.34], [1.795, 0.34], [2.385, 0.34], [3.005, 0.34]], peak: -3, low: 45, high: 4500, soft: 0.004 },
@@ -127,8 +132,14 @@ export const CUTS: Record<string, Cut | Cut[]> = {
   rung: { from: 'metalSteps', at: [[0.08, 0.36], [1.15, 0.36], [2.27, 0.36], [3.32, 0.36]], peak: -5, low: 60, high: 2600, soft: 0.012, tail: 0.14 },
   typing: { from: 'typing', at: [[0.35, 0.5], [1.62, 0.5], [3.05, 0.5], [4.6, 0.5]], peak: -6, low: 140, high: 6000, tail: 0.08 },
   land: { from: 'landing', at: [[0.13, 0.45]], peak: -3, low: 45, tail: 0.15 },
-  // On the lid while you hide.
-  rain: { from: 'rain', at: [[14.6, 7]], peak: -6, low: 120, high: 7000, loop: true },
+  // Rain, round and round: on the street, on the windows of the room you are in, and on the lid while you hide. The biggest drops are held down
+  // (`alimiter`): one of them alone would tick louder than a step.
+  rainStreet: { from: 'puddle', at: [[0.6, 9.5]], peak: -6, low: 350, high: 3500, eq: `volume=6dB,${drops(0.25)}`, loop: true },
+  rainPane: { from: 'skylight', at: [[0.6, 9.5]], peak: -6, low: 120, high: 1600, eq: `volume=16dB,${drops(0.12)}`, loop: true },
+  rainLid: { from: 'rain', at: [[14.4, 9.5]], peak: -6, low: 90, high: 800, eq: `volume=12dB,${drops(0.25)}`, loop: true },
+  // What a wet street adds to a step and to a car.
+  splash: { from: 'wetSteps', at: [[3.12, 0.4], [3.84, 0.36], [4.5, 0.42], [5.22, 0.42], [5.8, 0.42], [6.5, 0.36]], peak: -6, low: 300, high: 3000, soft: 0.02, tail: 0.2 },
+  wetTyres: { from: 'wetRoad', at: [[0.5, 3.2], [4.5, 3.2], [8.5, 3.2]], peak: -8, low: 500, high: 2800, soft: 1, tail: 2 },
   cardBeep: { from: 'cardBeep', at: [[2.5, 0.36]], peak: -6, low: 400, tail: 0.1 },
 };
 /** In stereo: what the game itself says. */

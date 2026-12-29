@@ -3,7 +3,7 @@ import { PEEK_ANIM, setWeather, weatherAt } from './render';
 import { PEEK } from './sim';
 import { START } from './sim';
 import { fakePlatform } from './fakeAudio';
-import { lidRain, lidRainPlaying, music, setAudioPlatform, unlock } from './audio';
+import { ear, music, rain, rainPlaying, setAudioPlatform, unlock } from './audio';
 
 const sample = (t: number) => { const w = weatherAt(t); return { wet: w.wet, rain: w.rain }; };
 
@@ -51,42 +51,46 @@ describe('dumpster peek view (decision 173, replaces the slit of 104)', () => {
 
 /** The recordings are there. */
 const loaded = () => new Promise((ok) => setTimeout(ok, 0));
-describe('lid rain loop', () => {
-  it('plays only while rain is above 0', async () => {
+describe('the sound of rain (decision 332)', () => {
+  it('runs only while it rains, and falls on what you stand under', async () => {
     const { live, platform } = fakePlatform();
     setAudioPlatform(platform);
     unlock();
     await loaded();
     music('off');
     const base = live.size;
-    expect(lidRainPlaying()).toBe(false);
-    lidRain(0);
-    expect(lidRainPlaying()).toBe(false);
+    ear('street');
+    rain(0, 0);
+    expect(rainPlaying()).toEqual([]);
     expect(live.size).toBe(base);
-    lidRain(0.6);
-    expect(lidRainPlaying()).toBe(true);
-    expect(live.size).toBe(base + 1);
-    lidRain(0.9); // louder, still one loop
-    expect(live.size).toBe(base + 1);
-    lidRain(0);
-    expect(lidRainPlaying()).toBe(false);
+    rain(0.6, 1);
+    expect(rainPlaying()).toEqual(['rainStreet']);
+    expect(live.size).toBe(base + 2); // one left, one right
+    rain(0.9, 1); // louder, still the same two
+    expect(live.size).toBe(base + 2);
+    ear('room'); rain(0.9, 1);
+    expect(rainPlaying()).toEqual(['rainPane']);
+    ear('lid'); rain(0.9, 1);
+    expect(rainPlaying()).toEqual(['rainLid']);
+    expect(live.size).toBe(base + 2);
+    ear('away'); rain(0.9, 1);
+    expect(rainPlaying()).toEqual([]);
     expect(live.size).toBe(base);
   });
-  it('only reschedules the gain when the level moves by more than 0.01', async () => {
+  it('only reschedules its loudness when the rain really changes', async () => {
     vi.resetModules(); // a fresh audio context for this test
     const audio = await import('./audio');
-    const { lidRain, setAudioPlatform, unlock } = audio;
     const { stats, platform } = fakePlatform();
-    setAudioPlatform(platform);
-    unlock();
+    audio.setAudioPlatform(platform);
+    audio.unlock();
     await loaded();
-    lidRain(0);
-    lidRain(0.6);
+    audio.ear('street');
+    audio.rain(0.6, 1);
     const n = stats.gainSets;
-    for (let i = 0; i < 120; i++) lidRain(0.6 + (i % 2) * 0.001); // every frame, same rain
+    for (let i = 0; i < 120; i++) audio.rain(0.6 + (i % 2) * 0.001, 1); // every frame, same rain
     expect(stats.gainSets).toBe(n);
-    lidRain(0.9);
+    audio.rain(0.9, 1);
     expect(stats.gainSets).toBe(n + 1);
-    lidRain(0);
+    audio.rain(0, 1);
   });
 });

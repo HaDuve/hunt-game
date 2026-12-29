@@ -9,9 +9,10 @@ import { RADIO_EARSHOT, RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief
 import { callsign } from '../../../src/survival/radioLook';
 import { toastCue } from './cues';
 import { sayParts, splitLead } from '../../../src/survival/icons';
-import { CITY } from '../../../src/survival/city';
-import { type Cell, Pos, SCALE, dist, roomAt } from '../../../src/survival/world';
-import { loopPace, Need, SimState, Travel, doorLead, doorWhen, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
+import { CITY, type District } from '../../../src/survival/city';
+import type { PlaceKind } from '../../../src/survival/places';
+import { Pos, dist } from '../../../src/survival/world';
+import { loopPace, Need, SimState, Travel, doorLead, doorWhen, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, placeAt, roomCell, torchOn } from '../../../src/survival/sim';
 import { Lane, SPOT_QUIET_MS } from './lane';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
@@ -62,12 +63,15 @@ const TOAST_FX: Record<string, string> = {
 /** How far gone you are, 0..1: from a quarter left of your lowest need down to nothing. The music goes dull with you. */
 export const wearyOf = (s: SimState) => Math.min(1, Math.max(0, (25 - Math.min(...Object.values(s.runner.needs))) / 25));
 
-/** How the door of each kind of room sounds (world.ts INDOOR). */
-const DOOR_FX: Partial<Record<Cell | '', string>> = { i: 'door', c: 'doorWood', l: 'doorGlass', y: 'doorHeavy', z: 'doorMetal' };
-/** Null for a garden: its way in is an arch without a door. */
-export const doorFx = (rows: string[], p: Pos) => DOOR_FX[roomAt(rows, Math.floor(p.x / SCALE), Math.floor(p.y / SCALE))] ?? null;
+/** How the door of each kind of place sounds. Only a small shop rings when you come in. */
+const DOOR_FX: Record<PlaceKind, string> = {
+  shop: 'door', cornerShop: 'door', kiosk: 'doorSlide', ticketHall: 'doorSlide', arcade: 'doorSlide', foodHall: 'doorSlide', boutique: 'doorGlass', lobbyBar: 'doorGlass', laundromat: 'doorGlass',
+  coffeeKiosk: 'doorWood', cafe: 'doorWood', cafeIn: 'doorWood', bakery: 'doorWood', club: 'doorHeavy', library: 'doorHeavy', lectureHall: 'doorHeavy', courthouse: 'doorHeavy', shelter: 'doorMetal', soupKitchen: 'doorMetal',
+};
+/** The sound of the door at `p`. Null for a garden: its way in is an arch without a door. */
+export const doorFx = (d: District, p: Pos) => { const c = roomCell(d.grid, p), kind = c && placeAt(d, c); return kind ? DOOR_FX[kind] : null; };
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
-export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'steer' | 'hush' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk'>;
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'steer' | 'hush' | 'music' | 'rain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk'>;
 export type MusicState = Audio.MusicState;
 
 /** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
@@ -234,7 +238,7 @@ export class Presenter {
     if (this.lastPos) this.stepAcc += dist(this.lastPos, r.pos);
     this.lastPos = { ...r.pos };
     const cell = grid(s).cellAt(r.pos) as string;
-    const door = cell === 'd' && this.lastCell !== 'd' ? doorFx(grid(s).rows, r.pos) : null;
+    const door = cell === 'd' && this.lastCell !== 'd' ? doorFx(district(s), r.pos) : null;
     if (door) this.snd.sfx(door);
     this.lastCell = cell;
     // One sound a step, as long as the drawn stride (gait.ts).
@@ -473,7 +477,7 @@ export class Presenter {
     const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0, hunt: s.speed?.hunt?.used ?? null };
     this.movementSound(now);
     this.surroundings(now);
-    this.snd.lidRain(s.runner.hiding && !s.travel && !s.result && !this.host.paused() ? weatherAt(s.t).rain : 0);
+    const sky = weatherAt(s.t); this.snd.rain(this.host.paused() ? 0 : sky.rain, sky.wet);
     if (!this.host.cine && !s.result) this.snd.music(this.musicFor(), s.wanted, wearyOf(s));
     if (!this.prev) { this.prev = p; return; }
     const o = this.prev;

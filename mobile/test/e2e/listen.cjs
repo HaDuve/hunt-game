@@ -2,7 +2,7 @@
 // second is on the left and on the right. The page's clock is stepped by hand and the game's audio runs in an
 // OfflineAudioContext that waits for every frame, so a slow computer drops nothing and two builds can be compared.
 // node listen.cjs <webDir> <outDir> [scene] [name] [film: 1|0] [lang] [only]
-// only: all, music, sound (all but the music), or one layer of it: far (traffic too), steps, voice, breath, lid, fx (all other effects).
+// only: all, music, sound (all but the music), or one layer of it: far (traffic too), steps, voice, breath, lid, rain, fx (all other effects).
 // NATIVE=1: mixed as on iOS and Android, which have no compressor.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
@@ -22,7 +22,7 @@ const shim = ([RATE, native, takes, solo]) => {
   window.clearTimeout = window.clearInterval = (k) => { if (!timers.delete(k)) { real.ct(k); real.ci(k); } };
   window.setInterval = (f, ms = 0, ...a) => { if (!held) return real.si(f, ms, ...a); timers.set(++id, { at: now + ms, every: Math.max(1, ms), f: () => f(...a) }); return id; };
   // One layer by itself: whoever isn't in it never starts. A sound is known by the sheet it is cut from (`takes`: what stands on it, in order).
-  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', carPass: 'far', vanPass: 'far', bikePass: 'far', horn: 'far', carDoor: 'far', metroFar: 'far' };
+  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', splash: 'steps', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', carPass: 'far', vanPass: 'far', bikePass: 'far', horn: 'far', carDoor: 'far', metroFar: 'far', wetTyres: 'far', rainStreet: 'rain', rainPane: 'rain', rainLid: 'rain' };
   let cutting = [];
   const layers = new WeakMap(), files = new WeakMap(), sheets = new WeakMap(), P = BaseAudioContext.prototype, make = P.createBuffer, decode = P.decodeAudioData, get = window.fetch.bind(window), samples = AudioBuffer.prototype.getChannelData;
   window.fetch = async (...a) => { const got = await get(...a), whole = got.arrayBuffer.bind(got); got.arrayBuffer = async () => { const x = await whole(); files.set(x, /\b(foley|cues|voices)\b/.exec(got.url)?.[1]); return x; }; return got; };
@@ -96,6 +96,12 @@ const SCENES = {
   ] },
   // A hunter runs after you, shouting.
   chase: { secs: 20, hour: 20, cues: [[0.3, (X) => X.stroll([-90, 60])], [4, (X) => X.hunt(0, [12, 14])]] },
+  // A shower on the third day (render.ts `weatherAt`): you walk in it, a hunter passes, you climb into a dumpster and they come by again.
+  rain: { secs: 34, day: 2, hour: 15.6, cues: [
+    [1, (X) => X.stroll([-22, 22])], [6, (X) => X.walk(0, [-14, 16], [16, -14])], [14, (X) => X.climbIn()], [23, (X) => X.walk(1, [-16, 14], [16, -14])],
+  ] },
+  // The same shower from the street into a room.
+  shower: { secs: 14, day: 2, hour: 15.6, cues: [[0.1, (X) => X.indoors(false)], [3, (X) => X.indoors(true)]] },
   // Nothing happens: what each time of day sounds like by itself.
   dawn: { secs: 24, hour: 6, cues: [] }, day: { secs: 24, hour: 13, cues: [] }, evening: { secs: 24, hour: 20, cues: [] }, night: { secs: 24, hour: 1, cues: [] },
 };
@@ -123,7 +129,7 @@ const SCENES = {
   await wait(600);
   await G(() => { const g = window.__game; g.introDone(); g.skipLineup(); g.breakoutSkip(); g.skipTips(); g.closeControls(); g.tipsOff = true; });
   await wait(1500);
-  await G(([hour]) => {
+  await G(([hour, day]) => {
     const g = window.__game, s = g.s, r = s.runner, grid = window.__city[s.d].grid, rows = grid.rows;
     let best = null;
     for (let y = 2; y < rows.length - 2; y++) for (let x = 2; x < rows[0].length - 2; x++) {
@@ -131,7 +137,7 @@ const SCENES = {
       const at = { x: x * 8 + 4, y: y * 8 + 4 }, open = [[-18, 18], [18, -18], [2, 8]].filter(([dx, dy]) => { const q = grid.nearestWalkable({ x: at.x + dx, y: at.y + dy }); return Math.hypot(q.x - at.x - dx, q.y - at.y - dy) < 6; }).length, d = Math.hypot(at.x - r.pos.x, at.y - r.pos.y);
       if (!best || open - d / 200 > best.k) best = { at, k: open - d / 200 };
     }
-    const at = best.at, D = Math.floor(s.t / 1440) * 1440, near = (dx, dy) => grid.nearestWalkable({ x: at.x + dx, y: at.y + dy });
+    const at = best.at, D = (Math.floor(s.t / 1440) + day) * 1440, near = (dx, dy) => grid.nearestWalkable({ x: at.x + dx, y: at.y + dy });
     s.t = D + hour * 60; s.leads = []; s.rivals = []; g.zoom = 0; g.setSpeed(1);
     r.pos = near(3, 9); r.path = []; r.queue = []; r.hiding = false;
     g.view.cam = { x: r.pos.x / 8, y: r.pos.y / 8 };
@@ -139,11 +145,13 @@ const SCENES = {
     const cast = s.hunters.filter((h) => h.district === s.d); while (cast.length < 2) { const h = s.hunters.find((x) => !cast.includes(x)); h.district = s.d; cast.push(h); }
     cast.length = 2; const on = new Set();
     window.__X = {
-      /** Every frame: nobody but the cast, no pings, no needs, no tips. */
-      keep() { s.ping.next = s.t + 500; r.needs.thirst = r.needs.hunger = r.needs.energy = 85; if (s.result && !window.__over) { window.__over = true; console.log(`listen: THE RUN ENDED ${s.result.text}`); } g.tip = null; g.lvl = null; g.dayCard = null; g.dayPending = null; for (const h of s.hunters) { h.blindUntil = on.has(h.id) && h.live ? 0 : 1e9; if (!on.has(h.id)) away(h); } },
+      /** Every frame: nobody but the cast, no pings, no needs, no tips, no level-ups (a jump by days earns some). */
+      keep() { if (s.rpg) s.rpg.picks = 0; s.ping.next = s.t + 500; r.needs.thirst = r.needs.hunger = r.needs.energy = 85; if (s.result && !window.__over) { window.__over = true; console.log(`listen: THE RUN ENDED ${s.result.text}`); } g.tip = null; g.lvl = null; g.dayCard = null; g.dayPending = null; for (const h of s.hunters) { h.blindUntil = on.has(h.id) && h.live ? 0 : 1e9; if (!on.has(h.id)) away(h); } },
       /** Local `i` says something from that side of you. */
       talk(i, dx, dy, say) { const n = s.npcs[i]; n.pos = grid.nearestWalkable({ x: r.pos.x + dx, y: r.pos.y + dy }); n.path = []; s.toasts.push({ t: s.t, text: '', who: { kind: 'npc', id: n.id }, say }); },
       climbIn() { r.queue = [{ kind: 'spot', spot: 'bin', verb: 'hide', at }]; },
+      /** Out in front of the nearest room, and then into it. */
+      indoors(go) { const c = rows.flatMap((q, y) => [...q].map((k, x) => ('icly'.includes(k) ? { x: x * 8 + 4, y: y * 8 + 4 } : null))).filter(Boolean).sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0], path = grid.path(near(0, 9), grid.nearestWalkable(c)); if (go) r.queue = [{ kind: 'walk', to: grid.nearestWalkable(c) }]; else r.pos = path[Math.max(0, path.length - 22)]; r.path = []; },
       stroll(to = [-34, 34]) { r.queue = [{ kind: 'walk', to: near(...to) }]; r.path = []; },
       walk(i, from, to) { const h = cast[i]; on.add(h.id); h.mode = 'patrol'; h.pos = near(...from); h.path = grid.path(h.pos, near(...to)); },
       /** Looks around there, then somewhere else. */
@@ -154,7 +162,7 @@ const SCENES = {
       state: () => ({ t: Math.round(s.t % 1440), ...(g.paused() ? { paused: g.screen } : {}), hiding: r.hiding, me: [r.pos.x | 0, r.pos.y | 0], hunters: cast.filter((h) => on.has(h.id)).map((h) => `${h.mode} ${(h.pos.x - r.pos.x) | 0},${(h.pos.y - r.pos.y) | 0}`), say: (g.cues?.bubbles ?? []).filter((x) => x.at > performance.now() - 1000).map((x) => x.say) }),
     };
     for (const h of s.hunters) away(h);
-  }, [S.hour]);
+  }, [S.hour, S.day ?? 0]);
   await wait(600);
   const frames = fs.mkdtempSync(path.join(require('os').tmpdir(), 'listen-'));
   await p.exposeFunction('__frame', (n, data) => fs.writeFileSync(path.join(frames, `${String(n).padStart(5, '0')}.jpg`), Buffer.from(data.slice(23), 'base64')));

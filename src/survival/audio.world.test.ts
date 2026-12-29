@@ -90,6 +90,26 @@ describe('recordings', () => {
     for (const side of [-0.4, 0, 0.6]) { sfx.steer({ id: 7, pan: side }); expect(pan.value).toBe(side); }
     sfx.steer({ id: 8, pan: -1 }); expect(pan.value).toBe(0.6);
   });
+  it('a wet street splashes under a shoe and hisses under a tyre; a floor and a dry street do not', () => {
+    const count = (f: () => void) => { nodes = []; f(); return playing().length; }, boot = (ground: 'street' | 'floor') => () => sfx.footfall({ boots: false, run: false, ground, place: NEAR });
+    const walk = () => sfx.step('street'), car = () => sfx.pass({ id: 9, kind: 'car', place: NEAR });
+    // Every night is this wet (render.ts `nightWet`): only a shower adds more.
+    sfx.rain(0, 0.7); expect([count(walk), count(boot('street')), count(car)]).toEqual([1, 1, 1]);
+    sfx.rain(0, 1); expect([count(walk), count(boot('street')), count(car), count(boot('floor'))]).toEqual([2, 2, 2, 1]);
+    // The hiss goes where its car goes.
+    nodes = []; car(); sfx.steer({ id: 9, pan: 0.5 }); expect(nodes.filter((n) => n.kind === 'StereoPanner').map((n) => n.pan.value)).toEqual([0.5, 0.5]);
+    sfx.rain(0, 0);
+  });
+  it('rain is quieter than a boot beside you, in the street and under the lid', () => {
+    const loudest = (tagged: (n: Node) => boolean) => Math.max(...playing().filter(tagged).map((n) => reach(n)));
+    for (const ear of ['street', 'lid'] as const) {
+      nodes = []; sfx.ear(ear); sfx.rain(1, 1); const drops = loudest((n) => n.loop);
+      sfx.footfall({ boots: true, run: false, ground: 'floor', place: NEAR }); const boot = loudest((n) => !n.loop);
+      expect(drops).toBeGreaterThan(0); expect(drops).toBeLessThan(boot / 2);
+      sfx.rain(0, 0);
+    }
+    sfx.ear('street');
+  });
   it('every cue the game asks for has one, and menus and stings are in stereo', () => {
     for (const cue of [() => sfx.boom(), () => sfx.tick(), sfx.glitch, sfx.alarm, () => sfx.heartbeat(), () => sfx.torchClick(), sfx.warnSting, sfx.smokeBomb, () => sfx.whoosh(1), () => sfx.whoosh(2), sfx.sting, sfx.fanfare, () => sfx.levelUp(), () => sfx.epicDrop(true), () => sfx.chime(), () => sfx.pickup(3), sfx.relief, sfx.squelch, sfx.radar, sfx.clock, sfx.slam, () => sfx.star(2), sfx.triumph, sfx.flatline, ...['door', 'doorWood', 'doorGlass', 'doorHeavy', 'doorMetal', 'joker', 'inject', 'climb', 'drone'].map((k) => () => sfx.sfx(k))]) {
       nodes = []; cue(); expect(playing().length).toBeGreaterThan(0); expect(playing().every((n) => n.buffer!.x.length > 0)).toBe(true);
