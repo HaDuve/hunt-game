@@ -10,7 +10,7 @@ import { islandAt, storeysAt } from '../../src/survival/roofs';
 import { CITY, GATES, ROADS, gateArrival, gateAt as roadAt, onStreetLine } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
 import { SCALE, centre, dist } from '../../src/survival/world';
-import { roomBox } from '../../src/survival/sight';
+import { SIGHT, roofReach, roomBox } from '../../src/survival/sight';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
@@ -1510,8 +1510,11 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.view.roomK).toBe(0); expect(g.view.room).toBeNull();
     const l = roofs(g.s).ladders[0];
     stand(l.top, 1);
-    expect(g.view.dark).toBe(0); expect(g.view.tw / base).toBeLessThan(1);
+    // Decision 328: up there only what you can't see goes dim, and not as dark as on the street.
+    expect(g.view.dark).toBe(SIGHT.roof); expect(g.view.tw / base).toBeLessThan(1);
+    expect(g.view.far).toBeCloseTo(roofReach(storeysAt(roofs(g.s), l.top)), 1);
     stand(out);
+    expect(g.view.dark).toBe(1); expect(g.view.far).toBeCloseTo(SIGHT.far, 1);
     g.overview = { phase: 'out', t0: g['frameNow'], kind: 'radio' }; clk.advance(3000, g);
     expect(g.view.dark).toBe(0); expect(g.view.tw).toBeLessThan(base * CLOSE.street * 0.9);
   });

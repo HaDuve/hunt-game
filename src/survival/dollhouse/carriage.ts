@@ -161,7 +161,7 @@ export class CarriageScene {
   readonly scene = new THREE.Scene();
   readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
   private U: Record<string, THREE.IUniform> = {
-    uNight: { value: 0.35 }, uTime: { value: 0 }, uGrid: { value: new THREE.Vector2(1, 1) }, uMask: { value: null as THREE.Texture | null }, uSight: { value: null as THREE.Texture | null }, uEye: { value: new THREE.Vector3() }, uRoom: { value: new THREE.Vector4() }, uRoomK: { value: 0 },
+    uNight: { value: 0.35 }, uTime: { value: 0 }, uGrid: { value: new THREE.Vector2(1, 1) }, uMask: { value: null as THREE.Texture | null }, uSight: { value: null as THREE.Texture | null }, uEye: { value: new THREE.Vector4() }, uRoom: { value: new THREE.Vector4() }, uRoomK: { value: 0 },
     uSky: { value: new THREE.Color(0.5, 0.45, 0.54) }, uGnd: { value: new THREE.Color(0.24, 0.19, 0.3) }, uBounce: { value: new THREE.Color(0.1, 0.08, 0.08) }, uSun: { value: new THREE.Color(0.62, 0.55, 0.46) }, uSunDir: { value: new THREE.Vector3(0.12, 0.8, 0.58).normalize() },
     uStop: { value: 0 }, uSweep: { value: 0 }, uFast: { value: 0 }, uRed: { value: new THREE.Vector4() }, uSwing: { value: 0 },
   };

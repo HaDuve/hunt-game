@@ -123,7 +123,7 @@ export type Frame3D = {
   /** The phone booth you use (booth.ts): its cell, how far its door is open (0..1), and where you hold its receiver (cells, world height), if you do. */
   booth?: { x: number; y: number; door: number; held: { x: number; y: number; h: number } | null } | null;
   /** The close camera's dark (sight.ts): the light map (a new `rev` = it changed), you in cells, how dark out of sight, and the room lit alone. */
-  sight?: { map: Uint8Array; rev: number; x: number; y: number; dark: number; room: RoomBox | null; roomK: number } | null;
+  sight?: { map: Uint8Array; rev: number; x: number; y: number; /** Cells at which the last light goes. */ far: number; dark: number; room: RoomBox | null; roomK: number } | null;
   /** Smoke bomb clouds (decision 175, smoke.ts smokeFx) and whether reduced motion is on. */
   smoke?: SmokeFx[]; calm?: boolean;
   /** Traffic (decision 188): rebuilt every frame, a few hundred quads at most. */
@@ -350,7 +350,7 @@ export class Renderer3D {
     uSky: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() }, uSkyRefl: { value: new THREE.Color() },
     /** The comic ink (dollhouse look): the middle of the view, and 1 when post3d.ts draws the lines. */ uInk: { value: new THREE.Vector3(0, 0, 0) },
     /** The close camera's dark (sight.ts): the light map; you (cells) and how dark; the room and how much it is lit alone. */
-    uSight: { value: null as THREE.DataTexture | null }, uEye: { value: new THREE.Vector3() }, uRoom: { value: new THREE.Vector4() }, uRoomK: { value: 0 },
+    uSight: { value: null as THREE.DataTexture | null }, uEye: { value: new THREE.Vector4() }, uRoom: { value: new THREE.Vector4() }, uRoomK: { value: 0 },
     uTime: { value: 0 }, uRoomGlow: { value: 0 }, uRoomAt: { value: new THREE.Vector4(-9, -9, -9, -9) }, uPieces: { value: new THREE.Vector4(1, 1, 1, 0) }, uGlow: { value: 0 }, uHour: { value: 12 }, uSignGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
     uDetail: { value: null as THREE.DataTexture | null }, uRefl: { value: null as THREE.Texture | null },
     uNeonP: { value: Array.from({ length: NEONS }, () => new THREE.Vector3(0, -99, 0)) },
@@ -1145,7 +1145,7 @@ export class Renderer3D {
   /** This frame's dark (sight.ts) for every shader that draws the street. */
   private sight(f: Frame3D, sc: Scene3D) {
     const q = f.sight, U = this.U, tx = U.uSight.value!, k = f.stage ? 0 : 1;
-    U.uEye.value.set(q?.x ?? 0, q?.y ?? 0, (q?.dark ?? 0) * k); U.uRoomK.value = q?.room ? q.roomK * k : 0;
+    U.uEye.value.set(q?.x ?? 0, q?.y ?? 0, (q?.dark ?? 0) * k, q?.far ?? SIGHT.far); U.uRoomK.value = q?.room ? q.roomK * k : 0;
     if (q?.room) U.uRoom.value.set(q.room.x0, q.room.y0, q.room.x1, q.room.y1);
     if (q && q.rev !== this.sightRev && q.map.length === sc.CW * sc.CH * 4) { this.sightRev = q.rev; (tx.image.data as Uint8Array).set(q.map); tx.needsUpdate = true; }
   }
@@ -1153,7 +1153,7 @@ export class Renderer3D {
   private lightAt(x: number, z: number, sc: Scene3D) {
     const e = this.U.uEye.value, rk = this.U.uRoomK.value; if (e.z <= 0 && rk <= 0) return 1;
     const i = Math.floor(x * 2), j = Math.floor(z * 2), W = sc.CW * 2, d = this.U.uSight.value!.image.data as Uint8Array;
-    const seen = i >= 0 && j >= 0 && i < W && j < sc.CH * 2 && d[j * W + i] > 127 ? 1 - sstep(SIGHT.far * 0.6, SIGHT.far, Math.hypot(x - e.x, z - e.y)) : 0;
+    const seen = i >= 0 && j >= 0 && i < W && j < sc.CH * 2 && d[j * W + i] > 127 ? 1 - sstep(e.w * 0.6, e.w, Math.hypot(x - e.x, z - e.y)) : 0;
     const out = 1 - e.z * (1 - SIGHT.street) * (1 - seen);
     return out + (SIGHT.room - out) * rk;
   }
@@ -1282,7 +1282,7 @@ export class Renderer3D {
     this.shU.uShK.value = (DAY_LIGHT.personShadow * sunW * (1 - 0.6 * wet) + 0.3 * moonW) * dark;
     this.shU.uContact.value = 0.5 + 0.1 * wet;
     this.r.setClearColor(this.bg.setRGB(0.012 + (0.004 - 0.012) * k, 0.014 + (0.005 - 0.014) * k, 0.02 + (0.014 - 0.02) * k));
-    if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1) * (1 - 0.85 * Math.max(f.sight?.dark ?? 0, f.sight?.roomK ?? 0)); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
+    if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1) * (1 - 0.85 * Math.max(0, ((f.sight?.dark ?? 0) - SIGHT.roof) / (1 - SIGHT.roof), f.sight?.roomK ?? 0)); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
     // The neon signs nearest the camera light the street in front of them, the dressing signs once they have switched on
     // (their light is a shader light too, never a three.js light: NIGHT_LOOK.shaderLights is the cap).
     const nHour = f.hour ?? (k >= 1 ? 0 : 12);

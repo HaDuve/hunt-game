@@ -22,7 +22,7 @@ import { Cell, DIRS8, Grid, HUNTER_VIEW, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf
 import { HUNTER_SPRINT, dashes, isClose, needsRest, runStyle, wantsSprint } from './stamina';
 import { doorSpots } from './door';
 import { fmtLeft } from './timeLeft';
-import { ROOF, climbAt, climbTime, islandAt, nearestLadder, roofFov, roofsOf, storeysAt } from './roofs';
+import { ROOF, climbAt, climbTime, islandAt, nearestLadder, overlook, roofFov, roofsOf, storeysAt } from './roofs';
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } from './fixer';
 import { type Buffs, type Joker, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers, hackPool, SPEED_JOKERS } from './jokers';
@@ -5018,9 +5018,14 @@ export const rumoured = (s: SimState, d: number) => s.clues.filter((c) => c.know
 export function seesHunter(s: SimState, h: Hunter): boolean {
   return !s.travel && !runnerHidden(s) && eyesOn(s, h.pos, hz(h), HUNTER_VIEW, eyesAt(s));
 }
+/** From a roof you see who is near, and as far as the view goes from up there (roofs.ts `overlook`). */
+function fromRoof(s: SimState): { has(k: number): boolean } {
+  const R = roofs(s), near = roofFov(R, grid(s), s.runner.pos), far = overlook(R, s.runner.pos, storeysAt(R, s.runner.pos)), W = grid(s).W, half = SCALE / 2;
+  return { has: (k) => near.has(k) || far[Math.floor(Math.floor(k / W) / half) * R.CW * 2 + Math.floor((k % W) / half)] > 0 };
+}
 /** What you see: from the street, from a roof, and with the scout drone up also everything round it, as from a roof. */
 export function sees(s: SimState): { has(k: number): boolean } {
-  const own = onRoof(s) ? roofFov(roofs(s), grid(s), s.runner.pos) : grid(s).fov(eyesAt(s));
+  const own = onRoof(s) ? fromRoof(s) : grid(s).fov(eyesAt(s));
   if (!s.scout) return own;
   const air = roofFov(roofs(s), grid(s), s.scout.at);
   return { has: (k) => air.has(k) || own.has(k) };

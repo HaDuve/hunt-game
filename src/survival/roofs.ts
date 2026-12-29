@@ -5,6 +5,7 @@
 import { EDGE } from './city';
 import { storiesAt } from './heights';
 import { hash } from './props';
+import { roofSight } from './sight';
 import { Fov, Grid, INDOOR, Pos, SCALE, VIEW, centre, dist, roomAt, type Cell } from './world';
 
 /** A ladder up a building's south or east wall: climb from `foot` (street) to `top` (roof). */
@@ -17,6 +18,8 @@ export type Roofs = {
   CW: number; CH: number;
   /** Per cell: storeys of a roof you can stand on (0: none) and its island (-1: none). */
   h: Uint8Array; island: Int16Array; islands: number;
+  /** Per cell: storeys of whatever is built there, roofs nobody can stand on too (0: open ground). It is what blocks a view. */
+  st: Uint8Array;
   ladders: Ladder[]; cables: Cable[];
   /** Per tile: for a roof tile at the edge, the street tile right below it (key), else -1. From the street you see onto a roof only there. */
   foot: Int32Array;
@@ -248,7 +251,9 @@ export function roofsOf(d: Src): Roofs {
     }
   }
 
-  const out: Roofs = { grid, CW, CH, h, island, islands, ladders, cables: live, foot, down };
+  const st = new Uint8Array(CW * CH);
+  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) st[y * CW + x] = storiesAt(d, x, y);
+  const out: Roofs = { grid, CW, CH, h, st, island, islands, ladders, cables: live, foot, down };
   cache.set(d.grid, out);
   return out;
 }
@@ -298,6 +303,17 @@ export function roofFov(R: Roofs, g: Grid, p0: Pos): Fov {
   if (m.size > 200) m.clear();
   m.set(pk, out);
   return out;
+}
+
+const lookCache = new WeakMap<Roofs, { key: string; map: Uint8Array }>();
+/** What lies open to you from tile `p`, `h` storeys up (sight.ts `roofSight`): two samples a cell each way, 255 in sight. The last
+ *  answer is kept, and read only. */
+export function overlook(R: Roofs, p: Pos, h: number): Uint8Array {
+  const x = Math.round(p.x), y = Math.round(p.y), up = Math.round(h * 2) / 2, key = `${x},${y},${up}`, hit = lookCache.get(R);
+  if (hit?.key === key) return hit.map;
+  const map = roofSight(R.st, R.CW, R.CH, { x: (x + 0.5) / SCALE, y: (y + 0.5) / SCALE }, up, new Uint8Array(R.CW * R.CH * 4));
+  lookCache.set(R, { key, map });
+  return map;
 }
 
 /** The nearest ladder by the island it reaches (or any island when `island` is -1), measured from `p` at its foot or top. */

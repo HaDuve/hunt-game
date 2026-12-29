@@ -61,17 +61,33 @@ describe('walls down while up on the roofs', () => {
     expect(n).toBeGreaterThan(0);
   });
 
-  it('still sinks a taller building in front of you up there', () => {
+  it('never sinks anything while you are up there, not even a taller building in front of you; on the ladder it still does', () => {
     let hit = 0;
     for (const d of CITY) {
       const R = roofsOf(d);
       for (const l of R.ladders) {
-        const me = cell(l.top), z = storeysAt(R, l.top), v = view(me);
-        const F: Foci = { at: [me], z: [z], hero: 1 };
-        for (const b of around(d, me, 3)) if (b.st > z + 1 && b.x + b.y > Math.floor(me.x) + Math.floor(me.y) && wallTarget(v, d, b.x, b.y, b.shop, b.st, F) === 0) hit++;
+        const me = cell(l.top), z = storeysAt(R, l.top), v = view(me), F: Foci = { at: [me], z: [z], hero: 1 };
+        for (const b of around(d, me, 4)) {
+          expect(wallTarget(v, d, b.x, b.y, b.shop, b.st, { ...F, up: true }), `${d.key} ladder ${l.id}: ${b.x},${b.y}`).toBe(1);
+          if (b.st > z + 1 && wallTarget(v, d, b.x, b.y, b.shop, b.st, F) === 0) hit++;
+        }
       }
     }
     expect(hit).toBeGreaterThan(0);
+  });
+
+  it('keeps the roof on a locked place you are not in, whoever is in it or behind it', () => {
+    let opens = 0;
+    for (const d of CITY) for (let y = 0; y < d.grid.CH; y++) for (let x = 0; x < d.grid.CW; x++) {
+      if (d.grid.rows[y][x] === '#' || !isShop(d, x, y)) continue;
+      const st = storiesAt(d, x, y);
+      for (const at of [{ x: x + 0.5, y: y + 0.5 }, { x: x - 0.5, y: y + 0.5 }]) {
+        const F: Foci = { at: [at], z: [0], hero: 1 };
+        if (wallTarget(view(at), d, x, y, true, st, F) === 0) opens++;
+        expect(wallTarget(view(at), d, x, y, true, st, F, true)).toBe(1);
+      }
+    }
+    expect(opens).toBeGreaterThan(40);
   });
 
   it('on the street, the buildings in front of you still go down and a shop you are in still lifts', () => {

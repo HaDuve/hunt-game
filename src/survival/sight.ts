@@ -3,8 +3,9 @@
 import { INDOOR, openSides, roomAt, type Cell } from './world';
 
 /** `far`: cells from you at which the last light goes. `street`, `room`: how much light is left out of sight (0..1), on the street
- *  and round a room you are in (owner: outside darkens, it doesn't disappear). `dim`: light (0..255) in a room whose window you look out of. `ms`: how fast light follows you. */
-export const SIGHT = { far: 4.4, street: 0.05, room: 0.13, dim: 90, ms: 170 } as const;
+ *  and round a room you are in (owner: outside darkens, it doesn't disappear). `dim`: light (0..255) in a room whose window you look out of. `ms`: how fast light follows you.
+ *  `roof`: how dark it gets out of sight while you are up on a roof (0..1, the street is 1), and `reach`, `storey`: how many cells you see from up there, and how many more for each storey. */
+export const SIGHT = { far: 4.4, street: 0.05, room: 0.13, dim: 90, ms: 170, roof: 0.5, reach: 6, storey: 1 } as const;
 /** Cells x0..x1, y0..y1 (the far edge not included). */
 export type RoomBox = { x0: number; y0: number; x1: number; y1: number };
 
@@ -43,6 +44,24 @@ export function sightMap(rows: string[], seen: (i: number, j: number) => boolean
   }
   return out;
 }
+/** Cells you see from `h` storeys up: the higher, the further. */
+export const roofReach = (h: number) => SIGHT.reach + SIGHT.storey * h;
+/** `sightMap` from a roof (`h` storeys up at `me`, cells): every street and every roof no higher than you lies open, as far as
+ *  `roofReach`. Only a building taller than you stands in the way: you see its front and nothing behind it. `st`: storeys per cell. */
+export function roofSight(st: Uint8Array, CW: number, CH: number, me: { x: number; y: number }, h: number, out: Uint8Array): Uint8Array {
+  const W = CW * 2, H = CH * 2, far = roofReach(h), taller = (x: number, y: number) => x >= 0 && y >= 0 && x < CW && y < CH && st[Math.floor(y) * CW + Math.floor(x)] > h + 0.01;
+  out.fill(0);
+  for (let j = Math.max(0, Math.floor((me.y - far) * 2)); j < Math.min(H, (me.y + far) * 2); j++) for (let i = Math.max(0, Math.floor((me.x - far) * 2)); i < Math.min(W, (me.x + far) * 2); i++) {
+    const x = (i + 0.5) / 2, y = (j + 0.5) / 2, l = Math.hypot(me.x - x, me.y - y), dx = (me.x - x) / (l || 1), dy = (me.y - y) / (l || 1);
+    if (l > far) continue;
+    let at = 0;
+    while (at < l && at <= WALL_STEPS / 2 && taller(x + dx * at, y + dy * at)) at += 0.25;
+    let open = at >= l || !taller(x + dx * at, y + dy * at);
+    for (let k = at; open && k < l; k += 0.2) open = !taller(x + dx * k, y + dy * k);
+    if (open) out[j * W + i] = 255;
+  }
+  return out;
+}
 /** Turns the light in a room down to a glimmer (you sit at its window and look out). */
 export function dimBox(map: Uint8Array, CW: number, r: RoomBox) {
   for (let j = r.y0 * 2; j < r.y1 * 2; j++) for (let i = r.x0 * 2; i < r.x1 * 2; i++) map[j * CW * 2 + i] = Math.min(map[j * CW * 2 + i], SIGHT.dim);
@@ -65,7 +84,7 @@ export const overRoom = (r: RoomBox, x: number, y: number, z: number, pad = 0) =
 };
 
 /** GLSL `overRoom(p)`, 1 for a pixel that would cover the room you are in, and `sightLight(p)`: how much light is left at world point `p` (y up, cells). Needs a `uniform vec2 uGrid` before it, and uSight, uEye, uRoom, uRoomK (render3d.ts U). */
-export const SIGHT_GLSL = `uniform sampler2D uSight; uniform vec3 uEye; uniform vec4 uRoom; uniform float uRoomK;
+export const SIGHT_GLSL = `uniform sampler2D uSight; uniform vec4 uEye; uniform vec4 uRoom; uniform float uRoomK;
   float overRoom(vec3 p) {
     if (uRoomK <= 0.5) return 0.0;
     vec3 d = vec3(0.61237, 0.5, 0.61237), a = (p - vec3(uRoom.z, 0.42, uRoom.w)) / d, b = (p - vec3(uRoom.x, 0.0, uRoom.y)) / d;
@@ -75,7 +94,7 @@ export const SIGHT_GLSL = `uniform sampler2D uSight; uniform vec3 uEye; uniform 
   float sightLight(vec3 p) {
     if (uEye.z <= 0.0 && uRoomK <= 0.0) return 1.0;
     float r = distance(p.xz, uEye.xy), v = max(texture2D(uSight, p.xz / uGrid).r, 1.0 - smoothstep(0.35, 0.6, r));
-    v = smoothstep(0.2, 0.75, v) * (1.0 - smoothstep(${(SIGHT.far * 0.6).toFixed(2)}, ${SIGHT.far.toFixed(2)}, r));
+    v = smoothstep(0.2, 0.75, v) * (1.0 - smoothstep(uEye.w * 0.6, uEye.w, r));
     vec2 a = p.xz - uRoom.xy - 0.002, b = uRoom.zw - 0.002 - p.xz; // a neighbour's wall stands right on the edge: not part of the room
     float inside = step(0.0, min(min(a.x, a.y), min(b.x, b.y))) * step(p.y, 0.42);
     return mix(mix(1.0, mix(${SIGHT.street.toFixed(3)}, 1.0, v), uEye.z), mix(${SIGHT.room.toFixed(3)}, 1.0, inside), uRoomK);
