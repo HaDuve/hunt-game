@@ -1,16 +1,38 @@
 #!/usr/bin/env bash
-# Ship the current commit to every published platform at once:
-#   web      -> EAS Hosting production (survive-the-city.expo.app)
-#   iOS/Android store installs -> EAS Update, channel "production" (over the air)
-# Native changes (new packages, app.json native fields) still need a new store build:
+# Ship the current commit to the published platforms:
+#   npm run release -- "what changed"      web (EAS Hosting production, survive-the-city.expo.app) and Android (EAS Update,
+#                                          channel "production", over the air)
+#   npm run release:ios -- "what changed"  iOS (EAS Update, same channel), at most once a day (owner, Dec 2026): it stops when an
+#                                          iOS update or an iOS store build was already made today, by the owner's clock
+# Native changes (new packages, app.json native fields) still need a new store build, which counts as that day's iOS release:
 #   npx eas-cli@latest build -p all --profile production
-# Usage: npm run release -- "what changed"
 set -euo pipefail
 cd "$(dirname "$0")/.."
+target=web
+if [ "${1:-}" = "--ios" ]; then target=ios; shift; fi
 msg="${1:-$(git log -1 --format=%s)}"
+eas() { npx -y eas-cli@latest "$@"; }
+
+if [ "$target" = ios ]; then
+  # No answer from Expo means no release: `set -e` stops here, and so does an answer without a date.
+  group=$(eas update:list --branch production --platform ios --limit 1 --json --non-interactive | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).currentPage[0].group')
+  updated=$(eas update:view "$group" --json | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).find((u) => u.platform === "ios").createdAt')
+  built=$(eas build:list --platform ios --limit 1 --json --non-interactive | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8"))[0].createdAt')
+  node -e '
+    const day = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Australia/Perth" });
+    for (const [what, t] of [["update", process.argv[1]], ["store build", process.argv[2]]]) {
+      if (day(t) === day(Date.now())) { console.error(`iOS already had its ${what} today (${t}). At most one iOS release a day.`); process.exit(1); }
+    }' "$updated" "$built"
+fi
+
 npm run -s typecheck
 (cd .. && npx vitest run --reporter=dot)
-npx expo export -p web
-npx -y eas-cli@latest deploy --prod --non-interactive
-npx -y eas-cli@latest update --channel production --environment production --message "$msg" --non-interactive
-echo "Released \"$msg\" to web, iOS and Android."
+if [ "$target" = ios ]; then
+  eas update --channel production --environment production --platform ios --message "$msg" --non-interactive
+  echo "Released \"$msg\" to iOS."
+else
+  npx expo export -p web
+  eas deploy --prod --non-interactive
+  eas update --channel production --environment production --platform android --message "$msg" --non-interactive
+  echo "Released \"$msg\" to web and Android. iOS gets it with the day's one iOS release: npm run release:ios"
+fi

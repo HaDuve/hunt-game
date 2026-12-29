@@ -41,7 +41,8 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "cd .. && vitest run",
     "bundle": "expo export -p android -p ios -p web --output-dir dist",
-    "release": "bash scripts/release.sh"
+    "release": "bash scripts/release.sh",
+    "release:ios": "bash scripts/release.sh --ios"
   },
   "private": true
 }
