@@ -4,6 +4,7 @@
 // exactly, so taps, overlays and the HUD line up without any change.
 import * as THREE from 'three';
 import { STAIR } from './stairs';
+import { PUDDLES, puddleDepth } from './puddles';
 import { Post3D } from './post3d';
 import { DAY_LIGHT } from './grade';
 import { NIGHT_LOOK, dressDistrict, dressLights, nearestNeons, pickNeons, signGlow, type DressLight, type NeonCand } from './dressing';
@@ -299,11 +300,6 @@ function blur(a: Float32Array, W: number, H: number, r: number) {
       for (let y = 0; y < H; y++) { a[y * W + x] = s / n; s += t[Math.min(H - 1, y + r + 1) * W + x] - t[Math.max(0, y - r) * W + x]; }
     }
   }
-}
-function vnoise(x: number, y: number, s: number) {
-  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  const a = rnd(xi, yi, s), b = rnd(xi + 1, yi, s), c = rnd(xi, yi + 1, s), d = rnd(xi + 1, yi + 1, s);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
 /** How far a sign's sprite is pulled toward the camera, so its own wall never clips it. */
@@ -628,7 +624,7 @@ export class Renderer3D {
             // Wet nights: lamps, neon and lit windows stretched toward the camera, baked once per district.
             if (uWet > 0.01) streak = texture2D(uRefl, vUv).rgb * (2.6 * uCity);
           }
-          float wetK = uWet * min(m.b * 8.0, 1.0), pud = wetK * clamp((m.b - 1.0 + uWet * 0.38) * 40.0, 0.0, 1.0);
+          float wetK = uWet * min(m.b * 8.0, 1.0), pud = wetK * clamp((m.b - 1.0 + uWet * ${PUDDLES}) * 40.0, 0.0, 1.0);
           base *= 1.0 - wetK * 0.3 - pud * 0.1;
           vec3 c = base * (uSky * m.g + uSun * (vNL * m.r * (0.45 + 0.55 * m.g)) + city) + uSkyRefl * (wetK * 0.05 + pud * 0.42) + streak * (wetK * 0.22 + pud * 0.5);
           float fogK = 0.5 * (1.0 - texture2D(uFog, vG).r); c = mix(c, vec3(0.004, 0.006, 0.016), fogK) + base * city * fogK * 0.7;`}
@@ -695,9 +691,7 @@ export class Renderer3D {
       for (let i = 0; i < W; i++) {
         const k = j * W + i, x = (i + 0.5) / DS, y = (j + 0.5) / DS, s = surf ? surf[Math.floor(y) * CW + Math.floor(x)] : stAt.has(Math.floor(y) * CW + Math.floor(x)) ? 3 : 1;
         data[k * 4] = Math.round(255 * (1 - 0.45 * sstep(0, 0.8, occ[k])) * (1 - 0.22 * hgt[k]));
-        // Puddles: low spots of a smooth noise, on streets and paving only.
-        const n = vnoise(x / 0.9, y / 0.9, 71) * 0.6 + vnoise(x / 0.38, y / 0.38, 72) * 0.4;
-        data[k * 4 + 1] = s === 0 ? Math.round(255 * (0.15 + 0.85 * n)) : s === 1 ? Math.round(255 * (0.15 + 0.7 * n)) : 0;
+        data[k * 4 + 1] = Math.round(255 * puddleDepth(x, y, s));
         data[k * 4 + 3] = 255;
       }
     this.U.uDetail.value?.dispose();

@@ -90,15 +90,33 @@ describe('recordings', () => {
     for (const side of [-0.4, 0, 0.6]) { sfx.steer({ id: 7, pan: side }); expect(pan.value).toBe(side); }
     sfx.steer({ id: 8, pan: -1 }); expect(pan.value).toBe(0.6);
   });
-  it('a wet street splashes under a shoe and hisses under a tyre; a floor and a dry street do not', () => {
-    const count = (f: () => void) => { nodes = []; f(); return playing().length; }, boot = (ground: 'street' | 'floor') => () => sfx.footfall({ boots: false, run: false, ground, place: NEAR });
-    const walk = () => sfx.step('street'), car = () => sfx.pass({ id: 9, kind: 'car', place: NEAR });
-    // Every night is this wet (render.ts `nightWet`): only a shower adds more.
-    sfx.rain(0, 0.7); expect([count(walk), count(boot('street')), count(car)]).toEqual([1, 1, 1]);
-    sfx.rain(0, 1); expect([count(walk), count(boot('street')), count(car), count(boot('floor'))]).toEqual([2, 2, 2, 1]);
+  it('a puddle splashes under a shoe and a wheel, and a wet street hisses under a tyre', () => {
+    const count = (f: () => void) => { nodes = []; f(); return playing().length; }, car = () => sfx.pass({ id: 9, kind: 'car', place: NEAR });
+    const walk = (puddle: boolean) => () => sfx.step('street', puddle), other = (puddle: boolean) => () => sfx.footfall({ boots: false, run: false, ground: 'street', place: NEAR, puddle });
+    expect([count(walk(false)), count(walk(true)), count(other(false)), count(other(true))]).toEqual([1, 2, 1, 2]);
+    for (const kind of ['car', 'van', 'bike'] as const) expect(count(() => sfx.carSplash({ id: 9, kind, place: NEAR }))).toBe(1);
+    // Every night is this wet (render.ts `nightWet`): only a shower makes tyres hiss.
+    sfx.rain(0, 0.7); expect(count(car)).toBe(1);
+    sfx.rain(0, 1); expect(count(car)).toBe(2);
     // The hiss goes where its car goes.
     nodes = []; car(); sfx.steer({ id: 9, pan: 0.5 }); expect(nodes.filter((n) => n.kind === 'StereoPanner').map((n) => n.pan.value)).toEqual([0.5, 0.5]);
     sfx.rain(0, 0);
+  });
+  it('rain makes everything else softer and duller, also while a menu is open, and gives it back when it stops', () => {
+    const hz = (n: Node, least = Infinity): number => (n === speaker ? least : n.to.length ? Math.max(...n.to.map((x) => hz(x, n.kind === 'BiquadFilter' ? Math.min(least, (n as unknown as { frequency: { value: number } }).frequency.value) : least))) : 0);
+    const hear = () => [() => sfx.step('street'), () => sfx.footfall({ boots: true, run: false, ground: 'street', place: NEAR })].map((f) => {
+      // The loudest of many: each step is a little different.
+      nodes = []; for (let i = 0; i < 40; i++) f(); const all = playing(); return { loud: Math.max(...all.map((n) => reach(n))), tone: hz(all[0]) };
+    });
+    sfx.ear('street'); const dry = hear();
+    sfx.rain(1, 1); const wet = hear();
+    sfx.rain(1, 1, true); const menu = hear(); expect(sfx.rainPlaying()).toEqual([]);
+    sfx.rain(0, 0); const after = hear();
+    dry.forEach((d, i) => {
+      expect(wet[i].loud / d.loud).toBeGreaterThan(0.6); expect(wet[i].loud / d.loud).toBeLessThan(0.85);
+      expect(wet[i].tone).toBeLessThan(3000); expect(d.tone).toBeGreaterThan(9000);
+      expect(menu[i].tone).toBe(wet[i].tone); expect(after[i].tone).toBe(d.tone);
+    });
   });
   it('rain is quieter than a boot beside you, in the street and under the lid', () => {
     const loudest = (tagged: (n: Node) => boolean) => Math.max(...playing().filter(tagged).map((n) => reach(n)));

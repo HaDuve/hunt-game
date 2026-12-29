@@ -53,6 +53,8 @@ export const SOURCES = {
   puddle: { id: 369494, by: 'blewis20', title: 'Rain Hitting Puddle', file: 'fsd50k/dev/369494.wav' },
   skylight: { id: 352419, by: 'joseph.larralde', title: 'skylight_rain.aif', file: 'fsd50k/eval/352419.wav' },
   wetSteps: { id: 249911, by: 'hintringer', title: 'footsteps in a water puddle', file: 'fsd50k/dev/249911.wav' },
+  puddleRun: { id: 249930, by: 'hintringer', title: 'running through a puddle', file: 'fsd50k/dev/249930.wav' },
+  smallSplash: { id: 425140, by: 'gis_sweden', title: 'Small Splash (field recording walk with daughter - rec 3).wav', file: 'fsd50k/eval/425140.wav' },
   wetRoad: { id: 396489, by: 'macdaddyno1', title: 'Cars driving on a wet road (2).MP3', file: 'fsd50k/eval/396489.wav' },
   flashlight: { id: 366897, by: 'Marissrar', title: 'Flashlight clicking.wav', file: 'fsd50k/eval/366897.wav' },
   keypad: { id: 344424, by: 'BMatrix', title: 'Cell phone buttons.wav', file: 'fsd50k/dev/344424.wav' },
@@ -137,8 +139,9 @@ export const CUTS: Record<string, Cut | Cut[]> = {
   rainStreet: { from: 'puddle', at: [[0.6, 9.5]], peak: -6, low: 350, high: 3500, eq: `volume=6dB,${drops(0.25)}`, loop: true },
   rainPane: { from: 'skylight', at: [[0.6, 9.5]], peak: -6, low: 120, high: 1600, eq: `volume=16dB,${drops(0.12)}`, loop: true },
   rainLid: { from: 'rain', at: [[14.4, 9.5]], peak: -6, low: 90, high: 800, eq: `volume=12dB,${drops(0.25)}`, loop: true },
-  // What a wet street adds to a step and to a car.
+  // Through a puddle, on foot and on wheels, and what a wet street adds to a tyre.
   splash: { from: 'wetSteps', at: [[3.12, 0.4], [3.84, 0.36], [4.5, 0.42], [5.22, 0.42], [5.8, 0.42], [6.5, 0.36]], peak: -6, low: 300, high: 3000, soft: 0.02, tail: 0.2 },
+  carSplash: [{ from: 'smallSplash', at: [[0.56, 1]], peak: -5, low: 150, high: 2800, soft: 0.03, tail: 0.6 }, { from: 'puddleRun', at: [[1.34, 0.64], [2.04, 0.7]], peak: -6, low: 150, high: 2600, soft: 0.05, tail: 0.35 }],
   wetTyres: { from: 'wetRoad', at: [[0.5, 3.2], [4.5, 3.2], [8.5, 3.2]], peak: -8, low: 500, high: 2800, soft: 1, tail: 2 },
   cardBeep: { from: 'cardBeep', at: [[2.5, 0.36]], peak: -6, low: 400, tail: 0.1 },
 };

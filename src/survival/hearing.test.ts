@@ -127,6 +127,18 @@ describe('traffic', () => {
     }
     return Object.assign(out, { heard });
   };
+  it('a car splashes when it drives into a puddle near you, not all the way through it, and not when it stands in one', () => {
+    const { s, at, me } = scene(), wheels = new Wheels(), car = { id: 7, kind: 'car', pos: at(-20, 3) } as Vehicle, out: number[] = [];
+    s.traffic = { d: s.d, cars: [car], seq: 7, next: 1e9 };
+    // Water from 6 tiles before you to 2 before you, and far away.
+    const puddle = (p: Pos) => { const x = p.x - me.x; return (x > -6 && x < -2) || x > 60; };
+    let now = 0; const go = (v: number, till: number) => { for (; car.pos.x - me.x < till && now < 60_000; now += 1000 / 60) { car.pos = { x: car.pos.x + v / 60, y: car.pos.y }; wheels.next(s, now, 1000 / 60); for (const w of wheels.splashes(s, now, puddle)) out.push(w.place.pan, car.pos.x - me.x); } };
+    go(12, 80);
+    expect(out).toHaveLength(2); expect(out[0]).toBeLessThan(0); expect(out[1]).toBeCloseTo(-6, 0);
+    wheels.clear(); car.pos = at(-4, 3); out.length = 0;
+    for (let i = 0; i < 120; i++, now += 1000 / 60) { wheels.next(s, now, 1000 / 60); out.push(...wheels.splashes(s, now, puddle).map(() => 1)); }
+    expect(out).toHaveLength(0);
+  });
   it('a car that drives past is heard once, a second before it is beside you, and goes over to the other side', () => {
     const got = drive(3);
     expect(got).toHaveLength(1);

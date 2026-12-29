@@ -49,8 +49,9 @@ export const SHEET = {
   rainPane: [[119.828, 9]],
   rainLid: [[128.928, 9]],
   splash: [[138.028, 0.4], [138.528, 0.36], [138.988, 0.42], [139.508, 0.42], [140.028, 0.42], [140.548, 0.36]],
-  wetTyres: [[141.008, 3.2], [144.308, 3.2], [147.608, 3.2]],
-  cardBeep: [[150.908, 0.36]],
+  carSplash: [[141.008, 1], [142.108, 0.64], [142.848, 0.7]],
+  wetTyres: [[143.648, 3.2], [146.948, 3.2], [150.248, 3.2]],
+  cardBeep: [[153.548, 0.36]],
 } satisfies Record<string, [number, number][]>;
 /** The same for cues.mp3, in stereo: what the game itself says, with menus, stings and gadgets. */
 export const CUES = {

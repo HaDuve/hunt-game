@@ -2,7 +2,7 @@
 // second is on the left and on the right. The page's clock is stepped by hand and the game's audio runs in an
 // OfflineAudioContext that waits for every frame, so a slow computer drops nothing and two builds can be compared.
 // node listen.cjs <webDir> <outDir> [scene] [name] [film: 1|0] [lang] [only]
-// only: all, music, sound (all but the music), or one layer of it: far (traffic too), steps, voice, breath, lid, rain, fx (all other effects).
+// only: all, music, sound (all but the music), or one layer of it: far (traffic too), steps, voice, breath, lid, rain, splash, fx (all other effects).
 // NATIVE=1: mixed as on iOS and Android, which have no compressor.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
@@ -22,7 +22,7 @@ const shim = ([RATE, native, takes, solo]) => {
   window.clearTimeout = window.clearInterval = (k) => { if (!timers.delete(k)) { real.ct(k); real.ci(k); } };
   window.setInterval = (f, ms = 0, ...a) => { if (!held) return real.si(f, ms, ...a); timers.set(++id, { at: now + ms, every: Math.max(1, ms), f: () => f(...a) }); return id; };
   // One layer by itself: whoever isn't in it never starts. A sound is known by the sheet it is cut from (`takes`: what stands on it, in order).
-  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', splash: 'steps', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', carPass: 'far', vanPass: 'far', bikePass: 'far', horn: 'far', carDoor: 'far', metroFar: 'far', wetTyres: 'far', rainStreet: 'rain', rainPane: 'rain', rainLid: 'rain' };
+  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', splash: 'splash', carSplash: 'splash', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', carPass: 'far', vanPass: 'far', bikePass: 'far', horn: 'far', carDoor: 'far', metroFar: 'far', wetTyres: 'far', rainStreet: 'rain', rainPane: 'rain', rainLid: 'rain' };
   let cutting = [];
   const layers = new WeakMap(), files = new WeakMap(), sheets = new WeakMap(), P = BaseAudioContext.prototype, make = P.createBuffer, decode = P.decodeAudioData, get = window.fetch.bind(window), samples = AudioBuffer.prototype.getChannelData;
   window.fetch = async (...a) => { const got = await get(...a), whole = got.arrayBuffer.bind(got); got.arrayBuffer = async () => { const x = await whole(); files.set(x, /\b(foley|cues|voices)\b/.exec(got.url)?.[1]); return x; }; return got; };

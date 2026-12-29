@@ -21,7 +21,7 @@ import { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, type DayCard } fro
 import { anims } from '../../../src/survival/figure';
 import { type Mood, personaOf } from '../../../src/survival/babble';
 import { Feet, HEAR, Wheels, carries, doing, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
-import { BUBBLE_FADE, Bubble, View, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
+import { BUBBLE_FADE, Bubble, View, puddleAt, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
 import { hhmm } from '../../../src/survival/simCore';
 import { quickPlay } from '../../../src/survival/meta';
 import { N_, t, untranslate } from '../../../src/survival/i18n';
@@ -71,7 +71,7 @@ const DOOR_FX: Record<PlaceKind, string> = {
 /** The sound of the door at `p`. Null for a garden: its way in is an arch without a door. */
 export const doorFx = (d: District, p: Pos) => { const c = roomCell(d.grid, p), kind = c && placeAt(d, c); return kind ? DOOR_FX[kind] : null; };
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
-export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'steer' | 'hush' | 'music' | 'rain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk'>;
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'carSplash' | 'steer' | 'hush' | 'music' | 'rain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk'>;
 export type MusicState = Audio.MusicState;
 
 /** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
@@ -245,7 +245,7 @@ export class Presenter {
     const step = (anims.get('runner')?.stride ?? 5) / 2;
     if (this.stepAcc >= step && now - this.lastStepAt > 240 && !r.sleep && !r.hiding) {
       this.stepAcc -= step; this.lastStepAt = now;
-      this.snd.step(groundAt(cell));
+      this.snd.step(groundAt(cell), this.puddle(r.pos));
     }
     if (this.stepAcc > step * 2) this.stepAcc = step;
     this.pigeonSound(now);
@@ -269,6 +269,8 @@ export class Presenter {
   private heardAt = 0;
   /** In the dumpster: whether the lid is shut, cracked open or you are out; whether you hold your breath, and when your heart beats next. */
   private box: 'out' | 'shut' | 'peek' = 'out';
+  /** Is there water at `p` now, as the picture shows it? */
+  private puddle(p: Pos) { const s = this.host.s; return puddleAt(district(s), p, weatherAt(s.t).wet); }
   private held = false; private beatAt = 0;
   /** When something sounds far away next (ms). */
   private farAt = 0;
@@ -282,12 +284,13 @@ export class Presenter {
     const still = this.host.speed === 0 || this.host.paused();
     if (!live) { this.feet.clear(); this.wheels.clear(); this.near.clear(); this.box = 'out'; this.snd.hush(0); return; }
     if (dt < 250) for (const f of this.feet.next(s, now, dt)) {
-      this.snd.footfall({ boots: f.boots, run: f.run, ground: groundAt(grid(s).cellAt(f.pos) as string), place: f.place });
+      this.snd.footfall({ boots: f.boots, run: f.run, ground: groundAt(grid(s).cellAt(f.pos) as string), place: f.place, puddle: this.puddle(f.pos) });
       // Under a lid, boots this close go through the tin into your hands: with the sound off, you still know.
       if (f.boots && r.hiding && r.peek == null && dist(f.pos, r.pos) < HEAR.feel) this.snd.buzz(8);
     }
     if (dt < 250) for (const w of this.wheels.next(s, now, dt)) this.snd.pass(w);
     for (const w of this.wheels.sides(s, now)) this.snd.steer(w);
+    if (dt < 250) for (const w of this.wheels.splashes(s, now, (p) => this.puddle(p))) this.snd.carSplash(w);
     this.lidMoves(!r.hiding ? 'out' : r.peek != null ? 'peek' : 'shut', now);
     const d = nearestHunter(s)?.d ?? 99;
     if (!still) this.distance(now, d);
@@ -477,7 +480,7 @@ export class Presenter {
     const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0, hunt: s.speed?.hunt?.used ?? null };
     this.movementSound(now);
     this.surroundings(now);
-    const sky = weatherAt(s.t); this.snd.rain(this.host.paused() ? 0 : sky.rain, sky.wet);
+    const sky = weatherAt(s.t); this.snd.rain(sky.rain, sky.wet, this.host.paused());
     if (!this.host.cine && !s.result) this.snd.music(this.musicFor(), s.wanted, wearyOf(s));
     if (!this.prev) { this.prev = p; return; }
     const o = this.prev;

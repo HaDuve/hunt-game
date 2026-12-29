@@ -120,13 +120,32 @@ export type Pass = { id: number; kind: VehKind; place: Place };
 /** Where a vehicle you hear is now. */
 export type Side = { id: number; pan: number };
 /** You hear a car this many tiles off, and it is loudest this long after it began (ms): the recordings swell that long. */
-const WHEELS = { reach: 18, lead: 1000, apart: 1300, /** So long a recording follows its car (ms). */ rings: 3400 };
+const WHEELS = { reach: 18, lead: 1000, apart: 1300, /** So long a recording follows its car (ms). */ rings: 3400, /** The same car splashes again after this (ms), another one after `next`. */ splash: 2500, next: 400 };
 /** Every vehicle that drives past you, once, just before it does. */
 export class Wheels {
   private seen = new Map<number, { pos: Pos; v: number; at: number; done: boolean }>();
   private last = -1e9;
   private heard = new Map<number, number>();
-  clear() { this.seen.clear(); this.heard.clear(); }
+  /** Who is in a puddle now, and when they last splashed. */
+  private water = new Map<number, { in: boolean; at: number }>(); private splashed = -1e9;
+  clear() { this.seen.clear(); this.heard.clear(); this.water.clear(); }
+  /** Every vehicle that drives into a puddle near you. Call after `next`, which knows how fast they are. */
+  splashes(s: SimState, now: number, puddle: (at: Pos) => boolean): Pass[] {
+    const out: Pass[] = [], cars = s.traffic?.d === s.d ? s.traffic.cars : [];
+    for (const c of cars) {
+      const v = this.seen.get(c.id)?.v ?? 0, was = this.water.get(c.id), here = v > 0.002 && dist(c.pos, s.runner.pos) < WHEELS.reach * 1.5 && puddle(c.pos);
+      if (!was && !here) continue;
+      const w = was ?? { in: false, at: -1e9 }, into = here && !w.in;
+      w.in = here; this.water.set(c.id, w);
+      if (!into || now - w.at < WHEELS.splash || now - this.splashed < WHEELS.next) continue;
+      const place = hear(s, c.pos, WHEELS.reach);
+      if (!place) continue;
+      w.at = this.splashed = now;
+      out.push({ id: c.id, kind: c.kind, place });
+    }
+    for (const [id, w] of this.water) if (!w.in && now - w.at > 4000) this.water.delete(id);
+    return out;
+  }
   /** Every vehicle you hear passing, where it is on the screen now: it may turn off, wait at a corner or be quicker than its sound. */
   sides(s: SimState, now: number): Side[] {
     const out: Side[] = [];

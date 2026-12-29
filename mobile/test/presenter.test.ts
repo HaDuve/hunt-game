@@ -186,10 +186,10 @@ describe('rain (decision 332)', () => {
   it('you hear the weather the street shows, wherever you are, and a pause silences it', () => {
     const { p, snd, pause, at } = setup(), heard = () => snd.last('rain')?.args;
     try {
-      setWeather(0); p.director(at(100)); expect(heard()).toEqual([0, 0]);
-      setWeather(1); p.director(at(200)); expect(heard()).toEqual([1, 1]);
-      pause(true); p.director(at(300)); expect(heard()).toEqual([0, 1]);
-      pause(false); p.director(at(400)); expect(heard()).toEqual([1, 1]);
+      setWeather(0); p.director(at(100)); expect(heard()).toEqual([0, 0, false]);
+      setWeather(1); p.director(at(200)); expect(heard()).toEqual([1, 1, false]);
+      pause(true); p.director(at(300)); expect(heard()).toEqual([1, 1, true]);
+      pause(false); p.director(at(400)); expect(heard()).toEqual([1, 1, false]);
     } finally { setWeather(null); }
   });
 });
