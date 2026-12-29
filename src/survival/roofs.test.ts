@@ -1,10 +1,10 @@
 // Roofs (decision 174): the layout rules, and the sim rules that ride on them.
 import { describe, expect, it } from 'vitest';
-import { CITY, EDGE } from './city';
+import { CITY, EDGE, KINDS, STARTER, buildCity } from './city';
 import { RUNG } from './ladder';
 import { CABLE_HANG, CABLE_MAST, LADDER_GAP, ROOF, SMALL, climbAt, climbTime, cableAt, islandAt, roofsOf, storeysAt } from './roofs';
 import { DRONE, GRAB_HEIGHT, REACH, eyesOn, inGrabReach, newSim, onRoof, queue, roofHeat, roofOptions, roofs, tick, grid, huntersHere, MIN_PER_SEC, spotsNear, type SimState } from './sim';
-import { SCALE, dist } from './world';
+import { type Grid, type Pos, SCALE, dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
 const calm = (s: SimState) => { s.hunters = []; };
@@ -77,6 +77,35 @@ describe('roof layout (decision 174)', () => {
       for (const c of R.cables) { expect(R.down[c.island], d.key).toBe(1); if (c.toIsland >= 0) expect(R.down[c.toIsland], d.key).toBe(1); }
     }
   });
+
+  it('never strands you on any tile of any district, whichever roads lead out of it (owner, Dec 2026)', () => {
+    /** Which connected piece each tile belongs to. */
+    const pieces = (g: Grid) => {
+      const of = new Int32Array(g.W * g.H).fill(-1), size: number[] = [];
+      for (const p of g.FLOOR) {
+        if (of[p.y * g.W + p.x] >= 0) continue;
+        const n = size.length, todo = [p]; of[p.y * g.W + p.x] = n; size.push(0);
+        for (let q = todo.pop(); q; q = todo.pop()) {
+          size[n]++;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const t = { x: q.x + dx, y: q.y + dy }; if (g.walkable(t) && of[t.y * g.W + t.x] < 0) { of[t.y * g.W + t.x] = n; todo.push(t); } }
+        }
+      }
+      return { at: (p: Pos) => of[p.y * g.W + p.x], main: size.indexOf(Math.max(...size)) };
+    };
+    const sides = [{ x: 1, y: 0 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 0, y: 1 }];
+    for (const kind of KINDS) for (let roads = 1; roads < 16; roads++) {
+      const next = sides.filter((_, i) => (roads >> i) & 1);
+      buildCity([kind.key, ...next.map(() => STARTER[0])], false, { cells: [{ x: 1, y: 1 }, ...next], links: next.map((_, i) => [0, i + 1]) });
+      const d = CITY[0], R = roofsOf(d), up = pieces(R.grid), street = pieces(d.grid), name = `${kind.key} ${Object.keys(d.gates).join('')}`;
+      const ways = new Set(R.ladders.map((l) => up.at(l.top)));
+      const down = (p: Pos) => ways.has(up.at(p)), out = (p: Pos) => street.at(d.grid.nearestWalkable(p)) === street.main;
+      expect(R.grid.FLOOR.filter((p) => R.down[islandAt(R, p)] && !down(p)), name).toEqual([]);
+      expect(R.ladders.filter((l) => !out(l.foot)), name).toEqual([]);
+      expect(R.cables.filter((c) => !down(c.from) || !(c.toIsland < 0 ? out(c.to) : down(c.to))), name).toEqual([]);
+      expect(R.dens.filter((n) => !down(n.at)), name).toEqual([]);
+    }
+    buildCity(STARTER);
+  }, 60000);
 
   it('runs every cable downhill by whole storeys, sagging but never flat or uphill, and lands it somewhere walkable', () => {
     let street = 0;

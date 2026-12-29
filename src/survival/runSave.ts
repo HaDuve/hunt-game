@@ -3,7 +3,7 @@
 // objects held in two places (`npcs` is `people[d]`), endless times (a parked car's Infinity) and holes in lists.
 import { CITY, buildCity } from './city';
 import { islandAt } from './roofs';
-import { type SimState, grid, onRoof, roofs, tick } from './sim';
+import { MOVE_VERBS, type SimState, grid, onRoof, roofs, tick } from './sim';
 import { dist } from './world';
 
 /** Raise it when SimState changes in a way old runs can't live with. New optional fields don't need it. */
@@ -65,9 +65,16 @@ function streets(): number {
 
 /** An update that changes the roofs must not leave you on one without a way down, or inside something that stands there now. */
 function offLostRoof(s: SimState) {
-  const r = s.runner;
-  if (!onRoof(s) || s.travel) return;
-  const R = roofs(s), i = islandAt(R, r.pos);
+  if (s.travel) return;
+  const r = s.runner, R = roofs(s), i = islandAt(R, r.pos);
+  // On the way up a ladder or along a cable that hangs elsewhere now: let go before it, or it lands you on such a roof.
+  const moved = [...(r.current ? [r.current.action] : []), ...r.queue].some((a) => {
+    if (a.kind !== 'spot' || !MOVE_VERBS.has(a.verb)) return false;
+    const l = R.ladders[a.dest ?? -1], to = a.verb === 'ride' ? R.cables[a.dest ?? -1]?.to : a.verb === 'climb' ? l?.top : l?.foot;
+    return !to || !a.land || dist(to, a.land) > 0;
+  });
+  if (moved) { r.queue = []; r.current = null; r.path = []; }
+  if (!onRoof(s)) return;
   if (i >= 0 && R.down[i]) { if (!R.grid.walkable(r.pos)) r.pos = R.grid.FLOOR.filter((p) => islandAt(R, p) === i).reduce((a, b) => (dist(b, r.pos) < dist(a, r.pos) ? b : a)); return; }
   r.pos = grid(s).nearestWalkable(r.pos); r.z = 0; r.path = []; r.queue = []; r.current = null; r.sleep = null;
 }

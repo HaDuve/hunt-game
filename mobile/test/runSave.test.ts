@@ -51,6 +51,23 @@ describe('a run as text', () => {
     expect(onRoof(out)).toBe(true); expect(R.grid.walkable(out.runner.pos)).toBe(true); expect(islandAt(R, out.runner.pos)).toBe(n.island);
     expect(at(n.at).runner.pos).toEqual(n.at);
   });
+  it('lets go of a ladder or cable an update moved, so it never sets you down on a roof with no way off (decision 330)', () => {
+    const s = running().s, R = roofs(s), lost = R.grid.FLOOR.find((p) => !R.down[islandAt(R, p)])!, l = R.ladders[0], c = R.cables[0];
+    const go = (z: 0 | 1, pos: { x: number; y: number }, verb: 'climb' | 'ride', dest: number, land: { x: number; y: number }, queued = false) => {
+      s.runner.pos = { ...pos }; s.runner.z = z; s.runner.path = [];
+      const action = { kind: 'spot' as const, spot: verb === 'climb' ? 'ladder' as const : 'cable' as const, verb, dest, at: { ...pos }, land: { ...land } };
+      s.runner.queue = queued ? [action] : []; s.runner.current = queued ? null : { action, left: 2, of: 4 };
+      const back = readRun(writeRun({ s, extra }))!.s;
+      for (let i = 0; i < 200; i++) tick(back, 0.25);
+      return back;
+    };
+    for (const queued of [false, true]) {
+      expect(onRoof(go(0, l.foot, 'climb', l.id, lost, queued))).toBe(false);
+      expect(islandAt(R, go(1, c.from, 'ride', c.id, lost, queued).runner.pos)).toBe(c.island);
+      // One that still hangs there goes on.
+      expect(onRoof(go(0, l.foot, 'climb', l.id, l.top, queued))).toBe(true);
+    }
+  });
   it('refuses a broken save, one of another format and one on other streets', () => {
     const raw = writeRun({ s: running().s, extra });
     expect(readRun(raw)).not.toBeNull();
