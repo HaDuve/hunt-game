@@ -3,9 +3,11 @@
 // "seen" set, and asks here which tip fits right now. No React Native, unit-tested through Game (test/game.test.ts).
 import { CAT } from '../../../src/survival/names';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
-import { CLUES, doorLead, exitAt, PING, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
+import { placeAt, roomCell, CLUES, doorLead, exitAt, PING, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
 import { bagSpots } from '../../../src/survival/laundry';
+import { linesOut, washLines } from '../../../src/survival/washline';
 import { View, tileToCell, toScreen } from '../../../src/survival/render';
+import { CITY } from '../../../src/survival/city';
 import { localize } from '../../../src/survival/i18n';
 
 export type Tip = { icon: string; title: string; text: string };
@@ -29,6 +31,8 @@ export const TIPS: Record<string, Tip> = localize({
   library: { icon: '📚', title: 'Library', text: 'Papers and whispers point to shard signals.' },
   shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup at mealtimes. At night, a bed hunters can't reach." },
   shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Browse a while and nothing about you looks odd.' },
+  boutique: { icon: '👕', title: 'Clothes shop', text: 'Steal an outfit that fits in here. Once it is closed, nobody inside sees you do it.' },
+  line: { icon: '👕', title: 'Washing line', text: 'At night somebody’s washing hangs here. A new outfit, if nobody sees you take it.' },
   door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door.' },
   fence: { icon: '🚧', title: 'Fence', text: 'Run into it to hop over. Anyone who sees you climb remembers your face.' },
   phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads across town.' },
@@ -75,7 +79,7 @@ const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
   you: 1, hunter: 1, known: 1, npc: 1, ping: 1, pingSleep: 1, speedhunt: 1, joker: 2, rumour: 1, clue: 1, exit: 1, area: 1, dark: 1, torch: 1, lid: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
-  door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3, bags: 3,
+  door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3, bags: 3, boutique: 3, line: 3,
 };
 /** Tips that jump the queue, ignoring cooldowns and the calm wait. */
 export const URGENT = new Set(['hunter', 'ping', 'pingSleep', 'speedhunt']);
@@ -85,7 +89,7 @@ export const TIP_CALM_MS = 4000;
 /** The tip each kind of spot explains. */
 export const SPOT_TIP: Partial<Record<SpotKind, string>> = {
   fountain: 'fountain', bin: 'bin', bench: 'bench', park: 'park', clue: 'clue', exit: 'exit', gate: 'gate', subway: 'subway', van: 'van', fence: 'fence',
-  phone: 'phone', board: 'board', clothes: 'clothes', bags: 'bags', cafe: 'cafe', shop: 'shop', cafeIn: 'cafeIn', laundry: 'laundry', library: 'library', shelter: 'shelter',
+  phone: 'phone', board: 'board', clothes: 'clothes', bags: 'bags', line: 'line', cafe: 'cafe', shop: 'shop', cafeIn: 'cafeIn', laundry: 'laundry', library: 'library', shelter: 'shelter',
 };
 
 /** Tips that can't wait (playtest feedback): your first ping, your first ping while asleep, your first speedhunt, your first hunter. */
@@ -122,11 +126,13 @@ const r = s.runner, g = grid(s);
   if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
   if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
   if (want('bags')) { const q = bagSpots(s).find((x) => visible(x.bag) && dist(x.bag, r.pos) < 30); if (q) return { key: 'bags', at: () => q.bag }; }
+  if (want('line') && linesOut(s.t)) { const q = washLines(CITY[s.d]).find((x) => visible(x.at) && dist(x.at, r.pos) < 24); if (q) return { key: 'line', at: () => q.at }; }
   if (want('exit') && s.exit.d === s.d && doorLead(s) === 'found' && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
   if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && x.known && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
   if (want('area') && s.exit.d === s.d && doorLead(s) === 'signal' && onScreen(s.exit.hint!)) return { key: 'area', at: () => s.exit.hint! };
   if (want('npc')) { const n = s.npcs.find((x) => !npcInBed(s, x) && visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
   const rc = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
+  const isBoutique = (p: Pos) => { const c = roomCell(g, centre(p)); return !!c && placeAt(CITY[s.d], c) === 'boutique'; };
   let best: { key: string; at: Pos; d: number; tier: number } | null = null;
   for (let y = rc.y - 4; y <= rc.y + 4; y++)
     for (let x = rc.x - 4; x <= rc.x + 4; x++) {
@@ -134,6 +140,7 @@ const r = s.runner, g = grid(s);
       if (!tm) continue;
       let key = CELL_TIP[tm];
       if (tm === 'd') { const rm = roomAt(g.rows, x, y); key = rm ? CELL_TIP[rm] : 'door'; }
+      if (key === 'shop' && isBoutique({ x, y })) key = 'boutique';
       if (!key || !want(key)) continue;
       const c = centre({ x, y });
       const pts = [c, { x: x * SCALE + 1, y: c.y }, { x: x * SCALE + SCALE - 2, y: c.y }, { x: c.x, y: y * SCALE + 1 }, { x: c.x, y: y * SCALE + SCALE - 2 }];

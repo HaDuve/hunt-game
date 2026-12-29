@@ -10,6 +10,7 @@ import {
 } from './sim';
 import { markOf, takeStep } from './flow';
 import { bagSpots } from './laundry';
+import { linesOut, washLines } from './washline';
 import { roadsShut } from './simCore';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
@@ -299,6 +300,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (dryer) bags.push({ at: dryer, a: { kind: 'spot', at: dryer, spot: 'laundry', verb: 'dryer' } });
     if (bin) bags.push({ at: bin, a: { kind: 'spot', at: bin, spot: 'clothes', verb: 'swap' } });
     for (const q of bagSpots(s)) bags.push({ at: q.bag, a: { kind: 'spot', at: q.bag, spot: 'bags', verb: 'take' } });
+    const rack = nearOk(SHOPS[d], 'shoplift');
+    if (rack) bags.push({ at: rack, a: { kind: 'spot', at: rack, spot: 'shop', verb: 'shoplift' } });
+    if (linesOut(s.t)) for (const q of washLines(CITY[d])) if (spotWait(s, 'unpeg', q.at).wait === 0) bags.push({ at: q.at, a: { kind: 'spot', at: q.at, spot: 'line', verb: 'unpeg' } });
     const best = bags.sort((a, b) => dist(a.at, r.pos) - dist(b.at, r.pos))[0];
     if (busyWith('copy')) return;
     if (best) { set('copy', best.a); return; }

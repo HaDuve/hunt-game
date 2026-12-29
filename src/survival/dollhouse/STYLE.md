@@ -353,6 +353,7 @@ One bag model for the hand and for the laundromat's floor (`toys.ts` `laundry`, 
 | Cream for the cord, the patch and the sock, with clay stripes | One small story: a sock that did not make it in |
 | 0.5 in the hand, 0.62 on the floor; the ink line is 0.0045 of a cell, as round people | Owner: "a bit too big and definitely have too much black border". The fat line (0.0125) is for marks and effects that float over the city |
 | One bag per laundromat, none in the street | Owner. A thing you can use stands alone, where you look for it |
+| A washing line (`washing.ts`) hangs on a bare wall: two wooden brackets, a cream line, at night a shirt in one of the bags' colours, a towel, trousers and socks | The line is there by day too, empty, so you know where to come back at night. The pieces have clear outlines: at phone size a row of shirts reads as bunting |
 
 The room: a wire cart with shirts on its rail, a folded stack and a box of powder on the bench, a neon washer in amber and cyan on the wall. The cart stands in the front corner, out of the way people walk. The clothes container lost the sack beside it and the sleeve in its hatch (owner: "remove this tube hanging out of the container"): nothing is left in the street, and at play size the sleeve read as a pipe. The icon (`iconArt.ts` `laundry`) is the same sack in clay with a cream cord and patch.
 

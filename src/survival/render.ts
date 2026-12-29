@@ -42,7 +42,8 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, VISION, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, locked, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
+import { linesOut, washLines } from './washline';
+import { spotWait, shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, VISION, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, locked, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
 import { glide, hhmm, roadsShut, streetPing, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -262,6 +263,8 @@ const ROOM: Record<string, { floor: string; sign: string; stripe: string }> = {
   y: { floor: '#9c6b4a', sign: 'library', stripe: '#7a5c8a' },
   z: { floor: '#c9b38f', sign: 'bed', stripe: '#f0b429' },
 };
+/** Awnings of their own, so you know the shop from down the street. */
+const AWNING: Partial<Record<PlaceKind, string>> = { boutique: '#b0476e' };
 /** Fences in a garden are hedges; elsewhere they're wooden boards. */
 const isHedge = (d: District, x: number, y: number) => hedgeAt(d.grid.rows, x, y);
 /** Wall finishes (decision 137): 0 plain render, 1 brick, 2 corrugated sheet, 3 clapboard siding, 4 concrete panels,
@@ -1883,6 +1886,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const cc = tileToCell(q.bag), fa = fadeOf(`l${s.d}:${q.site}`, seen(q.bag), now, dtMs);
     if (fa > 0.02) sig.laundryBag(L, cc, q.owner, fa);
   }
+  // Washing on the lines at night (decision 331), until you take it. It goes with its wall when that folds down.
+  if (L && !s.travel && !v.over) for (const q of washLines(d)) {
+    const out = linesOut(s.t) && spotWait(s, 'unpeg', q.at).wait <= 0, fa = fadeOf(`w${s.d}:${q.id}`, out && inLid(q.at) && seen(q.at), now, dtMs) * Math.max(0, wallStands(d, q.x, q.y) * 4 - 3);
+    if (fa > 0.02) sig.washingOut(L, q.face === 'S' ? { x: q.x + 0.5, y: q.y + 1 } : { x: q.x + 1, y: q.y + 0.5 }, q.id + s.d, q.face === 'E', fa);
+  }
   // Pigeons (decision 152): perched, circling or pecking; small grey birds with a green-violet neck so they read as pigeons.
   const fowl: Fowl[] = [], more: Extras = { birds: fowl, home: s.stay && dollhouse() ? s.stay.house : null, plain: v.over };
   const film = v.film ?? null, filmed = film ? filmMe(film) : null;
@@ -2726,16 +2734,16 @@ function scene3D(d: District, door?: Backdoor): Scene3D {
         const rm = ROOM[roomAt(rows, x, y)] ?? ROOM.i, f = shop && tm === 'd' ? doorFacing(rows, x, y) : null;
         // The door only on the side it faces (decision 137).
         const rc = shop ? roomCell(d.grid, { x: x * SCALE + SCALE / 2, y: y * SCALE + SCALE / 2 }) : null, place = (rc && placeAt(d, rc)) || undefined;
-        const doorL = !!f && f[1] === 1, doorR = !!f && f[0] === 1;
+        const doorL = !!f && f[1] === 1, doorR = !!f && f[0] === 1, stripe = (place && AWNING[place]) || rm.stripe;
         blds.push({
           x, y, st: storiesAt(d, x, y), wall, roof: bs.roof, cut: shade(wall, 0.55), shop, glass: bs.glass, per: bs.per,
-          seedL: x * 31 + y, seedR: x * 17 + y * 3, doorL, doorR, stripe: rm.stripe, sign: rm.sign, place,
+          seedL: x * 31 + y, seedR: x * 17 + y * 3, doorL, doorR, stripe, sign: rm.sign, place,
           roofBox: bs.noWin ? 0 : hash(x, y, 11) < 0.3 ? 1 : !bs.glass && hash(x, y, 12) < 0.25 ? 2 : 0,
           face: bs.face, noWin: bs.noWin, look: shop ? '' : LOOKS[d.looks?.[y * CW + x] ?? 0],
           neon: !shop && (bs.neon || hash(bx, by, d.kind + 21) < 0.4) ? NEON_CYCLE[Math.floor(hash(bx, by, d.kind + 22) * 4)] : '',
         });
-        if (doorL) neon.push({ x: x + 0.5, y: y + 1.3, color: rm.stripe, place });
-        if (doorR) neon.push({ x: x + 1.3, y: y + 0.5, color: rm.stripe, place });
+        if (doorL) neon.push({ x: x + 0.5, y: y + 1.3, color: stripe, place });
+        if (doorR) neon.push({ x: x + 1.3, y: y + 0.5, color: stripe, place });
         if (town && shop) { town.rooms.push({ x, y, tm, room: roomAt(rows, x, y), kind: place!, open: openSides(rows, x, y) }); continue; }
         if (shop) { roomWalls(fake, rv, d, x, y, 1, true); roomWalls(fake, rv, d, x, y, 1, false); }
         if (shop && tm !== 'd') { if (!place || !FITS[place].room) interior(fake, rv, x, y, tm, 1); if (place) fitted(fake, rv, x, y, place, doorFacing(rows, x, y) ?? [1, 0], 1); }
@@ -2778,7 +2786,7 @@ function scene3D(d: District, door?: Backdoor): Scene3D {
     }
   RS.REC = null;
   const rf = roofsOf(d);
-  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: door && !door.shed ? { x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' : 'S' } : undefined } });
+  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, lines: washLines(d), walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: door && !door.shed ? { x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' : 'S' } : undefined } });
 }
 /**
  * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the

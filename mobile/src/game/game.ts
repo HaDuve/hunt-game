@@ -27,7 +27,8 @@ import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { SCOUT_H, scoutCell } from '../../../src/survival/hackFx';
 import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
-import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, doorObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
+import { linesOut, washLines } from '../../../src/survival/washline';
+import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, lineObject, belongs, clueObject, doorObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
   CLUES, JACK, traversal, checksOn, shardsNeeded, FAST_FF, safeAsleep, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
@@ -35,6 +36,7 @@ import {
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, loopPace, liftable, liftHolds, outOfCharacter,
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
   onboardK,
+  spotWait,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { jackedIn } from '../../../src/survival/booth';
@@ -62,7 +64,7 @@ import { clearOfCard, type CardBox } from './dayGoal';
 export { STREET_TIPS, TIPS, TIP_CALM_MS, tipFor } from './tips';
 export type { Tip } from './tips';
 import { sceneFor, titleFrame } from '../../../src/survival/titleScene';
-import { DOOR_COL, GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnWalkers, drawnGuests, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { wallStands, DOOR_COL, GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnWalkers, drawnGuests, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 import { LANGS, type Lang, N_, localize, setLang, t } from '../../../src/survival/i18n';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
@@ -74,13 +76,13 @@ export const VERB_ICON: Record<string, string> = {
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
   browse: '🛒', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳',
   alarm: '📡', act: '🎭',
-  snack: '🍔', watch: '👁️', restroom: '🚻', ticket: '🎫', play: '🎮', bread: '🥐', trays: '🍔', jacket: '🧥', crowd: '🎵', records: '📁', picklock: '🔒',
+  snack: '🍔', watch: '👁️', restroom: '🚻', ticket: '🎫', play: '🎮', bread: '🥐', trays: '🍔', shoplift: '👕', unpeg: '👕', jacket: '🧥', crowd: '🎵', records: '📁', picklock: '🔒',
 };
 export const SPOT_TITLE: Record<string, string> = localize({
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Metro', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
-  ladder: '🪜 Ladder', cable: '🧗 Cable', traffic: '🚗 Parked car', bags: '🧺 Laundry bag', part: '🎭 Your part',
+  ladder: '🪜 Ladder', cable: '🧗 Cable', traffic: '🚗 Parked car', bags: '🧺 Laundry bag', line: '👕 Washing line', part: '🎭 Your part',
 });
 
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
@@ -717,7 +719,7 @@ export class Game {
   /** The street's objects, or your roof's: also what stands beside a doorway while you are in it. */
   private outdoorObjects(): HitObj[] {
     const s = this.s, R = roofs(s), up = onRoof(s), list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
-    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); const door = this.doorHere(); if (door) list.push(door); }
+    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); for (const q of washLines(district(s))) if (dist(q.at, s.runner.pos) < 60 && wallStands(district(s), q.x, q.y) > 0.9 && g.lineOfSight(s.runner.pos, q.at)) list.push(lineObject(q, linesOut(s.t) && !spotWait(s, 'unpeg', q.at).wait)); const door = this.doorHere(); if (door) list.push(door); }
     return list;
   }
   /** The backdoor, as soon as it is drawn: you have seen it, and it is in this district. */

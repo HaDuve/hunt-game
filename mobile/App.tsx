@@ -8,6 +8,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { Game, startUi } from './src/game/game';
 import { CITY } from '../src/survival/city';
 import { roofs } from '../src/survival/sim';
+import { washLines } from '../src/survival/washline';
 import { GameContext } from './src/ui/useGame';
 import { GameScreen } from './src/ui/GameScreen';
 import { loadFonts } from './src/ui/fonts';
@@ -31,7 +32,7 @@ export default function App() {
       onAway((away) => { if (away) g.away(); else g.awake(); holdLoops(away); });
       onBrowserBack(() => g.back());
       // Test hook for headless checks (same shape as the browser build's window.__game).
-      if (Platform.OS === 'web') Object.assign(window, { __game: g, __city: CITY, __roofs: roofs });
+      if (Platform.OS === 'web') Object.assign(window, { __game: g, __city: CITY, __roofs: roofs, __lines: washLines });
       // The street test (decision 207) has its own web link and nothing else: `?test=street`.
       if (Platform.OS === 'web' && new URLSearchParams(window.location.search).get('test') === 'street') g.startStreet();
       setGame(g);

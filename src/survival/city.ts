@@ -35,6 +35,7 @@ const T: Record<string, string[][]> = {
   shop: [['###', '#i#', '#d#'], ['###', '#id', '###'], ['#.#', '.i.', '#d#'], ['H#H', '#id', 'H#H']],
   cafeIn: [['###', '#c#', '#d#'], ['#C#', '#cd', '#C#']],
   laundromat: [['###', '#l#', '#d#'], ['###', '#ld', '###']],
+  boutique: [['###', '#i#', '#d#'], ['###', '#id', '###']],
   library: [['###', '#y#', '#d#'], ['###', '#yd', '#.#']],
   shelter: [['###', '#z#', '#d#'], ['###', '#zd', '###']],
   // Fenced gardens: a quiet bench out of sight, a gate to walk in, fences to hop.
@@ -148,12 +149,12 @@ export type DistrictDef = {
 export const KINDS: DistrictDef[] = localize<DistrictDef[]>([
   {
     key: 'oldtown', kind: 0, color: DISTRICT_NEON.oldtown, name: 'Old Town', icon: '🏘️', blurb: 'Homes, cafés, friendly locals', edge: 'Friendly faces: couches and food',
-    mix: { homes: 5, rowHomes: 1, courtyard: 1, timberRow: 2, bakery: 1, cafe: 3, park: 1, pocketPark: 1, fountainPark: 1, plaza: 1, churchSquare: 1, alley: 1, backAlley: 1, station: 1, office: 1, shop: 1, cornerShop: 1, garden: 1, walledGarden: 1, alleyFence: 2, plaza2: 1, cafeIn: 1, laundromat: 1, library: 1, shelter: 1, busStop: 1 },
+    mix: { homes: 5, rowHomes: 1, courtyard: 1, timberRow: 2, bakery: 1, cafe: 3, park: 1, pocketPark: 1, fountainPark: 1, plaza: 1, churchSquare: 1, alley: 1, backAlley: 1, station: 1, office: 1, shop: 1, cornerShop: 1, garden: 1, walledGarden: 1, alleyFence: 2, plaza2: 1, cafeIn: 1, laundromat: 1, library: 1, shelter: 1, busStop: 1, boutique: 1 },
     roles: ['local', 'local', 'local', 'local', 'local', 'local', 'visitor', 'visitor', 'visitor', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'local', 'visitor', 'worker', 'local'],
   },
   {
     key: 'downtown', kind: 1, color: DISTRICT_NEON.downtown, name: 'Downtown', icon: '🏙️', blurb: 'Offices, busy workers, plazas', edge: 'Crowds to vanish in, vans out',
-    mix: { office: 6, tower: 3, atrium: 1, lobbyBar: 1, cafe: 3, plaza: 1, alley: 1, backAlley: 1, station: 1, vanBay: 1, park: 1, homes: 1, shop: 1, kiosk: 1, garden: 1, alleyFence: 2, plaza2: 1, cafeIn: 1, laundromat: 1, library: 2, shelter: 1, busStop: 1, openLot: 1 },
+    mix: { office: 6, tower: 3, atrium: 1, lobbyBar: 1, cafe: 3, plaza: 1, alley: 1, backAlley: 1, station: 1, vanBay: 1, park: 1, homes: 1, shop: 1, kiosk: 1, garden: 1, alleyFence: 2, plaza2: 1, cafeIn: 1, laundromat: 1, library: 2, shelter: 1, busStop: 1, openLot: 1, boutique: 1 },
     roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'cleaner', 'visitor', 'visitor', 'visitor', 'local', 'local', 'worker', 'worker'],
   },
   {
@@ -163,22 +164,22 @@ export const KINDS: DistrictDef[] = localize<DistrictDef[]>([
   },
   {
     key: 'riverside', kind: 3, color: DISTRICT_NEON.riverside, name: 'Riverside', icon: '🌳', blurb: 'Big parks, benches, fountains', edge: 'Water everywhere, hidden benches',
-    mix: { park: 6, boatClub: 1, riverWalk: 2, reedGarden: 1, pocketPark: 1, fountainPark: 2, homes: 3, courtyard: 1, rowHomes: 1, cafe: 1, cafeCourt: 1, alley: 2, plaza: 1, shop: 1, kiosk: 1, garden: 1, alleyFence: 1, plaza2: 1, cafeIn: 2, laundromat: 1, library: 2, shelter: 1 },
+    mix: { park: 6, boatClub: 1, riverWalk: 2, reedGarden: 1, pocketPark: 1, fountainPark: 2, homes: 3, courtyard: 1, rowHomes: 1, cafe: 1, cafeCourt: 1, alley: 2, plaza: 1, shop: 1, kiosk: 1, garden: 1, alleyFence: 1, plaza2: 1, cafeIn: 2, laundromat: 1, library: 2, shelter: 1, boutique: 1 },
     roles: ['local', 'local', 'local', 'local', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'worker', 'worker', 'local', 'visitor', 'local'],
   },
   {
     key: 'market', kind: 4, color: DISTRICT_NEON.market, name: 'Market', icon: '🏮', blurb: 'Stalls, food courts, haggling crowds', edge: 'Food on every corner, loud crowds',
-    mix: { cafe: 3, stalls: 2, nightMarket: 1, foodHall: 1, cafeCourt: 1, cafeIn: 2, shop: 2, kiosk: 1, cornerShop: 1, plaza: 2, plaza2: 2, alley: 2, backAlley: 1, homes: 3, rowHomes: 1, laundromat: 1, garden: 1, alleyFence: 2, fountainPark: 1, station: 1, shelter: 1, vanBay: 1 },
+    mix: { cafe: 3, stalls: 2, nightMarket: 1, foodHall: 1, cafeCourt: 1, cafeIn: 2, shop: 2, kiosk: 1, cornerShop: 1, plaza: 2, plaza2: 2, alley: 2, backAlley: 1, homes: 3, rowHomes: 1, laundromat: 1, garden: 1, alleyFence: 2, fountainPark: 1, station: 1, shelter: 1, vanBay: 1, boutique: 1 },
     roles: ['visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'local', 'local', 'local', 'local', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'visitor', 'local', 'visitor'],
   },
   {
     key: 'campus', kind: 5, color: DISTRICT_NEON.campus, name: 'Campus', icon: '🎓', blurb: 'Libraries, lawns, students', edge: 'Quiet libraries, lawns to nap on',
-    mix: { library: 2, lectureHall: 2, quad: 2, park: 3, fountainPark: 1, office: 1, labs: 2, cafe: 2, cafeCourt: 1, cafeIn: 1, kiosk: 1, homes: 1, dorms: 2, garden: 1, walledGarden: 1, plaza: 1, plaza2: 1, alley: 1, alleyFence: 1, laundromat: 1, shop: 1, busStop: 1 },
+    mix: { library: 2, lectureHall: 2, quad: 2, park: 3, fountainPark: 1, office: 1, labs: 2, cafe: 2, cafeCourt: 1, cafeIn: 1, kiosk: 1, homes: 1, dorms: 2, garden: 1, walledGarden: 1, plaza: 1, plaza2: 1, alley: 1, alleyFence: 1, laundromat: 1, shop: 1, busStop: 1, boutique: 1 },
     roles: ['visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'local', 'local', 'local', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'visitor', 'visitor'],
   },
   {
     key: 'station', kind: 6, color: DISTRICT_NEON.station, name: 'Central Station', icon: '🚉', blurb: 'Platforms, shelters, night trains', edge: 'Metro hub, shelters and vans',
-    mix: { station: 1, ticketHall: 1, platform: 2, vanBay: 1, busDepot: 1, ware: 2, containers: 1, office: 2, tower: 1, plaza: 2, plaza2: 2, shelter: 2, alley: 2, backAlley: 1, alleyFence: 2, cafe: 2, shop: 1, kiosk: 1, laundromat: 1, homes: 2, cafeIn: 1, busStop: 1 },
+    mix: { station: 1, ticketHall: 1, platform: 2, vanBay: 1, busDepot: 1, ware: 2, containers: 1, office: 2, tower: 1, plaza: 2, plaza2: 2, shelter: 2, alley: 2, backAlley: 1, alleyFence: 2, cafe: 2, shop: 1, kiosk: 1, laundromat: 1, homes: 2, cafeIn: 1, busStop: 1, boutique: 1 },
     roles: ['worker', 'worker', 'worker', 'worker', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'cleaner', 'local', 'local', 'worker', 'visitor'],
   },
   // Decision 130: five more, each built to play differently from the rest.
@@ -192,20 +193,20 @@ export const KINDS: DistrictDef[] = localize<DistrictDef[]>([
   {
     // Fences and hedges everywhere: hop out of sight, sleep in gardens, but food is scarce and the locals stare.
     key: 'suburbs', kind: 8, color: DISTRICT_NEON.suburbs, name: 'Suburbs', icon: '🏡', blurb: 'Lawns, fenced gardens, nosy neighbours', edge: 'Hedges to hop, gardens to sleep in, little food',
-    mix: { homes: 7, culDeSac: 2, backyards: 2, hedgeMaze: 1, rowHomes: 1, courtyard: 1, garden: 4, walledGarden: 1, park: 1, pocketPark: 1, fountainPark: 1, cornerShop: 1, cafe: 1, laundromat: 1, alleyFence: 3, plaza2: 1, busStop: 1 },
+    mix: { homes: 7, culDeSac: 2, backyards: 2, hedgeMaze: 1, rowHomes: 1, courtyard: 1, garden: 4, walledGarden: 1, park: 1, pocketPark: 1, fountainPark: 1, cornerShop: 1, cafe: 1, laundromat: 1, alleyFence: 3, plaza2: 1, busStop: 1, boutique: 1 },
     roles: ['local', 'local', 'local', 'local', 'local', 'local', 'local', 'local', 'visitor', 'cleaner', 'worker', 'local'],
   },
   {
     // Never dark, never empty: crowds and food at every hour, but no shadow to hide in.
     key: 'strip', kind: 9, color: DISTRICT_NEON.strip, name: 'Neon Strip', icon: '🎰', blurb: 'Bars, arcades, crowds all night', edge: 'Food and crowds at every hour, no dark corners',
-    mix: { cafe: 3, cafeIn: 2, club: 2, arcade: 2, neonAlley: 2, nightMarket: 1, kiosk: 1, plaza2: 3, plaza: 2, alley: 3, shop: 2, laundromat: 1, alleyFence: 1, homes: 2, station: 1, backAlley: 1, openLot: 1 },
+    mix: { cafe: 3, cafeIn: 2, club: 2, arcade: 2, neonAlley: 2, nightMarket: 1, kiosk: 1, plaza2: 3, plaza: 2, alley: 3, shop: 2, laundromat: 1, alleyFence: 1, homes: 2, station: 1, backAlley: 1, openLot: 1, boutique: 1 },
     roles: ['visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'local', 'local', 'local', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'visitor', 'visitor', 'local'],
     lamps: 2,
   },
   {
     // Open squares, bright lamps and an extra hunter, but libraries and fountains to live on.
     key: 'civic', kind: 10, color: DISTRICT_NEON.civic, name: 'Civic Quarter', icon: '🏛️', blurb: 'Ministries, open squares, patrols', edge: 'Libraries and fountains, but one more hunter',
-    mix: { office: 3, ministry: 3, colonnade: 2, monument: 2, courthouse: 1, plaza: 2, plaza2: 2, fountainPark: 2, library: 2, garden: 1, walledGarden: 1, station: 1, cafe: 1, cafeIn: 1, kiosk: 1, park: 1, pocketPark: 1, busStop: 1 },
+    mix: { office: 3, ministry: 3, colonnade: 2, monument: 2, courthouse: 1, plaza: 2, plaza2: 2, fountainPark: 2, library: 2, garden: 1, walledGarden: 1, station: 1, cafe: 1, cafeIn: 1, kiosk: 1, park: 1, pocketPark: 1, busStop: 1, boutique: 1 },
     roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'local', 'worker'],
     lamps: 2, watch: 1,
   },
