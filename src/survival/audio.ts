@@ -62,6 +62,8 @@ let world: GainNode, worldTone: BiquadFilterNode, worldWet: GainNode, worldWetTo
 let tin: GainNode, den: GainNode;
 /** The music makes room for what you listen to (`hush`). */
 let hushed: GainNode, hushedWet: GainNode;
+/** Everything but the rain and the music passes here: rain makes it softer and duller (`veil`). */
+let air: GainNode, airTone: BiquadFilterNode, airWet: GainNode, airWetTone: BiquadFilterNode;
 const KEY = 'survive.sound', MKEY = 'survive.music', VKEY = 'survive.vibrate';
 const read = (k: string) => plat.load(k) !== '0';
 export let soundOn = read(KEY);
@@ -126,37 +128,70 @@ export function unlock() {
   musicWet = gain(musicEcho()); musicWetTone = tone(); duckWet = gain(); hushedWet = gain(); musicWet.connect(musicWetTone).connect(duckWet).connect(hushedWet).connect(verbIn);
   sfxBus = gain(soundGain()); sfxBus.connect(master);
   sfxWet = gain(soundEcho()); sfxWet.connect(verbIn);
-  world = gain(EARS.street.world); worldTone = tone(); world.connect(worldTone).connect(sfxBus);
-  worldWet = gain(EARS.street.world); worldWetTone = tone(); worldWet.connect(worldWetTone).connect(sfxWet);
-  tin = gain(0); den = gain(0); const box = c.createConvolver(), boxOut = gain(0.5); box.buffer = lidImpulse(c); worldTone.connect(den); for (const g of [tin, den]) g.connect(box); box.connect(boxOut).connect(sfxBus);
+  air = gain(); airTone = tone(); air.connect(airTone).connect(sfxBus);
+  airWet = gain(); airWetTone = tone(); airWet.connect(airWetTone).connect(sfxWet);
+  world = gain(EARS.street.world); worldTone = tone(); world.connect(worldTone).connect(air);
+  worldWet = gain(EARS.street.world); worldWetTone = tone(); worldWet.connect(worldWetTone).connect(airWet);
+  tin = gain(0); den = gain(0); const box = c.createConvolver(), boxOut = gain(0.5); box.buffer = lidImpulse(c); worldTone.connect(den); for (const g of [tin, den]) g.connect(box); box.connect(boxOut).connect(air);
   listening = null; score = null; loadSheets(c);
   // Save battery: no sound and no scheduling while the tab is hidden.
   plat.onHidden((hidden) => { if (!ctx) return; away = hidden; if (hidden) { void ctx.suspend(); clearInterval(timer); timer = 0; } else { void ctx.resume(); keepTime(); } });
 }
-// ---------- rain on the dumpster lid ----------
-let lidSrc: AudioBufferSourceNode | null = null, lidGain: GainNode | null = null, lidLevel = 0;
-/** Is the lid-rain loop running? */
-export const lidRainPlaying = () => lidSrc !== null;
+// ---------- rain ----------
+type Drops = 'rainStreet' | 'rainPane' | 'rainLid';
+/** What the rain falls on where you listen, and how loud that is in a downpour: quieter than any step, so nobody walks up to you unheard. */
+const RAIN: Record<Ear, Partial<Record<Drops, number>>> = {
+  street: { rainStreet: 0.034 }, room: { rainPane: 0.028 }, peek: { rainStreet: 0.018, rainLid: 0.03 }, lid: { rainLid: 0.05 }, sleep: { rainPane: 0.02 }, away: {},
+};
+const falling = new Map<Drops, { level: number; gain: GainNode; copies: AudioBufferSourceNode[] }>();
+/** The kinds of rain you hear now. */
+export const rainPlaying = (): string[] => [...falling.keys()];
+/** How wet the street is beyond what every night leaves there (0..1): it hisses under the tyres. */
+let water = 0;
+/** What a downpour does to everything else: a bit softer, and dull above so many Hz (owner, Dec 2026: "during rain you can make all other sounds
+ *  a bit softer and muffled"). */
+const VEIL = { gain: 0.72, tone: 2000, music: 900 };
+/** How much of it lies over everything now (0..1). */
+let veiled = 0;
+const under = (hz: number) => 18000 * (hz / 18000) ** veiled, softer = () => 1 - (1 - VEIL.gain) * veiled;
+function veil(k: number) {
+  if (!ctx || (Math.abs(k - veiled) < 0.03 && (k > 0 || veiled === 0))) return;
+  veiled = k;
+  const t = ctx.currentTime;
+  for (const g of [air, airWet]) g.gain.setTargetAtTime(softer(), t, 0.6);
+  for (const f of [airTone, airWetTone]) f.frequency.setTargetAtTime(under(VEIL.tone), t, 0.6);
+  hushMusic(0.6); toneMusic(0.6);
+}
 /**
- * Rain drumming on the lid while you hide in a dumpster. Call every frame with the rain's strength (0..1) and 0 when it is
- * not raining or you are not under a lid: the loop runs only while `rain` is above 0. The gain is rescheduled only when the level changes by more than 0.01.
+ * The weather, every frame: how hard it rains (0..1) and how wet the street is (0..1). `still`: the game stands still, so no drops fall, but the
+ * music stays as dull as it was: a menu is no change of weather. Each kind of rain runs only while you can hear it, as two
+ * copies left and right at different speeds: wide, and never the same again. Its loudness is only scheduled when it really moved.
  */
-export function lidRain(rain: number) {
+export function rain(hard: number, wet: number, still = false) {
+  water = Math.max(0, Math.min(1, (wet - 0.7) / 0.3));
   if (!ctx) return;
-  if (rain <= 0) {
-    if (lidSrc) { const s = lidSrc, g = lidGain!; g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); try { s.stop(ctx.currentTime + 0.4); } catch { /* already stopped */ } lidSrc = null; lidGain = null; lidLevel = 0; }
-    return;
+  veil(listening === 'away' ? 0 : Math.min(1, hard));
+  const c = ctx, mix = RAIN[listening ?? 'away'];
+  for (const k of ['rainStreet', 'rainPane', 'rainLid'] as const) {
+    const level = soundOn && !still ? (mix[k] ?? 0) * Math.min(1, hard) : 0, drops = takes[k]?.[0];
+    let on = falling.get(k);
+    if (level <= 0) {
+      if (on) { on.gain.gain.setTargetAtTime(0, c.currentTime, 0.12); for (const n of on.copies) try { n.stop(c.currentTime + 0.7); } catch { /* already stopped */ } falling.delete(k); }
+      continue;
+    }
+    if (!on) {
+      if (!drops) continue;
+      const gain = c.createGain(); gain.gain.value = 0; gain.connect(sfxBus); if (k === 'rainLid') gain.connect(tin);
+      const copies = ([[-0.6, 1], [0.6, 0.89]] as const).map(([side, rate]) => {
+        const n = c.createBufferSource(), pan = c.createStereoPanner();
+        n.buffer = drops; n.loop = true; n.playbackRate.value = rate; pan.pan.value = side;
+        n.connect(pan).connect(gain); n.start(c.currentTime, side > 0 ? drops.duration / 2 : 0);
+        return n;
+      });
+      on = { level: 0, gain, copies }; falling.set(k, on);
+    }
+    if (Math.abs(level - on.level) > 0.04 * mix[k]!) { on.gain.gain.setTargetAtTime(level, c.currentTime, 0.25); on.level = level; }
   }
-  const level = soundOn ? 0.06 + 0.16 * Math.min(1, rain) : 0;
-  if (!lidSrc) {
-    const drops = takes.rain?.[0];
-    if (!drops) return;
-    const c = ctx, n = c.createBufferSource(), g = c.createGain();
-    n.buffer = drops; n.loop = true; g.gain.value = 0; n.connect(g).connect(sfxBus); n.start();
-    lidSrc = n; lidGain = g; lidLevel = -1;
-  }
-  // Schedule a gain change only when the level really moved: this is called every frame.
-  if (Math.abs(level - lidLevel) > 0.01) { lidGain!.gain.setTargetAtTime(level, ctx.currentTime, 0.25); lidLevel = level; }
 }
 export function toggleSound() {
   soundOn = !soundOn;
@@ -261,6 +296,7 @@ const FX = {
   rummage: [{ k: 'bag', gain: 0.24, wet: 0.04 }], lid: [{ k: 'lidDown', gain: 0.24, wet: 0.1 }], cloth: [{ k: 'zip', gain: 0.16, wet: 0.03 }], mirror: [{ k: 'zip', gain: 0.14, wet: 0.03 }, glass(4, 0.08, 0.5)],
   sleep: [{ k: 'relief', gain: 0.22, rate: 0.75, wet: 0.3 }], wake: [{ k: 'uiOpen', gain: 0.1, rate: 0.85, wet: 0.15 }], door: [{ k: 'shopChime', gain: 0.1, wet: 0.04 }, { k: 'slide', gain: 0.1, at: 0.12, wet: 0.05 }],
   // The other doors: one for each kind of house (presenter.ts `DOOR_FX`).
+  doorSlide: [{ k: 'slide', gain: 0.1, wet: 0.05 }],
   doorWood: [{ k: 'woodDoor', gain: 0.13, wet: 0.05 }, { k: 'woodShut', gain: 0.13, at: 0.6, wet: 0.05 }], doorGlass: [{ k: 'glassDoor', gain: 0.15, wet: 0.05 }], doorHeavy: [{ k: 'heavyDoor', gain: 0.18, wet: 0.12 }],
   doorMetal: [{ k: 'unlock', gain: 0.16, wet: 0.05 }, { k: 'metalShut', gain: 0.2, at: 0.75, wet: 0.12 }], hop: [{ k: 'fence', gain: 0.3, wet: 0.06 }],
   phone: [{ k: 'phone', gain: 0.18, wet: 0.04 }], shop: [{ k: 'slide', gain: 0.1, wet: 0.05 }, { k: 'cardBeep', gain: 0.1, at: 0.9, wet: 0.05 }], dryer: [{ k: 'washer', gain: 0.22, wet: 0.05 }], coin: [{ k: 'coins', gain: 0.18, wet: 0.03 }],
@@ -338,8 +374,8 @@ function placed(c: AudioContext, p: Place, gain: number, wet = 0.1, side?: (dial
 }
 /** The way in for what you do yourself: no place, and under a lid the tin answers. */
 function own(c: AudioContext, gain: number, wet = 0.05, rings = true): AudioNode {
-  const g = c.createGain(); g.gain.value = gain; g.connect(sfxBus); if (rings) g.connect(tin);
-  if (wet > 0) { const s = c.createGain(); s.gain.value = wet; g.connect(s).connect(sfxWet); }
+  const g = c.createGain(); g.gain.value = gain; g.connect(air); if (rings) g.connect(tin);
+  if (wet > 0) { const s = c.createGain(); s.gain.value = wet; g.connect(s).connect(airWet); }
   return g;
 }
 
@@ -380,20 +416,26 @@ function lidImpulse(c: AudioContext) {
 let hushAt = 0;
 export function hush(k: number) {
   if (!ctx || Math.abs(k - hushAt) < 0.02) return;
-  for (const g of [hushed, hushedWet]) g.gain.setTargetAtTime(1 - 0.4 * k, ctx.currentTime, k > hushAt ? 0.35 : 1.1);
-  hushAt = k;
+  const secs = k > hushAt ? 0.35 : 1.1;
+  hushAt = k; hushMusic(secs);
 }
+function hushMusic(secs: number) { for (const g of [hushed, hushedWet]) g.gain.setTargetAtTime((1 - 0.4 * hushAt) * softer(), ctx!.currentTime, secs); }
 
 // ---------- traffic and what is far away ----------
 /** The vehicles you hear passing, each with the dial of its side. */
-const driving = new Map<number, AudioParam>();
-/** A vehicle drives past you. `steer` keeps it on the side where you see it. */
+const driving = new Map<number, AudioParam[]>();
+/** A vehicle drives past you, over a wet street with a hiss under its tyres. `steer` keeps it on the side where you see it. */
 export function pass(p: Pass) {
-  const n = take(p.kind === 'van' ? 'vanPass' : p.kind === 'bike' ? 'bikePass' : 'carPass', { place: p.place, gain: 0.13, wet: 0.06, side: (dial) => driving.set(p.id, dial) });
+  const dials: AudioParam[] = [], side = (dial: AudioParam) => { dials.push(dial); };
+  const n = take(p.kind === 'van' ? 'vanPass' : p.kind === 'bike' ? 'bikePass' : 'carPass', { place: p.place, gain: 0.13, wet: 0.06, side });
+  if (water > 0.05) take('wetTyres', { place: p.place, gain: 0.06 * water, wet: 0.06, side });
+  if (n) driving.set(p.id, dials);
   if (n) n.onended = () => { driving.delete(p.id); };
 }
+/** One of them drives into a puddle: the heavier, the deeper the splash. */
+export function carSplash({ kind, place }: Pass) { take('carSplash', { place, gain: kind === 'bike' ? 0.26 : 0.36, rate: kind === 'van' ? 0.82 : kind === 'bike' ? 1.2 : 0.95, wet: 0.08 }); }
 /** Call every frame with where each of them is now (hearing.ts `Wheels.sides`). */
-export function steer({ id, pan }: Side) { if (ctx) driving.get(id)?.setTargetAtTime(pan, ctx.currentTime, 0.04); }
+export function steer({ id, pan }: Side) { if (ctx) for (const dial of driving.get(id) ?? []) dial.setTargetAtTime(pan, ctx.currentTime, 0.04); }
 /** A driver leans on the horn. `place`: where; none: right in front of you. */
 export function honk(place: Place | null) { take('horn', { place, gain: 0.2, wet: 0.14 }); }
 /** Streets away: which recording, how loud and how dull the distance makes it. */
@@ -407,13 +449,15 @@ export function far(what: Far, side: number) {
 }
 
 // ---------- bodies ----------
-/** Your own footsteps: soft shoes on what you walk on. */
-export function step(ground: Ground) {
+/** Your own footsteps: soft shoes on what you walk on. `puddle`: into one (render.ts `puddleAt`). */
+export function step(ground: Ground, puddle = false) {
+  if (puddle) take('splash', { gain: 0.16 });
   take(ground === 'grass' ? 'grass' : ground === 'floor' ? 'tile' : 'shoes', { gain: ground === 'grass' ? 0.042 : 0.058, rate: ground === 'grass' ? 1.12 : 1 });
 }
 /** Somebody else's footstep. Boots are a hunter's: heavy, with the gear on their belt; everybody else wears soft shoes. */
-export function footfall(p: { boots: boolean; run: boolean; ground: Ground; place: Place }) {
+export function footfall(p: { boots: boolean; run: boolean; ground: Ground; place: Place; puddle?: boolean }) {
   const { boots, run, ground, place } = p, near = listening === 'lid' ? 1.4 : 1; // the ground carries a boot into the steel
+  if (p.puddle) take('splash', { place, gain: (boots ? 0.4 : 0.2) * (run ? 1.3 : 1) });
   if (!boots) { take(ground === 'grass' ? 'grass' : ground === 'floor' ? 'tile' : 'shoes', { place, gain: (ground === 'grass' ? 0.052 : 0.073) * (run ? 1.4 : 1), rate: 1.06 }); return; }
   take(ground === 'grass' ? 'grass' : 'boots', { place, gain: (ground === 'grass' ? 0.15 : 0.175) * (run ? 1.5 : 1) * near, rate: run ? 0.98 : 0.9 });
   if (Math.random() < 0.3) take('keys', { place, gain: run ? 0.06 : 0.04, at: 0.03 });
@@ -460,10 +504,10 @@ let state: MusicState = 'off', wantedNow = 0, wearyNow = 0, score: Score | null 
 /** Another window or app is in front: silent, and the score's clock stands still. */
 let away = false;
 export const musicState = () => state;
-/** How dull the music is: weariness dulls it (not in a chase, not asleep), and so does a shut lid. */
+/** How dull the music is: weariness dulls it (not in a chase, not asleep), and so do a shut lid and the rain. */
 function toneMusic(secs: number) {
   if (!ctx) return;
-  const hz = Math.min(EARS[listening ?? 'street'].music, 18000 * 0.1 ** (state === 'sleep' || state === 'chase' ? 0 : wearyNow));
+  const hz = Math.min(EARS[listening ?? 'street'].music, under(VEIL.music), 18000 * 0.1 ** (state === 'sleep' || state === 'chase' ? 0 : wearyNow));
   for (const f of [musicTone, musicWetTone]) f.frequency.setTargetAtTime(hz, ctx.currentTime, secs);
 }
 /** What the music is about now. `wanted`: your stars; `weary` 0..1: starving, parched or dead tired, and everything goes dull. */
