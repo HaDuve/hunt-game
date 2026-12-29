@@ -30,7 +30,7 @@ import { bagSpots } from '../../../src/survival/laundry';
 import { linesOut, washLines } from '../../../src/survival/washline';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, lineObject, belongs, clueObject, doorObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
-  CLUES, JACK, traversal, checksOn, shardsNeeded, FAST_FF, safeAsleep, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
+  CLUES, JACK, freshNotice, type Notice, traversal, checksOn, shardsNeeded, FAST_FF, safeAsleep, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, newSim, npcInBed, hail, type Stranger, queue, rewalk, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, loopPace, liftable, liftHolds, outOfCharacter,
@@ -178,9 +178,11 @@ export const CHASE_CALM_MS = HEAD_MS.lost + 200;
 const CONTROLS_SEEN = 'controls';
 /** The beat after a pause menu (map, log, jokers, settings) closes before the next busy state takes the screen. */
 export const MENU_CALM_MS = 400;
+/** The map a note opened ignores presses this long (ms). */
+const NOTICE_SETTLE_MS = 450;
 /** Why a chat or sleep can't start: a chase is on (busy states take turns; the chase can't wait). */
-/** Turn order when several busy screens wait at once (lower first): the new-day card, the level-up, the joker draft. */
-export const BUSY_PRIORITY = { newday: 0, trade: 5, levelup: 10, draft: 20 } as const;
+/** Turn order when several busy screens wait at once (lower first): the new-day card, the map with a note's lead, the level-up, the joker draft. */
+export const BUSY_PRIORITY = { newday: 0, trade: 5, levelup: 10, draft: 20, notice: 3 } as const;
 /** What a level-up must not cut into (playtest: "levelups don't disrupt chats or chases"): a conversation, a chase or
  *  being spotted, sleep, a trip, the catch. The street's own busy states; the pick stays banked meanwhile. */
 export const levelBusy = (s: SimState): 'chat' | 'chase' | 'sleep' | 'travel' | 'end' | null =>
@@ -267,6 +269,8 @@ export class Game {
   started = false;
   zoom = 0;
   mapOpen = false;
+  /** The map opened by itself on what a note said (decision 328): the marks it shows as new, and since when. */
+  mapNews: { marks: Notice[]; at: number } | null = null;
   logOpen = false;
   /** What the log's sheet shows: what happened, or every sign on the console by name (HUD audit, problem 14). */
   logView: 'log' | 'signs' = 'log';
@@ -462,6 +466,7 @@ export class Game {
     // The big plate (the whole key, the backdoor found, the lockdown) is read before anything opens over it.
     b.register({ kind: 'plate', active: () => !!this.cues.beat?.big && !this.s.result });
     b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null && !this.s.scout && !this.cues.lane.danger, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
+    b.register({ kind: 'notice', active: () => false, want: () => !!this.s.notice && freshNotice(this.s).length > 0, open: () => this.openNotice(), priority: BUSY_PRIORITY.notice });
     b.register({ kind: 'trade', active: () => !!this.trade, want: () => !!this.s.trade, open: (now) => this.openTrade(now), calmMs: MENU_CALM_MS, priority: BUSY_PRIORITY.trade });
     b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
     b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
@@ -1195,7 +1200,16 @@ export class Game {
   /** A tap on the console, or the button in the log: the card that names every sign up there. */
   openSigns() { if (this.lvl || this.trade || this.s.setup.street || this.quick) return; sfx.sfx('paper'); this.logOpen = true; this.logView = 'signs'; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
-  toggleMap() { if (this.lvl || this.trade || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
+  toggleMap() { if (this.lvl || this.trade || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; if (this.mapOpen) this.takeNotice(); this.logOpen = false; this.emit(); }
+  /** What a note said goes on the map now open, once: the next time you open it, it is a mark like the others. */
+  private takeNotice() {
+    const marks = freshNotice(this.s);
+    this.mapNews = marks.length ? { marks, at: this.frameNow } : null; this.s.notice = undefined;
+  }
+  /** You read a note (decision 328): the map opens by itself and shows where it points. */
+  private openNotice() { this.jOpen = false; this.logOpen = false; this.mapOpen = true; this.takeNotice(); sfx.sfx('data'); this.emit(); }
+  /** The map came up by itself a moment ago: a press meant for the street must not close it or set a waypoint. */
+  mapSettling() { return !!this.mapNews && this.frameNow - this.mapNews.at < NOTICE_SETTLE_MS; }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
   /** Ⓑ, Esc and Android's back button, on every menu alike (owner, Dec 2026): closes what lies on top, else goes one step
    *  back. Where you have to choose first (an implant, a perk, the ending) or can't leave (the metro) it answers "no". In the
