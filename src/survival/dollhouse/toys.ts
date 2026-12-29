@@ -3,6 +3,7 @@
 // Units are cells; every toy sits round its own middle unless noted, and is a little too big on purpose: it must read on a phone.
 import { Clay, type V3 } from './clay';
 import { PAL } from './look';
+import { washing } from './washing';
 
 export const TOYS = ['coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 'cage', 'case', 'shard', 'drone', 'pin', 'bolt', 'cup', 'hoop',
   // What each running hack floats beside you (hacks.ts, `ITEM`).
@@ -10,7 +11,9 @@ export const TOYS = ['coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 
   // The corp's roadblock in a speedhunt (signals.ts), and what gatecrash.exe floats beside you.
   'barrier',
   // Somebody's washing (signals.ts); what is in people's hands is on the people (people.ts, `held`).
-  'laundry'] as const;
+  'laundry',
+  // What hangs on a washing line at night (washing.ts), from the middle of the wall's foot.
+  'washing'] as const;
 export type Toy = (typeof TOYS)[number];
 const ring = (r: number, y: number, n = 20, sq = 1): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r * sq]; });
 const W = '#ffffff';
@@ -252,5 +255,6 @@ const MAKE: Record<Toy, (k: Clay) => void> = {
     sock([[-0.016, 0.226, 0.04], [-0.032, 0.246, 0.07], [-0.038, 0.226, 0.09]], PAL.cream); sock([[-0.038, 0.226, 0.09], [-0.039, 0.212, 0.096], [-0.04, 0.198, 0.098]], PAL.clay); sock([[-0.04, 0.198, 0.098], [-0.041, 0.18, 0.102], [-0.038, 0.166, 0.104]], PAL.cream); k.ball(-0.028, 0.158, 0.108, 0.024, 0.0165, 0.017, { c: PAL.clay }, 8, 6);
     for (const [x, z, r, c] of [[-0.02, -0.012, 0.034, '#8fc0c4'], [0.018, -0.02, 0.03, PAL.cream], [0.014, 0.018, 0.031, '#8fc0c4']] as const) k.ball(x, 0.232, z, r, r * 0.8, r, { c, foot: 0.8 }, 9, 6);
   },
+  washing,
 };
 export function toyMesh(t: Toy): Clay { const k = new Clay(); MAKE[t](k); return k; }

@@ -40,6 +40,7 @@ export function guestLine(q: Guest, again: boolean): string {
   if (q.act === 'cup') return of(t('We’re in the middle of something.'), t('Is it about the chair? Take it.'), t('We’re on a date.'), t('Our first one. Bye.'));
   switch (q.kind) {
     case 'arcade': return of(t('Not now. Last life.'), t('Ten more points and I have the record.'));
+    case 'boutique': return of(t('Does this make me look like a cop?'), t('I’m just here for the air con.'));
     case 'library': return of(t('This is a library.'), t('Now I’ve lost my page.'));
     case 'courthouse': return of(t('My lawyer says I talk to nobody.'), t('They call my number next.'));
     case 'ticketHall': return of(t('I’m looking for my train.'), t('Four hours till my train. Still no.'));

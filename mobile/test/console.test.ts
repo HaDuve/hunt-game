@@ -15,7 +15,8 @@ import { GameContext } from '../src/ui/useGame';
 import { Hud, Needs } from '../src/ui/Hud';
 import { RewardStrip } from '../src/ui/Rewards';
 import { Log } from '../src/ui/Overlays';
-import { HIDDEN_TONE, NEED_LOW, allReadouts, foot, hiddenNow, needs } from '../src/ui/readouts';
+import { HIDDEN_TONE, NEED_LOW, allReadouts, foot, hiddenNow, needs, outfit } from '../src/ui/readouts';
+import { PARTS } from '../../src/survival/street';
 import { blink, blinkAt, blinkSteps, breathe, jglow, motion, popChip, pulseAlt } from '../src/ui/anim';
 import { T } from '../src/ui/theme';
 import { setAudioPlatform } from '../../src/survival/audio';
@@ -79,6 +80,17 @@ describe('the outfit badge alone says whether you are hidden', () => {
     g.s.knownLook = null;
     expect(hiddenNow(g.s)).not.toBe('known'); expect(render(h(Needs))).not.toContain(T.danger);
     expect(new Set([HIDDEN_TONE.known, HIDDEN_TONE.off, HIDDEN_TONE.out, HIDDEN_TONE.in]).size).toBe(4);
+  });
+});
+
+describe('the outfit card says what people in this outfit do (decision 331)', () => {
+  it('a line for each thing, with place and time of day, on the card and on the sheet of all signs', () => {
+    for (const p of PARTS) { g.s.runner.look = p.look; expect(outfit(g.s).rows!.length).toBeGreaterThan(0); }
+    g.s.runner.look = 'cleaner';
+    expect(outfit(g.s).rows!.map((x) => x[1])).toEqual(['Sweep on a sidewalk, all day']);
+    expect(allReadouts(g).find((x) => x.sub === 'Street cleaner')!.rows).toHaveLength(1);
+    // Nobody here dresses like a hacker: nothing to copy.
+    g.s.runner.look = 'hacker'; expect(outfit(g.s).rows).toEqual([]);
   });
 });
 
