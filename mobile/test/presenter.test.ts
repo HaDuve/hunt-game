@@ -100,12 +100,12 @@ describe('headline beats the game raises carry their meaning (#51)', () => {
     expect(snd.names()).toContain('chime');
     expect(p.hitStopUntil).toBeGreaterThan(200);
   });
-  it('wanted rising is a slam and a star on the console, never a card or a flash over the street', () => {
+  it('wanted rising is a blow for every star and a star on the console, never a card or a flash over the street', () => {
     const { s, p, snd, at } = running();
     s.wanted += 1;
     p.director(at(200)); p.spotted();
     expect(p.beat).toBeNull(); expect(p.fx).toBeNull();
-    expect(snd.names()).toContain('slam');
+    expect(snd.calls.filter((c) => c.name === 'star').map((c) => c.args[0])).toEqual([s.wanted]);
   });
   it('losing them is good', () => {
     const { s, p, at } = running();
@@ -288,8 +288,10 @@ describe('the street and the hour (decision 326)', () => {
     const { s, p, snd, at } = setup(), me = s.runner.pos, car = { id: 1, kind: 'car', pos: { x: me.x - 12, y: me.y + 12 } } as unknown as Vehicle;
     s.npcs = []; s.walkers = [];
     for (let now = 0; now < 3000; now += 1000 / 60) { s.traffic = { d: s.d, cars: [car], seq: 1, next: 1e9 }; car.pos = { x: car.pos.x + 0.15, y: car.pos.y - 0.15 }; p.updateToasts(at(now)); p.director(now); }
-    const gone = snd.calls.filter((c) => c.name === 'pass').map((c) => c.args[0] as { place: { pan: number }; to: number });
-    expect(gone).toHaveLength(1); expect(gone[0].place.pan).toBeLessThan(0); expect(gone[0].to).toBeGreaterThan(0);
+    const gone = snd.calls.filter((c) => c.name === 'pass').map((c) => c.args[0] as { id: number; place: { pan: number } }), sides = snd.calls.filter((c) => c.name === 'steer').map((c) => c.args[0] as { id: number; pan: number });
+    expect(gone).toHaveLength(1); expect(gone[0].place.pan).toBeLessThan(0);
+    // While it is heard it stands where you see it: every frame, over to the other side.
+    expect(sides.length).toBeGreaterThan(60); expect(sides.every((q) => q.id === gone[0].id)).toBe(true); expect(sides[0].pan).toBeLessThan(0); expect(sides.at(-1)!.pan).toBeGreaterThan(0.3);
     s.honkAt = car.honkAt = 77; p.honk(); p.honk();
     const horns = snd.calls.filter((c) => c.name === 'honk');
     expect(horns).toHaveLength(1); expect((horns[0].args[0] as { pan: number }).pan).toBeGreaterThan(0.3);

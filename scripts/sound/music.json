@@ -6,34 +6,38 @@
   "from": 11.43
  },
  "day": {
-  "text": "Cyberpunk downtempo electronica. Punchy modern electronic drums, thick warm analog bass line, shimmering plucked synth arpeggios, wide evolving pads. Cool, confident, curious. Polished cinematic video game score, clear and spacious mix",
+  "text": "Morning in the city without a drum kit: warm pads, soft electric piano, harp and marimba over a round bass, a slow analog arpeggio.",
   "key": "D minor",
-  "bpm": 83.5,
-  "from": 0.057
- },
- "dayOpen": {
-  "text": "Cyberpunk downtempo electronica without drums. Warm analog bass notes, shimmering plucked synth arpeggios, wide evolving pads, soft electric piano. Calm, cool, curious. Polished cinematic video game score, clear and spacious mix",
-  "key": "D minor",
+  "by": "orchestra",
   "bpm": 85,
-  "from": 2.8
+  "from": 2.8235
+ },
+ "dayTwo": {
+  "text": "The same street and the same chords, a round later: the cellos take the melody.",
+  "key": "D minor",
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235
  },
  "dusk": {
-  "text": "Cyberpunk downtempo electronica at sunset. Laid-back electronic drums, rubbery analog bass line, golden warm synth pads, dreamy plucked melody. Nostalgic, smooth, confident. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix",
+  "text": "The day with the light going: the same chords, darker pads, low cellos, half the notes.",
   "key": "D minor",
-  "bpm": 84.98,
-  "from": 5.648
- },
- "nightOpen": {
-  "text": "Cyberpunk ambient electronica without drums. Deep warm analog bass drone, glowing vintage synth pads, slow lonely lead synth melody. Neon rain at midnight, melancholic, vast. Even and flowing from the first bar to the last. Polished cinematic video game score, clear and spacious mix",
-  "key": "D minor",
-  "bpm": 84.98,
-  "from": 11.3
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235
  },
  "night": {
   "text": "Cyberpunk night drive downtempo. Slow deep electronic drums, warm analog sub bass, glowing vintage synth pads, lonely electric piano melody with long reverb. Neon rain, melancholic, beautiful. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix",
   "key": "D minor",
   "bpm": 85,
   "from": 2.82
+ },
+ "nightTwo": {
+  "text": "The night piece again with its drums a long way off.",
+  "key": "D minor",
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235
  },
  "tension": {
   "text": "Cyberpunk stealth electronica. Muted pulsing analog bass ostinato, crisp ticking electronic percussion, dark evolving pads, sparse uneasy synth plucks. Careful, suspicious, watched. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix",
@@ -42,41 +46,45 @@
   "from": 5.64
  },
  "tensionHigh": {
-  "text": "Cyberpunk suspense electronica. Heavy half-time electronic drums, throbbing distorted analog bass, nervous fast synth arpeggio, dark rising pads. Danger is close. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix",
+  "text": "The tension piece with cellos that shiver, plucked strings as a clock, a slow heart and low horns.",
   "key": "D minor",
-  "bpm": 84.01,
-  "from": 11.39
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235
  },
  "chase": {
-  "text": "Aggressive cyberpunk drum and bass. Punchy fast breakbeat drums, thick growling analog bass line, urgent plucked synth arpeggios, dark wide pads. High speed pursuit, adrenaline. Polished cinematic action video game score, clear and powerful mix",
+  "text": "No star: a ticking analog bass, plucked and bowed cellos, a heartbeat for a drum.",
   "key": "D minor",
-  "bpm": 170.0,
-  "from": 4.235
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235
  },
- "chaseTwo": {
-  "text": "Aggressive cyberpunk drum and bass. Punchy fast breakbeat drums, thick growling analog bass line, urgent plucked synth arpeggios, dark wide pads. High speed pursuit, adrenaline. Full energy from the first bar to the last, no intro, no ending. Polished cinematic action video game score, clear and powerful mix",
+ "chase1": {
+  "text": "One star: the cellos dig in, an analog arpeggio, a deep drum on every beat.",
   "key": "D minor",
-  "bpm": 167.98,
-  "from": 5.72
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235
  },
- "chaseHigh": {
-  "text": "Relentless cyberpunk industrial drum and bass. Pounding distorted drums, massive reese bass, screaming synth lead stabs, alarm-like arpeggio. Final escape, maximum intensity. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic action video game score, clear and powerful mix",
+ "chase2": {
+  "text": "Two stars: violas, tuba and trombones, timpani.",
   "key": "D minor",
-  "bpm": 165.06,
-  "from": 11.63
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235
+ },
+ "chase3": {
+  "text": "Three stars: everybody plays, violins on top, the horns call, the drums run.",
+  "key": "D minor",
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235
  },
  "hidden": {
   "text": "Cyberpunk ambient electronica without drums. Glowing vintage synth pads in slow warm chords, soft sparse electric piano notes with long reverb, quiet deep analog bass. Hiding in the dark, intimate, tender, beautiful. Even from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix",
   "key": "D minor",
   "bpm": 85.0,
   "from": 11.295,
-  "loud": -20
- },
- "hiddenTwo": {
-  "text": "Cyberpunk ambient electronica without drums. Glowing vintage synth pads in slow warm chords, soft sparse electric piano notes with long reverb, quiet deep analog bass. Hiding in the dark, intimate, tender, beautiful. Even from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix",
-  "key": "D minor",
-  "bpm": 85.0,
-  "from": 5.648,
   "loud": -20
  },
  "sleep": {
@@ -87,9 +95,10 @@
   "loud": -20.0
  },
  "win": {
-  "text": "Triumphant cyberpunk synthwave. Uplifting big electronic drums, bright soaring synth lead, warm analog bass, sparkling arpeggios, wide euphoric pads. Freedom, victory, sunrise. Polished cinematic video game score, clear and spacious mix",
+  "text": "Triumphant synthwave, sunrise over the city, its snare taken out.",
   "key": "D major",
-  "bpm": 83.99,
-  "from": 5.715
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235
  }
 }

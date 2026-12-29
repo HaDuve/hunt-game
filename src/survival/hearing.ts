@@ -33,6 +33,8 @@ const reachIn = (ear: Ear) => (ear === 'lid' || ear === 'peek' ? HEAR.lid : ear 
 /** How far a sound that carries `reach` tiles is heard from where you are now. */
 export const carries = (s: SimState, reach: number) => reach * reachIn(earOf(s));
 
+/** The side something is on (-1..1), as on the screen: it looks at the city from a corner, so right is east and north at once. */
+const sideOf = (s: SimState, at: Pos) => { const dx = at.x - s.runner.pos.x, dy = at.y - s.runner.pos.y; return (0.92 * (dx - dy)) / Math.SQRT2 / (Math.hypot(dx, dy) + 2.5); };
 /** Where a sound at `at` is for you, or null out of earshot. The side is the side on the screen: the camera never turns. */
 export function hear(s: SimState, at: Pos, reach: number): Place | null {
   const ear = earOf(s);
@@ -43,7 +45,7 @@ export function hear(s: SimState, at: Pos, reach: number): Place | null {
   // In a dumpster you stand in its cell, which counts as solid: the tin is on your ears (audio.ts), not in the way.
   const boxed = ear === 'lid' || ear === 'peek', walls = d > 2 && !boxed && !g.lineOfSight(me, at);
   const indoors = ROOMS.includes(g.cellAt(at) as string), dull = walls ? (indoors !== (ear === 'room') ? 0.8 : 0.45) : indoors && ear !== 'room' ? 0.7 : 0;
-  return { gain: (1 - near) ** 1.2 * (1 - 0.45 * dull), pan: (0.92 * (dx - dy)) / Math.SQRT2 / (d + 2.5), dull, far: near };
+  return { gain: (1 - near) ** 1.2 * (1 - 0.45 * dull), pan: sideOf(s, at), dull, far: near };
 }
 
 // ---------- steps ----------
@@ -113,15 +115,24 @@ export function nearestHunter(s: SimState): { h: Hunter; d: number } | null {
 }
 
 // ---------- traffic ----------
-/** A vehicle driving past: how near it comes (`place`, its side when you first hear it) and the side it leaves on. */
-export type Pass = { kind: VehKind; place: Place; to: number };
+/** A vehicle driving past: how near it comes, and `place.pan`, its side when you first hear it. */
+export type Pass = { id: number; kind: VehKind; place: Place };
+/** Where a vehicle you hear is now. */
+export type Side = { id: number; pan: number };
 /** You hear a car this many tiles off, and it is loudest this long after it began (ms): the recordings swell that long. */
-const WHEELS = { reach: 18, lead: 1000, apart: 1300 };
+const WHEELS = { reach: 18, lead: 1000, apart: 1300, /** So long a recording follows its car (ms). */ rings: 3400 };
 /** Every vehicle that drives past you, once, just before it does. */
 export class Wheels {
   private seen = new Map<number, { pos: Pos; v: number; at: number; done: boolean }>();
   private last = -1e9;
-  clear() { this.seen.clear(); }
+  private heard = new Map<number, number>();
+  clear() { this.seen.clear(); this.heard.clear(); }
+  /** Every vehicle you hear passing, where it is on the screen now: it may turn off, wait at a corner or be quicker than its sound. */
+  sides(s: SimState, now: number): Side[] {
+    const out: Side[] = [];
+    for (const [id, at] of this.heard) { const c = now - at < WHEELS.rings && s.traffic?.d === s.d ? s.traffic.cars.find((q) => q.id === id) : undefined; if (c) out.push({ id, pan: sideOf(s, c.pos) }); else this.heard.delete(id); }
+    return out;
+  }
   /** `now` and `dt` in real ms. */
   next(s: SimState, now: number, dt: number): Pass[] {
     const out: Pass[] = [], me = s.runner.pos, reach = carries(s, WHEELS.reach);
@@ -138,9 +149,8 @@ export class Wheels {
       q.done = true;
       const nearest = { x: c.pos.x + ux * ahead, y: c.pos.y + uy * ahead }, place = hear(s, nearest, WHEELS.reach);
       if (!place || now - this.last < WHEELS.apart) continue;
-      this.last = now;
-      const side = (p: Pos) => (0.92 * (p.x - me.x - (p.y - me.y))) / Math.SQRT2 / (dist(p, me) + 2.5);
-      out.push({ kind: c.kind, place: { ...place, pan: side(c.pos) }, to: side({ x: nearest.x + ux * ahead, y: nearest.y + uy * ahead }) });
+      this.last = now; this.heard.set(c.id, now);
+      out.push({ id: c.id, kind: c.kind, place: { ...place, pan: sideOf(s, c.pos) } });
     }
     if (this.seen.size > 60) for (const [k, q] of this.seen) if (now - q.at > 4000) this.seen.delete(k);
     return out;

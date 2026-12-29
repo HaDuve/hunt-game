@@ -1083,7 +1083,7 @@ export class Game {
     this.trade = { ...tr, phase: 'spin', at: this.frameNow };
     this.spinTickAt = this.frameNow;
     if (this.reducedMotion) { this.landTrade(); return; }
-    sfx.sfx('joker'); sfx.whoosh(0.6); sfx.buzz([15, 25, 15]);
+    sfx.sfx('joker'); sfx.buzz([15, 25, 15]);
     this.emit();
   }
   /** The reel's clock: ticks that slow to a crawl, then it lands. */

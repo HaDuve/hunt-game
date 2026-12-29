@@ -20,23 +20,27 @@ function band(slow: Bed[] = []) {
 const off = (t: number, t0: number, grid: number) => { const k = (t - t0) / grid; return Math.abs(k - Math.round(k)) * grid; };
 
 describe('which piece plays', () => {
-  it('every state but off has one, and three stars bring the harder tension and chase', () => {
+  it('every state but off has one, a chase has another for every star, and suspicion a darker one for three', () => {
     for (const s of ['menu', 'day', 'dusk', 'night', 'tension', 'chase', 'hidden', 'sleep', 'victory'] as const) expect(bedFor(s)).toBeTruthy();
     expect(bedFor('off')).toBeNull();
-    for (const s of ['tension', 'chase'] as const) { expect(bedFor(s, 2)).toBe(bedFor(s, 0)); expect(bedFor(s, 3)).not.toBe(bedFor(s, 0)); }
+    expect([0, 1, 2, 3, 4].map((n) => bedFor('chase', n))).toEqual(['chase', 'chase1', 'chase2', 'chase3', 'chase3']);
+    expect(bedFor('tension', 2)).toBe(bedFor('tension', 0)); expect(bedFor('tension', 3)).not.toBe(bedFor('tension', 0));
   });
-  it('a long day is not one loop', () => { expect(new Set([0, 1, 2, 3, 4, 5].map((r) => bedFor('day', 0, r))).size).toBeGreaterThan(1); });
+  it('a long day is not one loop, and a long chase stays the same chase', () => {
+    expect(new Set([0, 1, 2, 3, 4, 5].map((r) => bedFor('day', 0, r))).size).toBeGreaterThan(1);
+    expect(new Set([0, 1, 2, 3, 4, 5].map((r) => bedFor('chase', 1, r))).size).toBe(1);
+  });
 });
 
 describe('changing pieces', () => {
-  it('a chase comes in within a beat, on a beat, from the start of a bar; calm comes back on a bar, where the last piece had got to', async () => {
+  it('a chase comes in within a beat, calm comes back on a bar, and both carry on where the last piece had got to', async () => {
     const { started, play } = band();
     await play('day', 7.3);
     const t0 = started[0].at, asked = started.length;
     await play('chase', 6);
     const hunt = started[asked];
     expect(hunt.bed).toBe('chase'); expect(hunt.at - (10 + 7.3)).toBeLessThan(BEAT + 0.1);
-    expect(off(hunt.at, t0, BEAT)).toBeLessThan(1e-6); expect(hunt.from).toBeLessThan(BAR);
+    expect(off(hunt.at, t0, BEAT)).toBeLessThan(1e-6); expect(hunt.from).toBeCloseTo((hunt.at - t0) % LOOP, 5);
     await play('hidden', 5);
     const calm = started[asked + 1];
     expect(calm.bed).toBe('hidden'); expect(off(calm.at, t0, BAR)).toBeLessThan(1e-6);
@@ -47,13 +51,13 @@ describe('changing pieces', () => {
     await play('day', 4); await play('chase', 4);
     expect(started).toHaveLength(2);
     expect(started.every((s) => s.loop)).toBe(true);
-    expect(started[0].stopAt).toBeGreaterThan(started[1].at); expect(started[0].stopAt).toBeLessThan(started[1].at + 5);
+    expect(started[0].stopAt).toBeGreaterThan(started[1].at); expect(started[0].stopAt).toBeLessThan(started[1].at + 9);
     expect(started[1].stopAt).toBe(Infinity);
   });
   it('a piece that is still loading leaves the old one playing', async () => {
     const { score, late, play } = band(['hidden']);
     await play('day', 4); await play('hidden', 8);
-    expect(score.playing).toBe('dayOpen');
+    expect(score.playing).toBe('day');
     late.get('hidden')!(); await play('hidden', 4);
     expect(score.playing).toBe('hidden');
   });
@@ -63,20 +67,22 @@ describe('changing pieces', () => {
     expect(asked).toEqual(expect.arrayContaining(['chase', 'tension']));
     expect(new Set(asked).size).toBe(asked.length);
     await play('day', 1, 3);
-    expect(asked).toEqual(expect.arrayContaining(['chaseHigh', 'tensionHigh']));
+    expect(asked).toEqual(expect.arrayContaining(['chase3', 'tensionHigh']));
   });
-  it('two chases take turns, and the one whose turn it is has been fetched too', async () => {
-    const { started, play } = band(), t = LOOP + 3;
-    await play('day', t); await play('chase', 1);
-    const hunt = started[started.length - 1];
-    expect(hunt.bed).toBe('chaseTwo'); expect(hunt.at - (10 + t)).toBeLessThan(BEAT + 0.1);
+  it('a star more in a chase: the same bar goes on with more players, within a beat', async () => {
+    const { started, asked, play } = band();
+    await play('day', 3); await play('chase', 5, 1);
+    expect(asked).toContain('chase2');
+    const n = started.length, now = 10 + 8; await play('chase', 1, 2);
+    const more = started[n];
+    expect(more.bed).toBe('chase2'); expect(more.at - now).toBeLessThan(BEAT + 0.1); expect(more.from).toBeCloseTo((more.at - started[0].at) % LOOP, 5);
   });
-  it('keeps no more than four pieces in memory, and never throws out the one that plays', async () => {
+  it('keeps no more than five pieces in memory, and never throws out the one that plays', async () => {
     const { asked, score, play } = band();
     for (const s of ['menu', 'day', 'dusk', 'night', 'hidden', 'sleep'] as const) await play(s, 4);
     expect(score.playing).toBe('sleep');
-    const before = asked.length; await play('chase', 2); expect(asked.length).toBe(before); // still there
-    await play('menu', 4); expect(asked.length).toBe(before + 1); // long gone, fetched again
+    const before = asked.length; await play('chase', 2); expect(asked.slice(before)).toEqual(['chase1']); // the chase was there, only its next star was not
+    await play('menu', 4); expect(asked.slice(before + 1)).toEqual(['menu']); // long gone, fetched again
   });
   it('off stops it', async () => { const { score, started, play } = band(); await play('menu', 2); await play('off', 1); expect(score.playing).toBeNull(); expect(started[0].stopAt).toBeLessThan(20); });
 });

@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { CUES, CUTS, type Cut, SOURCES, type Source, SYNC_AT } from './sources';
 import MADE from './made.json';
+import CLIPS from './orchestra/clips.json';
 import SCORE_JSON from './music.json';
 import book from './voices.json';
 import { BEAT, BPM, LOOP } from '../../src/survival/score';
@@ -22,7 +23,7 @@ const ROOT = join(__dirname, '..', '..'), OUT = join(ROOT, 'mobile/assets/sound'
 mkdirSync(SAID, { recursive: true }); mkdirSync(OUT, { recursive: true });
 const ff = (args: string[], input?: Buffer) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { input, maxBuffer: 1 << 30 });
 /** What each sheet in scripts/sound/made was described as, and which model made it. */
-type Made = Record<string, { text: string; by: 'MOSS-SoundEffect' | 'ACE-Step' }>;
+type Made = Record<string, { text: string; by: 'MOSS-SoundEffect' | 'ACE-Step' | 'orchestra' }>;
 /** The published copy of FSD50K, clip by clip. */
 const FSD50K = 'https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/clips/';
 /** A sound as it was recorded, or as the model made it (scripts/sound/made, one file per line of made.json). */
@@ -42,7 +43,7 @@ const read = (f: string, sr: number, filters: string) => readSides(f, sr, filter
 const sidesOf = (f: string) => Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', f]).toString().trim());
 const peakOf = (x: Float32Array) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), rmsOf = (x: Float32Array) => Math.sqrt(x.reduce((q, v) => q + v * v, 0) / x.length);
 /** What was asked for, the tempo it came out in, where its first bar starts (seconds), and how loud its loop is made (dB, on average). */
-const SCORE = SCORE_JSON as Record<string, { text: string; key: string; bpm: number; from: number; loud?: number }>;
+const SCORE = SCORE_JSON as Record<string, { text: string; key: string; bpm: number; from: number; loud?: number; /** Played by scripts/sound/orchestra, not generated: it sets its own loudness. */ by?: 'orchestra' }>;
 const db = (v: number) => 10 ** (v / 20);
 /** One sound: a channel, or two. */
 type Part = { key: string; x: Float32Array[] };
@@ -61,6 +62,20 @@ function sheet(file: string, sr: number, kbps: number, parts: Part[]): Spots {
   console.log(`${file}: ${parts.length} sounds, ${t.toFixed(0)} s, ${(statSync(join(OUT, file)).size / 1024).toFixed(0)} KB`);
   return at;
 }
+/** How sharp a sound is: the loudest tenth of a second of it between 2 and 6 kHz (dBFS). */
+function bite(x: Float32Array, sr: number) {
+  let y = x;
+  for (const [f, high] of [[2000, true], [2000, true], [6000, false], [6000, false]] as const) {
+    const w = (2 * Math.PI * f) / sr, c = Math.cos(w), al = Math.sin(w) / Math.SQRT2, b = high ? (1 + c) / 2 : (1 - c) / 2, a0 = 1 + al, z = new Float32Array(y.length);
+    for (let i = 0; i < y.length; i++) z[i] = (b * y[i] + (high ? -2 : 2) * b * (y[i - 1] ?? 0) + b * (y[i - 2] ?? 0) + 2 * c * (z[i - 1] ?? 0) - (1 - al) * (z[i - 2] ?? 0)) / a0;
+    y = z;
+  }
+  const n = Math.round(sr / 10); let top = 0;
+  for (let i = 0; i < y.length; i += n) top = Math.max(top, Math.sqrt(y.subarray(i, i + n).reduce((q, v) => q + v * v, 0) / n));
+  return 20 * Math.log10(top + 1e-9);
+}
+/** Sharper than this on its sheet, and it hurts: "spotted", level up and hacking were when the owner rated them 0 and 1 (decision 326). */
+const HURTS = -18.5;
 const fade = (x: Float32Array, a: number, z: number) => { const n = x.length; for (let j = 0; j < n; j++) x[j] *= Math.min(1, j / a) * Math.min(1, (n - 1 - j) / z); return x; };
 
 const SR = 44100;
@@ -84,7 +99,9 @@ async function takes(cuts: Record<string, Cut | Cut[]>, wide: boolean) {
       // Two thirds of the way to the loudest take: they differ, but none drops out.
       const g = (db(c.peak) / top) * (top / peaks[i]) ** 0.67, y = x.map((v) => fade(v.map((q) => q * g), (c.soft ?? 0.002) * SR, Math.min((c.tail ?? 0.06) * SR, v.length / 2)));
       const w = wide && !own ? widen(y[0], c.wide ?? 0.3) : y, k = Math.min(1, 0.95 / Math.max(...w.map(peakOf)));
-      parts.push({ key, x: w.map((q) => q.map((v) => v * k)) });
+      const done = w.map((q) => q.map((v) => v * k)), sharp = Math.max(...done.map((q) => bite(q, SR)));
+      if (sharp > HURTS && !c.sharp) throw new Error(`${key} is too sharp: ${sharp.toFixed(1)} dB between 2 and 6 kHz, at most ${HURTS}. Take a cleaner recording or cut it with \`high\`.`);
+      parts.push({ key, x: done });
     });
   }
   return parts;
@@ -119,7 +136,7 @@ async function music(only: string[]) {
     const over = Math.min(Math.round(BEAT * SR), Math.floor(x.length / 2 - (m.from / speed + LOOP) * SR));
     if (over < 0.2 * SR) throw new Error(`${bed}: too short to loop from ${m.from} s`);
     const loop = [0, 1].map((c) => Float32Array.from({ length: n }, (_, i) => { const k = Math.min(1, i / over); return at(i, c) * Math.sin((k * Math.PI) / 2) + (k < 1 ? at(n + i, c) * Math.cos((k * Math.PI) / 2) : 0); }));
-    const loud = Math.sqrt(loop.reduce((q, y) => q + y.reduce((a, v) => a + v * v, 0), 0) / (2 * n)), g = Math.min(db(m.loud ?? -17) / loud, 0.97 / Math.max(...loop.map(peakOf)));
+    const loud = Math.sqrt(loop.reduce((q, y) => q + y.reduce((a, v) => a + v * v, 0), 0) / (2 * n)), g = Math.min(m.by ? 1 : db(m.loud ?? -17) / loud, 0.97 / Math.max(...loop.map(peakOf)));
     sheet(`music/${bed}.mp3`, SR, 128, [{ key: bed, x: loop.map((y) => y.map((v) => v * g)) }]);
   }
 }
@@ -166,16 +183,30 @@ a sound model under the Apache 2.0 licence, run with [openmoss](https://github.c
 
 | Used for | Description | By |
 |---|---|---|
-${Object.entries(MADE as Made).filter(([k]) => usedFor(k)).map(([k, m]) => `| ${usedFor(k)} | ${m.text} | ${m.by} |`).join('\n')}
+${Object.entries(MADE as Made).filter(([k, m]) => m.by !== 'orchestra' && usedFor(k)).map(([k, m]) => `| ${usedFor(k)} | ${m.text} | ${m.by} |`).join('\n')}
+
+## Played by the orchestra
+
+Hits, signals and most of the music are played by a small orchestra in \`scripts/sound/orchestra\`: notes recorded by
+[Versilian Studios](https://versilian-studios.com) and uploaded by [Samulis](https://freesound.org/people/Samulis/), CC0 1.0, soft synths, and in the
+hits these recordings, CC0 1.0 as well:
+
+| Recording | By |
+|---|---|
+${CLIPS.map((c) => `| [${c.title}](https://freesound.org/s/${c.id}/) | ${c.by} |`).join('\n')}
+
+| Used for | What it plays |
+|---|---|
+${Object.entries(MADE as Made).filter(([k, m]) => m.by === 'orchestra' && usedFor(k)).map(([k, m]) => `| ${usedFor(k)} | ${m.text} |`).join('\n')}
 
 ## Music
 
-Generated from a description (\`scripts/sound/music.json\`) by [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5), a music model
+Played by the orchestra above, or generated from a description (\`scripts/sound/music.json\`) by [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5), a music model
 under the MIT licence, run with [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp), then cut to loops in one tempo.
 
-| Piece | Description |
-|---|---|
-${Object.entries(SCORE).map(([k, m]) => `| ${k} | ${m.text} |`).join('\n')}
+| Piece | Description | By |
+|---|---|---|
+${Object.entries(SCORE).map(([k, m]) => `| ${k} | ${m.text} | ${m.by ?? 'ACE-Step'} |`).join('\n')}
 
 ## Voices
 

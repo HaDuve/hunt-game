@@ -76,22 +76,32 @@ describe('recordings', () => {
     // A step, a voice, a car door and a horn; now and then the hunter's keys as well.
     expect(pans.length).toBeGreaterThanOrEqual(4); expect(pans.every((n) => n.pan.value === -0.8)).toBe(true);
   });
-  it('a car that drives past ends on the other side', () => {
-    sfx.pass({ kind: 'car', place: NEAR, to: 0.8 });
-    expect(nodes.find((n) => n.kind === 'StereoPanner')!.pan.value).toBe(0.8);
+  it('a car that drives past goes where you see it go', () => {
+    sfx.pass({ id: 7, kind: 'car', place: NEAR });
+    const pan = nodes.find((n) => n.kind === 'StereoPanner')!.pan;
+    expect(pan.value).toBe(-0.8);
+    for (const side of [-0.4, 0, 0.6]) { sfx.steer({ id: 7, pan: side }); expect(pan.value).toBe(side); }
+    sfx.steer({ id: 8, pan: -1 }); expect(pan.value).toBe(0.6);
   });
   it('every cue the game asks for has one, and menus and stings are in stereo', () => {
-    for (const cue of [() => sfx.boom(), () => sfx.tick(), sfx.glitch, sfx.alarm, () => sfx.heartbeat(), () => sfx.torchClick(), sfx.warnSting, sfx.smokeBomb, () => sfx.whoosh(1), () => sfx.whoosh(2), sfx.sting, sfx.fanfare, () => sfx.levelUp(), () => sfx.epicDrop(true), () => sfx.chime(), () => sfx.pickup(3), sfx.relief, sfx.squelch, sfx.radar, sfx.clock, sfx.slam, sfx.triumph, sfx.flatline]) {
+    for (const cue of [() => sfx.boom(), () => sfx.tick(), sfx.glitch, sfx.alarm, () => sfx.heartbeat(), () => sfx.torchClick(), sfx.warnSting, sfx.smokeBomb, () => sfx.whoosh(1), () => sfx.whoosh(2), sfx.sting, sfx.fanfare, () => sfx.levelUp(), () => sfx.epicDrop(true), () => sfx.chime(), () => sfx.pickup(3), sfx.relief, sfx.squelch, sfx.radar, sfx.clock, sfx.slam, () => sfx.star(2), sfx.triumph, sfx.flatline, ...['door', 'doorWood', 'doorGlass', 'doorHeavy', 'doorMetal', 'gardenGate', 'joker', 'inject', 'climb', 'drone'].map((k) => () => sfx.sfx(k))]) {
       nodes = []; cue(); expect(playing().length).toBeGreaterThan(0); expect(playing().every((n) => n.buffer!.x.length > 0)).toBe(true);
     }
-    nodes = []; sfx.sting(); expect((playing()[0].buffer as unknown as { numberOfChannels: number }).numberOfChannels).toBe(2);
+    nodes = []; sfx.radar(); expect((playing()[0].buffer as unknown as { numberOfChannels: number }).numberOfChannels).toBe(2);
+  });
+  it('spotted again and again: loud once, then quiet, and never on top of itself', () => {
+    const at = vi.spyOn(Date, 'now'), t = 9e12, loud = () => { nodes = []; sfx.sting(); const n = playing(); return n.length ? Math.max(...nodes.filter((q) => q.kind === 'Gain').map((q) => q.gain.value)) : 0; };
+    at.mockReturnValue(t); const first = loud();
+    at.mockReturnValue(t + 1000); expect(loud()).toBe(0);
+    at.mockReturnValue(t + 5000); const second = loud(); expect(second).toBeGreaterThan(0); expect(second).toBeLessThan(first * 0.7);
+    at.mockRestore();
   });
 });
 
 describe('the volume sliders', () => {
   const louds: [string, () => void][] = [
     ['a boot', () => sfx.footfall({ boots: true, run: true, ground: 'street', place: NEAR })], ['a voice', () => sfx.speak({ text: 'Over there!', who: { voice: 'onyx', rate: 1 }, mood: 'alert', place: NEAR })],
-    ['an effect with an echo', () => sfx.sfx('door')], ['the lid', () => sfx.lid('up')], ['your breath', () => sfx.breath('in')],
+    ['an effect with an echo', () => sfx.sfx('hop')], ['the lid', () => sfx.lid('up')], ['your breath', () => sfx.breath('in')],
   ];
   it.each(louds)('%s is silent at 0, its echo too, and a half is quieter than full', (_, play) => {
     play();

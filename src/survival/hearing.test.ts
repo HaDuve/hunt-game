@@ -1,5 +1,6 @@
 // What you hear around you (decision 326): sides, distances, walls, whose foot comes down, and that listening changes nothing.
 import { describe, expect, it } from 'vitest';
+import { toScreen, type View } from './render';
 import { Feet, HEAR, type Pass, STEPS_AT_ONCE, Wheels, carries, doing, earOf, farOff, hear, mutter, walkersNear } from './hearing';
 import { grid, huntersHere, newSim, tick, type SimState } from './sim';
 import { CITY } from './city';
@@ -114,20 +115,33 @@ it('far away: only what the game shows, and the metro only where there is a stat
 });
 
 describe('traffic', () => {
-  /** A car on a straight line through the street, `aside` tiles beside you, at `v` tiles a second. */
-  const drive = (aside: number, v = 9, from = -30, to = 30) => {
-    const { s, at } = scene(), wheels = new Wheels(), out: (Pass & { x: number })[] = [], car = { id: 7, kind: 'car', pos: at(from, aside) } as Vehicle;
+  /** A car on a straight line through the street, `aside` tiles beside you, at `v` tiles a second; `turnAt`: there it turns off. */
+  const drive = (aside: number, v = 9, from = -30, to = 30, turnAt = Infinity) => {
+    const { s, at } = scene(), wheels = new Wheels(), out: (Pass & { x: number })[] = [], heard: { pan: number; onScreen: number }[] = [], car = { id: 7, kind: 'car', pos: at(from, aside) } as Vehicle, step = (Math.sign(to - from) * v) / 60;
+    const view = { w: 400, tw: 32, cy: 300, cam: s.runner.pos } as unknown as View, screenX = (p: { x: number; y: number }) => toScreen(view, p.x, p.y).x;
     s.traffic = { d: s.d, cars: [car], seq: 7, next: 1e9 };
-    for (let x = from, now = 0; Math.abs(x - from) < Math.abs(to - from); x += (Math.sign(to - from) * v) / 60, now += 1000 / 60) { car.pos = at(x, aside); for (const p of wheels.next(s, now, 1000 / 60)) out.push({ ...p, x }); }
-    return out;
+    for (let x = from, off = 0, now = 0; Math.abs(x + off - from) < Math.abs(to - from); now += 1000 / 60) {
+      if (x < turnAt) x += step; else off += step;
+      car.pos = at(x, aside + off); for (const p of wheels.next(s, now, 1000 / 60)) out.push({ ...p, x });
+      for (const q of wheels.sides(s, now)) heard.push({ pan: q.pan, onScreen: screenX(car.pos) - screenX(s.runner.pos) });
+    }
+    return Object.assign(out, { heard });
   };
-  it('a car that drives past is heard once, a second before it is beside you, and moves to the other side', () => {
+  it('a car that drives past is heard once, a second before it is beside you, and goes over to the other side', () => {
     const got = drive(3);
     expect(got).toHaveLength(1);
     expect(got[0].x).toBeGreaterThan(-10); expect(got[0].x).toBeLessThan(-7);
-    expect(got[0].place.pan).toBeLessThan(-0.3); expect(got[0].to).toBeGreaterThan(0.3);
-    const back = drive(3, 9, 30, -30)[0]; expect(back.place.pan).toBeGreaterThan(0.3); expect(back.to).toBeLessThan(-0.3);
+    expect(got[0].place.pan).toBeLessThan(-0.3); expect(got.heard.at(-1)!.pan).toBeGreaterThan(0.3);
+    const back = drive(3, 9, 30, -30); expect(back[0].place.pan).toBeGreaterThan(0.3); expect(back.heard.at(-1)!.pan).toBeLessThan(-0.3);
   });
-  it('one that stays far away, stands still or drives off is not', () => { expect(drive(25)).toEqual([]); expect(drive(3, 0.01, -5, -4.9)).toEqual([]); expect(drive(3, 9, 6, 30)).toEqual([]); });
+  it('all the while it is on the side where you see it, also when it turns off', () => {
+    for (const { heard } of [drive(3), drive(3, 9, 30, -30), drive(-2, 14), drive(3, 9, -30, 30, 2)]) {
+      expect(heard.length).toBeGreaterThan(60);
+      for (const q of heard) if (Math.abs(q.onScreen) > 4) expect(Math.sign(q.pan)).toBe(Math.sign(q.onScreen));
+      // Further out on the screen is further out in your ears.
+      const by = [...heard].sort((a, b) => a.onScreen - b.onScreen); expect(by.at(-1)!.pan).toBeGreaterThan(by[0].pan + 0.3);
+    }
+  });
+  it('one that stays far away, stands still or drives off is not', () => { for (const got of [drive(25), drive(3, 0.01, -5, -4.9), drive(3, 9, 6, 30)]) { expect(got).toHaveLength(0); expect(got.heard).toEqual([]); } });
   it('the nearer it passes, the louder', () => { expect(drive(2)[0].place.gain).toBeGreaterThan(drive(10)[0].place.gain); });
 });

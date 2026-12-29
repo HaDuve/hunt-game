@@ -58,23 +58,24 @@ each clip's licence.
 | torch | [Flashlight clicking.wav](https://freesound.org/s/366897/) | Marissrar |
 | phone | [Cell phone buttons.wav](https://freesound.org/s/344424/) | BMatrix |
 | washer | [ClothesDryer2.wav](https://freesound.org/s/257542/) | MaudeCat |
-| jack | [Spacey Drill - Quick](https://freesound.org/s/220159/) | GameAudio |
 | slide | [Tanger_elevator_opendoor.wav](https://freesound.org/s/233501/) | ggc9 |
 | uiDeny | [acess denied buzz](https://freesound.org/s/419023/) | Jacco18 |
 | smoke, decoy | [Energy explosion 1](https://freesound.org/s/413220/) | ihitokage |
-| scan | [FX243.wav](https://freesound.org/s/318945/) | jalastram |
-| siren | [horn 02](https://freesound.org/s/324275/) | reznik_Krkovicka |
-| police | [MISC_Police_Siren_Start_Away_001.wav](https://freesound.org/s/159750/) | conleec |
-| drone | [Contact Microphone on an Electric Razor 1](https://freesound.org/s/418458/) | JavierZumer |
 | bolt | [Unlocking Door.mp3](https://freesound.org/s/235661/) | Coonick |
 | unlock | [Keycard lock + code.aif](https://freesound.org/s/262277/) | Ubehag |
 | drawer | [Searching Folders in Metal Drawer.wav](https://freesound.org/s/388497/) | VeronicaStratton |
-| hiss | [PipeBurst.wav](https://freesound.org/s/411691/) | deoking |
 | shutter | [close1.wav](https://freesound.org/s/182324/) | simplen00b |
 | vending | [vendingmachine](https://freesound.org/s/250195/) | Emma7073 |
 | arcade | [Arcade Change](https://freesound.org/s/242138/) | HarryPeeks |
-| rung | [Jump_Metal_1.wav](https://freesound.org/s/421141/) | GiocoSound |
 | land | [Jump end.wav](https://freesound.org/s/422419/) | BehanSean |
+| woodDoor, woodShut | [Wooden Door, Open, Soft Close, Hard Close](https://freesound.org/s/352439/) | Kinoton |
+| glassDoor | [Closing door office.wav](https://freesound.org/s/153231/) | noemicp |
+| heavyDoor | [Office door](https://freesound.org/s/360497/) | chrillz3r |
+| metalDoor, metalShut | [Metal door in MU 1.WAV](https://freesound.org/s/83507/) | bsumusictech |
+| gateOpen | [cemeterygate3.aif](https://freesound.org/s/399453/) | celadon_noise |
+| gateShut | [GateShutThumps.wav](https://freesound.org/s/401041/) | eardeer |
+| rung | [0129_Walking on Metal 1.wav](https://freesound.org/s/39473/) | hello_flowers |
+| typing | [Keyboard Fast Typing.wav](https://freesound.org/s/388485/) | VeronicaStratton |
 
 ## Generated effects
 
@@ -83,42 +84,68 @@ a sound model under the Apache 2.0 licence, run with [openmoss](https://github.c
 
 | Used for | Description | By |
 |---|---|---|
-| boom | Two deep cinematic sub bass impacts with long dark reverberant tails, separated by silence, trailer sound design | MOSS-SoundEffect |
 | relief | Short calm cyberpunk stinger. One soft warm synth chord opens gently like a breath and fades to silence. No drums. Safe again, AAA game sound design | ACE-Step |
 | uiClick | Six short crisp futuristic interface clicks, each one different, separated by silence. Holographic cyberpunk menu, clean, precise, high-tech sound design | MOSS-SoundEffect |
 | shard | Six separate single notes on a glassy digital bell synth, each ringing out for a second with a short clean echo, silence between them. No drums, no bass. Collecting data shards, cyberpunk game interface | ACE-Step |
-| uiClick, glitch | Five short digital glitch bursts, corrupted data, electric crackle and bit-crushed stutter, separated by silence. Cyberpunk hacking | MOSS-SoundEffect |
-| heart | Slow deep heartbeat, close, muffled, tense, four beats | MOSS-SoundEffect |
+| uiClick | Five short digital glitch bursts, corrupted data, electric crackle and bit-crushed stutter, separated by silence. Cyberpunk hacking | MOSS-SoundEffect |
 | uiOpen, uiClose | Four futuristic holographic panels opening and closing, soft electronic swish with a subtle digital chirp, separated by silence. Cyberpunk game interface, clean, premium | MOSS-SoundEffect |
-| power | Cybernetic implant powering up, rising electric energy surge that bursts into a deep warm synth hit with sparkling tail, futuristic upgrade | MOSS-SoundEffect |
-| rise | Short cyberpunk game stinger. A fast rising synth arpeggio bursts into one huge warm analog chord with sparkling tail that fades to silence. No drums. Upgrade, power, AAA game sound design | ACE-Step |
-| sweep | A radar scanner pulse sweeps across the city, deep sonar ping with digital echo, cyberpunk hologram, two pulses separated by silence | MOSS-SoundEffect |
-| braam | A massive cinematic braam hit, distorted synth brass with deep sub bass and a metallic impact, sudden danger, trailer sound design, long dark tail | MOSS-SoundEffect |
 | triumph | Short triumphant cyberpunk stinger. Two bold synth brass hits with big cinematic drums, the last chord rings out wide and bright and fades to silence. Victory, AAA game sound design | ACE-Step |
-| warn | Short tense electronic warning sting, two rising distorted synth stabs, cyberpunk thriller | MOSS-SoundEffect |
+
+## Played by the orchestra
+
+Hits, signals and most of the music are played by a small orchestra in `scripts/sound/orchestra`: notes recorded by
+[Versilian Studios](https://versilian-studios.com) and uploaded by [Samulis](https://freesound.org/people/Samulis/), CC0 1.0, soft synths, and in the
+hits these recordings, CC0 1.0 as well:
+
+| Recording | By |
+|---|---|
+| [MISC_Police_Siren_Start_Away_001.wav](https://freesound.org/s/159750/) | conleec |
+| [ratchet.wav](https://freesound.org/s/193058/) | Nomadyag |
+| [Airgun Mix 1_4.wav](https://freesound.org/s/212139/) | Lachim |
+| [Warning Siren / War Siren  - Trondheim Norway.mp3](https://freesound.org/s/262278/) | Ubehag |
+| [staple gun shooting.wav](https://freesound.org/s/328768/) | aerror |
+| [Mechanical Keyboard Typing.mp3](https://freesound.org/s/330900/) | ChickenMan669 |
+| [Keyboard Fast Typing.wav](https://freesound.org/s/388485/) | VeronicaStratton |
+| [RC helicopter in the middle of a city](https://freesound.org/s/416418/) | edfuentesg |
+
+| Used for | What it plays |
+|---|---|
+| boom | A deep clean drum with a long dark hall |
+| epic | A rare implant: the same run, longer, on a wider chord |
+| flick | A hologram flickers: three soft blips, in three versions |
+| hack | Hacking: fast typing, the return key, and two notes that say yes |
+| heart | A heartbeat of two clean low drums |
+| implant | An implant fires: an injector clicks and breathes out, a heartbeat, a warm chord |
+| levelup | Level up: harp and keys run up D major to a warm chord with low brass and two small bells |
+| ping | Your position is asked for: a tracker's beeps come faster and lock on with a low drum |
+| drone | A camera drone goes by: a remote-controlled helicopter, and four small propellers that are never quite together |
+| siren | Lockdown: two sirens on the roofs wind up and down, a police siren under them |
+| spotted | Spotted: one deep blow of timpani, tuba and trombones on D, cellos shiver away |
+| star | One, two or three stars: as many blows of timpani, tuba and cellos, each a step higher, and a ratchet of handcuffs |
+| warn | Somebody is about to call you in: cellos draw breath, two low notes of horn and cello |
 
 ## Music
 
-Generated from a description (`scripts/sound/music.json`) by [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5), a music model
+Played by the orchestra above, or generated from a description (`scripts/sound/music.json`) by [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5), a music model
 under the MIT licence, run with [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp), then cut to loops in one tempo.
 
-| Piece | Description |
-|---|---|
-| menu | Epic cyberpunk main theme. Big electronic drums, deep analog bass, soaring wide synth lead melody, shimmering arpeggios, vast pads. Mysterious, stylish, heroic. Polished cinematic video game score, clear and spacious mix |
-| day | Cyberpunk downtempo electronica. Punchy modern electronic drums, thick warm analog bass line, shimmering plucked synth arpeggios, wide evolving pads. Cool, confident, curious. Polished cinematic video game score, clear and spacious mix |
-| dayOpen | Cyberpunk downtempo electronica without drums. Warm analog bass notes, shimmering plucked synth arpeggios, wide evolving pads, soft electric piano. Calm, cool, curious. Polished cinematic video game score, clear and spacious mix |
-| dusk | Cyberpunk downtempo electronica at sunset. Laid-back electronic drums, rubbery analog bass line, golden warm synth pads, dreamy plucked melody. Nostalgic, smooth, confident. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix |
-| nightOpen | Cyberpunk ambient electronica without drums. Deep warm analog bass drone, glowing vintage synth pads, slow lonely lead synth melody. Neon rain at midnight, melancholic, vast. Even and flowing from the first bar to the last. Polished cinematic video game score, clear and spacious mix |
-| night | Cyberpunk night drive downtempo. Slow deep electronic drums, warm analog sub bass, glowing vintage synth pads, lonely electric piano melody with long reverb. Neon rain, melancholic, beautiful. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix |
-| tension | Cyberpunk stealth electronica. Muted pulsing analog bass ostinato, crisp ticking electronic percussion, dark evolving pads, sparse uneasy synth plucks. Careful, suspicious, watched. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix |
-| tensionHigh | Cyberpunk suspense electronica. Heavy half-time electronic drums, throbbing distorted analog bass, nervous fast synth arpeggio, dark rising pads. Danger is close. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix |
-| chase | Aggressive cyberpunk drum and bass. Punchy fast breakbeat drums, thick growling analog bass line, urgent plucked synth arpeggios, dark wide pads. High speed pursuit, adrenaline. Polished cinematic action video game score, clear and powerful mix |
-| chaseTwo | Aggressive cyberpunk drum and bass. Punchy fast breakbeat drums, thick growling analog bass line, urgent plucked synth arpeggios, dark wide pads. High speed pursuit, adrenaline. Full energy from the first bar to the last, no intro, no ending. Polished cinematic action video game score, clear and powerful mix |
-| chaseHigh | Relentless cyberpunk industrial drum and bass. Pounding distorted drums, massive reese bass, screaming synth lead stabs, alarm-like arpeggio. Final escape, maximum intensity. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic action video game score, clear and powerful mix |
-| hidden | Cyberpunk ambient electronica without drums. Glowing vintage synth pads in slow warm chords, soft sparse electric piano notes with long reverb, quiet deep analog bass. Hiding in the dark, intimate, tender, beautiful. Even from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix |
-| hiddenTwo | Cyberpunk ambient electronica without drums. Glowing vintage synth pads in slow warm chords, soft sparse electric piano notes with long reverb, quiet deep analog bass. Hiding in the dark, intimate, tender, beautiful. Even from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix |
-| sleep | Dreamy cyberpunk ambient lullaby. Soft warm synth pads, gentle slow electric piano notes, airy choir-like textures, no drums. Peaceful, safe, tender. Even and flowing from the first bar to the last. Polished cinematic video game score, clear and spacious mix |
-| win | Triumphant cyberpunk synthwave. Uplifting big electronic drums, bright soaring synth lead, warm analog bass, sparkling arpeggios, wide euphoric pads. Freedom, victory, sunrise. Polished cinematic video game score, clear and spacious mix |
+| Piece | Description | By |
+|---|---|---|
+| menu | Epic cyberpunk main theme. Big electronic drums, deep analog bass, soaring wide synth lead melody, shimmering arpeggios, vast pads. Mysterious, stylish, heroic. Polished cinematic video game score, clear and spacious mix | ACE-Step |
+| day | Morning in the city without a drum kit: warm pads, soft electric piano, harp and marimba over a round bass, a slow analog arpeggio. | orchestra |
+| dayTwo | The same street and the same chords, a round later: the cellos take the melody. | orchestra |
+| dusk | The day with the light going: the same chords, darker pads, low cellos, half the notes. | orchestra |
+| night | Cyberpunk night drive downtempo. Slow deep electronic drums, warm analog sub bass, glowing vintage synth pads, lonely electric piano melody with long reverb. Neon rain, melancholic, beautiful. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix | ACE-Step |
+| nightTwo | The night piece again with its drums a long way off. | orchestra |
+| tension | Cyberpunk stealth electronica. Muted pulsing analog bass ostinato, crisp ticking electronic percussion, dark evolving pads, sparse uneasy synth plucks. Careful, suspicious, watched. Steady groove from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix | ACE-Step |
+| tensionHigh | The tension piece with cellos that shiver, plucked strings as a clock, a slow heart and low horns. | orchestra |
+| chase | No star: a ticking analog bass, plucked and bowed cellos, a heartbeat for a drum. | orchestra |
+| chase1 | One star: the cellos dig in, an analog arpeggio, a deep drum on every beat. | orchestra |
+| chase2 | Two stars: violas, tuba and trombones, timpani. | orchestra |
+| chase3 | Three stars: everybody plays, violins on top, the horns call, the drums run. | orchestra |
+| hidden | Cyberpunk ambient electronica without drums. Glowing vintage synth pads in slow warm chords, soft sparse electric piano notes with long reverb, quiet deep analog bass. Hiding in the dark, intimate, tender, beautiful. Even from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix | ACE-Step |
+| sleep | Dreamy cyberpunk ambient lullaby. Soft warm synth pads, gentle slow electric piano notes, airy choir-like textures, no drums. Peaceful, safe, tender. Even and flowing from the first bar to the last. Polished cinematic video game score, clear and spacious mix | ACE-Step |
+| win | Triumphant synthwave, sunrise over the city, its snare taken out. | orchestra |
 
 ## Voices
 

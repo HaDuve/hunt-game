@@ -10,7 +10,7 @@ import { callsign } from '../../../src/survival/radioLook';
 import { toastCue } from './cues';
 import { sayParts, splitLead } from '../../../src/survival/icons';
 import { CITY } from '../../../src/survival/city';
-import { Pos, dist } from '../../../src/survival/world';
+import { type Cell, Pos, SCALE, dist, roomAt } from '../../../src/survival/world';
 import { loopPace, Need, SimState, Travel, doorLead, doorWhen, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
 import { Lane, SPOT_QUIET_MS } from './lane';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
@@ -62,8 +62,11 @@ const TOAST_FX: Record<string, string> = {
 /** How far gone you are, 0..1: from a quarter left of your lowest need down to nothing. The music goes dull with you. */
 export const wearyOf = (s: SimState) => Math.min(1, Math.max(0, (25 - Math.min(...Object.values(s.runner.needs))) / 25));
 
+/** How the door of each kind of room sounds (world.ts INDOOR); a door without a room is a garden gate. */
+const DOOR_FX: Partial<Record<Cell | '', string>> = { i: 'door', c: 'doorWood', l: 'doorGlass', y: 'doorHeavy', z: 'doorMetal' };
+export const doorFx = (rows: string[], p: Pos) => DOOR_FX[roomAt(rows, Math.floor(p.x / SCALE), Math.floor(p.y / SCALE))] ?? 'gardenGate';
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
-export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'hush' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk'>;
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'steer' | 'hush' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk'>;
 export type MusicState = Audio.MusicState;
 
 /** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
@@ -230,7 +233,7 @@ export class Presenter {
     if (this.lastPos) this.stepAcc += dist(this.lastPos, r.pos);
     this.lastPos = { ...r.pos };
     const cell = grid(s).cellAt(r.pos) as string;
-    if (cell === 'd' && this.lastCell !== 'd') this.snd.sfx('door', 0.15);
+    if (cell === 'd' && this.lastCell !== 'd') this.snd.sfx(doorFx(grid(s).rows, r.pos));
     this.lastCell = cell;
     // One sound a step, as long as the drawn stride (gait.ts).
     const step = (anims.get('runner')?.stride ?? 5) / 2;
@@ -278,6 +281,7 @@ export class Presenter {
       if (f.boots && r.hiding && r.peek == null && dist(f.pos, r.pos) < HEAR.feel) this.snd.buzz(8);
     }
     if (dt < 250) for (const w of this.wheels.next(s, now, dt)) this.snd.pass(w);
+    for (const w of this.wheels.sides(s, now)) this.snd.steer(w);
     this.lidMoves(!r.hiding ? 'out' : r.peek != null ? 'peek' : 'shut', now);
     const d = nearestHunter(s)?.d ?? 99;
     if (!still) this.distance(now, d);
@@ -486,7 +490,7 @@ export class Presenter {
       this.hitStopUntil = now + HIT_STOP_MS; this.snd.boom(0.6);
     }
     // No card over the street you are running down: the new star pops in on the console (Hud.tsx), and you hear it land.
-    if (p.wanted > o.wanted) { this.snd.slam(); this.snd.buzz([60, 40, 60]); }
+    if (p.wanted > o.wanted) { this.snd.star(p.wanted); this.snd.buzz([60, 40, 60]); }
     // A ping that hit your decoy is good news: no red (hacking audit, 5).
     if (p.ping !== o.ping && p.ping && s.ping.last?.decoy) { this.pulseFx('good'); this.snd.radar(); this.snd.chime([784, 1175]); this.snd.buzz([15, 30, 15]); }
     else if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
@@ -503,7 +507,7 @@ export class Presenter {
         this.snd.boom(0.4); this.snd.buzz([40, 30, 40]);
       }
       if (e.kind === 'door') { this.beatCard('door', t('Your way out'), t('BACKDOOR FOUND'), t('It {0}', doorWhen(s)), undefined, undefined, true); this.pulseFx('good'); this.snd.chime([392, 523, 659, 784]); this.snd.boom(0.5); this.snd.buzz(50); }
-      if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('hack'); }
+      if (e.kind === 'joker') { this.snd.sfx('joker'); this.pulseFx('hack'); }
     }
     this.rewards(now);
     if (s.ping.warned && !s.travel && this.host.speed > 0 && !this.host.paused() && now - p.tick > 2000) { this.snd.clock(); p.tick = now; }

@@ -5,26 +5,33 @@ import type { Bed } from './soundSheet';
 export type MusicState = 'off' | 'menu' | 'day' | 'dusk' | 'night' | 'tension' | 'chase' | 'hidden' | 'sleep' | 'victory';
 /** A chase counts double time (170) on the same beat. */
 export const BPM = 85, BEAT = 60 / BPM, BAR = 4 * BEAT, BARS = 8, LOOP = BARS * BAR;
-/** What plays in each state, one after the other, a round (eight bars) each: the day opens without drums, then finds its beat. */
+/** What plays in each state, one after the other, a round (eight bars) each. A second piece is the first one played differently, never
+ *  another tune: that confused (owner, Dec 2026). */
 const PIECES: Record<Exclude<MusicState, 'off'>, Bed[]> = {
-  menu: ['menu'], day: ['dayOpen', 'day', 'day'], dusk: ['dusk'], night: ['nightOpen', 'night', 'night'], tension: ['tension'], chase: ['chase', 'chaseTwo'],
-  hidden: ['hidden', 'hiddenTwo'], sleep: ['sleep'], victory: ['win'],
+  menu: ['menu'], day: ['day', 'dayTwo'], dusk: ['dusk'], night: ['night', 'nightTwo'], tension: ['tension'], chase: ['chase'], hidden: ['hidden'], sleep: ['sleep'], victory: ['win'],
 };
-/** The same moment with this many stars or more: the harder piece. */
-const HARDER: Partial<Record<MusicState, { from: number; bed: Bed }>> = { tension: { from: 3, bed: 'tensionHigh' }, chase: { from: 3, bed: 'chaseHigh' } };
+/** The same moment by your stars: one piece, and every star brings more players into it. */
+const BY_STARS: Partial<Record<MusicState, Bed[]>> = { tension: ['tension', 'tension', 'tension', 'tensionHigh'], chase: ['chase', 'chase1', 'chase2', 'chase3'] };
 /** The piece for a state. `wanted`: your stars; `round`: how often eight bars have gone by. */
 export function bedFor(state: MusicState, wanted = 0, round = 0): Bed | null {
   if (state === 'off') return null;
-  const hard = HARDER[state], all = PIECES[state];
-  return hard && wanted >= hard.from ? hard.bed : all[round % all.length];
+  const stars = BY_STARS[state], all = PIECES[state];
+  return stars ? stars[Math.max(0, Math.min(stars.length - 1, Math.floor(wanted)))] : all[round % all.length];
 }
 /** How loud each state plays: you hide and sleep softly, and a chase is allowed to push. */
-const LEVEL: Record<MusicState, number> = { off: 0, menu: 0.9, day: 0.62, dusk: 0.66, night: 0.66, tension: 0.72, chase: 0.85, hidden: 0.85, sleep: 0.6, victory: 0.9 };
-/** Pieces kept ready at most (each is 8 MB of memory): the one that plays, the two a hunter would bring, and the last one. */
-const KEPT = 4;
+const LEVEL: Record<MusicState, number> = { off: 0, menu: 0.9, day: 0.74, dusk: 0.74, night: 0.62, tension: 0.76, chase: 1.05, hidden: 0.8, sleep: 0.6, victory: 0.9 };
+/** Pieces kept ready at most (each is 8 MB of memory): the one that plays, the two a hunter would bring, the chase with a star more, and the last one. */
+const KEPT = 5;
 /** A change is made this long before its beat (seconds); `tick` has to come round at least that often. */
 const AHEAD = 0.15;
 type Playing = { bed: Bed; state: MusicState; src: AudioBufferSourceNode; gain: GainNode };
+/** How one piece turns into the next (seconds): the beat or bar it may begin on, how long it rises, how long the old one takes to go.
+ *  Both stand at the same place in the eight bars and share a key, so they float through each other; only a hunter is quick. */
+function turn(was: Playing, state: MusicState): { grid: number; rise: number; fall: number } {
+  if (state === 'chase') return was.state === 'chase' ? { grid: BEAT, rise: 2 * BEAT, fall: 2 * BEAT } : { grid: BEAT, rise: BEAT, fall: BAR };
+  if (state === 'tension') return was.state === 'chase' ? { grid: BAR, rise: BAR, fall: 1.5 * BAR } : { grid: BEAT, rise: BAR, fall: BAR };
+  return { grid: BAR, rise: 1.5 * BAR, fall: was.state === state ? 1.5 * BAR : 2 * BAR };
+}
 
 export class Score {
   private have = new Map<Bed, AudioBuffer>();
@@ -36,25 +43,24 @@ export class Score {
   get playing(): Bed | null { return this.on?.bed ?? null; }
   /** Call often. Brings in the piece that fits now, on the next beat when it is urgent and on the next bar when it is not. */
   tick(state: MusicState, wanted: number) {
-    const now = this.c.currentTime, round = this.on ? Math.floor((now + AHEAD - this.t0) / LOOP) : 0, bed = bedFor(state, wanted, round);
+    const now = this.c.currentTime, was = this.on, round = was ? Math.floor((now + AHEAD - this.t0) / LOOP) : 0, bed = bedFor(state, wanted, round);
     if (!bed) { this.stop(); return; }
-    // In the street the next thing may be a hunter: those two pieces are fetched before they are needed.
-    if (state !== 'menu' && state !== 'victory' && this.on) for (const next of ['chase', 'tension'] as const) this.fetch(bedFor(next, wanted, round)!);
-    if (this.on?.bed === bed) { this.on.state = state; return; }
+    // In the street the next thing may be a hunter, and in a chase one more star: those pieces are fetched before they are needed.
+    if (state !== 'menu' && state !== 'victory' && was) for (const next of [bedFor('tension', wanted), bedFor('chase', wanted), ...(state === 'chase' ? [bedFor('chase', wanted + 1)] : [])]) this.fetch(next!);
+    if (was?.bed === bed) { was.state = state; return; }
     const piece = this.fetch(bed);
     if (!piece) return; // the last one plays on until it is here
-    const urgent = state === 'chase' || state === 'tension', fresh = !this.on || state === 'victory' || state === 'menu', grid = urgent ? BEAT : BAR;
-    const at = this.on ? this.t0 + Math.ceil((now + 0.02 - this.t0) / grid) * grid : now + 0.05;
+    // The title and the way out begin at their own beginning; everything else carries on where the last piece had got to.
+    const fresh = !was || state === 'victory' || state === 'menu', { grid, rise, fall } = was ? turn(was, state) : { grid: BAR, rise: 0.6, fall: 0 };
+    const at = was ? this.t0 + Math.ceil((now + 0.02 - this.t0) / grid) * grid : now + 0.05;
     if (at - now > AHEAD) return;
     if (fresh) this.t0 = at;
-    const was = this.on?.state, fade = fresh && !this.on ? 0.6 : state === 'chase' ? 0.15 : was === 'chase' ? 2.5 : was === state ? 1 : 1.6;
-    this.leave(at, fade);
+    this.leave(at, fall);
     const src = this.c.createBufferSource(), gain = this.c.createGain(), send = this.c.createGain();
     src.buffer = piece; src.loop = true; send.gain.value = 0.08;
-    gain.gain.setValueAtTime(0.0001, at); gain.gain.setTargetAtTime(LEVEL[state], at, fade / 3);
+    gain.gain.setValueAtTime(0.0001, at); gain.gain.setTargetAtTime(LEVEL[state], at, rise / 3);
     src.connect(gain).connect(this.out); gain.connect(send).connect(this.echo);
-    // A chase starts from its own first bar; everything else carries on at the bar the last piece had reached.
-    src.start(at, (at - this.t0) % (urgent ? BAR : LOOP));
+    src.start(at, (at - this.t0) % LOOP);
     this.on = { bed, state, src, gain };
   }
   /** Fades out what plays. */
