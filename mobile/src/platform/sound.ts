@@ -1,11 +1,12 @@
-// iOS/Android sound: the game's own synth (src/survival/audio.ts) runs unchanged on react-native-audio-api,
+// iOS/Android sound: the sound engine (src/survival/audio.ts) runs unchanged on react-native-audio-api,
 // which implements the Web Audio API natively. Haptics replace navigator.vibrate.
 import { Platform, Vibration } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { AudioContext, AudioManager } from 'react-native-audio-api';
-import { setAudioPlatform } from '../../../src/survival/audio';
+import { setAudioPlatform, softTop } from '../../../src/survival/audio';
 import { storage } from './storage';
 import { onAway } from './away';
+import { RECORDINGS } from './recordings';
 
 /** iOS has no vibration durations: each "on" step of a pattern becomes an impact, stronger for longer pulses. */
 function haptic(ms: number | number[]) {
@@ -21,17 +22,6 @@ function haptic(ms: number | number[]) {
   });
 }
 
-/** A soft limiter in place of the browser's DynamicsCompressor (not in react-native-audio-api): tanh saturation. */
-function limiter(c: globalThis.AudioContext): AudioNode {
-  const ws = c.createWaveShaper();
-  const n = 2048, curve = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(x * 1.4) / Math.tanh(1.4); }
-  ws.curve = curve;
-  ws.oversample = '2x';
-  ws.connect(c.destination);
-  return ws;
-}
-
 export function setupSound() {
   try {
     // Plays with the mute switch respected like a game, and mixes with the user's own music.
@@ -43,6 +33,9 @@ export function setupSound() {
     save: (k, v) => storage.set(k, v),
     vibrate: haptic,
     onHidden: onAway,
-    makeMaster: limiter,
+    // No compressor in react-native-audio-api: louder by as much as the browser's would make it, and the big hits rounded off sooner.
+    makeMaster: (c) => softTop(c, 1.25, 0.5),
+    // The audio library reads bundled files by their asset id, on both systems.
+    recording: (c, name) => (c as unknown as AudioContext).decodeAudioData(RECORDINGS[name] as number) as unknown as Promise<AudioBuffer>,
   });
 }

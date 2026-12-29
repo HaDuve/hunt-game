@@ -1,5 +1,5 @@
 // How to play (decision 301), opened from the title: how a run is won and lost and what to do first, then every rule as one
-// sentence that opens for more. The words and numbers are in game/guide.ts, which reads them from the rules.
+// sentence that opens for more. The words are in game/guide.ts: short, and without numbers.
 import { useMemo, useState } from 'react';
 import { ScrollView, Text, View, type TextStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 import { CloseBtn, MicroGrid, SheetHead } from './kit';
 import { ControlsLegend } from './Controls';
 import { fadeIn, rise } from './anim';
-import { guide, type GuideRow, type Topic, type TopicId } from '../game/guide';
+import { guide, type GuideGroup, type GuideRow, type Topic, type TopicId } from '../game/guide';
 import { t } from '../../../src/survival/i18n';
 
 /** From this size (design points) the basics stand beside the rules instead of above them. */
@@ -62,12 +62,7 @@ function Sheet({ insets }: { insets: { top: number; bottom: number } }) {
   );
 }
 
-/** Running text whose numbers stand out: they are what you come back to look up. */
-const Rule = ({ children, style }: { children: string; style?: TextStyle }) => (
-  <Text style={[type.body('md'), style]}>
-    {children.split(/(\d+(?:[:.,]\d+)*(?:\u2060–\u2060\d+:\d+)?%?)/).map((x, i) => (i % 2 ? <Text key={i} style={font('md', '800', { fontVariant: ['tabular-nums'] })}>{x}</Text> : x))}
-  </Text>
-);
+const Rule = ({ children, style }: { children: string; style?: TextStyle }) => <Text style={[type.body('md'), style]}>{children}</Text>;
 /** A few things under a heading, each with its icon on a round plate. `wire`: they follow on each other, like the copies on the title. */
 function Steps({ title, rows, tone, wire }: { title: string; rows: GuideRow[]; tone: string; wire?: boolean }) {
   return (
@@ -97,6 +92,27 @@ const fact = (f: string) => (
     <Rule style={{ flex: 1 }}>{f}</Rule>
   </View>
 );
+/** The three colours a hunter's view has on the street, green to red, each with what earns it. */
+const TONE: Record<GuideGroup['tone'], string> = { fine: T.mint, odd: T.amber, giveaway: T.danger };
+const Group = ({ x }: { x: GuideGroup }) => (
+  <View style={{ flexDirection: 'row', gap: u(12), marginTop: u(4) }}>
+    <View style={{ width: u(4), borderRadius: u(2), backgroundColor: TONE[x.tone] }} />
+    <View style={{ flex: 1, minWidth: 0, gap: u(8) }}>
+      <View style={{ gap: u(1) }}>
+        <Text style={type.label('base')}>{x.name}</Text>
+        <Rule>{x.text}</Rule>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: u(16), rowGap: u(8) }}>
+        {x.items.map((d) => (
+          <View key={d.name} style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
+            <Icon e={d.icon} size="lg" color={T.ink} />
+            <Text style={type.label('md')}>{d.name}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  </View>
+);
 /** One rule: its gist always, the rest once pressed. */
 function TopicRow({ x, open, first, onPress }: { x: Topic; open: boolean; first: boolean; onPress: () => void }) {
   return (
@@ -124,6 +140,7 @@ function TopicRow({ x, open, first, onPress }: { x: Topic; open: boolean; first:
             </View>
           ))}
           {x.more?.map(fact)}
+          {x.groups?.map((d) => <Group key={d.tone} x={d} />)}
         </Animated.View>
       ) : null}
     </View>

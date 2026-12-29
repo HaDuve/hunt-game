@@ -74,7 +74,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
                 <View style={{ flexDirection: 'row', gap: u(14), height: u(48), alignItems: 'center', justifyContent: 'center' }}>
                   {c.icons.map((e, i) => <Icon key={i} e={e} size="xxl" color={on ? ON : T.ink2} />)}
                 </View>
-                <Text style={[type.body('sm'), { textAlign: 'center', paddingHorizontal: u(6) }]}>{c.text}</Text>
+                <Text style={[type.body('sm'), { textAlign: 'center', paddingHorizontal: u(6) }, on ? { color: T.ink } : null]}>{c.text}</Text>
                 <View style={{ width: u(22), height: u(22), borderRadius: u(11), borderWidth: 2, borderColor: on ? ON : T.lineHi, alignItems: 'center', justifyContent: 'center' }}>
                   {on ? <View style={{ width: u(10), height: u(10), borderRadius: u(5), backgroundColor: ON }} /> : null}
                 </View>

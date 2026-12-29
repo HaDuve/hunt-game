@@ -1,0 +1,22 @@
+{
+  "about": "What the city says and who says it: made-up words in the phonemes of the Kokoro speech model (IPA; A O I W Y are the sounds in say, so, sigh, how, boy). voices.py speaks them, build.ts puts them on one sheet. Lines go from short to long.",
+  "lines": {
+    "idle": ["hˈʌm, nˈɑ.", "ˈO, bɹˈɛnə vˈuli.", "mˈiɹə tˈOlən bˈɑ.", "nˈɑbə sˈuli, vˈɛmə dˈɑlO.", "zˈɑmə ɹˈɪldə, nˈO mɛ tˈɑvə ʃˈul."],
+    "search": ["hˈʌ? sˈuɹɑ?", "wˈɔbə nˈi tɹˈɑlə?", "zˈikO, vˈɑ dˈulɛn?", "nˈO, nˈO. ʃˈiɹə vˈɑnt?", "mˈɑ ɡɹˈuvə lˈɛnə, dˈɪ sˈɑlə tˈɔɹ?"],
+    "alert": ["hˈA! ɡɹˈɑtə!", "vˈɑ, vˈɑ! zˈum!", "tɹˈɛkO nˈɑ! dɹˈɑ vˈulə!", "ˈOlə, ˈOlə! ɡɹˈɪmə zˈɑ tɹˈukə!"],
+    "flat": ["jˈɑ, lˈumɪ.", "dˈɔvə mɪ sˈɛlən bˈi.", "ʃˈɪlə nˈɔ, vˈɑɹə dˈum.", "mˈuɾɪ ɡəlˈɑnə, fˈi sə blˈOmə ɹˈɑdi."],
+    "happy": ["ˈu, lˈɑli!", "ˈO, blˈiʃə mˈɑ!", "wˈulə fɹˈibi, hˈɑ!", "sˈulɪ dˈɑvə nˈu, bɪlˈɑ ʃˈOni!"],
+    "grumpy": ["nˈɔɹ, ɡˈʌ.", "nˈɔɹ, ɡɹˈɑ. plˈɪzə vˈuk.", "bˈɑɾə, ʃˈi ɹˈɔmə ɡˈʌ.", "ˈʌk, dˈɑ nə bɹˈʌlə zˈɔɹt, mˈɛ."]
+  },
+  "voices": {
+    "onyx": { "model": "am_onyx", "says": { "idle": 0.88, "search": 0.95, "alert": 1.15 } },
+    "fenrir": { "model": "am_fenrir", "says": { "idle": 0.88, "search": 0.95, "alert": 1.15 } },
+    "george": { "model": "bm_george", "says": { "idle": 0.88, "search": 0.95, "alert": 1.15 } },
+    "bella": { "model": "af_bella", "says": { "flat": 1, "happy": 1.05, "grumpy": 0.95 } },
+    "emma": { "model": "bf_emma", "says": { "flat": 1, "happy": 1.05, "grumpy": 0.95 } },
+    "michael": { "model": "am_michael", "says": { "flat": 1, "happy": 1.05, "grumpy": 0.95 } },
+    "lewis": { "model": "bm_lewis", "says": { "flat": 1, "happy": 1.05, "grumpy": 0.95 } },
+    "puck": { "model": "am_puck", "says": { "flat": 1.05, "happy": 1.1 } },
+    "nova": { "model": "af_nova", "says": { "flat": 1.05, "happy": 1.1 } }
+  }
+}

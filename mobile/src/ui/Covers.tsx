@@ -194,7 +194,7 @@ export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, an
       <View pointerEvents="none" style={{ position: 'absolute', right: u(-14), bottom: u(-18), opacity: 0.07 }}><Icon e="skull" size={110} color={T.coral} weight={1.2} /></View>
       <Portrait look="hunter" app={n.app} nemesis w={big ? 96 : 76} h={big ? 118 : 92} radius={14} ring={`0 0 0 1.5px ${T.coral}88`} />
       <View style={{ flex: 1, gap: u(6), minWidth: 0, justifyContent: 'center' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(7) }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: u(7), rowGap: u(3) }}>
           <Icon e="skull" size="sm" color={T.coral} />
           <Pips n={n.rank + 1} of={RANKS.length} color={T.coral} size={8} pop={promoted} />
           <Text style={type.tele('xs', RED)} numberOfLines={1}>{t('Nemesis · {0}', RANKS[n.rank])}</Text>
