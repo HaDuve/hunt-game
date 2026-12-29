@@ -7,6 +7,7 @@ import { Cell, Pos, SCALE, cellOf, centre, doorFacing, openSides, roomAt, roomDo
 import { raysOf } from './watchArea';
 import { type Zones, heatOf } from './odd';
 import { guestPos, guestsOf } from './guests';
+import { glassFor } from './glass';
 import { SIGHT, easeSight, dimBox, roomBox, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
 import { BOOTH, FOOT, TERRACE, terraceAt, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
@@ -505,8 +506,8 @@ export type Foci = { at: Pos[]; z: number[]; hero: number; /** You are up on the
  * Walls down, the target height factor for one building cell (1 = full, 0 = flat), before easing.
  * On the street (decision 137): buildings hiding you, what you tapped or a hunter after you sink; a shop's roof lifts
  * while someone is inside; houses just ahead of you sink softly so the street stays open.
- * Up on a roof (decision 328): everything stays as it is built. A taller building in front of you hides you, and your outline
- * shows through it. On a ladder only a building taller than where you hang, and in front of you, sinks; nothing on the street
+ * Up on a roof (decision 328): everything stays as it is built. A taller building in front of you turns to glass where it
+ * covers you and your roof (glass.ts). On a ladder only a building taller than where you hang, and in front of you, sinks; nothing on the street
  * (waypoints, people, a shop someone is in) lifts or sinks. The same goes for a hunter on a roof while you are on the street.
  * A closed place you are not in (`shut`, decision 328) keeps its roof on whatever is in it or behind it: sunk, it would show its inside.
  * The city's two far edges (decision 310): the camera looks from the south, so the north and west rows have the whole
@@ -1728,6 +1729,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   };
   // A closed place shows nothing of its inside unless you are in it (or have picked its lock).
   const shutFrom = (x: number, y: number) => { const c = roomCell(g, centre({ x, y })); return !!c && !(inside && inside.x === c.x && inside.y === c.y) && locked(s, c); };
+  // What stays up in front of you turns to glass there: up on a roof a taller building, on the street a closed place.
+  const glassMe = tileToCell(me.climb || me.h > 0 ? me.pos : anims.get('runner') ?? me.pos), glass = s.travel || s.stay || v.over || lid || inside ? null
+    : glassFor(g.CW, g.CH, glassMe, me.h, (x, y) => (me.h > 0 ? R.h[y * g.CW + x] === me.h : R.st[y * g.CW + x] === 0),
+      (x, y) => { const st = R.st[y * g.CW + x]; return st > me.h + 0.01 && (RS.fociUp || (isShop(d, x, y) && shutFrom(x, y))) ? st : 0; });
   const sprites: Sprite[] = [];
   // With gatecrash.exe running the barriers let you through: they swing open, their lamps turn mint and the signs name the next district again.
   const barred = roadsShut(s) && !v.scene && !v.over, shutTill = barred && shutIn(s) ? hhmm(s.speed!.hunt!.until) : null;
@@ -2314,6 +2319,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   RS.R3!.frame(scene3D(d, s.exit.d === d.id ? backdoorOf(s) : undefined), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
     sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, far: v.far ?? SIGHT.far, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0 } : null,
+    glass,
     booth: booth && { x: booth.x, y: booth.y, door: booth.door, held },
     binLid: RS.binOpen,
     walls: RS.wallN, kind: d.kind, smoke, calm: !!v.calm, room: roomLit(s, v.pick), vehicles: vehs3, vans, more, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
