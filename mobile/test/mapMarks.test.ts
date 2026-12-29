@@ -14,6 +14,7 @@ import { CINE, DEPLOY, Game, UNDER_MS, type Store } from '../src/game/game';
 import { place } from '../src/ui/readouts';
 import { GameContext } from '../src/ui/useGame';
 import { BARRIERS, CITY, CITY_SHAPE } from '../../src/survival/city';
+import { grid, queue, spotsNear } from '../../src/survival/sim';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { DE } from '../../src/survival/i18n.de';
 import { MARK_CARD, MARK_MIN, baseMarks, markOnPlan, markRect, type MapMark } from '../src/ui/MapMarks';
@@ -145,6 +146,52 @@ describe('the in-run map', () => {
   });
 });
 
+describe('the map opens on what a note said (decision 328)', () => {
+  const run = () => { toLineup(); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; g.s.hunters = []; g.s.rpg!.picks = 0; };
+  /** You stand at a board that knows of a shard next door, or narrows one down here, and read it. */
+  const read = (rough = false) => {
+    const s = g.s, at = grid(s).spots('N')[0], d = rough ? s.d : (s.d + 1) % CITY.length, spot = CITY[d].grid.nearestWalkable({ x: 60, y: 90 });
+    s.exit.known = false; s.exit.found = false;
+    s.clues = [{ d, at: spot, hint: { x: spot.x + 8, y: spot.y }, r: 24, known: rough }];
+    s.runner.pos = grid(s).nearestWalkable(at); s.used = {};
+    queue(s, { kind: 'spot', ...spotsNear(s, at).find((o) => o.verb === 'read')! }); g.setSpeed(1);
+    for (let i = 0; i < 200 && !s.notice; i++) { clk.advance(50, g); g.tip = null; }
+    expect(s.notice).toHaveLength(1);
+    return s.clues[0];
+  };
+  const settle = () => { for (let i = 0; i < 100 && !g.mapOpen; i++) { clk.advance(50, g); g.tip = null; } };
+  it('a new shard: the map comes up by itself with the note on its circle, and time stands still', async () => {
+    const { CityMap, cityMapData, cityMarks, newsMarks } = await import('../src/ui/Overlays');
+    run(); const c = read(); settle();
+    expect(g.mapOpen).toBe(true); expect(g.paused()).toBe(true);
+    const m = cityMapData(g)!, [n] = newsMarks(m, W, H), mark = cityMarks(m, W, H).find((x) => x.auto)!;
+    expect(n).toMatchObject({ d: c.d, door: false, was: null });
+    // The controller's ring starts on it, and it sits on the same spot.
+    expect(mark.key).toBe(`sg${c.d}-0`); expect(mark.x).toBeCloseTo(n.x, 5); expect(mark.y).toBeCloseTo(n.y, 5);
+    const html = render(h(CityMap, { maxWidth: 370, maxHeight: 820 }));
+    expect(html).toContain('New lead'); expect(html).toContain('The note points to a shard'); expect(html).toContain(CITY[c.d].name);
+    // A press meant for the street sets no waypoint.
+    expect(g.mapSettling()).toBe(true); clk.advance(600, g); expect(g.mapSettling()).toBe(false);
+    // Only once: opened again it is the city map, with the shard as a mark like any other.
+    g.closeMap(); clk.advance(1500, g); expect(g.mapOpen).toBe(false);
+    g.toggleMap(); expect(cityMapData(g)!.signals[0].news).toBeNull(); expect(render(h(CityMap, { maxWidth: 370, maxHeight: 820 }))).toContain('City map');
+  });
+  it('a shard you knew of roughly: the smaller circle, with the old one round it', async () => {
+    const { cityMapData, newsMarks } = await import('../src/ui/Overlays');
+    run(); read(true); settle();
+    const [n] = newsMarks(cityMapData(g)!, W, H);
+    expect(n.was!.r / n.r).toBeCloseTo(2, 0); expect(g.mapNews!.marks[0].from!.r).toBe(24);
+  });
+  it('waits for a chase to end, and M shows it before that', () => {
+    run(); const s = g.s; read(); g.mapOpen = false; g.mapNews = null;
+    const hint = s.clues[0].hint; s.notice = [{ d: s.clues[0].d, door: false, hint: { ...hint }, r: 24 }];
+    const chase = vi.spyOn(g.busy, 'free').mockReturnValue(false);
+    clk.advance(1000, g); expect(g.mapOpen).toBe(false);
+    g.toggleMap(); expect(g.mapNews!.marks).toHaveLength(1); expect(s.notice).toBeUndefined();
+    chase.mockRestore();
+  });
+});
+
 describe('every map icon explains itself', () => {
   it('one mark per metro station, barrier and name plate, plus the glyphs, each with a card', () => {
     const marks = baseMarks(W, H, (id) => ({ title: CITY[id].name, text: 'x' }));
@@ -186,7 +233,8 @@ describe('every map icon explains itself', () => {
     crew.last = { d: s.d, at: { ...s.runner.pos }, r: 5, t: s.t };
     g.toggleMap();
     const map = () => render(h(CityMap, { maxWidth: 370, maxHeight: 820 }));
-    expect(map()).toContain(crew.name);
+    // Your own map names the crew under the drawing, and never says where they were pinged (decision 328).
+    expect(map()).toContain(crew.name); expect(map()).not.toContain(`${crew.name.toUpperCase()}</svg-text>`); expect(map()).not.toContain('last ping');
     g.closeMap();
     s.travel = { mode: 'subway', from: s.d, to: to.id, depart: s.t, arrive: s.t + 12, at: { x: 1, y: 1 }, loop: { order: [to.id, s.d], i: 0, passed: 0, start: s.d } };
     clk.advance(UNDER_MS + 100, g);

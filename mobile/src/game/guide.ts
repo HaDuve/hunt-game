@@ -52,7 +52,7 @@ const placeRow = (k: (typeof PLACE_TIPS)[number]): GuideRow => ({
   icon: TIPS[k].icon, name: TIPS[k].title,
   text: ({
     fountain: t('Free water.'), cafe: t('Leftovers in the evening.'), shop: t('Browse, and nobody looks twice.'), laundry: t('Clothes in the dryers.'), library: t('Leads to shards.'),
-    shelter: t('Soup, and a safe bed.'), board: t('Leads to shards and the backdoor.'), clothes: t('A new outfit.'), bin: t('Scraps, or a hiding place.'), phone: t('Send hunters the wrong way.'),
+    shelter: t('Soup, and a safe bed.'), board: t('A lead to a shard or the backdoor, marked on your map.'), clothes: t('A new outfit.'), bin: t('Scraps, or a hiding place.'), phone: t('Send hunters the wrong way.'),
   } satisfies Record<typeof k, string>)[k],
 });
 /** The part of the day some hours are, in words: do they hold the morning, the midday and the evening? */
