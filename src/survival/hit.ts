@@ -12,9 +12,10 @@ import { type Facing, PIECES, PLACES, ROOM_SPOTS, type PieceId, type PlaceKind, 
 import { type Roofs, cableAt } from './roofs';
 import { type View, propBoxes, toScreen, wallStands } from './render';
 import type { Backdoor } from './door';
+import { LINES, type WashLine } from './washline';
 import { DOOR } from './endfilm';
 import { dollhouse } from './dollhouse/look';
-import { type Badge, type Loops, backdoorOutline, ladderOutline, mastOutline, pieceOutline, propOutline } from './dollhouse/outline';
+import { type Badge, type Loops, backdoorOutline, ladderOutline, mastOutline, pieceOutline, propOutline, washlineOutline } from './dollhouse/outline';
 
 /** A box in cell units on the ground, `b` and `h` its base and height in stories (the same as render.ts `box`). */
 export type HitBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number };
@@ -39,7 +40,7 @@ export const PROP_SPOT: Record<string, string> = { F: 'fountain', b: 'bin', T: '
 /** Spots that are an object with a shape: pointing at the ground they stand on does nothing. The rest (park grass, rooms,
  *  the sidewalk) are the floor itself, so the tile is the thing. */
 const PROP_SPOTS = new Set(Object.values(PROP_SPOT));
-export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'clue', 'bags', 'exit']);
+export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'clue', 'bags', 'line', 'exit']);
 
 const corners = (b: HitBox): P3[] => {
   const out: P3[] = [];
@@ -143,6 +144,18 @@ export function roomObjects(spot: string, kind: PlaceKind, x: number, y: number,
 export function bagObject(at: Pos): HitObj {
   const c = { x: (at.x + 0.5) / SCALE, y: (at.y + 0.5) / SCALE }, r = 0.12;
   return { spot: 'bags', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.24 })], depth: c.x + c.y };
+}
+
+const hung = new Map<string, HitObj>();
+/** A washing line on its wall, `full` or empty (dollhouse/washing.ts). */
+export function lineObject(q: WashLine, full: boolean): HitObj {
+  const key = `${q.x},${q.y},${q.face},${q.at.x},${full}`, had = hung.get(key);
+  if (had) return had;
+  const [a, b] = LINES.span, d = LINES.out + 0.03, low = (LINES.high - (full ? 0.25 : 0.13)) / SH, h = (LINES.high + 0.03) / SH - low;
+  const box = q.face === 'S' ? { x0: q.x + a, x1: q.x + b, y0: q.y + 1, y1: q.y + 1 + d } : { x0: q.x + 1, x1: q.x + 1 + d, y0: q.y + a, y1: q.y + b }, at = q.face === 'S' ? { x: q.x + 0.5, y: q.y + 1, z: 0 } : { x: q.x + 1, y: q.y + 0.5, z: 0 };
+  const o: HitObj = { spot: 'line', p: q.at, level: 'street', island: -1, parts: [corners({ ...box, b: low, h })], depth: at.x + at.y + 0.1, whole: true, art: once(() => ({ at, loops: washlineOutline(q.face, full) })) };
+  hung.set(key, o);
+  return o;
 }
 
 /** The objects you can use from where you stand: street ones from the street, your own roof's gear up there. */

@@ -8,7 +8,7 @@ import { icon } from './signs';
 import { front3, wholeRoom } from './fronts';
 import { ALARM_PANEL, BED, BEDS_AT, type Facing, PLACES, type PieceId, type PlaceKind, boxOf, turnBox } from '../places';
 import { stool } from './props';
-import { type Theme, arcadeRoom, barRoom, courtRoom, themeOf, ticketRoom } from './trades';
+import { type Theme, arcadeRoom, barRoom, boutiqueRoom, courtRoom, themeOf, ticketRoom } from './trades';
 
 /** A colour in the room's own lamplight. */
 export type Lit = (c: string, q?: number, o?: Partial<Paint>) => Paint;
@@ -30,6 +30,7 @@ const books = (k: Clay, lit: Lit, x: number, y: number, z0: number, z1: number, 
 export function furnish(k: Clay, room: Exclude<Room, 'c' | 'home'>, lit: Lit, x: number, y: number, kind?: PlaceKind) {
   const has = (id: PieceId) => !kind || PLACES[kind].pieces.includes(id), seed = x * 31 + y * 7;
   if (kind === 'arcade') arcadeRoom(k, lit, seed);
+  else if (kind === 'boutique') boutiqueRoom(k, lit, seed);
   else if (kind === 'ticketHall') ticketRoom(k, lit, seed);
   else if (kind === 'courthouse') courtRoom(k, lit, seed);
   else if (room === 'i') {

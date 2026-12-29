@@ -12,13 +12,13 @@ const VERBS: Record<NpcVerb | SpotVerb, string> = localize({
   browse: 'browsing in a shop', dryer: 'raiding the dryers', nap: 'dozing in a corner', news: 'reading the papers', soup: 'getting soup', bed: 'taking a bed in the shelter',
   sink: 'drinking at a sink', order: 'asking for water', sit: 'sitting down', relax: 'relaxing in the park',
   jack: 'jacking into a corp box', pick: 'lifting a hunter\'s keycard', climb: 'climbing up', descend: 'climbing down', ride: 'riding a cable',
-  take: 'taking a laundry bag', alarm: 'hacking a car alarm', act: 'blending in',
+  take: 'taking a laundry bag', unpeg: 'taking washing off a line', alarm: 'hacking a car alarm', act: 'blending in',
   snack: 'pocketing a snack', watch: 'watching the street', restroom: 'locking yourself in the restroom', ticket: 'taking a lost ticket', play: 'playing at an arcade machine', bread: 'taking a loaf', trays: 'eating off a tray',
-  jacket: 'stealing a jacket', crowd: 'slipping into the crowd', records: 'going through the court files', picklock: 'picking a lock',
+  shoplift: 'stealing clothes in a shop', jacket: 'stealing a jacket', crowd: 'slipping into the crowd', records: 'going through the court files', picklock: 'picking a lock',
   trade: 'trading with the fixer',
 });
 /** The steps nobody does by accident: seen at one of these, you were caught red-handed. */
-const ODD: ReadonlySet<string> = new Set<NpcVerb | SpotVerb>(['search', 'pickup', 'hop', 'hide', 'tip', 'swap', 'dryer', 'jack', 'pick', 'climb', 'descend', 'ride', 'take', 'alarm', 'snack', 'trays', 'jacket', 'records', 'picklock']);
+const ODD: ReadonlySet<string> = new Set<NpcVerb | SpotVerb>(['search', 'pickup', 'hop', 'hide', 'tip', 'swap', 'dryer', 'jack', 'pick', 'climb', 'descend', 'ride', 'take', 'unpeg', 'alarm', 'snack', 'trays', 'shoplift', 'jacket', 'records', 'picklock']);
 /** The odd thing (sim.ts `oocWhat`) each step already is while you do it: no need to say it twice. */
 const SELF: Partial<Record<string, string>> = {
   climb: N_('climbing a building'), descend: N_('climbing a building'), ride: N_('riding a cable'), jack: N_('jacked into a corp box'), records: N_('going through the court files'), picklock: N_('picking a lock'), pick: N_('picking a hunter\'s pocket'),
@@ -34,6 +34,7 @@ const AFTER: Record<string, string> = localize({
   'eating off a tray': 'right after eating off a tray',
   'pocketing a snack': 'right after pocketing a snack',
   'stealing a jacket': 'right after stealing a jacket',
+  'stealing clothes in a shop': 'right after stealing clothes in a shop',
   'jumping the metro barrier': 'right after jumping the metro barrier',
   'sneaking into a van': 'right after sneaking into a van',
   'sleeping rough': 'right after you slept outside',

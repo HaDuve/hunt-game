@@ -12,10 +12,11 @@
 import type { Need, TravelMode } from '../../../src/survival/sim';
 import { CAT, type ItemCat } from '../../../src/survival/names';
 import { ODD, type Act } from '../../../src/survival/odd';
-import { PARTS, STREET_LOOKS, type PartAct, type PartPlace } from '../../../src/survival/street';
+import { STREET_LOOKS } from '../../../src/survival/street';
 import type { Role } from '../../../src/survival/city';
 import { t } from '../../../src/survival/i18n';
 import { LOOK } from './game';
+import { partLines } from './parts';
 import { TIPS } from './tips';
 
 /** An icon, a few words, and what there is to know about them. */
@@ -31,7 +32,7 @@ export type Guide = { win: GuideRow[]; lose: GuideRow[]; start: GuideRow[]; topi
 /** Where the guide explains what a first-time tip is about. */
 export const TIP_TOPIC: Record<string, TopicId | 'win' | 'start'> = {
   you: 'start', hunter: 'chase', npc: 'people', park: 'places', bench: 'places', bin: 'places', fountain: 'places', cafe: 'places', cafeIn: 'places', laundry: 'places', bags: 'blend',
-  library: 'places', shelter: 'places', shop: 'places', door: 'chase', fence: 'chase', phone: 'places', board: 'places', clothes: 'places', gate: 'travel', subway: 'travel', van: 'travel',
+  library: 'places', shelter: 'places', shop: 'places', boutique: 'places', line: 'places', door: 'chase', fence: 'chase', phone: 'places', board: 'places', clothes: 'places', gate: 'travel', subway: 'travel', van: 'travel',
   rumour: 'win', ping: 'pings', pingSleep: 'pings', speedhunt: 'speedhunt', known: 'blend', joker: 'gear', clue: 'win', exit: 'win', area: 'win', dark: 'night', torch: 'night', lid: 'chase',
   part: 'blend', check: 'blend', opening: 'blend',
 };
@@ -47,32 +48,16 @@ const wayRow = (k: TravelMode): GuideRow => ({
   lift: { icon: 'car', name: t('A ride'), text: t('Set a pin on the city map and ask a friend, by day.') },
 } satisfies Record<TravelMode, GuideRow>)[k];
 /** The places worth a line of their own, under the names their tips use. */
-const PLACE_TIPS = ['fountain', 'cafe', 'shop', 'laundry', 'library', 'shelter', 'board', 'clothes', 'bin', 'phone'] as const;
+const PLACE_TIPS = ['fountain', 'cafe', 'shop', 'boutique', 'laundry', 'library', 'shelter', 'board', 'clothes', 'line', 'bin', 'phone'] as const;
 const placeRow = (k: (typeof PLACE_TIPS)[number]): GuideRow => ({
   icon: TIPS[k].icon, name: TIPS[k].title,
   text: ({
-    fountain: t('Free water.'), cafe: t('Leftovers in the evening.'), shop: t('Browse, and nobody looks twice.'), laundry: t('Clothes in the dryers.'), library: t('Leads to shards.'),
-    shelter: t('Soup, and a safe bed.'), board: t('A lead to a shard or the backdoor, marked on your map.'), clothes: t('A new outfit.'), bin: t('Scraps, or a hiding place.'), phone: t('Send hunters the wrong way.'),
+    fountain: t('Free water.'), cafe: t('Leftovers in the evening.'), shop: t('Browse, and nobody looks twice.'), boutique: t('Steal an outfit that fits in here.'), laundry: t('Clothes in the dryers.'), library: t('Leads to shards.'),
+    shelter: t('Soup, and a safe bed.'), board: t('A lead to a shard or the backdoor, marked on your map.'), clothes: t('A new outfit.'), line: t('Somebody’s clothes, at night.'), bin: t('Scraps, or a hiding place.'), phone: t('Send hunters the wrong way.'),
   } satisfies Record<typeof k, string>)[k],
 });
-/** The part of the day some hours are, in words: do they hold the morning, the midday and the evening? */
-function dayPart(hours: readonly (readonly [number, number])[]): string {
-  const has = (h: number) => (hours.some(([a, b]) => h >= a && h < b) ? 1 : 0);
-  return ({
-    '100': t('in the morning'), '010': t('around midday'), '001': t('in the evening'), '110': t('until the afternoon'), '011': t('from midday'), '101': t('morning and evening'), '111': t('all day'),
-  } as Record<string, string>)[`${has(9)}${has(14)}${has(18)}`] ?? '';
-}
 /** What an outfit is seen doing, where and when, one line each. */
-function partRow(look: Role): GuideRow {
-  const act: Record<PartAct, string> = { cup: t('Drink something'), phone: t('Stand on the phone'), sweep: t('Sweep'), photo: t('Take photos'), sit: t('Take a seat') };
-  const place: Record<PartPlace, string> = { cafe: t('at a café'), work: t('by an office'), sidewalk: t('on a sidewalk'), park: t('in a park'), bench: t('on a bench') };
-  const lines = new Map<string, string[]>();
-  for (const p of PARTS.filter((x) => x.look === look)) {
-    const key = `${p.act}|${dayPart(p.hours)}`;
-    lines.set(key, [...(lines.get(key) ?? []), place[p.place]]);
-  }
-  return { icon: LOOK[look][0], name: LOOK[look][1], text: [...lines].map(([k, where]) => { const [a, when] = k.split('|'); return `${act[a as PartAct]} ${where.join(' / ')}, ${when}`; }).join('\n') };
-}
+const partRow = (look: Role): GuideRow => ({ icon: LOOK[look][0], name: LOOK[look][1], text: partLines(look).map((x) => x.text).join('\n') });
 const gearRow = (k: ItemCat): GuideRow => ({
   icon: CAT[k].glyph, name: CAT[k].Many,
   text: ({ joker: t('Programs that run once. Shards load new ones.'), perk: t('Gear for the whole run. You earn it with feats.'), skill: t('One at each level-up, until the run ends.') } satisfies Record<ItemCat, string>)[k],
@@ -117,7 +102,7 @@ export function guide(): Guide {
       {
         id: 'blend', icon: 'mask', title: t('Blend in'), gist: t('Dress and act like the people here, and hunters walk past.'),
         facts: [
-          t('Clothes: from bins, laundromats and laundry bags.'),
+          t('Clothes: bins, laundry, shops, and washing lines at night.'),
           t('A hunter checks you? Play your part and hold still.'),
           t('Each kind of place fools them once. Then move on.'),
           t('Change out of sight. Again once they know your outfit.'),

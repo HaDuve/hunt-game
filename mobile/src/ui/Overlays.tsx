@@ -299,6 +299,9 @@ function Signs({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number })
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={word('base', '800', { color: T.ink })}>{x.title}{x.sub ? <Text style={font('md', '700', { color: x.tone })}>{`  ${x.sub}`}</Text> : null}</Text>
                 <Text style={font('md', '500', { color: T.ink2 })}>{x.text}</Text>
+                {x.rows?.map(([ic, tx]) => (
+                  <View key={tx} style={{ flexDirection: 'row', alignItems: 'center', gap: u(6), marginTop: u(3) }}><Icon e={ic} size="sm" color={x.tone} /><Text style={font('md', '600', { flex: 1, color: T.ink })}>{tx}</Text></View>
+                ))}
               </View>
             </View>
           ))}
