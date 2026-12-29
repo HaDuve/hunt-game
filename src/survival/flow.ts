@@ -370,6 +370,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       break;
     }
     case 'traffic': add(o('alarm'), (a) => step('alarm', 'car', t('Set off alarm'), t('People look at the car'), t('Hunters come to look'), 'neutral', a)); break;
+    case 'den': add(o('sleep'), (a) => step('sleep', 'zzz', t('Sleep'), t('Hidden from the street and drones'), t('Hunters can climb up'), 'cover', a, { runs: true, big: true, preview: fills(s, 'energy', SLEEPS) }), sleepy); break;
     case 'ladder': {
       add(o('climb'), (a) => step('climb', 'ladder', t('Climb'), t('Get away over the roofs'), oddLoss(s), 'odd', a));
       add(o('descend'), (a) => step('down', 'ladder', t('Climb down'), '', '', 'neutral', a));
@@ -387,19 +388,19 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
 /** What a place can be done with for a while, and the icon it says so with. */
 const SPENT_ICON: Partial<Record<SpotVerb, string>> = {
   drink: 'fountain', tap: 'tapwater', sink: 'tapwater', read: 'board', news: 'news', swap: 'shirt', take: 'laundry', unpeg: 'shirt', dryer: 'washer', tip: 'phone', jack: 'terminal', soup: 'soup', leftovers: 'croissant',
-  bread: 'croissant', snack: 'food', trays: 'food', bed: 'bed', ticket: 'ticket', shoplift: 'shirt', jacket: 'jacket', play: 'pad', restroom: 'restroom', records: 'folder', ride: 'zip', alarm: 'car',
+  bread: 'croissant', snack: 'food', trays: 'food', bed: 'bed', ticket: 'ticket', shoplift: 'shirt', jacket: 'jacket', play: 'pad', restroom: 'restroom', records: 'folder', ride: 'zip', alarm: 'car', sleep: 'zzz',
 };
 /** Tricks that rest everywhere once you did them anywhere: this very thing may be one you never touched. */
 const RESTS_ALL: ReadonlySet<SpotVerb> = new Set(['tip', 'alarm', 'soup', 'leftovers']);
 /** What fills which need: a full one leaves nothing to do there. */
-const FILLS: Partial<Record<SpotVerb, 'thirst' | 'hunger' | 'energy'>> = { drink: 'thirst', tap: 'thirst', sink: 'thirst', soup: 'hunger', leftovers: 'hunger', bread: 'hunger', snack: 'hunger', trays: 'hunger', bed: 'energy' };
+const FILLS: Partial<Record<SpotVerb, 'thirst' | 'hunger' | 'energy'>> = { drink: 'thirst', tap: 'thirst', sink: 'thirst', soup: 'hunger', leftovers: 'hunger', bread: 'hunger', snack: 'hunger', trays: 'hunger', bed: 'energy', sleep: 'energy' };
 /** The wait on a tip goes in steps of this many minutes, so its words don't change every moment. */
 const WAIT_STEP = 5;
 /** A place with no step to take because you used it, or have no use for it yet: why, and when it works again. Null while it has
  *  a step, in a chase, and where there is nothing to explain. It never counts as something you can choose. */
 export function spentStep(s: SimState, x: Thing): Step | null {
   if (x.kind !== 'spot' || bare(s) || inChase(s) || s.result || s.travel || s.escort || markOf(s, x)) return null;
-  const mine = spotsNear(s, ROOM_SPOTS.has(x.spot) ? x.ref?.p ?? x.p : x.p).filter((o) => o.spot === x.spot && SPENT_ICON[o.verb] && (!x.ref || belongs(x.ref, o)) && (o.verb !== 'jack' || (!!s.rpg && !quickPlay(s))));
+  const mine = spotsNear(s, ROOM_SPOTS.has(x.spot) ? x.ref?.p ?? x.p : x.p).filter((o) => o.spot === x.spot && SPENT_ICON[o.verb] && (o.verb !== 'sleep' || o.spot === 'den') && (!x.ref || belongs(x.ref, o)) && (o.verb !== 'jack' || (!!s.rpg && !quickPlay(s))));
   const tell = (o: Pick<SpotOption, 'verb'>, word: string, note = '', icon?: string) => step('spent', SPENT_ICON[o.verb]!, word, '', '', 'neutral', null, { tells: true, ...(note ? { notes: [{ icon, text: note }] } : {}) });
   // An empty line: by day, and once you took what hung there.
   if (x.spot === 'line' && !mine.some((o) => !o.wait)) return tell({ verb: 'unpeg' }, t('Nothing on the line'), t('Washing hangs here at night'), 'moon');

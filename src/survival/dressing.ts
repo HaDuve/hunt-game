@@ -37,7 +37,7 @@ export type Piece = {
 };
 /** What dressing reads of a district: its size and its buildings (render.ts Bld, trimmed). */
 export type DressBld = { x: number; y: number; st: number; shop: boolean; doorL: boolean; doorR: boolean };
-export type DressInput = { CW: number; CH: number; blds: readonly DressBld[] };
+export type DressInput = { CW: number; CH: number; blds: readonly DressBld[]; /** Roofs with a den (roofs.ts) have no room for a billboard. */ gear?: { dens?: readonly { cell: { x: number; y: number } }[] } };
 
 const blockOf = (x: number, y: number, CW: number) => Math.floor(y / BLOCK) * Math.ceil(CW / BLOCK) + Math.floor(x / BLOCK);
 const pick = (a: readonly string[], h: number) => a[Math.floor(h * a.length) % a.length];
@@ -50,11 +50,12 @@ export function dressDistrict(sc: DressInput, salt = 0): Piece[] {
   const out: Piece[] = [];
   const cands = new Map<number, { signs: DressBld[]; boards: DressBld[] }>();
   const slot = (k: number) => cands.get(k) ?? (cands.set(k, { signs: [], boards: [] }), cands.get(k)!);
+  const dens = new Set(sc.gear?.dens?.map((q) => q.cell.y * sc.CW + q.cell.x));
   for (const b of sc.blds) {
     const k = blockOf(b.x, b.y, sc.CW), c = slot(k);
     if (b.shop) { shopfront(out, b, k); continue; }
     if (!get(b.x, b.y + 1) || !get(b.x + 1, b.y)) c.signs.push(b);
-    if (b.st >= 3) c.boards.push(b);
+    if (b.st >= 3 && !dens.has(b.y * sc.CW + b.x)) c.boards.push(b);
   }
   for (const [k, c] of [...cands].sort((a, b) => a[0] - b[0])) {
     const h = (b: DressBld, n: number) => hash(b.x + salt, b.y, 700 + n);

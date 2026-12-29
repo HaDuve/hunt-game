@@ -192,8 +192,8 @@ export class Grid {
 
   /** `lamps`: the district's street lamp density (lamp posts are solid). `roads`: which cells are streets and which way
    *  they run, so their middles cost more to walk (ROAD); none for roof grids and tests. `places`: what each room is, by its
-   *  cell, for the furniture of its kind. */
-  constructor(readonly rows: string[], lamps = 1, roads?: RoadAxis, readonly places?: ReadonlyMap<number, PlaceKind>) {
+   *  cell, for the furniture of its kind. `blocked`: more tiles nobody can stand on (roofs.ts). */
+  constructor(readonly rows: string[], lamps = 1, roads?: RoadAxis, readonly places?: ReadonlyMap<number, PlaceKind>, blocked: readonly Pos[] = []) {
     this.CW = rows[0].length;
     this.CH = rows.length;
     this.W = this.CW * SCALE;
@@ -242,6 +242,7 @@ export class Grid {
           mark(ox + mx, oy + my);
           for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) mark(ox + tx, oy + ty);
         }, places);
+    for (const p of blocked) this.solid[p.y * this.W + p.x] = 1;
     const SW = this.W + 1;
     this.opaqueSum = new Int32Array(SW * (this.H + 1));
     for (let y = 0; y < this.H; y++)
