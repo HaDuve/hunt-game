@@ -90,6 +90,8 @@ export const SPOT_TITLE: Record<string, string> = localize({
   ladder: '🪜 Ladder', cable: '🧗 Cable', den: '🛏️ Mattress', traffic: '🚗 Parked car', bags: '🧺 Laundry bag', line: '👕 Washing line', tapes: '📼 Camera tapes', part: '🎭 Your part',
 });
 
+/** The last stretch of street each hunter of the intro walks into the picture (tiles, 8 a second). */
+const INTRO_CLOSE = 32;
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown; seed?: () => number };
@@ -2260,13 +2262,13 @@ export class Game {
     if (!h) return undefined;
     const o = tileToCell(h.inside), g = grid(s);
     // The hunters come in from the left, the right, the top and the bottom of the picture towards the hideout, each along a
-    // real street path, near enough that a phone shows all four. At the district's rim the middle moves in, so none is lost.
+    // real street path, all four there at the same time, however winding their streets. At the district's rim the middle moves in, so none is lost.
     const rim = 6 * SCALE, inside = (v: number, n: number) => Math.min(n * SCALE - rim, Math.max(rim, v)), c = { x: inside(h.inside.x + 10, g.CW), y: inside(h.inside.y + 6, g.CH) };
     this.introHunters = s.hunters.slice(0, 4).map((x, k) => {
       const a = [[-0.4, 1], [0.4, -1], [-1.15, -0.65], [1.05, 0.55]][k];
       const from = g.nearestWalkable({ x: c.x + a[0] * 52, y: c.y + a[1] * 52 }), to = g.nearestWalkable({ x: c.x + a[0] * 18, y: c.y + a[1] * 18 });
       const path = g.path(from, to);
-      return { id: x.id, app: x.app, nemesis: !!x.nemesis, path: path.length ? path : [from] };
+      return { id: x.id, app: x.app, nemesis: !!x.nemesis, path: path.length ? path.slice(-INTRO_CLOSE) : [from] };
     });
     const at = tileToCell(c);
     return [at.x - o.x, at.y - o.y];

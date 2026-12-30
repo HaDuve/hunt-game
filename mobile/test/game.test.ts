@@ -1974,17 +1974,20 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.speed).toBe(1);
   });
 
-  it('the hunters come in from the left, the right, the top and the bottom of the picture', () => {
-    g.enter();
-    for (let i = 0; i < 3; i++) g.introNext();
-    clk.advance(INTRO_SHOTS[3].ms - 100, g);
-    const st = g.stageNow()!, cam = st.frame.cam;
-    const at = st.hunters!.map((h) => { const c = tileToCell(h.pos), x = c.x - st.ox - cam.x, z = c.y - st.oz - cam.z; return { x: (x - z) / 2, y: (x + z) / 4 }; });
-    expect(at).toHaveLength(4);
-    expect(at[0].x).toBeLessThan(0); expect(at[1].x).toBeGreaterThan(0);
-    expect(at[2].y).toBeLessThan(0); expect(at[3].y).toBeGreaterThan(0);
-    // Half a phone is about 2.7 cells wide at this zoom.
-    for (const p of at) expect(Math.abs(p.x)).toBeLessThan(2.7);
+  it('the hunters come in from the left, the right, the top and the bottom of the picture, all four in view on a phone, in any city', () => {
+    for (let n = 0; n < 20; n++) {
+      const h = new Game(memStore(), clk);
+      h.enter();
+      for (let i = 0; i < 3; i++) h.introNext();
+      clk.advance(4600, h);
+      const st = h.stageNow()!, cam = st.frame.cam;
+      const at = st.hunters!.map((q) => { const c = tileToCell(q.pos), x = c.x - st.ox - cam.x, z = c.y - st.oz - cam.z; return { x: (x - z) / 2, y: (x + z) / 4 }; });
+      expect(at).toHaveLength(4);
+      expect(at[0].x).toBeLessThan(0); expect(at[1].x).toBeGreaterThan(0);
+      expect(at[2].y).toBeLessThan(0); expect(at[3].y).toBeGreaterThan(0);
+      // Half a phone is 2.1 cells wide at this zoom.
+      for (const p of at) expect(Math.abs(p.x)).toBeLessThan(2.1);
+    }
   });
 
   it('skipped before the hunters, the run still opens in the hideout', () => {
