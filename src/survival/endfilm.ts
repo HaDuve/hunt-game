@@ -97,11 +97,11 @@ export function filmMe(f: Film): { pos: Pos; h: number; alpha: number; yaw: numb
   for (let i = 1; i < f.way.length; i++) { const l = dist(f.way[i - 1], f.way[i]); if (left <= l) { pos = between(f.way[i - 1], f.way[i], l ? left / l : 1); break; } left -= l; }
   return { pos, h: 0, alpha: 1 - Math.min(1, Math.max(0, (f.ms - FILM.through + 60) / 160)), yaw: undefined, act: null, run: len / ((FILM.through - FILM.act) / 1000) > 6 };
 }
-/** Where somebody else is drawn, or null if they stay where they are. The yaw counts once they stand there. */
-export function filmFolk(f: Film | null | undefined, key: string): { pos: Pos; yaw: number | undefined } | null {
+/** Where somebody else is drawn, or null if they stay where they are. `at`: they hang on a ladder there, and come off it with you. The yaw counts once they stand there. */
+export function filmFolk(f: Film | null | undefined, key: string, at?: { pos: Pos; h: number }): { pos: Pos; h: number; yaw: number | undefined } | null {
   const m = f?.folk.get(key); if (!m || !f) return null;
   const k = ease(0, (f.ms - FILM.act) / (FILM.placed - FILM.act));
-  return { pos: between(m.from, m.to, k), yaw: k > 0.8 ? m.yaw : undefined };
+  return { pos: between(at?.pos ?? m.from, m.to, k), h: at ? at.h + (f.h1 - at.h) * k : 0, yaw: k > 0.8 ? m.yaw : undefined };
 }
 /** How far the backdoor is open, 0..1. */
 export const doorOpen = (f: Film | null | undefined) => (f?.kind === 'win' ? ease(2, f.ms / FILM.act) * (1 - ease(0, (f.ms - FILM.through - 40) / (FILM.shut - FILM.through - 40))) : 0);
