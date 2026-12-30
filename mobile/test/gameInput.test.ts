@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DEPLOY, Game, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { grid, queue, jokerWait } from '../../src/survival/sim';
+import { CITY } from '../../src/survival/city';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 
@@ -49,6 +50,30 @@ describe('thumb sticks and controllers (decision 116)', () => {
   let pad: { x: number; y: number; down: Set<B>; name: string | null };
   const press = (...b: B[]) => { pad.down = new Set(b); clk.advance(20, g); pad.down = new Set(); clk.advance(20, g); };
   beforeEach(() => { pad = { x: 0, y: 0, down: new Set(), name: 'Xbox Wireless Controller' }; g.padSource = () => pad; });
+
+  it('Ⓐ on a district of the map puts a cursor there; the stick moves it, Ⓐ sets the waypoint, Ⓑ cancels', () => {
+    deployed(); clk.advance(3000, g);
+    const d = CITY.find((c) => c.id !== g.s.d)!.id, W = CITY[d].grid.W, H = CITY[d].grid.H;
+    press('up'); expect(g.mapOpen).toBe(true);
+    g.startAim(d); expect(g.mapAim).toEqual({ d, x: 0.5, y: 0.5 });
+    // Ⓑ takes the cursor away and leaves the map and the waypoint as they were; the next one closes the map.
+    press('b'); expect(g.mapAim).toBeNull(); expect(g.gpsPin).toBeNull(); expect(g.mapOpen).toBe(true);
+    g.startAim(d); pad.x = 1; clk.advance(300, g); pad.x = 0; clk.advance(20, g);
+    const a = g.mapAim!; expect(a.x).toBeGreaterThan(0.6); expect(a.x).toBeLessThan(0.8); expect(a.y).toBe(0.5);
+    press('a'); expect(g.mapAim).toBeNull(); expect(g.mapOpen).toBe(true);
+    expect(g.gpsPin!.d).toBe(d); expect(g.gpsPin!.at.x).toBeCloseTo(a.x * W, 9); expect(g.gpsPin!.at.y).toBeCloseTo(H / 2, 9);
+    // Again in the same district: it starts on the waypoint. A light push creeps, and the district's edge holds it.
+    g.startAim(d); expect(g.mapAim!.x).toBeCloseTo(a.x, 9);
+    pad.x = -0.3; clk.advance(300, g); expect(a.x - g.mapAim!.x).toBeLessThan(0.03); expect(g.mapAim!.x).toBeLessThan(a.x);
+    pad.x = 0; pad.y = 1; clk.advance(3000, g); pad.y = 0; expect(g.mapAim!.y).toBe(1); expect(g.mapOpen).toBe(true);
+    g.closeMap(); clk.advance(20, g); expect(g.mapAim).toBeNull();
+  });
+
+  it('a mouse that takes over puts the map\'s cursor away', () => {
+    deployed(); clk.advance(3000, g); press('up'); g.startAim(0);
+    g.noteInput({ kind: 'mouse-down' }); clk.advance(20, g);
+    expect(g.mapAim).toBeNull();
+  });
 
   it('steering walks toward the stick and stops on release', () => {
     deployed(); clk.advance(3000, g);
