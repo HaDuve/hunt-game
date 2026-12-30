@@ -4,7 +4,8 @@
 // how the mark looks is mobile/src/ui/Mark.tsx.
 import { type ObjRef, belongs } from './hit';
 import { CITY } from './city';
-import { askable, besideThem, carrier, mayAsk, startSwap, swapping, waits, seatBeside } from './bagSwap';
+import { askable, besideThem, carrier, seatBeside, startSwap, swapping } from './bagSwap';
+import { mayAsk, waits } from './favours';
 import { canExplain } from './cover';
 import { t } from './i18n';
 import { guestCatch } from './brushoff';
@@ -222,7 +223,7 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   if ((m === 'hostile' && !canExplain(s, n)) || (n.snubUntil > s.t && !running)) return [];
   if (s.cover && !running) return [];
   // The bag (decision 337): the question for anybody in the park, then the bench beside the one who has it.
-  if (s.errand?.with === n.id && !running) return [];
+  if ((s.errand?.with === n.id || s.tail?.npc === n.id) && !running) return [];
   if (carrier(s) === n) return besideThem(s) ? [swapStep(s)] : [step('sitby', 'bench', t('Sit down'), t('Right beside them'), '', 'cover', { kind: 'spot', at: seatBeside(s), spot: 'bench', verb: 'sit' })];
   const code = askable(s, n);
   if (code !== null || (running && done.includes('code'))) return [step('code', 'ask', t('Ask'), code ? t('“{0}”', code) : '', t('Strangers find it odd'), 'neutral', act('code'), { big: true })];

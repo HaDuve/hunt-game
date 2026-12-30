@@ -1,6 +1,7 @@
 // What the game tells you about the street, in the dollhouse look: your ring, where you tapped, the way there, the ping, the
 // shard cases, the drone, a stun. render.ts calls these in place of its canvas versions; the meaning, place and timing are the same.
 import type { Drone } from '../sim';
+import { TAIL, type Tail } from '../tail';
 import type { Threat } from '../simCore';
 import { SCALE, type Pos } from '../world';
 import { rnd } from '../hackFx';
@@ -126,6 +127,24 @@ export function drone3(L: FxList, dr: Drone, base: number, now: number) {
   L.floor('pool', c.x, c.y, y, R * 1.15, col, k); L.floor(lock ? 'corners' : 'ring', c.x, c.y, y, R, col, k, lock ? 4 : 4.2, 0.1, now / 1500);
   // The cone: soft slices of light, wider toward the ground.
   for (let i = 1; i < 7; i++) { const u = i / 7; L.bit('glow', c.x, c.y, up + (y - up) * u, 0.12 + R * 0.75 * u, col, 0.2 * k * (1 - 0.6 * u)); }
+}
+/** The drone after your friend (tail.ts): what it sees red on the ground, the ring you have to stay in (mint while it links), the
+ *  dots running up to it from your phone, and the machine itself, whose lamp flickers before it looks round. */
+export function tail3(L: FxList, e: Tail, me: XY, rays: Float32Array, on: boolean, now: number, calm: boolean) {
+  const c = cell(e.drone), mine = e.phase === 'own', up = 2.1 * STOREY + (calm ? 0 : 0.04 * Math.sin(now / 330)), blink = e.blink && (calm || Math.sin(now / 45) > 0);
+  const col = mine ? NEON.mint : blink ? PAL.cream : NEON.danger;
+  if (!mine) { const h = 0.55 + 0.45 * e.sure; L.watch(c.x, c.y, rays, 1 / SCALE, [TAIL.sight, TAIL.sight, TAIL.sight], [h, h, h], e.face, 1); }
+  if (e.phase === 'go') {
+    L.floor(on ? 'ring' : 'dashes', c.x, c.y, 0, (TAIL.ring / SCALE) * Math.SQRT1_2 * Math.SQRT2, on ? NEON.mint : NEON.cyan, on ? 0.95 : 0.75, on ? 3 : 18, on ? 0.15 : now / 9000);
+    if (on) for (let i = 0; i < 5; i++) { const u = ((calm ? 0 : now / 900) + i / 5) % 1; L.bit('spark', me.x + (c.x - me.x) * u, me.y + (c.y - me.y) * u, 0.45 + (up - 0.45) * u, 0.055, NEON.mint, 1, 0, 1, 1); }
+  }
+  L.floor('pool', c.x, c.y, 0, 0.3, '#140c22', 0.5);
+  L.toy('drone', c.x, c.y, up, col, 1, Math.PI / 2 - e.face, 1.25, 0);
+  L.bit('glow', c.x, c.y, up, 0.4, col, blink ? 0.9 : 0.5);
+}
+/** Your friend's drone over the hunter it follows for you. */
+export function tailing(L: FxList, c: XY, now: number, calm: boolean) {
+  const up = 2.1 * STOREY + (calm ? 0 : 0.04 * Math.sin(now / 330)); L.toy('drone', c.x, c.y, up, NEON.mint, 1, now / 2600, 1.1); L.bit('glow', c.x, c.y, up, 0.35, NEON.mint, 0.5);
 }
 /** A road, metro or van the hunters have shut (speedHunt.ts): a striped barrier across it, its lamps blinking red.
  *  `c`: its middle and the way its planks run. `open`: it lets you through, and its lamps are mint. */

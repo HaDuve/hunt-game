@@ -770,7 +770,7 @@ export class Game {
   /** How fast the clock runs when it runs: 1 is normal speed. Only safe sleep speeds it up by itself; the rest is your key. */
   timeMult() {
     const s = this.s;
-    return s.onboard || s.scout || talkNow(s) ? 1 : safeAsleep(s) ? FAST_FF : SPEED_MULT[this.speed] || 1;
+    return s.onboard || s.scout || s.tail || talkNow(s) ? 1 : safeAsleep(s) ? FAST_FF : SPEED_MULT[this.speed] || 1;
   }
   /** The part of the screen you fill: the whole phone booth while you use one. */
   meBox() {
@@ -1773,7 +1773,7 @@ export class Game {
     if (!this.started || s.result || this.screen !== 'none' || s.scout || this.overview || this.breakout) return null;
     const off = loopStep(s);
     if (off) return { step: off, left: 0, progress: null, on: null };
-    if (talkNow(s)) return null;
+    if (talkNow(s) || s.tail) return null;
     const leaving = leaveMark(s);
     if (leaving) return { ...leaving, on: null };
     if (s.travel || s.escort || inputLocked(s)) return null;

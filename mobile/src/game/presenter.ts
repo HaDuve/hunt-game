@@ -200,11 +200,23 @@ export class Presenter {
     this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== 'npc' || b.who.id !== c.npc), { who, say: c.say, until: now + 2 * BUBBLE.fade, at: this.askedAt }];
   }
   private asked = ''; private askedAt = 0;
+  private tailWas = '';
   /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */
   nightCues() {
     const s = this.host.s, r = s.runner;
     if (s.callWarn && s.callWarn !== this.warned) { this.warned = s.callWarn; this.snd.warnSting(); this.snd.buzz([30, 40, 30]); }
     if (!s.callWarn) this.warned = null;
+    // The drone after your friend (tail.ts): two beeps as it blinks, a chime for every third that is yours, a sting when its light finds you.
+    const e = s.tail?.phase === 'go' ? s.tail : null, k = e ? `${e.blink}|${Math.floor(e.link * 3)}|${e.sure > 0.1}` : '';
+    if (k !== this.tailWas) {
+      const [blink, third, hot] = this.tailWas.split('|');
+      if (e && this.tailWas) {
+        if (e.blink && blink === 'false') { this.snd.tick(1.6, 0.12); setTimeout(() => this.snd.tick(1.6, 0.12), 160); this.snd.buzz([20, 60, 20]); }
+        if (Math.floor(e.link * 3) > Number(third)) this.snd.chime([784, 1175]);
+        if (e.sure > 0.1 && hot === 'false') { this.snd.warnSting(); this.snd.buzz(40); }
+      }
+      this.tailWas = k;
+    }
     const g = grid(s);
     const on = new Set<number>();
     for (const h of huntersHere(s)) if (torchOn(s, h)) {

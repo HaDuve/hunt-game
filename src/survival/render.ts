@@ -5,7 +5,8 @@ import { ALARM_PANEL, FITS, type Facing, PLACES, type PieceId, type PlaceKind, t
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
 import { puddleDepth, underWater } from './puddles';
 import { Cell, Pos, SCALE, cellOf, centre, doorFacing, openSides, roomAt, roomDoorCell } from './world';
-import { raysOf } from './watchArea';
+import { raysOf, watchRays, wedge } from './watchArea';
+import { TAIL, lit, under } from './tail';
 import { type Zones, heatOf } from './odd';
 import { guestPos, guestsOf } from './guests';
 import { glassFor } from './glass';
@@ -2073,7 +2074,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Waiting for your answer (cover.ts): the same ring runs out.
   const cv = s.cover, asks = cv?.phase === 'ask' && cv.d === s.d ? s.npcs[cv.npc] : null;
   if (cv && asks && inLid(asks.pos)) overlays.push(() => { const cc = tileToCell(anims.get(`n${s.d}:${asks.id}`) ?? asks.pos); if (dollhouse()) float.warning(`npc${asks.id}`, toScreen(v, cc.x, cc.y), Math.max(0, Math.min(1, (cv.until - s.t) / COVER.answer)), cv.called ? WORLD_SIGN.call : 'ask', now, !!v.calm); });
-  const rev = !v.over && revealing(s);
+  const rev = !v.over && revealing(s), followed = (h: Hunter) => !v.over && s.t < (h.tailUntil ?? 0);
   const danger = threat(s), youAt = tileToCell(anims.get('runner') ?? r.pos), youP = toScreen(v, youAt.x, youAt.y), sg = Math.min(scale, (SIGN_MAX * worldText.k) / sig.SIGN_TALL);
   for (const h of huntersHere(s)) {
     if (!inLid(h.pos)) continue;
@@ -2081,7 +2082,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const hl = hunterLevel(s, h);
     const staged = filmFolk(film, `h${h.id}`);
     const hfa = staged ? 1 : fadeOf(`h${h.id}`, levelSeen(hl) || (!h.climb && hunterSeen(h)), now, dtMs) * edgeFade(s.d, h.pos);
-    if (!hunterSeen(h) && rev) {
+    if (!hunterSeen(h) && (rev || followed(h))) {
       // Reveal joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
       if (L) people.push({ x: cc.x, y: cc.y, look: 'hunter', a: animate(`h${h.id}`, h.pos, 0), seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, holo: { c: NEON.danger, x: true } } });
@@ -2319,6 +2320,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     L.view = lid ? lid.fan(v).map((p) => ({ x: (p.x / v.w) * 2 - 1, y: 1 - (p.y / v.h) * 2 })) : null;
     for (const b of beams) { L.beam(b.fan.map(tileToCell), 1); if (!film && inBeam(s, b.h, r.pos) && !runnerHidden(s)) { const c = tileToCell(b.h.pos); L.bit('glow', c.x, c.y, 0.3, 0.55 + 0.08 * Math.sin(now / 90), '#ffe9bf', 1); L.bit('spark', c.x, c.y, 0.3, 0.24, '#fff4da', 1, now / 1400, 1, 1); } }
     if (s.drone && !s.travel) sig.drone3(L, s.drone, me.h, now);
+    if (s.tail && s.tail.d === s.d && !v.scene && !v.over) sig.tail3(L, s.tail, tileToCell(anims.get('runner') ?? me.pos), wedge(watchRays(g, g.nearestWalkable(s.tail.drone), TAIL.sight), s.tail.face, TAIL.half + 0.04), under(s) && !lit(s), now, !!v.calm);
+    for (const h of huntersHere(s)) if (s.t < (h.tailUntil ?? 0) && !s.travel && !v.scene && !v.over) sig.tailing(L, tileToCell(anims.get(`h${h.id}`) ?? h.pos), now, !!v.calm);
     if (r.stun && !s.travel) sig.stun3(L, tileToCell(me.pos), me.h, now);
     if (!s.travel && !v.scene && !v.over) {
       const rc = tileToCell(anims.get('runner') ?? me.pos), at = (q: { kind: string; id: number }, p: Pos) => tileToCell(anims.get(q.kind === 'npc' ? `n${s.d}:${q.id}` : `h${q.id}`) ?? p);
@@ -2357,6 +2360,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.restore();
   }
   if (!L && s.drone && !s.travel) drawDrone(ctx, v, s, me, now);
+  // The drone after your friend: how much of it is yours, in mint; how sure it is of you, in red.
+  if (s.tail?.phase === 'go' && s.tail.d === s.d && !s.travel && !v.scene && !v.over) {
+    const e = s.tail, p = lifted(v, tileToCell(e.drone), 2.1), k = v.tw / 64, hot = e.sure > 0.02;
+    // Over it, or beside it where the top bar leaves no room.
+    const sky = skyAt(v, p.x) + 13 * k, over = p.y - 26 * k >= sky;
+    sig.heatGauge(ctx, over ? p.x : p.x + 34 * k, over ? p.y - 26 * k : Math.max(sky, p.y), k * 1.05, hot ? e.sure : e.link, hot ? NEON.danger : NEON.mint, (gx, gy, size, c) => drawGlyph(ctx, hot || e.blink ? 'ping' : 'drone', gx, gy, size, c, Math.max(1.1, 1.4 * k)));
+  }
   if (up && !s.travel && !r.stun && !v.over) heatMeter(ctx, v, lifted(v, tileToCell(me.pos), me.h), roofHeat(s), now, !!L);
   if (!L && r.stun && !s.travel) { const p = lifted(v, tileToCell(me.pos), me.h); stunSparks(ctx, p, v.tw / 64, now); }
   if (lid) lid.draw(ctx, v);
@@ -2449,7 +2459,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const bodyInView = (h: Hunter) => { const c = tileToCell(anims.get(`h${h.id}`) ?? h.pos), q = toScreen(v, c.x, c.y), y = q.y - 14 * scale; return q.x > 0 && q.x < v.w && y > v.top && y < v.bottom; };
     const marks: { p: Pos; cell?: { x: number; y: number }; icon: string; col: string }[] = [];
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: WORLD_SIGN.reveal, col: PAL.ping });
-    if (rev) for (const h of huntersHere(s)) if (v.wide || !hunterSeen(h)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });
+    for (const h of huntersHere(s)) if ((rev || followed(h)) && (v.wide || !hunterSeen(h))) marks.push({ p: h.pos, icon: rev ? WORLD_SIGN.revealed : 'drone', col: NEON.danger });
     if (!v.wide) for (const h of huntersHere(s)) if (h.mode !== 'patrol' && hunterSeen(h) && !bodyInView(h)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: WORLD_SIGN.clue, col: SHARD });
     // The backdoor: the middle of its search area, and once you have seen it the door, as soon as you hold the key to it.
