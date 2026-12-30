@@ -2496,7 +2496,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     } else bubble(ctx, p.x, p.y - 36 * scale, b.say, sc, fade);
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
-  if (!s.travel && !lid && v.marks !== false && !v.over) {
+  if (!s.travel && !lid && v.marks !== false && !v.over && !sweeping(s)) {
     // Pulled back to the radar view, the arrows run round what the card leaves free.
     const vt = v.wide?.top ?? v.top, vb = v.wide?.bottom ?? v.bottom;
     // A hunter you can see needs no pin: it would land on their feet.

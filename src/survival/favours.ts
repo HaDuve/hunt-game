@@ -27,10 +27,11 @@ export function calm(s: SimState): boolean {
   return h >= FAVOUR.hours[0] && h < FAVOUR.hours[1] && !s.wanted && !s.callWarn && !s.escort && !s.travel && !runnerHidden(s) && !onRoof(s) && !inChase(s)
     && huntersHere(s).every((x) => !x.check && (x.mode === 'patrol' || dist(x.pos, r.pos) > FAVOUR.hush)) && Math.min(r.needs.hunger, r.needs.thirst, r.needs.energy) >= NOSY.needs;
 }
-/** Would you find the bug in their home (bugHunt.ts)? Asked when they have a couch for you. */
+/** Would you find the bug in their home (bugHunt.ts)? Asked when they have a couch for you. It is the night's own: a favour by day does
+ *  not use it up, or it would hardly ever come. */
 export function askAtHome(s: SimState, n: Npc): boolean {
-  if (bare(s) || busy(s) || n.loyal || n.contact || n.fixer || n.informant || n.favour || s.lastFavour === 'bug' || !(n.asked === undefined ? (s.favourDay ?? 0) < dayOf(s.t) : s.t >= n.asked) || !startSweep(s, n)) return false;
-  s.talk = null; s.flow = null; s.favourDay = dayOf(s.t); s.lastFavour = 'bug'; n.asked = s.t;
+  if (bare(s) || busy(s) || n.loyal || n.contact || n.fixer || n.informant || n.favour || s.lastFavour === 'bug' || s.t < (n.asked ?? 0) || !startSweep(s, n)) return false;
+  s.talk = null; s.flow = null; s.lastFavour = 'bug'; n.asked = s.t;
   return true;
 }
 const busy = (s: SimState) => !!s.errand || !!s.tail || !!s.sweep || s.heist?.phase === 'brief';

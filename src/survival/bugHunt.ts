@@ -24,6 +24,8 @@ export const SWEEP = {
   dark: [14, 24], warn: 7, pass: 11, half: 0.2, seen: 1,
   /** So often they may hear or see something before they come in. */
   heard: 3,
+  /** So long after you come in they say the first thing (game minutes): the camera is still on its way. */
+  hello: 3.5,
   /** Then you have this long to get out the back (game minutes). */
   out: 9,
   /** Your friend talks and is quiet for this long, where a router fools your phone (game minutes). */
@@ -75,8 +77,8 @@ export type Sweep = {
   heard: number;
   /** Your friend talks from time to time (a router only): since when, and what they have told so far. */
   talks: number; told: number;
-  /** They told you about the light. */
-  warned: boolean;
+  /** They told you what your phone does, once you had a look round, and about the light. */
+  told0: boolean; warned: boolean;
 };
 
 const says = (s: SimState, line: string, text = '') => { const n = s.npcs[s.sweep!.npc]; toast(s, text, n.pos, { kind: 'npc', id: n.id }, line); };
@@ -88,7 +90,7 @@ export function startSweep(s: SimState, n: Npc): boolean {
   const at = HIDES[Math.floor(rand(s) * HIDES.length)];
   s.sweep = {
     npc: n.id, phase: 'ask', since: s.t, say: t('Sure. But at home, somebody hears every word I say.'), bug: at, more: true, got1: null, router: false,
-    me: { x: 0.9, y: 0.9 }, push: null, way: [], robot: { ...ROUND[0] }, leg: 1, back: false, flees: 0, ran: false, look: null, done: [], beat: 0, level: 0, beatAt: -1e9, pass: 0, dir: 1, lit: 0, got: false, heard: 0, talks: 0, told: 0, warned: false,
+    me: { x: 0.9, y: 0.9 }, push: null, way: [], robot: { ...ROUND[0] }, leg: 1, back: false, flees: 0, ran: false, look: null, done: [], beat: 0, level: 0, beatAt: -1e9, pass: 0, dir: 1, lit: 0, got: false, heard: 0, talks: 0, told: 0, told0: false, warned: false,
   };
   return true;
 }
@@ -97,7 +99,6 @@ export function enterSweep(s: SimState, at: Pos) {
   const e = s.sweep!;
   e.phase = 'hunt'; e.since = s.t; e.me = free(at); e.beat = s.t + 3; e.pass = s.t + 16 + 8 * rand(s); e.dir = rand(s) < 0.5 ? 1 : -1; e.talks = s.t + 10;
   place(s);
-  says(s, t('Your phone hears it too. The closer, the faster.'));
 }
 /** On the way there, or in there looking for it. */
 export const sweeping = (s: SimState) => !!s.sweep && s.sweep.phase !== 'ask' && s.sweep.phase !== 'walk' && !!s.stay;
@@ -289,12 +290,13 @@ export function tickSweep(s: SimState, dt: number) {
     const m = Math.hypot(e.push.x, e.push.y) || 1, x = (e.push.x / Math.max(1, m)) * left, y = (e.push.y / Math.max(1, m)) * left;
     for (const q of [{ x: e.me.x + x, y: e.me.y + y }, { x: e.me.x + x, y: e.me.y }, { x: e.me.x, y: e.me.y + y }]) if (inside(q)) { e.me = q; break; }
   } else walkOn(e, left);
+  if (!e.told0 && s.t >= e.since + SWEEP.hello) { e.told0 = true; says(s, t('Your phone picks it up. Follow the beat.')); }
   // The next bit of small talk, for the bug.
   if (s.t >= e.talks + SWEEP.talk + SWEEP.hush) e.talks = s.t;
   if (e.router && talking(s) && s.t - dt < e.talks) says(s, chatter()[e.told++ % 4]);
   if (s.t >= e.beat) { e.level = level(s); e.beatAt = s.t; e.beat = s.t + SWEEP.beats[e.level]; }
   // The light.
-  if (s.t >= e.pass - SWEEP.warn && !e.warned) { e.warned = true; says(s, t('There’s one at the window. Out of the light!')); }
+  if (s.t >= e.pass - SWEEP.warn && !e.warned) { e.warned = true; says(s, t('Someone’s at the window. Out of the light!')); }
   e.lit = lit(s) ? e.lit + dt : 0;
   if (e.lit >= SWEEP.seen && !e.got) { e.got = true; noise(s, t('They saw something move!')); if (s.sweep !== e) return; }
   if (s.t > e.pass + SWEEP.pass) { e.pass = s.t + (SWEEP.dark[0] + (SWEEP.dark[1] - SWEEP.dark[0]) * rand(s)) * (1 - 0.2 * e.heard); e.dir = e.dir === 1 ? -1 : 1; e.got = false; }

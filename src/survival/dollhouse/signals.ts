@@ -302,7 +302,7 @@ export function sweep3(L: FxList, o: XY, e: Sweep, t: number, light: { pts: XY[]
   if (e.got1) { const v = (t - e.got1.since) / 4, a = e.got1.at; if (v < 1) { const w = v * v * (3 - 2 * v), x = o.x + a.x + (e.me.x - a.x) * w, y = o.y + a.y + (e.me.y - a.y) * w, h = 0.14 + 0.16 * Math.sin(v * Math.PI) + 0.08 * v; L.bit('spark', x, y, h, 0.03, NEON.danger, 1 - v ** 4); L.bit('glow', x, y, h, 0.12, NEON.danger, 1 - v ** 4); } }
   // The bug itself, once you have it: a red lamp that still blinks.
   const at = e.bug === 'robot' ? e.robot : PLACE[e.bug].at, to = e.phase === 'found' ? me : null;
-  if (to) { const k = calm || Math.sin(now / 130) > -0.2 ? 1 : 0.3; L.bit('spark', to.x + 0.03, to.y + 0.03, 0.23, 0.03, NEON.danger, 1); L.bit('glow', to.x + 0.03, to.y + 0.03, 0.23, 0.13, NEON.danger, k); L.bit('spark', o.x + at.x, o.y + at.y, 0.12, 0.02, NEON.danger, 0.5 * k); }
+  if (to) { const k = calm || Math.sin(now / 130) > -0.2 ? 1 : 0.3; L.bit('spark', to.x + 0.05, to.y + 0.05, 0.3, 0.026, NEON.danger, 1); L.bit('glow', to.x + 0.05, to.y + 0.05, 0.3, 0.075, NEON.danger, k); L.bit('spark', o.x + at.x, o.y + at.y, 0.12, 0.02, NEON.danger, 0.5 * k); }
   const [a, b] = [e.robot, e.look?.at === 'robot' ? 0 : now / 500];
   L.toy('robot', o.x + a.x, o.y + a.y, e.look?.at === 'robot' ? 0.05 : 0.02, NEON.mint, 1, calm ? 0 : Math.sin(b) * 0.5, 1);
   if (e.router) L.toy('router', o.x + PLACE.router.at.x, o.y + PLACE.router.at.y, 0.015, calm || Math.sin(now / 110) > 0 ? NEON.mint : NEON.cyan, 1, 0, 1);

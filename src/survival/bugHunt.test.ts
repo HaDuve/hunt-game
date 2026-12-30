@@ -28,8 +28,8 @@ function inside(seed = 5, bug?: Hide, router = false) {
 const until = (s: SimState, f: () => boolean, max = 4000) => { for (let i = 0; i < max && !f(); i++) step(s); return f(); };
 
 describe('a friend with ears in the wall', () => {
-  it('asks when you ask for their couch, once a day, and no still gets you the couch', () => {
-    const { s, n } = scene(); expect(askAtHome(s, n)).toBe(true);
+  it('asks when you ask for their couch, also after a favour by day, never twice in a row, and no still gets you the couch', () => {
+    const { s, n } = scene(); s.favourDay = 1; s.lastFavour = 'bag'; expect(askAtHome(s, n)).toBe(true);
     expect(sweepTalk(s)!.answers).toHaveLength(2);
     sweepReply(s, 1); expect(s.sweep).toBeNull(); expect(s.escort?.npc).toBe(n.id);
     expect(until(s, () => !!s.runner.sleep)).toBe(true); expect(n.loyal).toBe(false);

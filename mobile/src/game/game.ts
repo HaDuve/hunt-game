@@ -1994,7 +1994,9 @@ export class Game {
     if (this.jOpen) { this.confirmJoker(); return; }
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     if (s.scout) { this.callDrone(); return; }
-    if (talkNow(s)) { if (this.padUsed) this.answer(this.answerSel); return; }
+    // In a friend's home there is only ever one thing to look into: the same key, or thumb, as for anything else.
+    if (talkNow(s)) { if (this.padUsed || s.sweep?.phase === 'hunt') this.answer(this.answerSel); return; }
+    if (sweeping(s)) return;
     const m = this.look();
     if (m?.step.id === 'flee' && !m.going) { this.leaveRoom(m.step); return; }
     if (m?.step.id === 'up' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.getUp(); return; }
