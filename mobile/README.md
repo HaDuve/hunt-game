@@ -33,6 +33,10 @@ Quick play and Story-Mode each have their own boards.
 
 Finished runs go to shared daily and all-time boards when `EXPO_PUBLIC_BOARD_URL` points at the Worker in `../backend/leaderboard` (deploy steps in its README). If the board can't be reached, the best unsent run stays on the device and is posted with the next start or run.
 
+## Tip jar
+
+"Made by Hannes" on the title shows three tip buttons (0.99, 3.99 and 9.99 euros) on the web once `TIP_LINKS` in `src/game/about.ts` holds three payment links, for example Stripe Payment Links. With a link missing there is no jar. The iOS and Android apps never show it: tips there have to be in-app purchases.
+
 ## How it is built
 
 | Layer | Browser build (PR 2) | This app |

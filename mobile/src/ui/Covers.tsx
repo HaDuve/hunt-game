@@ -22,6 +22,7 @@ import { measure, nav, Press } from './focus';
 import { Info, type HintBody } from './hint';
 import { feel } from './feel';
 import { A, C, displayFace, DOLL, DP, font, grad, keycap, leftEdge, mix, panel, r, RAW, sans, shadow, T, tint, TOUCH, type, u, ut, fsz, useViewport, uiScale, wellBox, word } from './theme';
+import { AboutKey } from './About';
 import { DollScene } from './DollScene';
 import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, CloseBtn, IconBtn, MicroGrid, Pips, SheetHead } from './kit';
@@ -98,6 +99,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           <TBtn icon={tm.snd ? 'sound' : 'mute'} word={t('Sound')} label={tm.snd ? t('Sound on') : t('Sound off')} onPress={() => g.toggleSound()} />
         </Animated.View>
       </View>
+      <AboutKey insets={insets} onPress={() => g.openAbout()} />
       {go ? <Animated.View pointerEvents="none" style={[fill, { backgroundColor: A.white(0.35) }, fadeIn(120)]} /> : null}
     </Press>
   );

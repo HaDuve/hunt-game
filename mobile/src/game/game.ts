@@ -56,6 +56,7 @@ import * as shots from '../../../src/survival/dollhouse/shots';
 import { CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, INTRO_TURN, IntroFrame, IntroPlace, debriefData, endWord, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, streetTip, urgentTip } from './tips';
+import { TIP_LINKS } from './about';
 import { rumble } from './pad';
 import { type Command, type Dir, type InputCtx, InputRouter, STEER, type PadBtn, type PadFrame } from './inputRouter';
 import { BusyQueue } from './busy';
@@ -312,6 +313,9 @@ export class Game {
   settingsOpen = false;
   /** The how-to-play sheet over the title (guide.ts). */
   guideOpen = false;
+  /** Who made this, over the title (about.ts), and the payment pages behind its tip buttons. */
+  aboutOpen = false;
+  tipLinks = TIP_LINKS;
   /** The controls card (decision 203): the first run holds just before GO until Continue, or until the tips question on it is answered. */
   controlsOpen = false;
   /** The connected controller's name, if any (browser Gamepad API). */
@@ -1266,6 +1270,7 @@ export class Game {
     if (this.giveUpAsk) { this.askGiveUp(false); return true; }
     if (this.boardOpen) { this.closeBoard(); return true; }
     if (this.guideOpen) { this.closeGuide(); return true; }
+    if (this.aboutOpen) { this.closeAbout(); return true; }
     if (this.breakout || this.screen === 'breakout') { this.breakoutSkip(); return true; }
     switch (this.screen) {
       case 'title': return false;
@@ -1551,6 +1556,8 @@ export class Game {
 
   openGuide() { if (this.guideOpen || this.screen !== 'title') return; this.giveUpAsk = false; sfx.sfx('open'); this.guideOpen = true; this.emit(); }
   closeGuide() { if (!this.guideOpen) return; sfx.sfx('close'); this.guideOpen = false; this.emit(); }
+  openAbout() { if (this.aboutOpen || this.screen !== 'title') return; this.giveUpAsk = false; sfx.sfx('open'); this.aboutOpen = true; this.emit(); }
+  closeAbout() { if (!this.aboutOpen) return; sfx.sfx('close'); this.aboutOpen = false; this.emit(); }
 
   // ---------- settings ----------
   openSettings() { sfx.sfx('tap'); this.settingsOpen = true; this.emit(); }
