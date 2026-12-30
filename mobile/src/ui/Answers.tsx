@@ -1,4 +1,4 @@
-// What you could say to somebody who waits for it (talkNow.ts, decisions 335 and 336), under your feet like the pill of a room, or beside you on a low screen. What they say is their speech
+// What you could say to somebody who waits for it (talkNow.ts, decisions 335 and 337), under your feet like the pill of a room, or beside you on a low screen. What they say is their speech
 // bubble, and the time to answer, if there is any, the ring over their head, so there is nothing here but your words. A keyboard picks with 1, 2, 3; a controller
 // moves on with its second button and says it with the first.
 import { useEffect, useRef, useState } from 'react';
