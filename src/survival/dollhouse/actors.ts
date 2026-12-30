@@ -2,6 +2,7 @@
 // and palette slot; a small float texture holds every actor's bone matrices and colours for the frame. So a kind costs one draw
 // call however many are in view, and posing one actor is ~15 matrices of arithmetic on the CPU (no canvas, no sprite upload).
 import * as THREE from 'three';
+import { MIRRORED } from '../water';
 import { Clay, withDetail } from './clay';
 import { ARM, B, BONES, ITEM, JOINT, REACH, SLOT, SLOTS } from './people';
 import { COMIC } from './comic';
@@ -275,6 +276,7 @@ export class Actors {
     const set = () => { const g = new THREE.InstancedBufferGeometry(), rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); for (const [n, a] of base) g.setAttribute(n, a); g.setIndex(index); rows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', rows); g.instanceCount = 0; return { g, rows }; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; this.group.add(o); return o; };
     const own = set(), out: Model = { who, mats, body: add(own.g, worn(this.mat), 6), rows: own.rows, n: 0, seen: 0, picked: 0 };
+    out.body.layers.enable(MIRRORED);
     if (SEEN(k)) { const x = set(); out.xray = add(x.g, worn(this.ghost), 5); out.line = add(x.g, worn(this.rims[HUNT(k) ? 1 : 0]), 4); out.xrows = x.rows; }
     return (this.meshes[k] = out);
   }
