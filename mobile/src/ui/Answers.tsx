@@ -36,7 +36,7 @@ function Open({ width, say, answers, sel }: { width: number; say: string; answer
   }, [g]);
   const edge = u(8), v = g.view, fit = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
   const x = !at ? 0 : fit(!low ? at.x - box.w / 2 : at.me.left ? at.me.x + at.me.w + u(12) : at.me.x - u(12) - box.w, edge, width - edge - box.w);
-  const y = !at ? 0 : fit(low ? at.me.y + at.me.h / 2 - box.h / 2 : at.y + u(12), v.top + edge, v.bottom - edge - box.h);
+  const y = !at ? 0 : fit(low ? at.me.y + at.me.h / 2 - box.h / 2 : at.y + u(12), v.top + edge, g.answersBottom() - edge - box.h);
   useEffect(() => { if (box.h) g.answersH = low ? 0 : box.h + u(12) + edge; });
   // Their question keeps clear of your answers.
   useEffect(() => { g.view.pill = box.w ? { x, y, w: box.w, h: box.h } : null; });

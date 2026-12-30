@@ -5,7 +5,7 @@ import { Clay, type V3 } from './clay';
 import { PAL } from './look';
 import { washing } from './washing';
 
-export const TOYS = ['coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 'cage', 'case', 'shard', 'drone', 'spy', 'fan', 'pin', 'bolt', 'cup', 'hoop',
+export const TOYS = ['coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 'cage', 'case', 'shard', 'drone', 'spy', 'fan', 'robot', 'router', 'drape', 'screen', 'pin', 'bolt', 'cup', 'hoop',
   // What each running hack floats beside you (hacks.ts, `ITEM`).
   'house', 'bin', 'mask', 'pill', 'bulb', 'can', 'gift', 'radio', 'tape', 'bubble', 'nodrone', 'shirt', 'heart', 'sack', 'lens', 'glove', 'coil', 'target', 'ticket',
   // The corp's roadblock in a speedhunt (signals.ts), and what gatecrash.exe floats beside you.
@@ -107,6 +107,24 @@ const MAKE: Record<Toy, (k: Clay) => void> = {
   /** One fan of it, round its own hub: the guard ring takes the tint. */
   fan(k) {
     k.tube(ring(0.1, 0, 16), 0.021, { ...lit(0.9) }, 6); k.can(0, -0.018, 0, 0.024, 0.045, { c: PAL.steelLight }, 7); k.block(0, 0.012, 0, 0.18, 0.006, 0.028, { c: PAL.cream, r: 0.002, under: true }); k.block(0, 0.012, 0, 0.028, 0.006, 0.18, { c: PAL.cream, r: 0.002, under: true });
+  },
+  /** A robot that sweeps the floor: a flat dish with a bumper, a brush at its side and a lamp that takes the tint. */
+  robot(k) {
+    k.lathe(0, 0, [[0.074, 0.008], [0.078, 0.032], [0.07, 0.042], [0, 0.044]], { c: PAL.cream, foot: 0.7, hi: 0.3 }, 20); k.lathe(0, 0, [[0.081, 0.01], [0.082, 0.026]], { c: PAL.steel }, 20);
+    k.lathe(0, 0, [[0.026, 0.042], [0.022, 0.056], [0, 0.058]], { c: PAL.steel, gloss: 0.4 }, 12); k.ball(0.042, 0.047, 0, 0.011, 0.008, 0.011, lit(1.5), 8, 5);
+    for (const a of [0, 2.1, 4.2]) k.tube([[0.055, 0.006, 0.055], [0.055 + Math.cos(a) * 0.032, 0.004, 0.055 + Math.sin(a) * 0.032]], 0.004, { c: PAL.woodDark }, 4);
+  },
+  /** The box the wifi comes from, on the floor by the wall: two aerials, and a row of lamps in the tint. */
+  router(k) {
+    k.box(-0.075, 0, -0.045, 0.075, 0.045, 0.045, { c: PAL.steel, r: 0.012, foot: 0.7 }); for (const x of [-0.055, 0.055]) k.tube([[x, 0.04, -0.03], [x * 1.25, 0.16, -0.04]], 0.007, { c: PAL.ink }, 5);
+    for (const x of [-0.045, -0.015, 0.015, 0.045]) k.ball(x, 0.026, 0.046, 0.008, 0.008, 0.006, lit(1.6), 6, 4);
+  },
+  /** The curtain over the sofa, drawn (rooms.ts `home`): folds from end to end of its rod, from its foot in the middle. */
+  drape(k) { for (let i = 0; i < 13; i++) k.can(-0.192 + i * 0.032, 0, i % 2 ? 0.006 : -0.004, 0.02, 0.25, { c: i % 2 ? PAL.clay : '#b5523c', foot: 0.7, hi: 0.25 }, 7); },
+  /** What is on TV (rooms.ts `flat`): somebody reads the news. */
+  screen(k) {
+    k.box(-0.145, 0, -0.003, 0.145, 0.152, 0.002, { ...lit(0.55), r: 0.002, foot: 1 }); k.box(-0.145, 0.012, 0.002, 0.145, 0.036, 0.005, { c: PAL.magenta, glow: PAL.magenta, r: 0.001, foot: 1 });
+    k.ball(-0.02, 0.1, 0.004, 0.024, 0.029, 0.006, { c: '#8a4a2c', glow: '#4a2412' }, 9, 6); k.box(-0.066, 0.036, 0.002, 0.026, 0.072, 0.008, { c: PAL.plum, glow: '#1a1230', r: 0.003 }); k.box(0.06, 0.075, 0.002, 0.12, 0.125, 0.006, { c: PAL.amber, glow: PAL.amber, r: 0.002 });
   },
   /** Where you are going: a gold map pin with a cream eye. Tip at the origin. */
   pin(k) {

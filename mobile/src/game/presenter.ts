@@ -17,6 +17,7 @@ import { loopPace, Need, SimState, Travel, doorLead, doorWhen, shardsNeeded, clo
 import { Lane, SPOT_QUIET_MS } from './lane';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
+import { coming, sweeping } from '../../../src/survival/bugHunt';
 import { TAIL } from '../../../src/survival/tail';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, type DayCard } from './dayGoal';
@@ -196,6 +197,7 @@ export class Presenter {
     const c = talkNow(this.host.s);
     if (!c) { this.asked = ''; return; }
     const who = { kind: 'npc' as const, id: c.npc }, sig = c.key;
+    if (!c.say) { this.asked = sig; return; }
     if (sig !== this.asked) {
       if (c.mood) { if (c.mood === 'bad') { this.snd.warnSting(); this.snd.buzz([30, 40, 30]); } else this.snd.chime([784, 1175]); }
       this.asked = sig; this.askedAt = now;
@@ -225,12 +227,28 @@ export class Presenter {
     }
     this.tailWas = k;
   }
+  private sweepWas = '';
+  /** Looking for the bug (bugHunt.ts): a tick with every beat of your phone, higher the closer you are, a torch switched on outside, a
+   *  sting when they heard something, and a chime for the bug. */
+  private sweepCues() {
+    const e = this.host.s.sweep, on = e && sweeping(this.host.s) ? e : null, near = on ? coming(this.host.s) > 0 : false, k = on ? `${on.phase}|${on.beatAt}|${on.heard}|${near}|${on.more}` : '';
+    if (k === this.sweepWas) return;
+    const [phase, beat, heard, was, more] = this.sweepWas.split('|');
+    if (on && phase) {
+      if (on.phase === 'found' && phase === 'hunt') { this.snd.chime([784, 1175, 1568]); this.snd.buzz([15, 30, 15, 30, 40]); }
+      if (more === 'true' && !on.more) { this.snd.chime([784, 1175]); this.snd.buzz([15, 30, 15]); }
+      if (String(on.beatAt) !== beat) { this.snd.tick(0.8 + 0.3 * on.level, 0.05 + 0.02 * on.level); if (on.level > 2) this.snd.buzz(8); }
+      if (on.heard > Number(heard)) { this.snd.warnSting(); this.snd.buzz([30, 40, 30]); }
+      if (near && was === 'false') this.snd.torchClick(0.8);
+    }
+    this.sweepWas = k;
+  }
   /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */
   nightCues(now: number) {
     const s = this.host.s, r = s.runner;
     if (s.callWarn && s.callWarn !== this.warned) { this.warned = s.callWarn; this.snd.warnSting(); this.snd.buzz([30, 40, 30]); }
     if (!s.callWarn) this.warned = null;
-    this.tailCues(now);
+    this.tailCues(now); this.sweepCues();
     const g = grid(s);
     const on = new Set<number>();
     for (const h of huntersHere(s)) if (torchOn(s, h)) {

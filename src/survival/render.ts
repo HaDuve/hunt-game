@@ -9,6 +9,7 @@ import { HQ_CELLS, HQ_SIZE } from './hq';
 import { deskOn, held as heldBy, inHq, spotsOf } from './corp';
 import { raysOf, watchRays, wedge } from './watchArea';
 import { TAIL, lit, under } from './tail';
+import { FLAT, HOST, coming, lightFan, lit as bugLit, sweeping } from './bugHunt';
 import { type Zones, heatOf } from './odd';
 import { guestPos, guestsOf } from './guests';
 import { glassFor } from './glass';
@@ -685,15 +686,25 @@ function binLid(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, op
 function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: number, y: number, host: Npc | null, now: number, dtMs: number, people?: Fig[]) {
   const sh = v.tw * 0.2, st = s.stay!, scale = v.tw / 64;
   if (people) {
+    if (sweeping(s)) {
+      // You look for the bug (bugHunt.ts): you walk where the rules say, phone in hand, and your friend waits by the wall.
+      const e = s.sweep!, a = animate('runner', s.runner.pos, dtMs), c = tileToCell(a), h = tileToCell(host!.pos), b = animate(`n${s.d}:${host!.id}`, host!.pos, dtMs), look = e.look && !e.way.length;
+      faceTo(b, host!.pos, s.runner.pos);
+      const P = drive(HOME.pose, look ? 'act:browse' : e.phase === 'hunt' && a.moving < 0.3 ? 'act:phone' : null, -1, now, a.moving > 0.3);
+      people.push({ x: c.x, y: c.y, z: 0.04, look: s.runner.look, a, seed: 0.31, o: { me: true, solid: true, size: ROOMY, hood: RS.runnerHood, pose: P } });
+      people.push({ x: h.x, y: h.y, z: 0.04, look: host!.role, a: b, seed: hash(host!.id, s.d, 1), o: { app: host!.app, size: ROOMY * 0.94 } });
+      HOME.size = ROOMY;
+      return;
+    }
     // Dollhouse: the room is a model (dollhouse/rooms.ts `home`), so only who is in it and the snoring are placed here. You come in by the
     // door, walk round to the front of the sofa bed, sit down and lie back (seat.ts), in real time however fast the night runs.
-    const { from, way } = homeWay({ x, y }, tileToCell(st.door)), at = { x: from.x * SCALE - 0.5, y: from.y * SCALE - 0.5 }, sofa = HOME_BED({ x, y }, way), theirs = { id: 'host', front: { x: x + 0.93, y: y + 0.3 }, hip: from, yaw: Math.PI * 0.75, h: 0, way: () => way.slice(0, 2) };
-    if (HOME.since !== st.since) { const late = s.t - st.since > 30; Object.assign(HOME, { since: st.since, in: late ? 1 : 0, pose: poseState() }); for (const [k, q] of [['home:me', sofa], ['home:host', theirs]] as const) { seatStep(k, null, { x: -99, y: -99 }, 0, false); anims.delete(k); if (late) settle(k, q, at); } }
-    HOME.in = Math.min(1, HOME.in + dtMs / 300);
+    const { from, way } = homeWay({ x, y }, tileToCell(st.door)), at = st.from ?? { x: from.x * SCALE - 0.5, y: from.y * SCALE - 0.5 }, sofa = HOME_BED({ x, y }, st.way ? st.way.map((q) => ({ x: x + q.x, y: y + q.y })) : way), theirs = { id: 'host', front: { x: x + 0.93, y: y + 0.3 }, hip: from, yaw: Math.PI * 0.75, h: 0, way: () => way.slice(0, 2) }, hosted = st.from ? { x: (x + HOST.x) * SCALE - 0.5, y: (y + HOST.y) * SCALE - 0.5 } : at;
+    if (HOME.since !== st.since) { const late = s.t - st.since > 30; Object.assign(HOME, { since: st.since, in: late || st.from ? 1 : 0, pose: poseState() }); for (const [k, q] of [['home:me', sofa], ['home:host', theirs]] as const) { seatStep(k, null, { x: -99, y: -99 }, 0, false); anims.delete(k); if (late || (st.from && k === 'home:host')) settle(k, q, k === 'home:me' ? at : hosted); } }
+    HOME.in = Math.min(1, HOME.in + dtMs / 300); HOME.size = Math.min(1.15, HOME.size + dtMs / 2500);
     const put = (key: string, q: Seat, look: Look, seed: number, o: Fig['o']) => {
-      const view = seatStep(key, { seat: q, lie: true }, at, dtMs, false)!, a = animate(key, view.stand, dtMs), mine = key === 'home:me', P = mine ? drive(HOME.pose, view.ready ? 'sleep:bench' : null, -1, now, !view.still) : null;
+      const view = seatStep(key, { seat: q, lie: true }, key === 'home:me' ? at : hosted, dtMs, false)!, a = animate(key, view.stand, dtMs), mine = key === 'home:me', P = mine ? drive(HOME.pose, view.ready ? 'sleep:bench' : null, -1, now, !view.still) : null;
       const sat = mine ? onSeat(key, P, tileToCell(a), view) : null, cc = sat ?? tileToCell(a);
-      people.push({ x: cc.x, y: cc.y, z: 0.04, look, a, seed, o: { ...o, pose: P, perch: sat?.perch, yaw: sat?.yaw ?? view.yaw, alpha: HOME.in } });
+      people.push({ x: cc.x, y: cc.y, z: 0.04, look, a, seed, o: { ...o, pose: P, perch: sat?.perch, yaw: sat?.yaw ?? view.yaw, alpha: HOME.in, size: mine ? HOME.size : Math.min(1, HOME.size) } });
     };
     if (host) put('home:host', theirs, host.role, hash(host.id, s.d, 1), { app: host.app });
     put('home:me', sofa, s.runner.look, 0.31, { me: true, big: true, hood: RS.runnerHood });
@@ -731,7 +742,9 @@ function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: numb
   if (k >= 1) snore(ctx, me, 0, scale, now, !!v.calm);
 }
 /** The night indoors being drawn: which one, how far you have faded in at its door, and what you do. */
-const HOME = { since: -1, in: 0, pose: poseState() };
+const HOME = { since: -1, in: 0, size: 1.15, pose: poseState() };
+/** How big you are drawn while you look round in there: a cell is a small room to walk about in. */
+const ROOMY = 0.86;
 /** Three z's drifting up from a sleeper at `p`, `up` pixels above it. */
 function snore(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, up: number, scale: number, now: number, calm: boolean) {
   if (dollhouse()) { float.snooze(ctx, p.x + 8 * scale, p.y - up - 14 * scale, now, calm); return; }
@@ -1729,7 +1742,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const L: FxList | null = dollhouse() ? RS.R3!.marks() : null, near = nearView(v);
   const people: Fig[] = [];
   const vis = sees(s);
-  const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
+  // A friend's flat (bugHunt.ts) is drawn over the cells round their house: whoever is on the street there would stand in it.
+  const over = s.stay?.flat ? s.stay.house : null, inFlat = (p: Pos) => { if (!over) return false; const c = tileToCell(p); return c.x > over.x - 0.1 && c.y > over.y - 0.1 && c.x < over.x + FLAT + 0.1 && c.y < over.y + FLAT + 0.1; };
+  const seen = (p: Pos) => !inFlat(p) && vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
   // A hunter shows as far off as they see you (decision 319), further than the street itself does.
   // In their HQ the walls are cut down to your knees, so you see who is in there with you, whatever room they are in.
   const inThere = inHq(s, s.runner.pos), hunterSeen = (h: Hunter) => seen(h.pos) || seesHunter(s, h) || (inThere && inHq(s, h.pos));
@@ -1926,7 +1941,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (fa > 0.02) sig.washingOut(L, q.face === 'S' ? { x: q.x + 0.5, y: q.y + 1 } : { x: q.x + 1, y: q.y + 0.5 }, q.id + s.d, q.face === 'E', fa);
   }
   // Pigeons (decision 152): perched, circling or pecking; small grey birds with a green-violet neck so they read as pigeons.
-  const fowl: Fowl[] = [], more: Extras = { birds: fowl, home: s.stay && dollhouse() ? s.stay.house : null, plain: v.over };
+  const fowl: Fowl[] = [], more: Extras = { birds: fowl, home: s.stay && dollhouse() ? { ...s.stay.house, flat: s.stay.flat } : null, plain: v.over };
   const film = v.film ?? null, filmed = film ? filmMe(film) : null;
   // In a shelter bed you lie under the blanket, head on the pillow (indoor audit). Hidden from hunters is not hidden from you.
   // You pull it up once you lie there, and throw it off to get up.
@@ -2004,6 +2019,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   if (s.stay) {
     const st = s.stay, host = st.npc === null ? null : s.npcs[st.npc], hx = st.house.x, hy = st.house.y;
+    if (L && sweeping(s) && !v.scene && !v.over) sig.sweep3(L, st.house, s.sweep!, s.t, lightFan(s), coming(s), bugLit(s), now, !!v.calm);
     sprites.push({ depth: hx + hy + 1.6, draw: () => livingRoom(ctx, v, s, hx, hy, host, now, dtMs, dollhouse() ? people : undefined) });
   }
   partnerPose(s, now);
@@ -2268,7 +2284,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (stepAt && RS.onSteps !== s.onboard && !steps!.down) { const q = anims.get('runner'); if (q) { q.x = stepAt.x; q.y = stepAt.y; } }
     RS.onSteps = stepAt ? s.onboard! : null;
     // The morning after a night in: out of the front door, not up off the pavement.
-    if (s.stay) { const q = anims.get('runner'), d = s.stay.door, h = s.stay.house, u = (h.x + 0.5) * SCALE - 0.5 - d.x, w = (h.y + 0.5) * SCALE - 0.5 - d.y, l = Math.hypot(u, w) || 1; if (q) { q.x = d.x + (u / l) * DOORSTEP; q.y = d.y + (w / l) * DOORSTEP; } }
+    if (s.stay && !s.sweep) { const q = anims.get('runner'), d = s.stay.door, h = s.stay.house, u = (h.x + 0.5) * SCALE - 0.5 - d.x, w = (h.y + 0.5) * SCALE - 0.5 - d.y, l = Math.hypot(u, w) || 1; if (q) { q.x = d.x + (u / l) * DOORSTEP; q.y = d.y + (w / l) * DOORSTEP; } }
     const at0 = filmed ? filmed.pos : stepAt ?? (me.pos === r.pos ? glide(r) : me.pos), high = filmed ? filmed.h : me.h;
     booth = L && !v.scene && !filmed ? boothStep(s, at0, now, dtMs) : null;
     // Sitting, lying down or climbing into something you are drawn walking up to it, and then on it (seat.ts).
@@ -2364,7 +2380,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const huntK = s.travel ? 0 : huntersHere(s).some((h) => h.mode === 'chase') ? 1 : 0, watchK = s.travel ? 0 : Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
   let white = 0, dim = 0;
   // The house you spend the night in comes off entirely: its room stands in its place (dollhouse/rooms.ts `home`).
-  if (more.home) RS.wallN.set(d.kind * 4096 + more.home.y * 64 + more.home.x, 0);
+  if (more.home) for (let i = 0, n = more.home.flat ? 2 : 1; i < n * n; i++) RS.wallN.set(d.kind * 4096 + (more.home.y + Math.floor(i / n)) * 64 + more.home.x + (i % n), 0);
   if (L) {
     L.view = lid ? lid.fan(v).map((p) => ({ x: (p.x / v.w) * 2 - 1, y: 1 - (p.y / v.h) * 2 })) : null;
     for (const b of beams) { L.beam(b.fan.map(tileToCell), 1); if (!film && inBeam(s, b.h, r.pos) && !runnerHidden(s)) { const c = tileToCell(b.h.pos); L.bit('glow', c.x, c.y, 0.3, 0.55 + 0.08 * Math.sin(now / 90), '#ffe9bf', 1); L.bit('spark', c.x, c.y, 0.3, 0.24, '#fff4da', 1, now / 1400, 1, 1); } }
@@ -2393,7 +2409,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const eyes = eyesAt(s), sightAt = tileToCell(eyes === s.runner.pos ? anims.get('runner') ?? me.pos : eyes);
   RS.R3!.frame(scene3D(d, s.exit.d === d.id ? backdoorOf(s) : undefined), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
-    sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, far: v.far ?? SIGHT.far, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0 } : null,
+    sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, far: v.far ?? SIGHT.far, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0, own: !!s.stay?.flat } : null,
     glass,
     booth: booth && { x: booth.x, y: booth.y, door: booth.door, held },
     binLid: RS.binOpen, tapes: s.corp?.tapes === undefined,
@@ -2477,7 +2493,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       else bubble(ctx, bp.x, bp.y - 36 * scale, say, bubbleScale(scale), fade);
       continue;
     }
-    if (!who || (b.who.kind !== 'runner' && !seen(who.pos)) || !inLid(who.pos)) continue;
+    if (!who || (b.who.kind !== 'runner' && !(b.who.kind === 'npc' && s.stay?.npc === b.who.id) && !seen(who.pos)) || !inLid(who.pos)) continue;
     const a = anims.get(b.who.kind === 'runner' ? 'runner' : b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : b.who.kind === 'walker' ? `p${b.who.id}` : b.who.kind === 'guest' ? `g${s.d}:${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
     // Sized like the interface, not the camera: the catch call under the end zoom and every line on a desktop window.
@@ -2499,7 +2515,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     } else bubble(ctx, p.x, p.y - 36 * scale, b.say, sc, fade);
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
-  if (!s.travel && !lid && v.marks !== false && !v.over) {
+  if (!s.travel && !lid && v.marks !== false && !v.over && !sweeping(s)) {
     // Pulled back to the radar view, the arrows run round what the card leaves free.
     const vt = v.wide?.top ?? v.top, vb = v.wide?.bottom ?? v.bottom;
     // A hunter you can see needs no pin: it would land on their feet.
