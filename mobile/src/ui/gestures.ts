@@ -1,4 +1,4 @@
-// Taps on the map go to the game; two fingers pinch it closer or further away (decision 342), and cancel the tap.
+// Taps on the map go to the game; two fingers pinch it closer or further away (decision 344), and cancel the tap.
 // `skip`: the press belongs to someone else (in a browser a mouse's buttons are handled by GameCanvas.web, QA round 7).
 import { useMemo } from 'react';
 import type { GestureResponderEvent } from 'react-native';

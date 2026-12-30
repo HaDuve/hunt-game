@@ -1,4 +1,4 @@
-// The three zoom levels (decision 342) by real input: the wheel, a trackpad pinch, two fingers, and a fake controller's right
+// The three zoom levels (decision 344) by real input: the wheel, a trackpad pinch, two fingers, and a fake controller's right
 // stick. One shot per level, and the level and camera width after each input.
 // node zoom.cjs <webDir> <outDir> [rooms]     rooms: only the pictures inside
 const { chromium } = require('playwright');

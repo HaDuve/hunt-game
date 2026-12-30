@@ -20,6 +20,7 @@ import { hash } from './props';
 import { closePings } from './comb';
 import { fanAhead, heading, joinTrail } from './trail';
 import { Pos, dist } from './world';
+import { rules } from './custom';
 import { t, N_, localize } from './i18n';
 
 export const SPEED_HUNT = {
@@ -82,6 +83,8 @@ const RADIO = localize({
   own: ['📻 Boss here. I have {who}. Speedhunt.', '📻 This is the boss: {who} is mine. Speedhunt.'],
   no: ['📻 Boss: No speedhunt. Get closer first.', '📻 Boss: Not sure enough. Keep looking.'],
   yes: ['📻 Boss: Yes. Shutting the roads now.', '📻 Boss: Do it. Close every road.'],
+  // The roads stay open (custom.ts `speedBlocks`).
+  go: ['📻 Boss: Yes. Everybody, after them.'],
   gather: ['📻 Boss: Yes, but not alone. {n} more are coming.', '📻 Boss: Wait for {n} more, then we shut the roads.'],
   off: ['📻 Boss: Too late. Speedhunt is off.', '📻 Boss: They slipped away. Forget the speedhunt.'],
   follow: ['📻 Boss: They got out! Everybody, follow the ping.', '📻 Boss: New district, same target. All of you, move!'],
@@ -100,6 +103,12 @@ const nameOf = (s: SimState, x: SpeedTarget) => (x === 'you' ? t('the target') :
 function say(s: SimState, h: Hunter | null, lines: readonly string[], who: SpeedTarget | null = null, n = 0) {
   if (h) toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, lines).replace('{who}', who === null ? '' : nameOf(s, who)).replace('{n}', String(n)));
 }
+
+/** Do speedhunts shut the roads in this run? If not, nobody talks about roads. */
+const shuts = (s: SimState) => rules(s).speedBlocks;
+const roadless = (s: SimState, lines: readonly string[]) => (shuts(s) ? lines : lines.slice(0, 1));
+/** More than the usual number a day: the boss says yes that much more often, and waits that much less between two. */
+const eager = (s: SimState) => Math.max(1, rules(s).speedPerDay / SPEED_HUNT.perDay);
 
 /** The best chance on the table that the boss has not judged yet, the freshest first. */
 function chance(s: SimState, judged: Speed['judged']): Chance | null {
@@ -126,7 +135,7 @@ export function runSpeedHunt(s: SimState, k: SpeedHooks) {
   if (sp.day !== dayOf(s.t)) { sp.day = dayOf(s.t); sp.calls = 0; }
   if (sp.plan) { runPlan(s, sp, sp.plan, boss, k); return; }
   // Once the backdoor is open the lockdown takes over (sim.ts runRewards).
-  if (sp.calls >= SPEED_HUNT.perDay || s.t < sp.ready || s.rpg?.lockdown) return;
+  if (sp.calls >= rules(s).speedPerDay || s.t < sp.ready || s.rpg?.lockdown) return;
   const c = chance(s, sp.judged);
   if (c) judge(s, sp, c, boss, k);
 }
@@ -134,9 +143,9 @@ export function runSpeedHunt(s: SimState, k: SpeedHooks) {
 /** Somebody has found a hacker: they ask, the boss decides. */
 function judge(s: SimState, sp: Speed, c: Chance, boss: Hunter, k: SpeedHooks) {
   sp.judged[c.target] = c.key;
-  const own = c.by === boss, yes = die(s, c.target === 'you' ? 9 : c.target) < SPEED_HUNT.yes[c.target === 'you' ? 'you' : 'rival'];
+  const own = c.by === boss, yes = die(s, c.target === 'you' ? 9 : c.target) < SPEED_HUNT.yes[c.target === 'you' ? 'you' : 'rival'] * eager(s);
   if (own && !yes) return;
-  say(s, c.by, own ? RADIO.own : RADIO.ask, c.target);
+  say(s, c.by, own ? RADIO.own : roadless(s, RADIO.ask), c.target);
   if (!yes) { say(s, boss, RADIO.no); return; }
   sp.plan = { target: c.target, d: c.d, at: { ...c.at }, since: s.t, need: c.seen ? SPEED_HUNT.crew.seen : SPEED_HUNT.crew.ping, heard: knows(s, k) };
   if (s.perks.includes('bosstap')) toast(s, c.target === 'you' ? t('🎧 Boss channel: a speedhunt is coming, and it is after you. Pick your spot now.') : t('🎧 Boss channel: a speedhunt is coming. It is after {0}.', nameOf(s, c.target)));
@@ -150,7 +159,7 @@ function runPlan(s: SimState, sp: Speed, p: SpeedPlan, boss: Hunter, k: SpeedHoo
     p.answered = true;
     const here = crewIn(s, p.d).length, until = p.since + SPEED_HUNT.wait + SPEED_HUNT.lasts;
     const come = here < p.need ? k.callOver(s, p.d, p.at, SPEED_HUNT.crew.want - here, until) : 0;
-    say(s, boss, come ? RADIO.gather : RADIO.yes, null, come);
+    say(s, boss, come ? roadless(s, RADIO.gather) : shuts(s) ? RADIO.yes : RADIO.go, null, come);
   }
   // Seen somewhere else by now, caught, or the crew never came together: nothing is shut and nothing is used up.
   const tk = s.track, gone = p.target === 'you' ? !!tk && tk.t > p.since && tk.d !== p.d : !x || x.caught !== null || x.doomAt !== null || x.d !== p.d;
@@ -161,6 +170,11 @@ function runPlan(s: SimState, sp: Speed, p: SpeedPlan, boss: Hunter, k: SpeedHoo
   sp.plan = null; sp.calls++;
   sp.hunt = { target: p.target, d: p.d, since: s.t, until: s.t + SPEED_HUNT.lasts, used: 0, hits: 0, next: s.t + SPEED_HUNT.first, heard: p.heard || knows(s, k) };
   if (s.mob?.d === p.d) s.mob.until = sp.hunt.until;
+  if (!shuts(s)) {
+    note(s, 'speed', t('Speedhunt: the corp went after one hacker'));
+    toast(s, t('🚧 Speedhunt! They ping one hacker again and again till {0}.', hhmm(sp.hunt.until)));
+    return;
+  }
   turnBack(s);
   k.stopLift(s);
   note(s, 'speed', t('Speedhunt: every way out was shut'));
@@ -240,13 +254,16 @@ function surround(s: SimState, f: Fix, until: number, k: SpeedHooks) {
 /** The target is caught or the time is up: the roads open, the crew goes home, and now you hear who it was after. */
 function over(s: SimState, sp: Speed, h: SpeedHunt) {
   const x = rival(s, h.target);
-  sp.hunt = null; sp.ready = s.t + SPEED_HUNT.gap;
+  sp.hunt = null; sp.ready = s.t + SPEED_HUNT.gap / eager(s);
   dropSweep(s);
   if (s.mob) s.mob.until = Math.min(s.mob.until, s.t);
   if (h.target === 'you') { if (s.hunt) s.hunt.until = Math.min(s.hunt.until, s.t); earn(s, 'speedhunt'); }
   note(s, 'speed', h.target === 'you' ? t('You outlasted a speedhunt') : t('The speedhunt ended'));
-  toast(s, h.target === 'you' ? t('🚧 Speedhunt over. It was after you, and you got through. The roads are open.')
-    : x && x.caught !== null ? t('🚧 Speedhunt over. They got {0}. The roads are open.', x.name) : t('🚧 Speedhunt over. It was after {0}. The roads are open.', x?.name ?? ''));
+  const you = h.target === 'you', got = !!x && x.caught !== null, name = x?.name ?? '';
+  toast(s, shuts(s) ? you ? t('🚧 Speedhunt over. It was after you, and you got through. The roads are open.')
+      : got ? t('🚧 Speedhunt over. They got {0}. The roads are open.', name) : t('🚧 Speedhunt over. It was after {0}. The roads are open.', name)
+    : you ? t('🚧 Speedhunt over. It was after you, and you got through.')
+      : got ? t('🚧 Speedhunt over. They got {0}.', name) : t('🚧 Speedhunt over. It was after {0}.', name));
 }
 
 /** The hackers scapegoat.exe can point it at. */

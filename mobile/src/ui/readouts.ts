@@ -1,7 +1,8 @@
 // Every readout on the console, named: what the HUD draws and the one card that explains it (HUD audit, problems 2, 4 and 14)
 // both read it from here, so they always say the same. Plain data, so a component re-renders only when a value changes.
 import { CITY } from '../../../src/survival/city';
-import { CLUES, MIN_PER_SEC, Need, checksOn, runDays, clock, dayOf, doorIn, doorLead, doorWhen, exitAt, exitOpen, shardsNeeded, hour, inChase, lethalFor, outfitKnown } from '../../../src/survival/sim';
+import { MIN_PER_SEC, Need, checksOn, runDays, clock, dayOf, doorIn, doorLead, doorWhen, exitAt, exitOpen, shardsNeeded, hour, inChase, lethalFor, outfitKnown } from '../../../src/survival/sim';
+import { rules } from '../../../src/survival/custom';
 import { N_, localize, t } from '../../../src/survival/i18n';
 import { JOKER_DEFS, JOKER_FX, type Joker, activeBuffs } from '../../../src/survival/jokers';
 import { partState } from '../../../src/survival/street';
@@ -51,6 +52,7 @@ const NEED_HINT: Record<string, string> = localize({
 });
 export type NeedOut = Readout & { v: number; /** Time left until you collapse, when it is empty. */ left: string | null; /** Where the step on the mark would fill it to. */ to?: number };
 export function needs(g: Game): NeedOut[] {
+  if (!g.rules.needs) return [];
   const s = g.s, r = s.runner, mk = g.shown(), pv = mk && mk.progress === null ? mk.step.preview : undefined;
   const one = (k: Need, icon: string, name: string, to?: number): NeedOut => {
     const v = Math.round(Math.max(0, r.needs[k])), since = r.emptySince[k], left = since === null ? null : fmtLeft(lethalFor(s, k) - (s.t - since));
@@ -89,7 +91,7 @@ export function door(s: Game['s']): Readout & { value: string } {
   };
 }
 export const shards = (s: Game['s']): Readout => ({
-  icon: 'shard', tone: T.cyan, title: t('Shards'), sub: t('{0} of {1} recovered', s.runner.clues, CLUES), label: t('{0} of {1} shards', s.runner.clues, CLUES),
+  icon: 'shard', tone: T.cyan, title: t('Shards'), sub: t('{0} of {1} recovered', s.runner.clues, shardsNeeded(s)), label: t('{0} of {1} shards', s.runner.clues, shardsNeeded(s)),
   text: t('Together they are the key. Boards, papers and locals know where.'),
 });
 /** `decoy`: the last one hit your decoy; `fired`: one just went out, or a follower is on the way; `soon`: the warning is on; `calm`: a hack keeps you off the grid. */
@@ -110,16 +112,18 @@ export function ping(s: Game['s']): Readout & { state: 'fired' | 'soon' | 'calm'
 export function speedhunt(s: Game['s']): (Readout & { ping: number; value: string; who: string | null }) | null {
   const h = speedSeen(s);
   if (!h) return null;
-  const you = h.target === 'you', who = you ? t('After you') : h.name ? t('After {0}', h.name) : null, title = t('Speedhunt: ping {0}/{1}', h.ping, h.of);
+  const you = h.target === 'you', who = you ? t('After you') : h.name ? t('After {0}', h.name) : null, title = t('Speedhunt: ping {0}/{1}', h.ping, h.of), shut = rules(s).speedBlocks;
   return {
-    icon: '🚧', tone: who && !you ? T.amber : T.danger, title, who, ping: h.ping, value: t('till {0}', hhmm(h.until)), sub: t('Roads open at {0}', hhmm(h.until)), label: [title, who, t('roads open at {0}', hhmm(h.until))].filter(Boolean).join(', '),
-    text: you ? t('They are after you, and every way out is shut. Move after every ping.')
+    icon: '🚧', tone: who && !you ? T.amber : T.danger, title, who, ping: h.ping, value: t('till {0}', hhmm(h.until)), sub: shut ? t('Roads open at {0}', hhmm(h.until)) : t('Over at {0}', hhmm(h.until)), label: [title, who, shut ? t('roads open at {0}', hhmm(h.until)) : t('Over at {0}', hhmm(h.until))].filter(Boolean).join(', '),
+    text: !shut ? you ? t('They are after you. Move after every ping.') : h.name ? t('They are after {0}, not you.', h.name) : t('It could be you. Move after every ping.')
+      : you ? t('They are after you, and every way out is shut. Move after every ping.')
       : h.name ? t('They are after {0}, not you. Every way out is shut.', h.name)
       : t('It could be you, and every way out is shut. Move after every ping.'),
   };
 }
-/** The ping cell stays off the board during a speedhunt: the sweep of the whole city waits until it is over. */
-export const pingShown = (s: Game['s'], p: ReturnType<typeof ping>) => !speedSeen(s) || !(p.state === '' || p.state === 'soon');
+/** The ping cell stays off the board during a speedhunt: the sweep of the whole city waits until it is over. And always in Custom Mode
+ *  without pings. */
+export const pingShown = (s: Game['s'], p: ReturnType<typeof ping>) => (rules(s).pings && !speedSeen(s)) || !(p.state === '' || p.state === 'soon');
 
 // ---------- the foot line ----------
 /** Hacks that end within 10 seconds. */
@@ -135,7 +139,7 @@ export function foot(g: Game) {
   if (!i) return null;
   const breath = Math.round(i.breath * 20) / 20, pct = Math.round(breath * 100);
   return {
-    xp: Math.round(i.k * 50) / 50, cover: i.cover, picks: i.picks, winded: i.winded, breath: !inChase(g.s) && (i.sprint || i.breath < 1) ? breath : null,
+    xpOn: g.rules.xp, xp: Math.round(i.k * 50) / 50, cover: i.cover, picks: i.picks, winded: i.winded, breath: !inChase(g.s) && (i.sprint || i.breath < 1) ? breath : null,
     level: { icon: 'star', tone: T.ink2, title: t('Level {0}', i.level), label: t('Level {0}', i.level), text: t('Shards, nights and risky moves level you up. Each level is a new implant.') } as Readout,
     coverCard: { icon: 'hide', tone: T.mint, title: t('Cover ×{0}', i.cover), label: t('Cover streak times {0}', i.cover), text: t('Stay in character, and risky moves pay more XP. Anything odd ends the streak.') } as Readout,
     breathCard: { icon: 'hop', tone: i.winded ? T.danger : T.cyan, title: t('Breath'), sub: `${pct}%`, label: t('Breath {0} percent', pct), text: t('Sprint in short bursts. Run out, and it comes back slower.') } as Readout,
@@ -151,6 +155,6 @@ export function foot(g: Game) {
 /** Everything the console shows, in the order it shows it: the card behind a tap on it, and behind a button in the log. */
 export function allReadouts(g: Game): Readout[] {
   const s = g.s, f = foot(g), sh = speedhunt(s), pg = ping(s);
-  return [...(sh ? [sh] : []), outfit(s), ...needs(g), ...(pingShown(s, pg) ? [pg] : []), wanted(s), shards(s), door(s), ...(f ? [...f.hacks, f.coverCard, f.level, f.breathCard] : [])]
+  return [...(sh ? [sh] : []), outfit(s), ...needs(g), ...(pingShown(s, pg) ? [pg] : []), wanted(s), shards(s), door(s), ...(f ? [...f.hacks, ...(f.xpOn ? [f.coverCard, f.level] : []), f.breathCard] : [])]
     .map(({ icon, tone, title, sub, text, rows, label }) => ({ icon, tone, title, sub, text, rows, label }));
 }

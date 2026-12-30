@@ -5,6 +5,7 @@ import { CAT } from '../../../src/survival/names';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
 import { placeAt, roomCell, doorLead, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
 import { bagSpots } from '../../../src/survival/laundry';
+import { roadsShut } from '../../../src/survival/simCore';
 import { linesOut, washLines } from '../../../src/survival/washline';
 import { carIn, spotsOf } from '../../../src/survival/corp';
 import { View, tileToCell, toScreen } from '../../../src/survival/render';
@@ -102,7 +103,7 @@ const g = grid(s);
   // Only sleeping rough is risky: behind a door (couch, safehouse) the ping can't touch you, so no 'wake up and move'.
   if (pinged && s.runner.sleep && s.runner.sleep.quality !== 'couch' && !s.runner.hiding && !mem.seen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
   if (pinged && !mem.seen.has('ping')) return { key: 'ping', at: () => s.runner.pos };
-  if (s.speed?.hunt && !mem.seen.has('speedhunt')) return { key: 'speedhunt', at: () => s.runner.pos };
+  if (roadsShut(s) && !mem.seen.has('speedhunt')) return { key: 'speedhunt', at: () => s.runner.pos };
   if (mem.seen.has('hunter') || mem.used.has('hunter')) return null;
   const vis = g.fov(s.runner.pos);
   const h = huntersHere(s).find((x) => {

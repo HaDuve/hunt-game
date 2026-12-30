@@ -44,7 +44,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); stop3D?.(); };
   }, [g, width, height]);
-  // The wheel, two fingers sliding on a trackpad, or pinching it: one zoom level at a time (decision 342). On the window, so it
+  // The wheel, two fingers sliding on a trackpad, or pinching it: one zoom level at a time (decision 344). On the window, so it
   // works over the console too; with a menu open the game says no and the wheel scrolls that menu.
   useEffect(() => {
     const wheel = new WheelReader();

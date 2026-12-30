@@ -3,6 +3,8 @@
 // work live in sim.ts (`useJoker` and the hooks that read `buffOn`). No runtime imports from the sim: rpg.ts and the UI
 // read this table too.
 import type { Rarity, Tag } from './rpg';
+import type { RunSetup } from './meta';
+import { hackFits, rules } from './custom';
 import { JOKER_NAME } from './names';
 import { localize } from './i18n';
 
@@ -87,8 +89,8 @@ export const ALL_JOKERS = Object.keys(JOKER_DEFS) as Joker[];
 export const SPEED_JOKERS: Joker[] = ['gatecrash', 'scapegoat'];
 /** The random pool for the starting joker, drafts and finds. The safehouse only comes with its perk. */
 export const JOKERS: Joker[] = ALL_JOKERS.filter((j) => j !== 'safehouse' && !SPEED_JOKERS.includes(j));
-/** The hacks this run can turn up. */
-export const hackPool = (setup: { speedKit?: boolean }): Joker[] => (setup.speedKit ? [...JOKERS, ...SPEED_JOKERS] : JOKERS);
+/** The hacks this run can turn up: in Custom Mode none that are about something you left out. */
+export const hackPool = (setup: Pick<RunSetup, 'speedKit' | 'custom' | 'hard'>): Joker[] => { const c = rules({ setup }); return (setup.speedKit ? [...JOKERS, ...SPEED_JOKERS] : JOKERS).filter((j) => hackFits(c, j)); };
 /** The starting joker comes from the first seven only: a fresh run opens the way it always has. */
 export const START_JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan', 'regen'];
 export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = JOKER_DEFS;

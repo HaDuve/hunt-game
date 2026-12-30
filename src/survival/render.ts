@@ -14,6 +14,7 @@ import { guestPos, guestsOf } from './guests';
 import { glassFor } from './glass';
 import { SIGHT, easeSight, dimBox, roomBox, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
+import { sideOfBox, standOff } from './around';
 import { BOOTH, FOOT, TERRACE, terraceAt, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, HQ_RACK, INTERIOR, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance, stranger, rngOf } from './meta';
 import { SIT_DROP, drive, ease, playing, poseState, type PoseState, N as PN, WU as PWU, WL as PWL, LIFT as PLIFT, DROP as PDROP, SQ as PSQ, LEAN as PLEAN, LIE as PLIE, FX as PFX, FY as PFY, BX as PBX, BY as PBY, HX as PHX, HY as PHY } from './pose';
@@ -32,7 +33,7 @@ import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './r
 import { bagOnYou, besideThem, carrier, swapping } from './bagSwap';
 import { COVER, attends } from './cover';
 import { talkNow } from './talkNow';
-import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pieceSpot, pointing, runnerPose } from './figure';
+import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, aimAt, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pieceSpot, pointing, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
@@ -108,9 +109,15 @@ const freshState = () => ({
   peekA: { k: 0, side: 0 as BinSide, at: 0 },
   peekAnim: { x: 0, y: 0, phase: 0, face: 1, moving: 0 } as Anim,
   /** The dumpster you're peeking out of this frame (cell, how far its lid is up, over which edge), else null. */
-  binOpen: null as { x: number; y: number; k: number; side: BinSide; lift: number } | null,
+  binOpen: null as { x: number; y: number; k: number; side: BinSide; lift: number; over?: number } | null,
   /** The dumpster you climb into or out of, and the side you do it from. */
   climb: null as { x: number; y: number; side: BinSide } | null,
+  /** Which way you turned to the thing you use: kept till your hands are off it. */
+  useYaw: undefined as number | undefined,
+  /** How far back from it you are drawn (cells), eased. */
+  back: { x: 0, y: 0 },
+  /** The dumpster you dig in from outside, and the side you stand at. */
+  dig: null as { x: number; y: number; side: BinSide } | null,
   /** The blanket of your bed in the shelter: whose bed (cells, district), and how far it is drawn up. */
   blanket: { x: 0, y: 0, d: -1, k: 0 },
   /** How far you are through the restroom's door (0..1). */
@@ -1459,7 +1466,12 @@ const BLANKET = { up: 620, off: 260 }, WC_DOOR_MS = 260, DOORSTEP = 2.5;
 function binClimb(): typeof RS.binOpen {
   const c = RS.climb, u = RPS.u, up = (a: number, b: number) => ease(0, (u - a) / (b - a));
   const k = !c ? 0 : playing(RPS) === 'hide' ? up(0.1, 0.5) : playing(RPS) === 'hideIn' ? 1 - up(0.45, 1) : playing(RPS) === 'emerge' ? up(0, 0.25) * (1 - up(0.7, 1)) : 0;
-  return k > 0.01 ? { ...c!, k, lift: 1.9 } : null;
+  // From behind it is thrown right over, to hang down the front: standing up it would be in the way of your head, and of the view.
+  if (k > 0.01) return { ...c!, k, lift: 1.9, over: c!.side < 2 ? undefined : 4.3 };
+  // Digging from outside: you push it up before you lean in and let it down as you come up with what you found.
+  const q = RS.dig && playing(RPS)?.startsWith('search') ? up(0.06, 0.2) * (1 - up(0.8, 0.94)) : 0;
+  // From behind it stays low, or it would hide you.
+  return q > 0.01 ? { ...RS.dig!, k: q, lift: RS.dig!.side < 2 ? 1.9 : 0.3 } : null;
 }
 /** Your ear in a phone booth, from where you stand: the receiver's place while you call (cells; world height). */
 const EAR = { x: -0.025, y: 0.053, h: 0.593 };
@@ -2269,6 +2281,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // At a computer indoors: the same stages on its screen, and you turn to it.
     const desk = !booth && !filmed ? deskJack(s) : null, screen = desk && pieceSpot(s, desk.piece);
     if (L && desk && screen) sig.deskHack(L, tileToCell(screen), desk.piece === 'computer' ? 0.22 : 0.28, now, !!v.calm, desk.step);
+    // Whatever you use from its side, you turn to it, and stay turned till the last beat of the clip is over.
+    const act = r.current?.action, aim = !booth && !filmed && L ? aimAt(s) : null, busy = !!playing(RPS) && a.moving <= 0.3;
+    if (aim) RS.useYaw = Math.atan2(aim.y - r.pos.y, aim.x - r.pos.x); else if (!busy || (act && act.kind !== 'walk')) RS.useYaw = undefined;
+    if (act?.kind === 'spot' && act.verb === 'search' && !r.hiding && act.spot === 'bin') { const c = cellOf(act.at); RS.dig = { ...c, side: sideOfBox(c, FOOT.dumpster, r.pos) }; } else if (!busy) RS.dig = null;
+    { const at = act?.kind === 'spot' ? act : r.idle, to = aim && at && !at.piece ? standOff(d.grid, at.at, r.pos) : { x: 0, y: 0 }, k = 1 - Math.exp(-dtMs / 90); if (aim || !busy) { RS.back.x += (to.x - RS.back.x) * k; RS.back.y += (to.y - RS.back.y) * k; } }
     const dyaw = screen ? Math.atan2(screen.y - r.pos.y, screen.x - r.pos.x) : undefined;
     // The receiver goes from its hook to your ear with your hand.
     if (booth?.verb === 'tip' && booth.busy >= BOOTH_ANIM.grab) { const [x, h, y] = BOOTH.hook, c = tileToCell(a), k = ease(0, (booth.busy - BOOTH_ANIM.grab) / BOOTH_ANIM.raise); held = { x: x + booth.x + (c.x + EAR.x - x - booth.x) * k, y: y + booth.y + (c.y + EAR.y - y - booth.y) * k, h: h + (BOOTH.floor + EAR.h - h) * k }; }
@@ -2278,7 +2295,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // In a dumpster (decision 173) you are drawn in it: your ring round it, and your head over the edge you peek over.
     const inBin = !filmed && r.hiding && r.bin && clip !== 'hideIn' ? r.bin : null;
     const peekK = inBin ? ease(0, RS.peekA.k) : 0, pe = inBin ? binEdge(inBin, RS.peekA.side) : null;
-    const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : sat ?? tileToCell(a);
+    const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : sat ?? (seat || booth || filmed ? tileToCell(a) : ((q) => ({ x: q.x + RS.back.x, y: q.y + RS.back.y }))(tileToCell(a)));
     // Climbing into a bin you're already hidden, but we still see you sink in; popping out fades you back in.
     if (seat?.seat?.bin) { const f = seat.seat.front, h = seat.seat.hip; RS.climb = { ...cellOf({ x: h.x * SCALE, y: h.y * SCALE }), side: binSide({ x: f.x - h.x, y: f.y - h.y }) }; }
     const inBed = !!bed && !!seat, hidden = runnerHidden(s) && clip !== 'hideIn' && !inBed && (!inRestroom(s) || RS.wcK >= 1) && !(filmed && film!.ms >= FILM.act);
@@ -2313,7 +2330,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           if (left > 0) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
           }
           if (L && bagOnYou(s) && !s.stay && !high && !s.travel && !v.scene && !v.over && ra > 0.5) sig.bagAtHip(L, cc, a.face, sig.YOUR_BAG, ra, now, !!v.calm);
-          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps, solid: !!steps, climb: filmed ? undefined : me.climb, yaw: steps ? steps.yaw : me.climb && !filmed ? Math.atan2(me.climb.dy, me.climb.dx) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && RS.useYaw === undefined && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps, solid: !!steps, climb: filmed ? undefined : me.climb, yaw: steps ? steps.yaw : me.climb && !filmed ? Math.atan2(me.climb.dy, me.climb.dx) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? RS.useYaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         // Nothing floats over your head: the ring is the only mark on you. In a dumpster it goes round the dumpster.
         if (inBin && !s.stay && !v.scene && !v.over) {

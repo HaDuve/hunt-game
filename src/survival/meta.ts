@@ -8,6 +8,7 @@ import { nextSkill, type CorpSkill } from './ranks';
 import { BOSS, Corps, ELITES, ELITE_RANK, KIT_BOSS, KIT_ELITE, Officer, Rank, RankChange, Reads, ROOKIE, kitFor, promote, rankIn, remember } from './ranks';
 import { CAT, JOKER_NAME, PERK_NAME } from './names';
 import { t, localize } from './i18n';
+import { DEFAULT_CUSTOM, featFits, parseCustom, perkFits, type Custom } from './custom';
 
 // ---------- looks ----------
 /** How a person looks: indices into the renderer's palettes, plus hair length. */
@@ -165,8 +166,11 @@ export type Reward =
 export type Meta = {
   v: 1; runs: number; wins: number;
   /** How this save is played, chosen when it starts and fixed from then on. Absent: story (every save from before the
-   *  choice). `hardcore` is what quick play was called first: saves keep the word, so the player's mode survives the new name. */
+   *  choice). `hardcore` is what Custom Mode was called first (then Quick play): saves keep the word, so the player's mode
+   *  survives the new names. */
   mode?: 'hardcore';
+  /** Custom Mode: what the next run is made of (custom.ts). Missing: its defaults. */
+  custom?: Custom;
   unlocked: DistrictKey[]; perks: PerkKey[]; slots: number; loadout: PerkKey[];
   /** Start districts of the last runs, newest first. */
   starts: DistrictKey[];
@@ -217,6 +221,7 @@ export function parseMeta(raw: string | null): Meta {
       if (!Array.isArray(out.lastCrew)) out.lastCrew = [];
       out.crew = out.crew.map((c) => ({ ...c, hood: foldHood(c.hood) })); out.lastCrew = out.lastCrew.map((c) => ({ ...c, hood: foldHood(c.hood) }));
       if (typeof out.ng !== 'number') out.ng = 0;
+      if (out.mode || out.custom) out.custom = parseCustom(out.custom);
       // Perks are only earned by ending runs (decision 274): a save that never finished one gives back the old starter perks.
       if (!out.runs) { out.perks = []; out.loadout = []; }
       // Saves from before the chain of command: the old four nemesis ranks fold onto three, and the corps is drawn.
@@ -269,13 +274,18 @@ export type RunSetup = {
   speedKit?: boolean;
   /** Perks whose feat is still to do: the run tells you the moment you have done it. */
   feats?: PerkKey[];
-  /** A quick play run (saved as `hard`, its first name): no hacks, no level-ups, no perks, nothing explained. */
+  /** A Custom Mode run, and what is in it (custom.ts `rules`). */
+  custom?: Custom;
+  /** A run from when Custom Mode was Quick play: its rules are Custom Mode's defaults. */
   hard?: boolean;
 };
-/** Days until the backdoor opens in quick play (owner, Dec 2026): half of Story-Mode's. */
-export const QUICK_DAYS = 2;
-/** Is this a quick play run? */
-export const quickPlay = (s: { setup?: RunSetup }) => !!s.setup?.hard;
+/** What a save's next run is made of, or null in Story-Mode. */
+export const customOf = (m: Meta): Custom | null => (m.mode ? m.custom ?? { ...DEFAULT_CUSTOM } : null);
+/** The mods a save takes into a run: worn, still owned, and of some use under its rules. */
+export const wornPerks = (m: Meta): PerkKey[] => {
+  const c = customOf(m);
+  return c && !c.mods ? [] : m.loadout.filter((p) => m.perks.includes(p) && (!c || perkFits(c, p))).slice(0, m.slots);
+};
 export const rngOf = (seed: number) => {
   let s = seed >>> 0;
   return () => { s = (s + 0x6d2b79f5) >>> 0; let tm = s; tm = Math.imul(tm ^ (tm >>> 15), tm | 1); tm ^= tm + Math.imul(tm ^ (tm >>> 7), tm | 61); return ((tm ^ (tm >>> 14)) >>> 0) / 4294967296; };
@@ -295,16 +305,17 @@ export function planRun(m: Meta, seed: number): RunSetup {
   const keys = shuffle([startKey, ...rest.slice(0, n - 1)], r);
   const start = keys.indexOf(startKey);
   const others = keys.map((_, i) => i).filter((i) => i !== start);
-  const layout = planCity(keys.length, r), quick = m.mode === 'hardcore';
+  const layout = planCity(keys.length, r), c = customOf(m);
   return {
     run: m.runs + 1, keys, mirror: r() < 0.5, layout, start, hq: hqSlot(keys, start),
-    perks: quick ? [] : m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots),
+    perks: wornPerks(m),
     nemesis: m.nemesis, nemesisAt: others[Math.floor(r() * others.length)], corps: m.corps ? structuredCorps(m.corps) : undefined,
     contacts: m.contacts.filter((c) => keys.includes(c.key)),
     // Playtest feedback: after the first run, you drop in at a random time of day (in quarter hours).
     startAt: m.runs >= 1 ? Math.floor(r() * 96) * 15 : 8 * 60,
     ng: m.ng, crew: m.ng ? rivalCrew(m) : undefined,
-    ...(quick ? { hard: true, days: QUICK_DAYS } : { feats: lockedPerks(m), speedKit: m.speedKit }),
+    // In Custom Mode the hacks and implants against a speedhunt need no catch first: you asked for the speedhunts.
+    ...(c ? { custom: { ...c }, days: c.days, shards: c.shards, speedKit: c.speed, ...(c.mods ? { feats: lockedPerks(m).filter((k) => featFits(c, k)) } : null) } : { feats: lockedPerks(m), speedKit: m.speedKit }),
   };
 }
 /** New Game+ (decision 151): the old crew as the other hackers, one per handle, never the handle you run as now. */
@@ -330,6 +341,8 @@ export type RunSummary = {
   days: number; shards: number;
   /** What the feats count (FEATS). */
   feats?: Partial<Record<FeatStat, number>>;
+  /** Custom Mode: whether the run was played for mods. Missing: as the save is set. */
+  mods?: boolean;
   /** People who became loyal this run (with what they did for you this run in `help`). */
   loyal: ContactRec[];
   /** Contacts from earlier runs who were in this city, and what they did for you this time. */
@@ -424,9 +437,9 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   for (const c of got) claim(m, c);
   m.offer = cards.length ? { cards, picks: 1 } : null;
   // From run 3 the third perk slot is yours, free (it used to take a pick).
-  const story = m.mode !== 'hardcore', slot = story && m.slots < 3 && m.runs >= 3;
+  const slot = modsIn(m, sum) && m.slots < 3 && m.runs >= 3;
   if (slot) m.slots = 3;
-  const speedKit = story && !m.speedKit && !!sum.feats?.speedhunts;
+  const speedKit = !m.mode && !m.speedKit && !!sum.feats?.speedhunts;
   if (speedKit) m.speedKit = true;
   return { nemesis: nem, contacts: fresh, got, slot, best, ...(speedKit ? { speedKit } : {}), ...(leak ? { leak, finale: leak >= LEAKS } : {}), ...(corpSkill ? { corpSkill } : {}) };
 }
@@ -447,12 +460,14 @@ export function newGamePlus(m: Meta): NemesisRec | null {
   return arrested;
 }
 
+/** Does this run earn mods? Always in Story-Mode. */
+const modsIn = (m: Meta, sum: RunSummary) => !m.mode || (sum.mods ?? !!customOf(m)!.mods);
 /** What a run brings (decision 282). Perks: exactly the ones whose feat you did in it. One is simply yours (`got`), from
  *  several you keep one (`cards`), none brings none. New districts come every other run, three to choose from; a pick
- *  between perks pushes them back a run, so there is never more than one pick. Quick play: no perks and no picks, only a
- *  district every other run. */
+ *  between perks pushes them back a run, so there is never more than one pick. Custom Mode without mods: no perks and no
+ *  picks, only a district every other run. */
 export function rewards(m: Meta, sum: RunSummary, r: () => number = Math.random): { got: Reward[]; cards: Reward[] } {
-  if (m.mode === 'hardcore') {
+  if (!modsIn(m, sum)) {
     const shut = KINDS.map((k) => k.key).filter((k) => !m.unlocked.includes(k));
     return { got: m.runs % 2 === 0 && shut.length ? [{ kind: 'district', key: shuffle(shut, r)[0] }] : [], cards: [] };
   }
