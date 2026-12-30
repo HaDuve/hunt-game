@@ -139,7 +139,9 @@ export function tail3(L: FxList, e: Tail, me: XY, rays: Float32Array, on: boolea
     if (on) for (let i = 0; i < 5; i++) { const u = ((calm ? 0 : now / 900) + i / 5) % 1; L.bit('spark', me.x + (c.x - me.x) * u, me.y + (c.y - me.y) * u, 0.45 + (up - 0.45) * u, 0.055, NEON.mint, 1, 0, 1, 1); }
   }
   L.floor('pool', c.x, c.y, 0, 0.3, '#140c22', 0.5);
-  L.toy('drone', c.x, c.y, up, col, 1, Math.PI / 2 - e.face, 1.25, 0);
+  // Glass where it hangs in front of you.
+  const deep = c.x + c.y - me.x - me.y, hides = deep > 0.5 && deep < 2.3 && Math.abs(c.x - c.y - me.x + me.y) < 1.1;
+  L.toy('drone', c.x, c.y, up, col, hides ? 0.4 : 1, Math.PI / 2 - e.face, 1.25, 0);
   L.bit('glow', c.x, c.y, up, 0.4, col, blink ? 0.9 : 0.5);
 }
 /** Your friend's drone over the hunter it follows for you. */

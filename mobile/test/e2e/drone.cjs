@@ -40,7 +40,10 @@ const [dir, out, lang = 'en', W = 390, H = 844, SEED = 7] = process.argv.slice(2
   await G(() => { window.__game.setSpeed(1); }); await wait(900);
   for (let i = 0; i < 6 && !(await G(() => !!window.__game.s.tail)); i++) { await G(() => { const g = window.__game, s = g.s; if (!s.tail) { s.flow = null; g.stepSince = -1e9; if (!s.talk || !s.talk.on) g.take({ kind: 'npc', id: window.__n.id }); window.__n.snubUntil = 0; } }); await wait(2500); }
   if (PART === 'ask') { for (let i = 1; i <= 3; i++) { await wait(700); await shot(`1-line${i}`); await say((await answers())[0]); } await wait(1500); await shot('2-go'); }
-  else await G(() => { const g = window.__game; for (let i = 0; i < 3; i++) g.answer(0); });
+  else for (let i = 0; i < 12 && (await G(() => window.__game.s.tail?.phase)) === 'brief'; i++) {
+    const m = await G(() => { const g = window.__game, was = g.s.tail.line; g.answer(0); return { was, now: g.s.tail.line, phase: g.s.tail.phase, paused: g.paused(), screen: g.screen, settings: g.settingsOpen, log: g.logOpen, map: g.mapOpen, lvl: !!g.lvl, leave: g.leaveAsk }; });
+    if (m.was === m.now) console.log('no answer taken', JSON.stringify(m)); await wait(200);
+  }
   if (PART === 'walk' || PART === 'own') {
     // Behind it, and on the friend's side as soon as it blinks: what a good player does.
     await G(() => { const g = window.__game; window.__pilot = setInterval(() => { const s = g.s, e = s.tail; if (!e || e.phase !== 'go') return; const n = s.npcs[e.npc], a = Math.atan2(n.pos.y - e.drone.y, n.pos.x - e.drone.x) + (e.back !== (e.blink && e.until - s.t < 1) ? 0 : Math.PI), gr = window.__city[s.d].grid; s.runner.pos = gr.nearestWalkable({ x: e.drone.x + Math.cos(a) * 4, y: e.drone.y + Math.sin(a) * 4 }); s.runner.path = []; s.runner.queue = []; }, 60); });
