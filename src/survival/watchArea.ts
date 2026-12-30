@@ -20,6 +20,10 @@ export function watchRays(g: Grid, p: Pos, far: number, over = false): Float32Ar
   }
   return out;
 }
+/** Of all rays only the ones within `half` of `face` (radians): a lamp's light. */
+export function wedge(rays: Float32Array, face: number, half: number): Float32Array {
+  return rays.map((d, i) => { const a = Math.abs((i / AREA_RAYS) * Math.PI * 2 - face) % (Math.PI * 2); return Math.min(a, Math.PI * 2 - a) <= half ? d : 0; });
+}
 const cache = new Map<number, { g: Grid; at: number; far: number; over: boolean; rays: Float32Array }>();
 /** `watchRays` for a hunter on screen: cast again only when they are on another tile or see further. */
 export function raysOf(id: number, g: Grid, p: Pos, far: number, over: boolean): Float32Array {

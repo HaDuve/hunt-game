@@ -434,6 +434,11 @@ export function pass(p: Pass) {
 }
 /** One of them drives into a puddle: the heavier, the deeper the splash. */
 export function carSplash({ kind, place }: Pass) { take('carSplash', { place, gain: kind === 'bike' ? 0.26 : 0.36, rate: kind === 'van' || kind === 'corp' ? 0.82 : kind === 'bike' ? 1.2 : 0.95, wet: 0.08 }); }
+/** A drone hangs in the air there: one breath of its motors, called again and again. `rate`: lower as it slows down to turn. `steer` with
+ *  its id keeps it on its side. */
+export function hover(id: number, place: Place, rate: number) { const dials: AudioParam[] = []; if (take('drone', { place, gain: 0.11, rate, exact: true, wet: 0.06, side: (d) => { dials.push(d); } })) driving.set(id, dials); }
+/** Its two beeps before it turns. */
+export function chirp(place: Place | null) { for (const at of [0, 0.17]) take('cardBeep', { place: place ?? undefined, gain: 0.2, rate: 1.35, exact: true, at, wet: 0.08 }); }
 /** Call every frame with where each of them is now (hearing.ts `Wheels.sides`). */
 export function steer({ id, pan }: Side) { if (ctx) for (const dial of driving.get(id) ?? []) dial.setTargetAtTime(pan, ctx.currentTime, 0.04); }
 /** A driver leans on the horn. `place`: where; none: right in front of you. */

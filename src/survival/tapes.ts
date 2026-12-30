@@ -4,10 +4,8 @@
 // stars any more, and your friend is loyal. The empty shelf is found on the operator's next round (corp.ts).
 import { t } from './i18n';
 import { CITY } from './city';
-import { calm, mayAsk as mayAskBag, startErrand } from './bagSwap';
 import { inHq, spotsOf } from './corp';
 import { earn } from './rpg';
-import { bare } from './street';
 import { type Npc, type SimState, whoIs } from './sim';
 import { DAY, dayOf, onRoof, runnerHidden, toast } from './simCore';
 import { hash } from './props';
@@ -33,17 +31,12 @@ export function shelfAt(s: SimState): Pos | null {
   const c = s.corp;
   return c && c.tapes === undefined && c.d === s.d && !s.travel ? spotsOf(s)!.tapes : null;
 }
-/** Would they ask for the tapes? */
-const mayAskTapes = (s: SimState, n: Npc) => !!s.corp && s.corp.tapes === undefined && !bare(s) && !s.errand && !s.heist && !n.loyal && !n.contact && !n.fixer && !n.informant
-  && (n.asked === undefined ? (s.errandDay ?? 0) < dayOf(s.t) : s.t >= n.asked) && calm(s);
-/** Everybody has one thing on their mind: near the HQ it is always the tapes. */
-const wantsTapes = (s: SimState, n: Npc) => mayAskTapes(s, n) && (s.corp!.d === s.d || !mayAskBag(s, n) || hash(n.id, s.d, 338) < TAPES.odds);
-/** Would this friend ask you for something now? */
-export const mayAsk = (s: SimState, n: Npc): boolean => wantsTapes(s, n) || mayAskBag(s, n);
-/** Your friend asks you. False when they have nothing to ask for now. */
-export function askFavour(s: SimState, n: Npc): boolean {
-  if (!wantsTapes(s, n)) return startErrand(s, n);
-  s.talk = null; s.flow = null; s.errandDay = dayOf(s.t); n.asked = s.t;
+/** Can a friend ask for them (favours.ts)? */
+export const tapesNow = (s: SimState) => !!s.corp && s.corp.tapes === undefined && !s.heist;
+/** Everybody has one thing on their mind: near the HQ it is the tapes. */
+export const tapesFirst = (s: SimState, n: Npc) => s.corp?.d === s.d || hash(n.id, s.d, 338) < TAPES.odds;
+/** Your friend asks you for them. */
+export function startHeist(s: SimState, n: Npc): boolean {
   s.heist = { npc: n.id, home: s.d, phase: 'brief', line: 0, say: brief(s)[0][0] };
   return true;
 }
