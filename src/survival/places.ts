@@ -48,7 +48,8 @@ export const kindOf = (cell: string, block?: string): PlaceKind => (block === 'k
  *  room rule leaves it: `self` still works in a closed room with nobody in it. `turned`: its box is measured along the way to
  *  the street (see `turn`), so it can stand in the front area by the door. `seat`: the point you use it from (measured
  *  as its box is), when that is not simply the nearest free tile. `sit`: what you sit on there. */
-export type Piece = { verbs: readonly SpotVerb[]; box: readonly [number, number, number, number, number]; self?: boolean; turned?: boolean; seat?: readonly [number, number]; sit?: Sit };
+export type Piece = { verbs: readonly SpotVerb[]; box: readonly [number, number, number, number, number]; self?: boolean; turned?: boolean; seat?: readonly [number, number]; sit?: Sit;
+  /** From which sides (around.ts Side4), when somebody else needs one. */ sides?: readonly (0 | 1 | 2 | 3)[] };
 /** A place to sit as it is built (cells; `hip`, `from` and `face` measured as the piece's box is): where your hips go, how high it is, the way
  *  you look, and the free floor you sit down from. You use the piece from there, so you never walk through the seat to get onto it (seat.ts). */
 export type Sit = { hip: readonly [number, number]; h: number; face: readonly [number, number]; from: readonly [number, number] };
@@ -92,7 +93,8 @@ export const PIECES: Record<PieceId, Piece> = {
   records: { verbs: ['records'], box: [0.64, 0.05, 0.9, 0.17, 0.8], self: true },
   beds: { verbs: ['bed'], box: [0.1, 0.12, 0.55, 0.9, 0.4], self: true },
   clothes: { verbs: ['swap'], box: [0.1, 0.12, 0.45, 0.9, 0.4], self: true },
-  soup: { verbs: ['soup'], box: [0.6, 0.3, 0.9, 0.5, 0.9] },
+  // The volunteer stands behind the pot.
+  soup: { verbs: ['soup'], box: [0.6, 0.3, 0.9, 0.5, 0.9], sides: [0, 1, 2] },
   water: { verbs: ['sink'], box: [1.14, 0.08, 1.36, 0.24, 0.9], self: true, turned: true },
 };
 /** The shelter's beds (cells): where each starts across the room, where they end, half their width, how high you lie, and how far in a pillow is. */

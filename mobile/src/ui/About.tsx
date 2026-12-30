@@ -1,4 +1,4 @@
-// Who made this (decision 343), opened by the face in the title's corner: Hannes at a window over the city, a few words from
+// Who made this (decision 344), opened by the face in the title's corner: Hannes at a window over the city, a few words from
 // him, and the tip jar where there is one. What it says is in game/about.ts.
 import { Image, Platform, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
