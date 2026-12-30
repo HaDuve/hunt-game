@@ -12,6 +12,7 @@ import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, 
 import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rideIn, rideOut, stepTraffic, trafficDice, under, vehicleAt } from './traffic';
 import { TERRACE, hash as hash3, terraceAt } from './props';
 import { lineAt, linesOut } from './washline';
+import { type Errand, askCode, carrier, clue, errandGoal, mayAsk, runErrand, startErrand, tickErrand, waits } from './bagSwap';
 import { attends, runHelp, type Cover, type Vouch, comingOver, startCover, tickCover } from './cover';
 import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry, emptyBag, laundryGoal, runLaundry, settleLaundry, startLaundry, takeBag } from './laundry';
 import { CAT, DECK } from './names';
@@ -236,7 +237,7 @@ export const LONE_NIGHT = { dark: 0.5, crowd: 1, cooldown: 90 };
 // PING (decision 149) lives in simCore.ts, with DAY, HUNTERS_PER_DISTRICT and GRAB_RANGE: rivals.ts needs them too.
 // RIVALS, BODY, CHATTER and the other hackers live in rivals.ts.
 /** A walk to a couch, a safehouse or a friend's car (see SimState.escort). */
-export type Escort = { npc: number | null; at: Pos; since: number; lift?: number };
+export type Escort = { npc: number | null; at: Pos; since: number; lift?: number; /** Where a friend's bag is (bagSwap.ts). */ bag?: true };
 /** Stray this far from whoever you were walking with and the plan's off (one city block, tiles). */
 export const GOAL_LEASH = 3 * SCALE;
 /** This close to a remembered goal and the walk picks up again (tiles). */
@@ -268,7 +269,7 @@ export const MOOD_ICON: Record<Mood, string> = { friendly: '🙂', neutral: '�
 export type Need = 'thirst' | 'hunger' | 'energy';
 export type TravelMode = 'walk' | 'lift' | 'subway' | 'van';
 
-export type NpcVerb = 'chat' | 'explain' | 'share' | 'couch' | 'bag' | 'lift' | 'trade';
+export type NpcVerb = 'chat' | 'explain' | 'code' | 'share' | 'couch' | 'bag' | 'lift' | 'trade';
 export type SpotKind = 'fountain' | 'bin' | 'bench' | 'park' | 'clue' | 'exit' | 'gate' | 'subway' | 'van' | 'fence' | 'phone' | 'board' | 'clothes' | 'cafe' | 'shop' | 'cafeIn' | 'laundry' | 'library' | 'shelter'
   /** A car parked at the curb (traffic.ts): the action names it by `veh`. */
   | 'traffic'
@@ -307,7 +308,7 @@ export type Action =
   | { kind: 'lift'; hunter: number; verb: 'pick' };
 
 export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = localize({
-  chat: 'Chat', explain: 'Explain yourself', share: 'Share', couch: 'Stay on their couch', bag: 'Swap look', lift: 'Get a lift',
+  chat: 'Chat', explain: 'Explain yourself', code: 'Ask about the bag', share: 'Share', couch: 'Stay on their couch', bag: 'Swap look', lift: 'Get a lift',
   drink: 'Drink', search: 'Search for scraps', sleep: 'Sleep', pickup: 'Recover shard', leave: 'Through the backdoor', go: 'Go',
   hop: 'Hop over', hide: 'Hide inside', tip: 'Call in a fake tip', read: 'Read the notices', swap: 'Grab new clothes', leftovers: 'Ask for leftovers', tap: 'Use the back tap',
   browse: 'Browse', dryer: 'Raid the dryers', nap: 'Nap in a corner', news: 'Read the papers', soup: 'Get soup', bed: 'Take a bed',
@@ -323,7 +324,7 @@ export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = localize({
 /** Game minutes each step takes (4 are one real second). A big step (`hide`, `go`, `sleep`, `nap`, `bed`, `couch`, `lift`,
  *  a deal) takes at least that second, so walking away inside it undoes it (decision 209). `jack` is one of its three. */
 export const DURATION: Record<NpcVerb | SpotVerb, number> = {
-  chat: 4, explain: 2, share: 5, couch: 5, bag: 6, lift: 5, drink: 5, search: 12, sleep: 4, pickup: 3, leave: 1, go: 4,
+  chat: 4, explain: 2, code: 2, share: 5, couch: 5, bag: 6, lift: 5, drink: 5, search: 12, sleep: 4, pickup: 3, leave: 1, go: 4,
   hop: 1, hide: 4, tip: 4, read: 6, swap: 6, leftovers: 6, tap: 5,
   browse: 0, dryer: 8, nap: 4, news: 10, soup: 10, bed: 4, sink: 4, order: 6, sit: 0, relax: 0,
   jack: 12, pick: 24, trade: 2,
@@ -380,6 +381,8 @@ export type Npc = Mover & {
   laundry?: Washday; bagUntil?: number;
   /** Before this they don't ask who you are again (cover.ts). */
   coverAt?: number;
+  /** They asked you for a favour: from when on they ask again (bagSwap.ts). Only doing it makes them loyal. */
+  asked?: number;
   /** Calling out to you at a hunter's check until then (cover.ts): they stand and face you. */
   greetsUntil?: number;
   /** The day a chat with them last paid XP (once a day each). */
@@ -661,6 +664,8 @@ export type SimState = {
   cover?: Cover | null; vouch?: Vouch | null;
   /** The one time somebody helps you at a check is used up; and who is on their way to do it (cover.ts). */
   helped?: true; coming?: { npc: number; until: number } | null;
+  /** The favour a friend asked of you (bagSwap.ts), the last day somebody asked, and the clothes from it the corp has no file on. */
+  errand?: Errand | null; errandDay?: number; unfiled?: Look | null;
   /** The last day somebody wondered who you are, by district. */
   nosy?: Record<number, number>;
   /** They called out to you just now and wait to hear who you are. */
@@ -1493,10 +1498,14 @@ function wake(s: SimState, why: string) {
   if (s.runner.queue[0]?.kind === 'spot' && (s.runner.queue[0] as { verb: string }).verb === 'sleep') s.runner.queue.shift();
   toast(s, why);
 }
-export const goalIcon = (e: Escort) => (e.lift !== undefined ? '🚗' : e.npc === null ? '🏠' : '🛋️');
+export const goalIcon = (e: Escort) => (e.bag ? '🎒' : e.lift !== undefined ? '🚗' : e.npc === null ? '🏠' : '🛋️');
 /** Where you're headed right now: the walk you're on, or the one waiting on your GPS here. */
-export const gpsGoal = (s: SimState): (Escort & { live: boolean }) | null =>
-  s.escort ? { ...s.escort, live: true } : s.goal && s.goal.d === s.d && !s.travel ? { ...s.goal, live: false } : null;
+export const gpsGoal = (s: SimState): (Escort & { live: boolean }) | null => {
+  if (s.escort) return { ...s.escort, live: true };
+  if (s.goal && s.goal.d === s.d && !s.travel) return { ...s.goal, live: false };
+  const at = errandGoal(s);
+  return at && { npc: null, at, since: 0, bag: true, live: false };
+};
 /** Drop a remembered goal, saying why. */
 function loseGoal(s: SimState, why: 'far' | 'spotted') {
   const e = s.goal;
@@ -3147,6 +3156,7 @@ function finishInner(s: SimState, a: Action) {
   if (a.verb === 'trade') { offerTrade(s, n); return; }
   if (a.verb === 'chat') { startChat(s, n, m); return; }
   if (a.verb === 'explain') { startCover(s, n); return; }
+  if (a.verb === 'code') { askCode(s, n); return; }
   const icon = MOOD_ICON[m], who = { kind: 'npc' as const, id: n.id };
   if (a.verb === 'bag') { swapLook(s, n); return; }
   // Anything but small talk needs a conversation first, and one thing per chat.
@@ -3255,10 +3265,18 @@ function chatBubble(s: SimState) {
     return;
   }
   const was = n.affinity;
+  // Whoever asked you for something gets loyal by nothing else (bagSwap.ts).
+  if (waits(s, n) && was + heartsWon(s) >= 3) {
+    n.affinity = 2;
+    if (!startErrand(s, n)) toast(s, '', n.pos, who, s.errand?.npc === n.id ? clue(s.errand) : t('We’ll talk about that bag later.'));
+    return;
+  }
   n.affinity += heartsWon(s);
   // The person pays, not the bubble.
   if (n.xpDay !== dayOf(s.t)) { n.xpDay = dayOf(s.t); earn(s, 'chat', n.pos); bump(s, 'chat'); }
   if (was < 2 && n.affinity >= 2) { earn(s, 'friend', n.pos); bump(s, 'friend'); countFeat(s, 'friends'); }
+  // A friend may have something to ask of you.
+  if (n.affinity >= 2 && startErrand(s, n)) return;
   if (n.affinity >= 3 && !n.loyal) {
     earn(s, 'loyal', n.pos);
     n.loyal = true; tk.patience = tk.max = PATIENCE.loyal;
@@ -3310,7 +3328,7 @@ export const outfitGood = (s: SimState) => !outfitKnown(s) && !!partNow(grid(s),
 const otherLook = (s: SimState): Role => pick(s, OUTFITS.filter((l) => l !== s.runner.look));
 /** What you take from a rack where you can choose (decision 331): an outfit with something to do in this district now, or at `RACK_PLAN`
  *  when nobody has at this hour. */
-function busyLook(s: SimState): Role {
+export function busyLook(s: SimState): Role {
   const g = grid(s), looks = OUTFITS.filter((l) => l !== s.runner.look), at = (tm: number) => looks.filter((l) => partNow(g, l, tm));
   const now = at(s.t), fit = now.length ? now : at(RACK_PLAN);
   return pick(s, fit.length ? fit : looks);
@@ -3437,6 +3455,7 @@ function startIdle(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
   }
   r.idle = { verb: a.verb, spot: a.spot, at: { ...a.at }, since: s.t, piece };
   if (a.verb === 'sit' && (a.spot === 'cafe' || a.spot === 'cafeIn') && sitWithCup(s, a.spot, a.at)) return;
+  if (a.verb === 'sit' && carrier(s)) return;
   toast(s, {
     sit: { cafe: t('☕ You take a table. Just another customer.'), cafeIn: t('☕ You sit at the counter with the regulars.'), bench: t('🪑 You sit down on the bench and watch the street.'), library: t('📖 You find a quiet chair and a book.') }[a.spot as string] ?? t('🪑 You sit down for a while.'),
     relax: t('🌳 You stretch out on the grass like everyone else.'),
@@ -3917,6 +3936,7 @@ function runNpcs(s: SimState, dt: number) {
     if (attends(s, n)) { n.path = []; continue; } // spoke to you: stands and looks your way
     if (s.callWarn?.npc === n.id) { n.path = []; continue; } // stops and stares, phone in hand
     if (gawking(s, n)) { n.path = []; continue; } // staring at the car alarm you set off
+    if (runErrand(s, n, dt)) continue; // in the park with the bag, or telling you about it
     // Walking you to their place or car, or waiting there for you (a goal on your GPS).
     const e = s.escort?.npc === n.id ? s.escort : s.goal?.npc === n.id ? s.goal : null;
     if (e) { if (!n.path.length && dist(n.pos, e.at) > 2) goTo(g, n, e.at); if (!hostWaits(s, n)) walk(s, n, SPEED.npc, dt); continue; }
@@ -3958,7 +3978,7 @@ function runNpcs(s: SimState, dt: number) {
     }
   }
   runCallWarn(s, dt);
-  tickCover(s);
+  tickCover(s); tickErrand(s, dt);
   runTold(s);
 }
 /** Locals calling the corp (decision 103): a warning first, then the call unless you broke line of sight or got away. */
@@ -4085,6 +4105,8 @@ export const outfitKnown = (s: SimState) => s.runner.look === 'hacker' || (s.kno
 function burnOutfit(s: SimState, how: string) {
   if (bare(s)) return; // nothing to change into in the street test
   if (outfitKnown(s) || ((buffOn(s, 'jacket') || implant(s, 'chameleon')) && s.runner.look !== 'hacker')) return;
+  // Nothing on file for these: the first description leads nowhere.
+  if (s.unfiled === s.runner.look) { s.unfiled = null; toast(s, t('👁 The corp finds no file on your clothes. You keep your cover.')); return; }
   s.knownLook = s.runner.look;
   note(s, 'called', t('Your outfit was {0}', how));
   toast(s, t('👁 They know what you\'re wearing now. Change clothes to lose them.'));
@@ -4092,10 +4114,10 @@ function burnOutfit(s: SimState, how: string) {
 /** New clothes: whatever the hunters had on you is useless now. */
 /** What found clothes make of you. */
 const OUTFITS: readonly Role[] = ['worker', 'cleaner', 'visitor', 'local'];
-function newLook(s: SimState, look: Look) {
+export function newLook(s: SimState, look: Look) {
   const was = s.knownLook && s.knownLook === s.runner.look;
   if (look !== s.runner.look) { earn(s, 'look'); bump(s, 'look'); countFeat(s, 'looks'); }
-  s.runner.look = look; deed(s, 'change');
+  s.runner.look = look; s.unfiled = null; deed(s, 'change');
   if (was && s.knownLook !== look) { s.knownLook = null; toast(s, t('🧥 New clothes. They\'re looking for someone else now.')); }
 }
 /** Crowd cover (playtest feedback): by day, locals in your outfit within `near` tiles shrink how far hunters notice you:
