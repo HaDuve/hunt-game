@@ -71,7 +71,7 @@ describe('a run opens on what happened last time', () => {
     for (let i = 0; i < 80; i++) { const s = runScene(i * 104729 + 3, past({ last: 'caught', nemesis: 'Vex' })); seen.add(s.lines[0]); expect(s.lines.join()).not.toMatch(/\{0\}/); if (s.kind === 'nemesis') expect(s.lines.join()).toContain('Vex'); expect(s.set).toBe('van'); }
     expect(seen.size).toBe(RUN_LINES.caught.length + RUN_LINES.nemesis.length);
   });
-  it('caught: the van stops short of the three in the road, only then you are there, and all four end up at the door', () => {
+  it('caught: the van stops short of the three in the road, only then you are there, and all four end up where the run starts', () => {
     const at = (ms: number) => runFrame('van', ms), far = Math.hypot(at(0).van!.x - at(RUN_VAN.stop).van!.x, at(0).van!.z - at(RUN_VAN.stop).van!.z);
     expect(far).toBeCloseTo(RUN_VAN.len);
     const s = at(RUN_VAN.stop);
@@ -80,7 +80,7 @@ describe('a run opens on what happened last time', () => {
     expect(s.seats[1].alpha).toBe(0);
     expect(at(RUN_VAN.open + 600).seats[1].alpha).toBe(1);
     expect(at(RUN_TAKES.van.ms).van!.alpha).toBe(0);
-    for (const q of at(RUN_TAKES.van.ms).seats) expect(Math.hypot(q.x, q.z)).toBeLessThan(0.8);
+    at(RUN_TAKES.van.ms).seats.forEach((q, k) => { expect([q.x, q.z]).toEqual(RUN_PLACE.spots[k]); expect(q.alpha).toBe(1); });
     expect([at(0).dawn, at(RUN_TAKES.van.ms).dawn]).toEqual([0, 1]);
   });
   it('collapsed: you lie on the couch, stand up once they have told you, and the room is still there', () => {
@@ -90,11 +90,26 @@ describe('a run opens on what happened last time', () => {
     expect(up.sink).toBe(0);
     expect([runFrame('couch', 0).dark, lie.dark]).toEqual([1, 0]);
   });
+  it('nobody walks in or out (decision 343): the only steps are yours, out of the van; everyone else changes place only while out of sight', () => {
+    for (const set of SETS) {
+      let prev = runFrame(set, 0);
+      for (let ms = 10; ms <= RUN_TAKES[set].ms; ms += 10) {
+        const f = runFrame(set, ms);
+        f.seats.forEach((q, k) => {
+          const p = prev.seats[k], step = Math.hypot(q.x - p.x, q.z - p.z), seen = Math.min(q.alpha ?? 1, p.alpha ?? 1) > 0.05;
+          if (seen && !(k === 1 && ms <= RUN_VAN.open + 1300)) expect(step, `${set} ${ms} seat ${k}`).toBeLessThan(1e-6);
+          // Anyone still to be seen in the room is gone before it sinks into the street.
+          if (f.sink > 0.12 && f.sink < 1) expect(q.alpha).toBe(0);
+        });
+        prev = f;
+      }
+    }
+  });
   it('one camera with no jumps, ending where the street begins; reduced motion holds it still', () => {
     for (const set of SETS) {
       let prev = runFrame(set, 0).cam;
       for (let ms = 0; ms <= RUN_TAKES[set].ms; ms += 50) { const c = runFrame(set, ms).cam; expect(Math.hypot(c.x - prev.x, c.z - prev.z)).toBeLessThan(0.3); expect(Math.abs(Math.log(c.zoom / prev.zoom))).toBeLessThan(0.05); prev = c; }
-      expect(prev).toEqual({ x: 0, z: 0, zoom: 1.5 });
+      expect(prev.x).toBeCloseTo(RUN_PLACE.spots[1][0]); expect(prev.z).toBeCloseTo(RUN_PLACE.spots[1][1]); expect(prev.zoom).toBeCloseTo(1.5);
       expect(runFrame(set, 100, RUN_PLACE, true).cam).toEqual(runFrame(set, 3000, RUN_PLACE, true).cam);
     }
   });

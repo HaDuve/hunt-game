@@ -234,19 +234,21 @@ describe('entrance', () => {
       expect(st.drone).toBeTruthy();
       expect(st.frame.news).toEqual(g.crewScene().news);
     }
-    // Then, with no 2D cut in between, the street: clock held, the crew walking out, the count, GO.
+    // Then, with no 2D cut in between, the street: clock held, the count, GO, and nobody has taken a step (decision 343).
     clk.advance(200, g);
     expect(g.openingNow()).toBe(null);
     expect(g.screen).toBe('none');
     expect(g.breakout).not.toBe(null);
     expect(g.speed).toBe(0);
-    clk.advance(BREAKOUT.count + 3 * BREAKOUT.beat + 50, g);
+    const where = () => [g.s.runner.pos, ...g.s.rivals!.map((x) => x.body!.pos)].map((p) => ({ ...p })), stood = where();
+    for (let ms = 0; ms < BREAKOUT.count + 3 * BREAKOUT.beat; ms += 50) { clk.advance(50, g); if (g.breakout) expect(where()).toEqual(stood); }
+    clk.advance(50, g);
     g.closeControls(); // the first run's controls card (decision 203)
     expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
   });
 
-  it('caught last time: the corp van comes down a real road at night, and it is the run\'s morning when they are home', () => {
+  it('caught last time: the corp van comes down a real road at night, and it is the run\'s morning when they stand where it starts', () => {
     g.enter(); g.introDone(); g.meta.runs = 3; g.meta.last = 'caught';
     for (let i = 0; i < 12; i++) {
       g.runSeed = 101 + i * 7919; g.screen = 'brief'; g.deploy(); g.skipLineup();
@@ -261,13 +263,13 @@ describe('entrance', () => {
   });
 
   it('the openings are data: lines from the run, the camera ends on the street frame', () => {
-    const exits: [number, number][] = [[1, 1], [2, 2], [3, 3], [4, 4]];
+    const spots: [number, number][] = [[1, 1], [2, 2], [3, 3], [4, 4]];
     for (const set of Object.keys(RUN_TAKES) as RunSet[]) {
-      const end = runFrame(set, RUN_TAKES[set].ms, { ...RUN_PLACE, exits });
+      const end = runFrame(set, RUN_TAKES[set].ms, { ...RUN_PLACE, spots });
       expect(end.done).toBe(true);
       expect(end.cam.zoom).toBeCloseTo(BREAKOUT.zoom, 5);
       expect(end.sink).toBe(1);
-      end.seats.forEach((p, k) => { expect(p.x).toBeCloseTo(exits[k][0], 5); expect(p.z).toBeCloseTo(exits[k][1], 5); });
+      end.seats.forEach((p, k) => { expect(p.x).toBeCloseTo(spots[k][0], 5); expect(p.z).toBeCloseTo(spots[k][1], 5); expect(p.alpha ?? 1).toBe(1); });
     }
     // Two lines, from the run's past and seed: the newsreader's on a plate, the crew's in a bubble, and then nobody speaks.
     g.enter(); g.introDone(); g.deploy(); g.skipLineup();
@@ -1958,7 +1960,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.screen).toBe('deploy');
   });
 
-  it('a played intro has shown the room: the run then opens on the street with the four coming out, the room is not shown twice', () => {
+  it('a played intro has shown the room: the run then opens on the street with the four of you there, the room is not shown twice', () => {
     g.enter();
     for (let i = 0; i < 3; i++) g.introNext();
     expect(g.introNow()!.id).toBe('hunt');

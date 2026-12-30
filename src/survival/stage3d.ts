@@ -13,12 +13,12 @@ import { hideoutParts } from './dollhouse/hideout';
 export type RGB = [number, number, number];
 export type Part = { pos: number[]; col: number[]; idx: number[] };
 /** Everything the renderer needs of the set each frame. */
-export type StageFrame = { ox: number; oz: number; alarm: boolean; door: number; sink: number; now: number;
+export type StageFrame = { ox: number; oz: number; alarm: boolean; sink: number; now: number;
   /** The news on the big screen (null: switched off), and the crew whose faces it shows (you are second). */
   news: News | null; who?: { col: string }[];
   /** This many key shards stand on the table. */
   shards?: number;
-  /** Which near wall the door is in: the side the hideout's real door faces, so the crew walk out where the frame stands. */
+  /** Which near wall the door is in: the side the hideout's real door faces. */
   side?: DoorSide;
   /** The corp's news drone over the street, showing `news` (story.ts runFrame). */
   drone?: RunFrame['drone'] };
@@ -118,6 +118,8 @@ export class Stage3D {
     const add = (p: Part, m: THREE.Material) => { const o = new THREE.Mesh(geo(p), m); o.frustumCulled = false; this.group.add(o); return o; };
     add(P.solid, mk()); add(P.floorGrid, mk());
     this.mats = { ledA: mk(), ledB: mk(), door: mk(), beacon: mk() };
+    // Shut: nobody goes through it while the set stands.
+    this.mats.door.color.setScalar(0.35);
     add(P.ledA, this.mats.ledA); add(P.ledB, this.mats.ledB); this.doors = { e: add(P.door, this.mats.door), s: add(P.doorS, this.mats.door) }; add(P.beacon, this.mats.beacon);
     this.shards = P.shards.map((p) => add(p, mk()));
     // The big screen: a plane on the back wall carrying the news.
@@ -203,7 +205,6 @@ export class Stage3D {
     if (!show) return false;
     const ph = Math.floor(f.now / 160) & 1, m = this.mats;
     m.ledA.color.setScalar(ph ? 0.25 : 1); m.ledB.color.setScalar(ph ? 1 : 0.25);
-    m.door.color.setScalar(0.35 + 0.65 * f.door);
     if (this.doors) { this.doors.e.visible = f.side !== 's'; this.doors.s.visible = f.side === 's'; }
     m.beacon.color.setScalar(f.alarm ? 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(f.now / 90)) : 0.08);
     this.shards.forEach((s, k) => { s.visible = (f.shards ?? 0) > k; });

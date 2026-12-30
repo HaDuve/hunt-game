@@ -12,9 +12,9 @@ describe('hideout table collision', () => {
     expect(STAGE.table).toBe(HIDEOUT_TABLE);
   });
   it('no one walks through it at the couch', () => {
-    for (const exits of [RUN_PLACE.exits, [[3, 2], [4, -1], [2, 3], [-1, 3]] as [number, number][]])
+    for (const spots of [RUN_PLACE.spots, [[3, 2], [4, -1], [2, 3], [-1, 3]] as [number, number][]])
       for (let t = 0; t <= RUN_TAKES.couch.ms; t += 20)
-        for (const s of runFrame('couch', t, { ...RUN_PLACE, exits }).seats) expect(gap(s.x, s.z)).toBeGreaterThanOrEqual(TABLE_CLEAR - 1e-6);
+        for (const s of runFrame('couch', t, { ...RUN_PLACE, spots }).seats) expect(gap(s.x, s.z)).toBeGreaterThanOrEqual(TABLE_CLEAR - 1e-6);
   });
   it('no one walks through it in the intro', () => {
     for (let k = 0; k < 3; k++)
@@ -23,7 +23,7 @@ describe('hideout table collision', () => {
   });
 });
 
-// The hackers keep their distance (owner, Dec 2026): nobody stands or walks inside another, in the room or out of the door.
+// The hackers keep their distance (owner, Dec 2026): nobody stands or walks inside another, in the room or on the street.
 describe('crew spacing', () => {
   const minGap = (ps: { x: number; z: number }[]) => {
     let m = Infinity;
@@ -40,8 +40,8 @@ describe('crew spacing', () => {
     for (const p of nearTable) expect(gap(p.x, p.z)).toBeGreaterThanOrEqual(TABLE_CLEAR - 1e-6);
   });
   it('in every run opening, every 20 ms', () => {
-    for (const exits of [RUN_PLACE.exits, [[3, 2], [4, -1], [2, 3], [-1, 3]] as [number, number][]])
-      for (const set of Object.keys(RUN_TAKES) as RunSet[]) for (let t = 0; t <= RUN_TAKES[set].ms; t += 20) expect(minGap(runFrame(set, t, { ...RUN_PLACE, exits }).seats.filter((q) => q.alpha !== 0)), `${set} ${t}`).toBeGreaterThanOrEqual(CREW_GAP - 1e-6);
+    for (const spots of [RUN_PLACE.spots, [[3, 2], [4, -1], [2, 3], [-1, 3]] as [number, number][]])
+      for (const set of Object.keys(RUN_TAKES) as RunSet[]) for (let t = 0; t <= RUN_TAKES[set].ms; t += 20) expect(minGap(runFrame(set, t, { ...RUN_PLACE, spots }).seats.filter((q) => q.alpha !== 0)), `${set} ${t}`).toBeGreaterThanOrEqual(CREW_GAP - 1e-6);
   });
   it('in every beat of the intro, every 20 ms', () => {
     for (let k = 0; k < INTRO_SHOTS.length; k++)

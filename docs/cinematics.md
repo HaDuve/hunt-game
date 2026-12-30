@@ -6,11 +6,11 @@ The script designer has three parts: the craft below, the script format in `src/
 
 | | First intro | A run's opening |
 |---|---|---|
-| Plays | Once per save, 33 s | Every run, 5 to 6 s |
+| Plays | Once per save, 33 s | Every run, 5 to 7 s |
 | Question it plants | The forecast says you will be arrested tonight. Is it ever wrong? | Will it go better than last time? |
 | Job | Why you are hunted, and why you hide in a crowd | What happened last time, then go |
 | Picture | A hack, the crime forecast with your faces, hunters from every side, night into morning | Where your last run left you: a corp van, a couch, or a street with a news drone over it |
-| Camera | Pushes in, then climbs out over the city | Starts on what happened, ends at the hideout's door |
+| Camera | Pushes in, then climbs out over the city | Starts on what happened, ends where the run starts |
 | Voices | Crew, newsreader, corp radio, three subtitles | One line that says what happened (corp radio, a friend, the newsreader), one answer from the crew |
 | Never shows | Anything about a last run | The arrest, an alarm, the lockdown, the server-room screen |
 
@@ -30,13 +30,13 @@ Nobody walks in the intro (decision 343). A beat where the four ran out, saw cam
 
 | Last run | Where | What you see | What it says |
 |---|---|---|---|
-| Caught, or caught by your nemesis | `van` | Night. A corp van drives you off; the crew blocks the road, you jump out, all four run home into the morning | You were caught, and your friends came for you |
+| Caught, or caught by your nemesis | `van` | Night. A corp van drives you off; the crew blocks the road, you jump out, the night turns to morning | You were caught, and your friends came for you |
 | Collapsed | `couch` | Dark, then you open your eyes on the hideout's couch, the crew around you | You broke down, and they carried you home |
-| Escaped, or nothing to report | `street` | The corp's news drone hangs over the open hideout with a headline, the crew answers it, it flies off | What the corp makes of it, and why you go again |
+| Escaped, or nothing to report | `street` | The corp's news drone hangs over the four of you on the street with a headline, the crew answers it, it flies off | What the corp makes of it, and why you go again |
 
 The crew's money is gone (decision 224), and nobody explains it: it is a dead card in the intro, an empty fridge in the hideout, a guard who finds no coin on you. In the city nobody tries a card: they know, so they ask. Keep it that way in new lines.
 
-Every opening ends on the same frame: the four of you at the hideout's door, then out, 3 2 1 GO. The first cut played all of them in front of the server-room screen with a headline and a joke ("You're out already?" "The van door was loose."). Nobody could tell why they stood there again, so what happened is now the picture, not a remark about it.
+Every opening ends on the same frame: the four of you on the street where the run starts, then 3 2 1 GO. Nobody walks in or out of the hideout to get there (decision 343): they fade with the scene and are back when the street is. After a catch the crew used to run out of the door, back in and out again. The first cut played all of them in front of the server-room screen with a headline and a joke ("You're out already?" "The van door was loose."). Nobody could tell why they stood there again, so what happened is now the picture, not a remark about it.
 
 ## The craft, and where it comes from
 

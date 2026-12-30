@@ -189,7 +189,7 @@ export type View = { /** The headline or message under the status bar, in the mi
   watch?: boolean;
   /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 175). */ calm?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
-  stage?: { ox: number; oz: number; frame: StageShot; door: number; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
+  stage?: { ox: number; oz: number; frame: StageShot; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
     /** `act`: the action clip they play (pose.ts, as in a run), `run`: running, not walking. */
     crew: { name: string; col: string; x: number; z: number; face: 1 | -1; act?: string | null; run?: boolean; moving?: boolean; /** How solid, how high off the floor (cells), which way they lie (story.ts RunSeat). */ alpha?: number; lift?: number; yaw?: number; tag?: boolean }[];
     /** A run opening's corp van and news drone (story.ts runFrame), relative to the set. */
@@ -2560,7 +2560,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     people.push({ x: cc.x, y: cc.y, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: h.alpha } });
   }
   // Out on the street the district behaves as in a run: the walls in front of the four of you go down, a shop's roof lifts
-  // while someone is inside (the hideout as they walk out of it), and anyone under a roof that is still on stays hidden.
+  // while someone is inside, and anyone under a roof that is still on stays hidden.
   if (f.sink > 0.12) {
     RS.foci = people.map((p) => ({ x: p.x, y: p.y })); if (st.van) RS.foci.push({ x: st.ox + st.van.x, y: st.oz + st.van.z }); RS.fociZ = []; RS.heroFoci = RS.foci.length; RS.fociUp = false;
     for (let k = 0; k < g.CW + g.CH - 1; k++)
@@ -2577,7 +2577,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     ...(cv && veh ? dollhouse() ? { vans: [{ kind: 'van' as const, x: st.ox + cv.x, y: st.oz + cv.z, dir: cv.dir, body, stripe, alpha: cv.alpha, lamp: 1, hazard: cv.hazard, seed: 0 }] } : { vehicles: [{ parts: vehicleParts(veh, 1, cv.hazard && Math.floor(now / 260) % 2 === 0), alpha: cv.alpha }] } : {}),
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: st.light?.night ?? 0.4, blackout: false, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
     walls: RS.wallN, kind: d.kind, hour: st.light?.hour ?? STAGE_HOUR,
-    stage: { ox: st.ox, oz: st.oz, alarm: f.alarm, door: st.door, side: st.side, sink: f.sink, now, news: f.news, shards: f.shards, who: st.crew, drone: st.drone },
+    stage: { ox: st.ox, oz: st.oz, alarm: f.alarm, side: st.side, sink: f.sink, now, news: f.news, shards: f.shards, who: st.crew, drone: st.drone },
   });
   const scale = v.tw / 64;
   // The intro's hunters: a red pulse round each, so they read as hunters from up over the district.

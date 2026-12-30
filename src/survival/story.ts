@@ -96,7 +96,6 @@ export const TABLE_CLEAR = 0.28;
 /** The table as a collision box: its footprint grown by a body's half-width, so a figure's centre never comes nearer. */
 export const tableBox = (m = TABLE_CLEAR) => ({ x0: HIDEOUT_TABLE.x0 - m, x1: HIDEOUT_TABLE.x1 + m, z0: HIDEOUT_TABLE.z0 - m, z1: HIDEOUT_TABLE.z1 + m });
 type Box2 = { x0: number; x1: number; z0: number; z1: number };
-const dist2 = (a: [number, number], b: [number, number]) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 /** How close two of the crew may stand, centre to centre, in cells: about a body's width plus a hand, so nobody clips. */
 export const CREW_GAP = 0.5;
 /** Keeps the crew apart (a few rounds of pushing every pair that is too close apart, half each way) and, when given, out
@@ -124,24 +123,11 @@ export function separate<T extends { x: number; z: number }>(pts: T[], gap = CRE
   }
   return out;
 }
-/** Where a figure is `w` (0..1) of the way along a route, and which way it faces (1 right, -1 left) on that leg. */
-export function alongRoute(r: [number, number][], w: number): { x: number; z: number; dx: number } {
-  const L = r.slice(1).reduce((s, p, i) => s + dist2(r[i], p), 0);
-  let left = Math.max(0, Math.min(1, w)) * L;
-  for (let i = 1; i < r.length; i++) {
-    const l = dist2(r[i - 1], r[i]);
-    if (left <= l || i === r.length - 1) { const e = l > 0 ? Math.min(1, left / l) : 1; return { x: r[i - 1][0] + (r[i][0] - r[i - 1][0]) * e, z: r[i - 1][1] + (r[i][1] - r[i - 1][1]) * e, dx: r[i][0] - r[i - 1][0] }; }
-    left -= l;
-  }
-  return { x: r[0][0], z: r[0][1], dx: 0 };
-}
 /** Which near wall of the set the door is in: 'e' the near right (+x), 's' the near left (+z). The set's back walls are -x
  *  and -z, so a hideout whose real door faces either of those still gets the near right (sim.ts prefers 'e' and 's'). */
 export type DoorSide = 'e' | 's';
 /** The side for a door facing (door cell minus the cell inside it). */
 export const doorSide = (f: [number, number] | null | undefined): DoorSide => (f && f[0] === 0 && f[1] > 0 ? 's' : 'e');
-/** Where seat k lines up at the door before stepping out: just inside it, one behind the other along the way out. */
-export const doorSpot = (side: DoorSide, k: number): [number, number] => { const d = 0.1 - k * CREW_GAP * 1.1; return side === 's' ? [0, d] : [d, 0]; };
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const easeIO = (x: number) => (x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x));
 
@@ -150,31 +136,34 @@ type XZ = [number, number];
 /** One of the crew this frame. `alpha`: how solid (you are not there until the van opens), `lift`: how high off the floor
  *  (cells), `yaw`: the way they lie, `act`: the clip they play (pose.ts). */
 export type RunSeat = { x: number; z: number; face: 1 | -1; moving: boolean; alpha?: number; lift?: number; yaw?: number; /** Their name shows out on the street too. */ tag?: boolean; act?: 'sleep' | null };
-/** Where it plays, relative to the origin: the four spots the street part starts from (seat order), the side the door is on,
- *  the street outside it and the way the van comes down it (a unit step). */
-export type RunPlace = { exits: XZ[]; side: DoorSide; out: XZ; dir: XZ };
-export const RUN_PLACE: RunPlace = { exits: [[0.25, -0.25], [0, 0.25], [0, -0.25], [0.25, 0]], side: 'e', out: [2, 0], dir: [0, 1] };
+/** Where it plays, relative to the origin: the four spots on the street where the run starts (seat order; you are second), the
+ *  side the set's door is on, the street outside it and the way the van comes down it (a unit step). */
+export type RunPlace = { spots: XZ[]; side: DoorSide; out: XZ; dir: XZ };
+export const RUN_PLACE: RunPlace = { spots: [[1, -0.6], [1, 0], [1, 0.65], [1.65, 0.1]], side: 'e', out: [2, 0], dir: [0, 1] };
 /** Each opening's length and when its two lines are up, by whom. */
 export const RUN_TAKES: Record<RunSet, { ms: number; lines: Omit<Line, 'text'>[] }> = {
   van: { ms: 5800, lines: [{ who: 'corp', at: 200, to: 2150 }, { who: 2, at: 2350, to: 4300 }] },
-  couch: { ms: 6000, lines: [{ who: 0, at: 1000, to: 3050 }, { who: 2, at: 3200, to: 5200 }] },
+  couch: { ms: 6700, lines: [{ who: 0, at: 1000, to: 3050 }, { who: 2, at: 3200, to: 5200 }] },
   street: { ms: 5200, lines: [{ who: 'tv', at: 400, to: 2450 }, { who: 2, at: 2600, to: 4300 }] },
 };
 /** A run's opening as a script, for the check (cinescript.ts). */
 export const runScript = (kind: RunScene, k = 0): Script => { const id = RUN_SET[kind], T = RUN_TAKES[id]; return { name: `run:${kind}${k + 1}`, beats: [{ id, ms: T.ms, link: 'open', lines: T.lines.map((l, i) => ({ ...l, text: RUN_LINES[kind][k][i] })) }] }; };
-/** The van: when it stands still, when its door flies open, when they all run for the hideout; how far it comes (cells) and
+/** Everyone goes from where a scene leaves them to their spot on the street unseen, while the picture moves on: gone in `out` ms,
+ *  back over the take's last `back` ms. Nobody walks in or out of the hideout in an opening (decision 343). */
+const RUN_FADE = { out: 330, back: 450 };
+/** The van: when it stands still, when its door flies open, when the night moves on to the morning; how far it comes (cells) and
  *  how far short of the crew it stops. */
-export const RUN_VAN = { stop: 2100, open: 2700, home: 4000, len: 4.5, short: 0.95 };
-/** The couch: it is dark until you open your eyes, then when you sit up, when everybody goes. You lie on it, then stand beside it; the others wait round you. */
-export const RUN_COUCH = { dark: 850, up: 3200, go: 4600, lie: [-5.5, 0.4] as XZ, stand: [-4.95, 0.5] as XZ, by: [[-4.9, -0.6], null, [-4.1, -0.5], [-3.3, -0.3]] as (XZ | null)[], lift: 0.28 };
-/** The news drone: how high it hovers over the hideout (cells), and when it flies off. */
+export const RUN_VAN = { stop: 2100, open: 2700, go: 4350, len: 4.5, short: 0.95 };
+/** The couch: it is dark until you open your eyes, then when you sit up, when the room goes. You lie on it, then stand beside it; the others wait round you. */
+export const RUN_COUCH = { dark: 850, up: 3200, go: 5200, lie: [-5.5, 0.4] as XZ, stand: [-4.95, 0.5] as XZ, by: [[-4.9, -0.6], null, [-4.1, -0.5], [-3.3, -0.3]] as (XZ | null)[], lift: 0.28 };
+/** The news drone: how high it hovers over the four of you (cells), and when it flies off. */
 export const RUN_DRONE = { y: 2.3, off: 3200 };
 export type RunFrame = {
   id: RunSet; ms: number;
   cam: { x: number; z: number; zoom: number };
   alarm: boolean;
-  /** 0..1 the hideout's door is open, and 0 the room stands, 1 it has sunk into the street under the camera. */
-  leave: number; sink: number;
+  /** 0 the room stands, 1 it has sunk into the street under the camera. */
+  sink: number;
   seats: RunSeat[];
   /** The corp van: its middle, heading (radians, 0 along x), how solid it is, and its hazards once they have stopped it. */
   van: { x: number; z: number; dir: number; alpha: number; hazard: boolean } | null;
@@ -191,50 +180,51 @@ export type RunFrame = {
 };
 /** A run's opening `set` at `ms`. Reduced motion: the camera holds still on the scene, then on the street. */
 export function runFrame(set: RunSet, ms: number, place: RunPlace = RUN_PLACE, reducedMotion = false): RunFrame {
-  const T = RUN_TAKES[set], tm = Math.min(T.ms, Math.max(0, ms)), { exits, side, out: O, dir: d } = place;
+  const T = RUN_TAKES[set], tm = Math.min(T.ms, Math.max(0, ms)), { spots, out: O, dir: d } = place, home = spots[1] ?? spots[0];
   const li = T.lines.findIndex((l) => tm >= l.at && tm < l.to), L = T.lines[li];
   const say = L ? { line: li as 0 | 1, who: L.who, op: clamp01(Math.min((tm - L.at) / 160, (L.to - tm) / 160)) } : null;
-  const f: RunFrame = { id: set, ms: tm, cam: { x: 0, z: 0, zoom: 1.5 }, alarm: false, leave: 1, sink: 1, seats: [], van: null, drone: null, dark: 0, dawn: 1, say, done: tm >= T.ms };
-  const walk = (r: XZ[], w: number, face: 1 | -1 = 1): RunSeat => { const p = alongRoute(r, w); return { x: p.x, z: p.z, face: w > 0 && w < 1 ? (p.dx < 0 ? -1 : 1) : face, moving: w > 0 && w < 1 }; };
+  const f: RunFrame = { id: set, ms: tm, cam: { x: 0, z: 0, zoom: 1.5 }, alarm: false, sink: 1, seats: [], van: null, drone: null, dark: 0, dawn: 1, say, done: tm >= T.ms };
+  // From the scene (`q`) to your spot on the street, unseen in between.
+  const then = (go: number, k: number, q: RunSeat): RunSeat => tm < go + RUN_FADE.out ? { ...q, alpha: (q.alpha ?? 1) * (1 - clamp01((tm - go) / RUN_FADE.out)) }
+    : { x: spots[k][0], z: spots[k][1], face: k < 2 ? 1 : -1, moving: false, alpha: clamp01((tm - T.ms + RUN_FADE.back) / (RUN_FADE.back - 50)) };
   let keys: CamKey[];
   if (set === 'van') {
     // `p`: across the street, on the side the camera looks from. The van keeps to the middle of the road.
     const p: XZ = [Math.abs(d[1]), Math.abs(d[0])], at = (a: number, c: number): XZ => [O[0] + d[0] * a + p[0] * c, O[1] + d[1] * a + p[1] * c];
     const u = clamp01(tm / RUN_VAN.stop), v = at(-RUN_VAN.short - RUN_VAN.len * (1 - u) * (1 - u), 0);
-    f.van = { x: v[0], z: v[1], dir: Math.atan2(d[1], d[0]), alpha: 1 - clamp01((tm - 4900) / 700), hazard: tm >= RUN_VAN.stop };
-    // They run out in front of it and stand there; you jump out of its side; then home, all together.
-    const block = [at(-0.12, -0.33), null, at(-0.12, 0.33), at(0.4, 0)], home = (k: number) => clamp01((tm - RUN_VAN.home - [0, 80, 160, 0][k]) / 1500);
-    f.seats = exits.map((e, k) => {
+    const gone = 1 - clamp01((tm - RUN_VAN.go) / RUN_FADE.out);
+    f.van = { x: v[0], z: v[1], dir: Math.atan2(d[1], d[0]), alpha: gone, hazard: tm >= RUN_VAN.stop };
+    // Three of them stand in its way and make it stop; you jump out of its side. Then the night moves on.
+    const block = [at(-0.12, -0.33), null, at(-0.12, 0.33), at(0.4, 0)];
+    f.seats = spots.map((_, k) => {
       const b = block[k];
-      if (!b) {
-        const inn = at(-RUN_VAN.short, 0.05), side = at(-RUN_VAN.short, 0.36), w = easeIO(clamp01((tm - RUN_VAN.open) / 450));
-        return tm < RUN_VAN.home + 80 ? { ...walk([inn, side], w), alpha: clamp01((tm - RUN_VAN.open) / 200), tag: true } : walk([side, at(0, 0.3), O, e], home(k));
-      }
-      return tm < RUN_VAN.home ? walk([e, O, b], easeIO(clamp01((tm - 500 - k * 120) / 1150)), k ? -1 : 1) : walk([b, O, e], home(k));
+      if (b) return then(RUN_VAN.go, k, { x: b[0], z: b[1], face: k ? -1 : 1, moving: false });
+      const inn = at(-RUN_VAN.short, 0.05), side = at(-RUN_VAN.short, 0.36), w = easeIO(clamp01((tm - RUN_VAN.open) / 450));
+      return then(RUN_VAN.go, k, { x: inn[0] + (side[0] - inn[0]) * w, z: inn[1] + (side[1] - inn[1]) * w, face: 1, moving: w > 0 && w < 1, alpha: clamp01((tm - RUN_VAN.open) / 200), tag: true });
     });
-    f.dawn = easeIO(clamp01((tm - 4700) / 1100));
+    f.dawn = easeIO(clamp01((tm - RUN_VAN.go) / 1200));
     const s = at(-RUN_VAN.short / 2, 0), far = at(-RUN_VAN.short - RUN_VAN.len * 0.6, 0);
-    keys = [[0, far[0], far[1], 1.7], [RUN_VAN.stop, s[0], s[1], 2.4], [RUN_VAN.home, s[0], s[1], 2.6], [T.ms, 0, 0, 1.5]];
+    keys = [[0, far[0], far[1], 1.7], [RUN_VAN.stop, s[0], s[1], 2.4], [RUN_VAN.go, s[0], s[1], 2.6], [T.ms, ...home, 1.5]];
   } else if (set === 'couch') {
-    const C = RUN_COUCH, lv = easeIO(clamp01((tm - C.go) / (T.ms - C.go)));
+    const C = RUN_COUCH;
     f.dark = 1 - easeIO(clamp01((tm - C.dark) / 600));
-    f.leave = lv; f.sink = easeIO(clamp01((tm - T.ms + 850) / 780));
-    f.seats = exits.map((e, k) => {
-      const b = C.by[k], w = clamp01(lv * 1.4 - k * 0.12);
-      if (b) return walk([b, doorSpot(side, k), e], w, k ? -1 : 1);
-      if (w > 0) return walk([C.stand, [-4.1, 0.15], doorSpot(side, k), e], w);
+    // The room sinks once they are out of the picture (render.ts `drawStage` hides anyone under a roof from then on).
+    f.sink = easeIO(clamp01((tm - C.go - 90) / 950));
+    f.seats = spots.map((_, k) => {
+      const b = C.by[k];
+      if (b) return then(C.go, k, { x: b[0], z: b[1], face: k ? -1 : 1, moving: false });
       const s = easeIO(clamp01((tm - C.up - 300) / 500));
-      return { x: C.lie[0] + (C.stand[0] - C.lie[0]) * s, z: C.lie[1] + (C.stand[1] - C.lie[1]) * s, face: 1, moving: false, lift: C.lift * (1 - s), yaw: tm < C.up + 300 ? -Math.PI / 2 : undefined, act: tm < C.up ? 'sleep' : null };
+      return then(C.go, k, { x: C.lie[0] + (C.stand[0] - C.lie[0]) * s, z: C.lie[1] + (C.stand[1] - C.lie[1]) * s, face: 1, moving: false, lift: C.lift * (1 - s), yaw: tm < C.up + 300 ? -Math.PI / 2 : undefined, act: tm < C.up ? 'sleep' : null });
     });
-    keys = [[0, -4.8, -0.2, 2.05], [3000, -4.7, -0.35, 1.95], [C.go, -4.4, -0.5, 1.9], [T.ms, 0, 0, 1.5]];
+    keys = [[0, -4.8, -0.2, 2.05], [3000, -4.7, -0.35, 1.95], [C.go, -4.4, -0.5, 1.9], [T.ms, ...home, 1.5]];
   } else {
-    // The drone hangs over the street and says its piece; from the open hideout under it the four of you answer; it flies off.
-    const o = easeIO(clamp01((tm - RUN_DRONE.off) / 1100)), y = RUN_DRONE.y + 2.4 * o, k = 1.1 * RUN_DRONE.y;
-    f.drone = { x: 0.4 + 3.4 * o, z: 0.4 - 3.4 * o, y };
-    f.seats = exits.map((e, i) => ({ x: e[0], z: e[1], face: i < 2 ? 1 : -1, moving: false }));
-    keys = [[0, 0.4 - k, 0.4 - k, 1.5], [1900, 0.4 - k * 0.85, 0.4 - k * 0.85, 1.45], [3200, -0.6, -0.6, 1.4], [T.ms, 0, 0, 1.5]];
+    // The drone hangs over the four of you on the street and says its piece; you answer; it flies off.
+    const o = easeIO(clamp01((tm - RUN_DRONE.off) / 1100)), y = RUN_DRONE.y + 2.4 * o, k = 1.1 * RUN_DRONE.y, [x, z] = home;
+    f.drone = { x: x + 0.4 + 3.4 * o, z: z + 0.4 - 3.4 * o, y };
+    f.seats = spots.map((e, i) => ({ x: e[0], z: e[1], face: i < 2 ? 1 : -1, moving: false }));
+    keys = [[0, x + 0.4 - k, z + 0.4 - k, 1.5], [1900, x + 0.4 - k * 0.85, z + 0.4 - k * 0.85, 1.45], [3200, x - 0.6, z - 0.6, 1.4], [T.ms, ...home, 1.5]];
   }
-  f.cam = camAlong(keys, reducedMotion ? (tm < T.ms - 900 ? (set === 'van' ? RUN_VAN.home : 2600) : T.ms) : tm);
+  f.cam = camAlong(keys, reducedMotion ? (tm < T.ms - 900 ? (set === 'van' ? RUN_VAN.go : 2600) : T.ms) : tm);
   // Nobody stands inside anybody (you are not there until the van opens).
   const here = f.seats.filter((q) => q.alpha !== 0), apart = separate(here, CREW_GAP, f.sink < 1 ? tableBox() : null);
   f.seats = f.seats.map((q) => apart[here.indexOf(q)] ?? q);
