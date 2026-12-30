@@ -1,4 +1,4 @@
-// Bag swap (decision 336), one shot each: the friend's three lines, the zoom-out, the park, somebody to ask, their answer, the bench,
+// Bag swap (decision 337), one shot each: the friend's three lines, the zoom-out, the park, somebody to ask, their answer, the bench,
 // both bags on the ground, the swap half way, and the new clothes. Prints the pill, what is said, and whether answers and you overlap.
 // PART=ask stops after the zoom-out, PART=park plays the crowd, PART=bench the swap. WHO=corp trusts the wrong one, WHO=odd asks a stranger. node bagswap.cjs <webDir> <outDir> [lang=en|de] [w=390] [h=844] [seed=7]
 const { chromium } = require('playwright');

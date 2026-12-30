@@ -1,4 +1,4 @@
-// Bag swap (decision 336): a friend asks you to fetch a bag from somebody in a park. You know what they carry, what they always do,
+// Bag swap (decision 337): a friend asks you to fetch a bag from somebody in a park. You know what they carry, what they always do,
 // what to ask and what they have to answer. Two people fit, and one of them works for the corp. Then you sit down beside the right
 // one and swap bags while no hunter looks. You walk off in clothes the corp has no file on, and your friend is loyal from then on:
 // whoever has asked you for something gets loyal by nothing else. Pure rules: ui/Answers.tsx draws what you can say.

@@ -98,7 +98,7 @@ const RULES: Rule[] = localize([
   [/Lost you\. The drone circles|drone loses its signal/u, good('DRONE LOST YOU')],
   [/They really like you now/u, good('NEW CONTACT', true)],
   [/keycard is yours/u, good('KEYCARD')],
-  // Bag swap (decision 336).
+  // Bag swap (decision 337).
   [/^👕 Clothes the corp has no file on|^👁 The corp finds no file/u, good('NOT ON FILE', true)],
   [/^🎒 They saw the swap/u, warn('THEY SAW IT')],
   [/^🎒 (The bag has to wait|Too late)/u, no('THE BAG HAS TO WAIT')],

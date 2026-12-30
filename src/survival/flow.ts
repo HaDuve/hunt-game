@@ -221,7 +221,7 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   // Even somebody hostile hears you out while they hold the phone (decision 335).
   if ((m === 'hostile' && !canExplain(s, n)) || (n.snubUntil > s.t && !running)) return [];
   if (s.cover && !running) return [];
-  // The bag (decision 336): the question for anybody in the park, then the bench beside the one who has it.
+  // The bag (decision 337): the question for anybody in the park, then the bench beside the one who has it.
   if (s.errand?.with === n.id && !running) return [];
   if (carrier(s) === n) return besideThem(s) ? [swapStep(s)] : [step('sitby', 'bench', t('Sit down'), t('Right beside them'), '', 'cover', { kind: 'spot', at: seatBeside(s), spot: 'bench', verb: 'sit' })];
   const code = askable(s, n);

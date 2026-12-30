@@ -1,4 +1,4 @@
-// Bag swap (decision 336): who asks and when, who stands in the park, what a wrong one costs, the swap, and what it brings.
+// Bag swap (decision 337): who asks and when, who stands in the park, what a wrong one costs, the swap, and what it brings.
 import { describe, expect, it } from 'vitest';
 import { SWAP, askable, besideThem, carrier, clue, errandGoal, errandTalk, parksOf, reply, startErrand, startSwap } from './bagSwap';
 import { CITY } from './city';

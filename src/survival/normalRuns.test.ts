@@ -17,7 +17,7 @@ import type { SimState } from './sim';
 // and when nine districts got a clothes shop and all of them washing lines, which the bot uses (331, every seed),
 // and when a step in height ended a roof, which moved ladders and cables (330, every seed),
 // and when you could explain yourself to a local, which the bot does (335, seeds 3, 4, 5 and 7),
-// and when a friend could send you for a bag, which the bot fetches (336, seeds 1, 2, 3 and 6):
+// and when a friend could send you for a bag, which the bot fetches (337, seeds 1, 2, 3 and 6):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
