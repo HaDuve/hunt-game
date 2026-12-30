@@ -7,11 +7,13 @@ import { HQ_GAP, type HqSide, SCALE } from '../world';
 import { Clay, type Paint } from './clay';
 import { PAL } from './look';
 import type { Lit } from './rooms';
-import { icon, mark } from './signs';
+import { ICONS, icon, mark } from './signs';
 
 const RED = PAL.danger, STONE = '#3d3754', FIN = '#575070', DARK = '#262138', COLD = '#a9bcff';
 /** [wall, roof, the flat top of a sunk wall] */
 export const HQ_SKIN = [STONE, '#322d47', '#4b4465'] as const;
+/** The parking spot in the forecourt's cell: its left and right side, its back, and its front out on the pavement. */
+export const BAY = [0.29, 0.71, 0.09, 1.16] as const;
 /** Where a doorway starts and ends along a cell's side. */
 const G0 = HQ_GAP[0] / SCALE, G1 = (HQ_GAP[HQ_GAP.length - 1] + 1) / SCALE;
 const red = (o: Partial<Paint> = {}): Paint => ({ c: blend(RED, '#ffffff', 0.12), glow: RED, foot: 1, r: 0.004, power: 1.3, ...o });
@@ -61,6 +63,30 @@ export function hqWall(k: Clay, H: number, lo: number, door: boolean, ends: [boo
   // The eye over the door: they see everything, or say they do.
   k.at([c, 1.2, 0], () => k.slab(Array.from({ length: 24 }, (_, i) => [Math.cos((i / 24) * Math.PI * 2) * 0.3, Math.sin((i / 24) * Math.PI * 2) * 0.3] as [number, number]), 0.04, 0.095, { c: PAL.ink, r: 0.015, hi: 0.3, foot: 1 }, 0.015));
   k.at([c, 1.2, 0.112], () => icon(k, 'eye', 0, 0, 0.44, RED, RED, 0, 0.017));
+}
+
+/** Their car's parking spot on the forecourt (cell x, y), painted into the ground: a strip of asphalt down to the street, a line round
+ *  three sides, and the eye you see while the car is out. */
+export function paintBay(g: CanvasRenderingContext2D, R: number, x: number, y: number) {
+  g.save(); g.setTransform(R, 0, 0, R, x * R, y * R); g.lineCap = 'butt'; g.lineJoin = 'miter';
+  const [a, b, t, e] = BAY;
+  g.fillStyle = PAL.asphalt; g.fillRect(a, t, b - a, e - t);
+  for (let i = 0; i < 90; i++) { g.fillStyle = i % 3 ? 'rgba(24,18,38,0.22)' : 'rgba(205,195,225,0.13)'; const s = 0.008 + 0.01 * hash(i, 3, 1200); g.fillRect(a + hash(i, 1, 1201) * (b - a - s), t + hash(i, 2, 1202) * (e - t - s), s, s); }
+  g.strokeStyle = 'rgba(233,223,224,0.82)'; g.lineWidth = 0.032;
+  g.beginPath(); g.moveTo(a + 0.03, 0.98); g.lineTo(a + 0.03, t + 0.03); g.lineTo(b - 0.03, t + 0.03); g.lineTo(b - 0.03, 0.98); g.stroke();
+  g.strokeStyle = RED; g.lineWidth = 0.026; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const set of ICONS.eye) for (const st of set) { g.beginPath(); st.forEach(([u, v], i) => (i ? g.lineTo(0.5 + u * 0.36, 0.56 - v * 0.36) : g.moveTo(0.5 + u * 0.36, 0.56 - v * 0.36))); g.stroke(); }
+  g.restore();
+}
+/** What stands round it: a stop for the wheels, a lit post at each back corner, and the sign that says whose it is. */
+export function hqBay(k: Clay) {
+  const [a, b, t] = BAY;
+  k.box(a + 0.09, 0, t + 0.035, b - 0.09, 0.035, t + 0.075, stone(FIN, { r: 0.01 }));
+  for (const u of [a - 0.045, b + 0.045]) { k.lathe(u, t + 0.03, [[0.026, 0], [0.026, 0.02], [0.018, 0.026], [0.018, 0.2], [0, 0.206]], stone(DARK), 10); k.lathe(u, t + 0.03, [[0.0205, 0.15], [0.0205, 0.172]], red(), 10); }
+  const s = b + 0.13;
+  k.tube([[s, 0, 0.07], [s, 0.62, 0.07]], 0.011, { c: PAL.steel }, 6);
+  k.box(s - 0.105, 0.42, 0.078, s + 0.105, 0.62, 0.096, stone(DARK, { r: 0.012 }));
+  k.at([s, 0.52, 0.1], () => mark(k, 'eye', 0.17, RED, RED, 0.008));
 }
 
 /** The roof over one room, from its corner at roof height. `low`: which sides (N, E, S, W) the building ends at. */

@@ -17,7 +17,7 @@ import { bush, flowers, gate, hedge, picket, rock, tree, tub } from './nature';
 import { pegLine } from './washing';
 import { PLACES, type PlaceKind, stateAt, turn } from '../places';
 import { doorFacing, type HqSide } from '../world';
-import { HQ_SKIN, hqRoom, hqTapes, hqTop, hqWall } from './hq';
+import { HQ_SKIN, hqBay, hqRoom, hqTapes, hqTop, hqWall } from './hq';
 import { glowCode, pieceAt } from './glow';
 import { barLooks, isCafeKind, themeOf } from './trades';
 import { fitOut, ROOMS, type Lit, type Room } from './rooms';
@@ -31,6 +31,8 @@ export type Town = {
   rooms: { x: number; y: number; tm: string; room: string; open: number; kind: PlaceKind }[];
   /** The hunters' HQ (hq.ts), a cell each: its letter, its sides (N, E, S, W), and whether it is the middle one. */
   hq?: { x: number; y: number; c: string; sides: HqSide[]; mid: boolean }[];
+  /** The forecourt with their car's parking spot. */
+  bay?: { x: number; y: number };
   kerbs: { x: number; y: number; side: 0 | 1 | 2 | 3; from: number; to: number }[];
   corners: { x: number; y: number }[];
 };
@@ -519,6 +521,7 @@ export class TownBuilder {
       else { dumpster(k, p.x, p.y); this.binAt.push({ x: p.x, y: p.y }); }
     });
     for (const l of this.sc.lamps) this.thin.cell = [-2 - l.x, -2 - l.y, 0], this.thin.at([l.x, 0, l.y], () => lamp(this.thin, 0.55 / 0.61237, hash(l.x * 8, l.y * 8, 3), this.inWay(l.x, l.y)));
+    if (this.town.bay) k.at([this.town.bay.x, 0, this.town.bay.y], () => hqBay(k));
     this.grow();
     // Kerbstones: a run of separate, slightly uneven stones along every street.
     for (const q of this.town.kerbs) k.at([q.x + 0.5, 0, q.y + 0.5], () => {

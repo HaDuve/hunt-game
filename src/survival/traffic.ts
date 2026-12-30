@@ -92,6 +92,8 @@ export type Vehicle = {
   phase?: { until: number; people: boolean };
   /** How far out it has pulled to pass one standing at the curb (0 to 1, see `drawnAt`). */
   swerve?: number;
+  /** Backing into its parking spot: that many points of its route are left to drive in reverse once it gets to them. */
+  back?: number;
 };
 /** `shut`: the roads out are blocked (a speedhunt). Nothing drives in, and whoever wants out turns round and parks. */
 export type Traffic = { d: number; cars: Vehicle[]; seq: number; next: number; shut?: boolean };
@@ -309,11 +311,11 @@ export function newVehicle(d: number, tm: number, id: number, k: (i: number) => 
 function driveOff(d: number, v: Vehicle, k: (i: number) => number, direct = false): boolean {
   const side = SIDES.find((x) => CITY[d].gates[x] === v.then) ?? outSides(d)[0];
   if (!side) return false;
-  const here = { x: Math.floor((v.pos.x + 0.5) / SCALE), y: Math.floor((v.pos.y + 0.5) / SCALE) };
+  const { here, lead } = startCell(d, v);
   const lane = direct ? 1 : Math.floor(k(9) * 3), cells = direct ? bfs(d, here, GATES[side][lane]) : drive(d, here, GATES[side][lane], k);
   if (!cells || cells.length < 2) return false;
-  const route = lanePoints(cells, TRAFFIC.lane[v.kind], undefined, pocketFar(side, lane));
-  route.shift();
+  const route = lanePoints([...lead, ...cells], TRAFFIC.lane[v.kind], undefined, pocketFar(side, lane));
+  route.shift(); v.back = undefined;
   v.route = route; v.to = CITY[d].gates[side]!; v.then = undefined; v.stopUntil = undefined;
   return true;
 }
@@ -433,7 +435,7 @@ function parkCars(tr: Traffic, tm: number, seed: number) {
   for (let i = 0, n = 0; i < PARKED * 4 && n < PARKED; i++) {
     const k = (j: number) => hash(seed % 100003 + tr.d * 41, 3000 + i, j), c = curbCell(tr.d, k, 1), m = cellMid(c);
     const at = curbBeside(tr.d, { x: m.x + (k(4) < 0.5 ? -3 : 3), y: m.y + (k(5) < 0.5 ? -3 : 3) }, 'car');
-    if (tr.cars.some((o) => dist(o.pos, at.pos) < 9) || (hq && dist(hq.pos, at.pos) < 9)) continue;
+    if (tr.cars.some((o) => dist(o.pos, at.pos) < 9) || (hq && [hq.pos, hq.bay!.pos].some((p) => dist(p, at.pos) < 9))) continue;
     tr.cars.push({ ...parkedAt(tr.d, 'car', at, tm, ++tr.seq, k), stopUntil: Infinity, parked: true }); n++;
   }
 }
@@ -460,7 +462,9 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
     }
   }
   for (const v of [...tr.cars]) {
-    const S = VEH[v.kind], u = fwd(v), half = S.len / 2;
+    // Backing up, what is behind it is what lies ahead.
+    const rev = v.route.length > 0 && v.route.length <= (v.back ?? 0), me = rev ? { ...v, dir: v.dir + Math.PI } : v;
+    const S = VEH[v.kind], u = fwd(me), half = S.len / 2;
     // At a stop: wait, let the passenger out, then off down a road out.
     if (v.stopUntil !== undefined) {
       if (tm >= v.stopUntil && !v.alarm && !tr.shut) { if (!driveOff(tr.d, v, trafficDice(seed, tm, v.id))) { tr.cars.splice(tr.cars.indexOf(v), 1); ev.push({ kind: 'gone', car: v.id, to: null }); } }
@@ -493,8 +497,8 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
       if (o === v) continue;
       // One standing at the curb (a drop-off, a van loading, a car waiting for you) isn't in the way: pull out and pass it.
       // Yours overtakes anything going its way (a ride is a short scene, not a jam).
-      if ((o.stopUntil !== undefined || v.mine || v.kind === 'corp') && Math.abs(angDiff(v.dir, o.dir)) < 0.5) {
-        const q = local(v, o.pos);
+      if ((o.stopUntil !== undefined || v.mine || v.kind === 'corp') && Math.abs(angDiff(me.dir, o.dir)) < 0.5) {
+        const q = local(me, o.pos);
         if (q.a > -VEH[o.kind].len && q.a < TRAFFIC.look + VEH[o.kind].len && Math.abs(q.c) < 1.2) passing = true;
         if (Math.abs(q.c) < 1.2) continue;
       }
@@ -505,11 +509,11 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
       const ou = fwd(o);
       // The other's front, middle and back.
       for (const s of [-oh, 0, oh]) {
-        const q = local(v, { x: o.pos.x + ou.x * s, y: o.pos.y + ou.y * s });
+        const q = local(me, { x: o.pos.x + ou.x * s, y: o.pos.y + ou.y * s });
         if (q.a <= 0 || Math.abs(q.c) >= S.wid / 2 + os.wid / 2 + 0.2) continue;
         // Two that both see the other right ahead (a crossing): the older one goes first.
         const back = local(o, v.pos);
-        if (back.a > 0 && Math.abs(back.c) < S.wid / 2 + os.wid / 2 + 0.2 && v.id < o.id && Math.abs(angDiff(v.dir, o.dir)) > 0.5) continue;
+        if (back.a > 0 && Math.abs(back.c) < S.wid / 2 + os.wid / 2 + 0.2 && v.id < o.id && Math.abs(angDiff(me.dir, o.dir)) > 0.5) continue;
         gapCar = Math.min(gapCar, q.a - half);
       }
     }
@@ -526,6 +530,9 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
     // Slow into a turn.
     const next = v.route[0], dNext = dist(v.pos, next);
     if (v.route.length > 1 && dNext < 4) { const a2 = Math.atan2(v.route[1].y - next.y, v.route[1].x - next.x), a1 = Math.atan2(next.y - v.pos.y, next.x - v.pos.x); if (Math.abs(angDiff(a1, a2)) > 0.3) want = Math.min(want, TRAFFIC.turn * (v.mine ? 3 : v.kind === 'corp' ? 2 : 1)); }
+    if (rev) want = Math.min(want, TRAFFIC.turn);
+    // Past its spot it stops before it backs in.
+    if (v.back && v.route.length === v.back + 1 && dNext < 4) want = Math.min(want, Math.max(TRAFFIC.crawl, dNext));
     const gap = Math.min(gapCar, gapPerson);
     // Ease off toward what's ahead, but roll up to it (a crawl, not a slower and slower approach that never ends).
     if (gap < TRAFFIC.look) want = Math.min(want, Math.max(TRAFFIC.crawl, top * (gap - TRAFFIC.gap) / (TRAFFIC.look - TRAFFIC.gap)));
@@ -545,12 +552,12 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
     let left = moved;
     while (left > 1e-6 && v.route.length) {
       const p = v.route[0], L = dist(v.pos, p);
-      if (L <= left) { left -= L; v.pos = { ...p }; v.route.shift(); continue; }
+      if (L <= left) { left -= L; v.pos = { ...p }; v.route.shift(); if (v.route.length === v.back) { v.v = 0; break; } continue; }
       const w = { x: (p.x - v.pos.x) / L, y: (p.y - v.pos.y) / L };
       v.pos = { x: v.pos.x + w.x * left, y: v.pos.y + w.y * left };
       left = 0;
     }
-    if (v.route.length) v.dir += angDiff(v.dir, Math.atan2(v.route[0].y - v.pos.y, v.route[0].x - v.pos.x)) * Math.min(1, moved / 2.2);
+    if (v.route.length) v.dir += angDiff(v.dir, Math.atan2(v.route[0].y - v.pos.y, v.route[0].x - v.pos.x) + (rev ? Math.PI : 0)) * Math.min(1, moved / (rev ? 0.9 : 2.2));
   }
   return ev;
 }
@@ -571,7 +578,11 @@ export const RIDE = {
 } as const;
 /** Where a vehicle pulls up for someone at `p`: the street cell beside them that isn't a crossing, in the lane whose curb is
  *  on their side, level with them. `pos` is the vehicle's middle (tiles), `dir` its heading. */
-export type Curb = { pos: Pos; dir: number; cell: Cell2 };
+export type Curb = {
+  pos: Pos; dir: number; cell: Cell2;
+  /** A parking spot off the street: where in `cell` it stops first and which way it faces there, and the points it backs through. */
+  bay?: { pos: Pos; dir: number; via: Pos[] };
+};
 export function curbBeside(d: number, p: Pos, kind: VehKind = 'car'): Curb {
   const g = CITY[d].grid, pc = { x: Math.floor((p.x + 0.5) / SCALE), y: Math.floor((p.y + 0.5) / SCALE) };
   let best: Curb | null = null, bd = Infinity;
@@ -590,10 +601,24 @@ export function curbBeside(d: number, p: Pos, kind: VehKind = 'car'): Curb {
   }
   return best ?? { pos: cellMid(pc), dir: 0, cell: pc };
 }
-/** Where the hunters' car stands in front of their HQ, in the one district that has it. */
+/** The parking spot of the hunters' car, on the forecourt of their HQ (owner, Dec 2026: "not directly infront of the door"): nose to
+ *  the street south of it. It comes along that street from the east, stops past the spot and backs in. */
 export function hqCurb(d: number): Curb | null {
   const c = CITY[d]?.hq;
-  return c ? curbBeside(d, hqSpots(c).steps[0], 'corp') : null;
+  if (!c) return null;
+  const pos = hqSpots(c).bay, cell = { x: Math.floor((pos.x + 0.5) / SCALE), y: Math.floor((pos.y + 0.5) / SCALE) + 1 }, y = cellMid(cell).y - TRAFFIC.lane.corp, r = BACK_IN.turn;
+  const arc = Array.from({ length: BACK_IN.steps + 1 }, (_, i) => { const a = (i / BACK_IN.steps) * Math.PI / 2; return { x: pos.x - r + Math.sin(a) * r, y: y - r + Math.cos(a) * r }; });
+  return { pos, dir: Math.PI / 2, cell, bay: { pos: { x: pos.x - r - BACK_IN.past, y }, dir: Math.PI, via: arc } };
+}
+/** Backing into a spot: how tight the turn is, how far past it the car stops first (tiles), and points on the turn. */
+const BACK_IN = { turn: 2.6, past: 0.6, steps: 5 };
+/** Where on the street a vehicle going to `at` stops, and the end of its route from there. */
+const streetEnd = (at: Curb) => at.bay ?? at;
+const backIn = (v: Vehicle, at: Curb) => { v.back = undefined; if (at.bay) { v.route.push(...at.bay.via.map((p) => ({ ...p })), { ...at.pos }); v.back = at.bay.via.length + 1; } };
+/** The street cell a vehicle sets off from: the one it stands in, or the one before its parking spot. `lead`: the spot's own cell, driven out of first. */
+function startCell(d: number, v: Vehicle): { here: Cell2; lead: Cell2[] } {
+  const here = { x: Math.floor((v.pos.x + 0.5) / SCALE), y: Math.floor((v.pos.y + 0.5) / SCALE) }, spot = onStreetLine(here.x, here.y) ? null : hqCurb(d);
+  return spot && spot.cell.x === here.x && spot.cell.y === here.y + 1 ? { here: spot.cell, lead: [here] } : { here, lead: [] };
 }
 /** Where the courier van loading at van bay cell `c` stands: the street just below it (every bay opens south onto one). */
 export const bayCurb = (d: number, c: Cell2): Curb => curbBeside(d, { x: c.x * SCALE + SCALE / 2 - 0.5, y: (c.y + 1) * SCALE - 0.5 }, 'van');
@@ -613,19 +638,21 @@ export function driveTo(d: number, kind: VehKind, at: Curb, id: number, tm: numb
   if (!sa) return null;
   const la = lane ?? Math.floor(k(5) * 3);
   // To the street cell behind the curb (never through the curb's own cell), then on into it: it pulls up facing `at.dir`.
-  const u = { x: Math.round(Math.cos(at.dir)), y: Math.round(Math.sin(at.dir)) }, behind = { x: at.cell.x - u.x, y: at.cell.y - u.y };
+  const end = streetEnd(at), u = { x: Math.round(Math.cos(end.dir)), y: Math.round(Math.sin(end.dir)) }, behind = { x: at.cell.x - u.x, y: at.cell.y - u.y };
   const head = bfs(d, GATES[sa][la], behind, at.cell);
   if (!head) return null;
   const cells = [...head, at.cell], m = cellMid(at.cell);
   // The last leg ends on the middle line level with where it pulls up (lanePoints moves it over into the lane).
-  const route = lanePoints(cells, TRAFFIC.lane[kind], pocketFar(sa, la), { x: u.x ? at.pos.x : m.x, y: u.y ? at.pos.y : m.y });
+  const route = lanePoints(cells, TRAFFIC.lane[kind], pocketFar(sa, la), { x: u.x ? end.pos.x : m.x, y: u.y ? end.pos.y : m.y });
   const p0 = route.shift()!;
-  route[route.length - 1] = { ...at.pos };
+  route[route.length - 1] = { ...end.pos };
   const rest = sides.filter((x) => x !== sa), sb = (rest.length ? rest : sides)[Math.floor(k(6) * (rest.length || sides.length))];
-  return {
+  const v: Vehicle = {
     id, kind, paint: Math.floor(k(8) * VEH_PAINT[kind].length), pos: p0, dir: Math.atan2(route[0].y - p0.y, route[0].x - p0.x), route,
     v: VEH[kind].speed * 0.8, to: null, then: CITY[d].gates[sb], held: 0, honkAt: -1e9, brakeAt: -1e9, born: tm,
   };
+  backIn(v, at);
+  return v;
 }
 /** Your ride in: in down the road from district `from` (by the shortest roads) to pull up at `at`. Tries each lane, then
  *  each road in, so it always has a way. */
@@ -664,15 +691,15 @@ export function drawnAt(v: Vehicle): Pos {
 }
 /** From one curb to another in the same district: `v` pulls out and drives there by the shortest streets. False if it can't. */
 export function rideOver(d: number, v: Vehicle, at: Curb): boolean {
-  const u = { x: Math.round(Math.cos(at.dir)), y: Math.round(Math.sin(at.dir)) }, behind = { x: at.cell.x - u.x, y: at.cell.y - u.y };
-  const here = { x: Math.floor((v.pos.x + 0.5) / SCALE), y: Math.floor((v.pos.y + 0.5) / SCALE) };
+  const end = streetEnd(at), u = { x: Math.round(Math.cos(end.dir)), y: Math.round(Math.sin(end.dir)) }, behind = { x: at.cell.x - u.x, y: at.cell.y - u.y };
+  const { here, lead } = startCell(d, v);
   const head = onStreetLine(here.x, here.y) ? here.x === behind.x && here.y === behind.y ? [here] : bfs(d, here, behind, at.cell) : null;
   if (!head) return false;
-  const m = cellMid(at.cell), route = lanePoints([...head, at.cell], TRAFFIC.lane[v.kind], undefined, { x: u.x ? at.pos.x : m.x, y: u.y ? at.pos.y : m.y });
+  const m = cellMid(at.cell), route = lanePoints([...lead, ...head, at.cell], TRAFFIC.lane[v.kind], undefined, { x: u.x ? end.pos.x : m.x, y: u.y ? end.pos.y : m.y });
   if (route.length > 1) route.shift();
-  route[route.length - 1] = { ...at.pos };
-  v.route = route; v.to = null; v.then = CITY[d].gates[outSides(d)[0]]; v.stopUntil = undefined;
+  route[route.length - 1] = { ...end.pos };
+  v.route = route; backIn(v, at); v.to = null; v.then = CITY[d].gates[outSides(d)[0]]; v.stopUntil = undefined;
   return true;
 }
 /** Right where it is: it stops, for whoever is in it to get out. */
-export function pullUp(v: Vehicle) { v.route = []; v.v = 0; v.stopUntil = Infinity; }
+export function pullUp(v: Vehicle) { v.route = []; v.back = undefined; v.v = 0; v.stopUntil = Infinity; }

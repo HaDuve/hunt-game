@@ -75,7 +75,7 @@ House walls keep their district's colour, pulled 42 % toward dusty plaster, so n
 - A sign is one icon in one colour plus a thin frame in a second. No letters, no bars of random glow.
 - Glow never covers a face, a door or a hunter.
 - Danger red never appears on scenery bigger than an antenna light. Every hunter wears it: visor, chest chevron, shoulder slash, ring on the ground.
-- Two things that are the hunters' own wear it too, so you read them from a roof away: their HQ (one line round the crown, the eye over the door, thin lines inside) and their car (the bar on the roof, the line along the sides). Nothing else in the city does.
+- Two things that are the hunters' own wear it too, so you read them from a roof away: their HQ (one line round the crown, the eye over the door and on the car's parking spot, thin lines inside) and their car (the bar on the roof, the line along the sides). Nothing else in the city does.
 - Violet and cyan clothes are the hero's. Citizens' scarves, caps and bags are warm, and their clothes are toned down, so you and the hunters stay the brightest people in the street.
 - Doors you can use are clay red in a lit amber frame. Doors you can't are dark and unlit.
 

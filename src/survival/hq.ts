@@ -4,7 +4,7 @@
 //
 //   o a j    o: the operator's room, a: the archive with the camera tapes, j: the cells
 //   h h e    h: the hall, e: a way in (east and south)
-//   u e .    u: the canteen, where hunters eat and rest; .: the forecourt
+//   u e .    u: the canteen, where hunters eat and rest; .: the forecourt, where their car parks
 import type { DistrictKey } from './city';
 import { type Pos, SCALE } from './world';
 
@@ -45,7 +45,8 @@ export function hqAt(rows: readonly string[]): Pos | null {
   return null;
 }
 export type HqSpots = { x0: number; y0: number; desk: Pos; tapes: Pos; book: Pos; round: Pos[]; rest: Pos[]; hall: (i: number) => Pos;
-  /** On the street in front of each way in: south, then east. */ steps: [Pos, Pos] };
+  /** On the street in front of each way in: south, then east. */ steps: [Pos, Pos];
+  /** The middle of the forecourt: their car's parking spot. */ bay: Pos };
 /** Every place in the HQ at corner cell `c`, in the district's tiles. */
 export function hqSpots(c: Pos): HqSpots {
   const x0 = c.x * SCALE, y0 = c.y * SCALE, o = (p: Pos): Pos => ({ x: x0 + p.x, y: y0 + p.y });
@@ -54,6 +55,7 @@ export function hqSpots(c: Pos): HqSpots {
     // Ranks across the hall, two tiles apart.
     hall: (i) => o({ x: 3 + (i % 10) * 2, y: SCALE + 2 + (Math.floor(i / 10) % 3) * 2 }),
     steps: [o({ x: SCALE + 4, y: HQ_SIZE * SCALE + 1 }), o({ x: HQ_SIZE * SCALE + 1, y: SCALE + 4 })],
+    bay: o({ x: 2.5 * SCALE - 0.5, y: 2.5 * SCALE - 0.5 }),
   };
 }
 /** Is tile `p` inside the HQ at corner cell `c` (its forecourt is outside)? */

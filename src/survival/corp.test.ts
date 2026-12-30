@@ -1,6 +1,6 @@
 // The hunters' day (decision 338): start at the HQ, the car, prisoners, breaks, the operator, and the camera tapes.
 import { afterAll, describe, expect, it } from 'vitest';
-import { CITY, buildCity } from './city';
+import { type Side, CITY, buildCity, onStreetLine } from './city';
 import { BREAK, CORP, ROUND, corpGoal, deskOn, inHq, onTheirWay, operatorOf, postOf, release, spotsOf, takeIn } from './corp';
 import { hqSlot } from './hq';
 import { markOf, takeStep } from './flow';
@@ -9,7 +9,8 @@ import { onDuty } from './simCore';
 import { type Npc, type SimState, defaultSetup, gpsGoal, huntersHere, newSim, outfitKnown, tick, tracesOf } from './sim';
 import { sayNow, talkNow } from './talkNow';
 import { askFavour, heistOn, mayAsk } from './tapes';
-import { dist } from './world';
+import { VEH, driveTo, fillTraffic, hqCurb, partCorners, rideOut, rideOver, stepTraffic, curbBeside, trafficDice, type Traffic, type VehPart, type Vehicle } from './traffic';
+import { SCALE, dist } from './world';
 
 afterAll(() => { const d = defaultSetup(); buildCity(d.keys, d.mirror, d.layout); });
 const plan = () => { const d = defaultSetup(); return { ...d, hq: hqSlot(d.keys, d.start) }; };
@@ -52,6 +53,42 @@ describe('the start of a run', () => {
     const back = readRun(writeRun({ s, extra: {} } as never))!;
     expect(back.s.corp).toEqual(s.corp); expect(back.s.hunters.map((h) => h.road)).toEqual(s.hunters.map((h) => h.road));
     run(back.s, 60);
+  });
+});
+
+describe("the car's parking spot", () => {
+  const k = trafficDice(5, 1, 2), cell = (v: number) => Math.floor((v + 0.5) / SCALE);
+  const drive = (d: number, v: Vehicle, each?: () => void) => { const tr: Traffic = { d, cars: [v], next: 1e9, seq: 9 } as unknown as Traffic; let t = 0; for (; t < 90 && v.route.length; t += 0.25) { stepTraffic(tr, t, 0.25, 5, []); each?.(); } return t; };
+  it('is on the forecourt, off the street and away from both doors', () => {
+    const s = start(), c = s.corp!, at = hqCurb(c.d)!, spots = spotsOf(s)!;
+    expect(c.car.at.pos).toEqual(at.pos); expect(onStreetLine(cell(at.pos.x), cell(at.pos.y))).toBe(false);
+    for (const door of spots.steps) expect(dist(door, at.pos)).toBeGreaterThan(VEH.corp.len);
+    const L = VEH.corp.len / 2, W = VEH.corp.wid / 2;
+    for (const p of partCorners(at.pos, at.dir, { a0: -L, a1: L, c0: -W, c1: W } as VehPart)) expect([Math.floor(p.x), Math.floor(p.y)]).toEqual([cell(at.pos.x), cell(at.pos.y)]);
+    // Nobody else parks in front of the way in or of the spot.
+    for (let seed = 1; seed < 40; seed++) for (const o of fillTraffic(c.d, 600, seed).cars) if (o.parked) for (const p of [spots.steps[0], at.pos, at.bay!.pos]) expect(dist(o.pos, p)).toBeGreaterThan(4);
+  });
+  it('is backed into from every road in, and driven straight out of', () => {
+    const s = start(), d = s.corp!.d, at = hqCurb(d)!, sides = Object.keys(CITY[d].gates) as Side[];
+    let ways = 0;
+    for (const side of sides) for (const lane of [0, 1, 2]) {
+      const v = driveTo(d, 'corp', at, 1, 0, k, side, lane); if (!v) continue;
+      ways++;
+      let last = Infinity;
+      expect(drive(d, v, () => { if (v.route.length && v.route.length <= (v.back ?? 0)) { const n = dist(v.pos, at.pos); expect(n).toBeLessThan(last + 0.4); last = n; } })).toBeLessThan(90);
+      expect(dist(v.pos, at.pos)).toBeLessThan(0.1); expect(Math.sin(v.dir)).toBeGreaterThan(0.99);
+      expect(rideOut(d, v, (d + 1) % 3, k)).toBe(true); v.mine = undefined;
+      const from = { ...v.pos }; stepTraffic({ d, cars: [v], next: 1e9, seq: 9 } as unknown as Traffic, 0, 0.5, 5, []);
+      expect(v.pos.y).toBeGreaterThan(from.y); expect(v.back).toBeUndefined();
+      expect(drive(d, v)).toBeLessThan(90);
+    }
+    expect(ways).toBeGreaterThan(5);
+  });
+  it('and used for a trip inside the district too', () => {
+    const s = start(), d = s.corp!.d, at = hqCurb(d)!, far = CITY[d].streets.reduce((a, b) => (dist(b, at.pos) > dist(a, at.pos) ? b : a)), curb = curbBeside(d, far, 'corp');
+    const v = { ...driveTo(d, 'corp', at, 1, 0, k)!, pos: { ...at.pos }, dir: at.dir, back: undefined };
+    expect(rideOver(d, v, curb)).toBe(true); drive(d, v); expect(dist(v.pos, curb.pos)).toBeLessThan(0.1);
+    expect(rideOver(d, v, at)).toBe(true); drive(d, v); expect(dist(v.pos, at.pos)).toBeLessThan(0.1); expect(Math.sin(v.dir)).toBeGreaterThan(0.99);
   });
 });
 

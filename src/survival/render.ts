@@ -58,6 +58,7 @@ import { t } from './i18n';
 import { quarter } from './dollhouse/districts';
 import { PAL, dollhouse } from './dollhouse/look';
 import { kerbs, paintGround } from './dollhouse/ground';
+import { BAY, paintBay } from './dollhouse/hq';
 import type { Extras, Fowl, Person, Van } from './dollhouse/actors';
 import * as float from './dollhouse/bubbles';
 import { fmtLeft } from './timeLeft';
@@ -2224,7 +2225,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (blocks.length) vehs3.push({ parts: blocks, alpha: 1 });
   if (!s.travel && s.traffic?.d === s.d) for (const veh of s.traffic.cars) {
     if (!inLid(veh.pos)) continue;
-    const fa = fadeOf(`v${veh.id}`, seen(veh.pos), now, dtMs) * vehFade(s.d, veh, s.t);
+    // The hunters' car shows as soon as its nose or tail does: standing in its spot, its middle is round the corner from their door.
+    const end = (k: number) => seen({ x: veh.pos.x + Math.cos(veh.dir) * k, y: veh.pos.y + Math.sin(veh.dir) * k }), L2 = VEH.corp.len / 2;
+    const fa = fadeOf(`v${veh.id}`, seen(veh.pos) || (veh.kind === 'corp' && (end(L2) || end(-L2))), now, dtMs) * vehFade(s.d, veh, s.t);
     if (fa <= 0.01) continue;
     const cc = tileToCell(drawnAt(veh)), alarm = veh.alarm !== undefined && s.t < veh.alarm, blink = alarm && Math.floor(now / 260) % 2 === 0;
     const parts = vehicleParts(veh, nightK, blink);
@@ -2779,6 +2782,11 @@ function scene3D(d: District, door?: Backdoor): Scene3D {
     const plan = { rows, CW, CH, road, axis: roadAxis, shop: (x: number, y: number) => isShop(d, x, y), stone: quarter(d.kind).stone };
     paintGround(gx, R, plan); Object.assign(town, kerbs(plan));
     for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) if (surf[y * CW + x] === 0 && !road(x, y)) surf[y * CW + x] = 1;
+  }
+  if (d.hq) {
+    // The parking spot of the hunters' car on their forecourt, and a gap in the kerb before it.
+    const x = d.hq.x + 2, y = d.hq.y + 2; paintBay(gx, R, x, y);
+    if (town) { town.bay = { x, y }; town.kerbs = town.kerbs.flatMap((q) => (q.x === x && q.y === y + 1 && q.side === 0 ? [{ ...q, to: BAY[0] - 0.5 }, { ...q, from: BAY[1] - 0.5 }] : [q])); }
   }
   // Props: run the 2D prop functions against a blank context and keep the boxes they draw.
   const fake = blankCtx();
