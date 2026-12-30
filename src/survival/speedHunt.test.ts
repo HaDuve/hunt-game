@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CITY, GATES } from './city';
 import { DAY, defaultSetup, huntersHere, newSim, shutIn, tick, useJoker, type SimState } from './sim';
-import { bossOf, roadsShut } from './simCore';
+import { bossOf, huntOn, roadsShut } from './simCore';
 import { SPEED_HUNT, speedCaught, speedSeen, type SpeedTarget } from './speedHunt';
 import { hackPool, SPEED_JOKERS } from './jokers';
 import { SPEED_IMPLANTS } from './rpg';
 import { newMeta, planRun, settle } from './meta';
+import { STORY_RULES } from './custom';
 import { factors } from './story';
 import { stepsOf } from './flow';
 import { roadblocks } from './render';
@@ -23,9 +24,11 @@ const quiet = (seed = 7, setup = defaultSetup()) => {
 };
 /** A speedhunt is on, after `target`. */
 const hunted = (s: SimState, target: SpeedTarget, left: number = SPEED_HUNT.lasts) => {
-  s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target, d: s.d, since: s.t, until: s.t + left, used: 0, hits: 0, next: s.t + SPEED_HUNT.first } };
+  s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target, d: s.d, since: s.t, until: s.t + left, used: 0, hits: 0, next: s.t + 20 } };
   return s.speed.hunt!;
 };
+/** Custom Mode with every way out shut during one. */
+const SHUT = { ...defaultSetup(), custom: { ...STORY_RULES, speedShuts: true } };
 /** Nobody but the boss, and the boss far away: the pings run their course. */
 const alone = (s: SimState) => { const b = bossOf(s)!; b.district = (s.d + 1) % CITY.length; s.hunters = [b]; return s; };
 const said = (s: SimState) => s.toasts.map((x) => x.text || x.say || '').join('\n');
@@ -55,7 +58,7 @@ describe('speedhunt (owner, Dec 2026)', () => {
         tick(s, 0.5);
         const d = Math.floor(s.t / DAY);
         if (d !== day) { day = d; today = 0; }
-        const now = roadsShut(s);
+        const now = huntOn(s);
         if (now && !on) { calls++; today++; expect(today).toBeLessThanOrEqual(SPEED_HUNT.perDay); expect(bossOf(s)).toBeTruthy(); }
         on = now;
         for (const x of s.toasts) if (!heard.has(x)) { heard.add(x); if (/^📻 (Boss, I have|Boss, .* is close|Found )/u.test(x.say ?? '')) { asked++; expect(x.who?.id).not.toBe(bossOf(s)!.id); } }
@@ -75,13 +78,29 @@ describe('speedhunt (owner, Dec 2026)', () => {
     s.speed!.ready = 0;
     s.hunters.forEach((h, i) => { h.district = h === boss || i % 3 === 0 ? s.d : (s.d + 1) % CITY.length; });
     const before = huntersHere(s).length;
-    for (let i = 0; i < SPEED_HUNT.wait * 4 && !roadsShut(s); i++) tick(s, 0.25);
+    for (let i = 0; i < SPEED_HUNT.wait * 4 && !huntOn(s); i++) tick(s, 0.25);
     expect(huntersHere(s).length).toBeGreaterThanOrEqual(Math.min(4, before + 1));
-    expect(roadsShut(s)).toBe(true);
+    expect(huntOn(s)).toBe(true);
   });
 
-  it('shuts every way out: road, metro and van', () => {
-    const s = quiet(11), g = CITY[s.d].grid;
+  it('starts with its first ping, and shuts no road', () => {
+    for (const target of ['you', 1] as const) {
+      const s = alone(quiet(9));
+      run(s, 5);
+      if (target !== 'you') s.rivals![target].d = s.d;
+      s.speed!.plan = { target, d: s.d, at: { ...s.runner.pos }, since: s.t, need: 0 };
+      // A hunter has just seen you: it waits, whoever it is after.
+      run(s, SPEED_HUNT.call - 3); s.track = { ...s.track!, d: s.d, at: { ...s.runner.pos }, t: s.t }; run(s, SPEED_HUNT.lost - 1);
+      expect(speedSeen(s)).toBeNull(); expect(said(s)).not.toMatch(/🚧|📡 Speedhunt/u);
+      let i = 0; for (; i < 40 && !huntOn(s); i++) tick(s, 0.25);
+      expect(speedSeen(s)).toMatchObject({ ping: 1, of: 4, until: s.speed!.hunt!.since + SPEED_HUNT.lasts });
+      expect(s.ping.speed!.t).toBe(s.speed!.hunt!.since); expect(said(s)).toMatch(/ping 1\/4/);
+      expect([roadsShut(s), shutIn(s)]).toEqual([false, false]);
+    }
+  });
+
+  it('shuts every way out if Custom Mode says so: road, metro and van', () => {
+    const s = quiet(11, SHUT), g = CITY[s.d].grid;
     hunted(s, 0);
     const side = (['N', 'E', 'S', 'W'] as const).find((q) => CITY[s.d].gates[q] !== undefined && CITY[s.d].gates[q] !== null)!;
     const edge = centre(GATES[side][0]);
@@ -111,7 +130,7 @@ describe('speedhunt (owner, Dec 2026)', () => {
     const s = quiet(13);
     hunted(s, 'you');
     expect(speedSeen(s)).toMatchObject({ ping: 0, of: 4, target: null, name: null });
-    run(s, SPEED_HUNT.first + 5);
+    run(s, 25);
     expect(speedSeen(s)!.ping).toBe(1);
     expect(speedSeen(s)!.target).toBeNull();
     expect(said(s)).not.toMatch(/after you/);
@@ -124,7 +143,7 @@ describe('speedhunt (owner, Dec 2026)', () => {
     const s = quiet(17);
     s.hunters.forEach((h) => { h.district = s.d; h.mode = 'patrol'; });
     hunted(s, 'you');
-    run(s, SPEED_HUNT.first + 1);
+    run(s, 21);
     const crew = huntersHere(s);
     expect(crew.filter((h) => h.mode === 'investigate' || h.mode === 'chase').length).toBeGreaterThanOrEqual(crew.length - 1);
     // Round you, not on one heap.
@@ -137,7 +156,7 @@ describe('speedhunt (owner, Dec 2026)', () => {
     const s = quiet(17), home = s.d, there = (home + 1) % CITY.length, h = hunted(s, 'you');
     // The crew that hunted you is still at it where you were.
     s.hunters.forEach((x, i) => { x.district = i % 4 ? home : (home + 2) % CITY.length; x.mode = 'investigate'; x.role = 'search'; });
-    run(s, SPEED_HUNT.first - 5);
+    run(s, 15);
     s.jokers = ['gatecrash']; useJoker(s, 0);
     s.travel = { mode: 'walk', from: home, to: there, depart: s.t, arrive: s.t + 15, at: { ...CITY[there].streets[40] } };
     // No ping on the road: it waits till you are there.
@@ -203,7 +222,9 @@ describe('what you learn from a speedhunt', () => {
 
   it('they stay out of the draft and the level-ups until then', () => {
     expect(hackPool({}).some((j) => SPEED_JOKERS.includes(j))).toBe(false);
-    expect(SPEED_JOKERS.every((j) => hackPool({ speedKit: true }).includes(j))).toBe(true);
+    expect(SPEED_JOKERS.every((j) => hackPool({ ...SHUT, speedKit: true }).includes(j))).toBe(true);
+    // Nothing to crash on open roads.
+    expect(hackPool({ speedKit: true }).filter((j) => SPEED_JOKERS.includes(j))).toEqual(['scapegoat']);
     expect(SPEED_IMPLANTS).toHaveLength(2);
   });
 
@@ -219,7 +240,7 @@ describe('what you learn from a speedhunt', () => {
   });
 
   it('gatecrash.exe opens the way out for you alone', () => {
-    const s = quiet(29);
+    const s = quiet(29, SHUT);
     s.jokers = ['gatecrash'];
     hunted(s, 0);
     expect(shutIn(s)).toBe(true);

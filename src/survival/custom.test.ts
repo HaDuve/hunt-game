@@ -157,11 +157,13 @@ describe('Custom Mode: every switch', () => {
     const s = readRun(writeRun({ s: custom({ pings: false }), extra: {} as never }))!.s;
     expect(s.ping.next).toBe(Infinity); run(s, 30); expect(s.ping.last).toBeNull();
   });
-  it('speedhunts: none, or on open roads if you say so', () => {
+  it('speedhunts: none, and on open roads unless you say so', () => {
     const s = custom({ speed: false }); run(s, 60); expect(s.speed).toBeUndefined();
-    const hunted = (speedBlocks: boolean) => { const x = custom({ speedBlocks }); x.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target: 'you', d: x.d, since: x.t, until: x.t + 400, used: 1, hits: 1, next: x.t + 200 } }; return roadsShut(x); };
-    expect([hunted(true), hunted(false)]).toEqual([true, false]);
-    expect(hackFits({ ...DEFAULT_CUSTOM, speedBlocks: false }, 'gatecrash')).toBe(false); expect(skillFits({ ...DEFAULT_CUSTOM, speed: false }, 'faraday')).toBe(false);
+    const hunted = (c: Partial<Custom>) => { const x = custom(c); x.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target: 'you', d: x.d, since: x.t, until: x.t + 400, used: 1, hits: 1, next: x.t + 200 } }; return roadsShut(x); };
+    expect([hunted({}), hunted({ speedShuts: true })]).toEqual([false, true]);
+    // On by default until Dec 2026, so an older save has it on without anybody having asked for it.
+    expect(parseCustom({ days: 3, speedBlocks: true })).toMatchObject({ days: 3, speedShuts: false });
+    expect(hackFits(DEFAULT_CUSTOM, 'gatecrash')).toBe(false); expect(hackFits({ ...DEFAULT_CUSTOM, speedShuts: true }, 'gatecrash')).toBe(true); expect(skillFits({ ...DEFAULT_CUSTOM, speed: false }, 'faraday')).toBe(false);
   });
   it('fewer shards make the whole key, and it shows the way', () => {
     const s = calm(custom({ shards: 1 })), c = s.clues[0];
