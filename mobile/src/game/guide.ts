@@ -204,7 +204,7 @@ export function guide(): Guide {
         ],
       },
       {
-        id: 'gear', icon: CAT.joker.glyph, title: t('{0}, {1}, {2}', CAT.joker.Many, CAT.perk.Many, CAT.skill.Many), gist: t('Tricks that bend the rules for you. Only in Story-Mode.'),
+        id: 'gear', icon: CAT.joker.glyph, title: t('{0}, {1}, {2}', CAT.joker.Many, CAT.perk.Many, CAT.skill.Many), gist: t('Tricks that bend the rules for you. In Custom Mode you switch them on.'),
         rows: (['joker', 'perk', 'skill'] satisfies ItemCat[]).map(gearRow),
         more: [t('Shards, nights and risky moves level you up.')],
       },
@@ -213,7 +213,8 @@ export function guide(): Guide {
         facts: [
           t('Caught? You keep your mods, districts and contacts.'),
           t('Whoever caught you comes back with a new trick.'),
-          t('Quick play is short and plain. Story-Mode has it all.'),
+          t('Story-Mode has it all, and the leaderboard.'),
+          t('In Custom Mode you choose what is in your next run.'),
         ],
       },
     ],

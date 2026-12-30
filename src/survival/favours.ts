@@ -9,6 +9,7 @@ import { bare } from './street';
 import { type Tail, startTail, tailNow } from './tail';
 import { startHeist, tapesFirst, tapesNow } from './tapes';
 import { t } from './i18n';
+import { rules } from './custom';
 import { dist } from './world';
 
 export const FAVOUR = {
@@ -29,7 +30,7 @@ export function calm(s: SimState): boolean {
 /** What they could ask you for now, first choice first: what they asked before, else anything but the last favour of this run. The drone
  *  comes first: only somebody who lives near enough has one behind them (`startTail`), and whoever doesn't has a bag. */
 function choices(s: SimState, n: Npc): Favour[] {
-  if (bare(s) || s.errand || s.tail || s.heist?.phase === 'brief' || n.loyal || n.contact || n.fixer || n.informant || !(n.asked === undefined ? (s.favourDay ?? 0) < dayOf(s.t) : s.t >= n.asked) || !calm(s)) return [];
+  if (bare(s) || !rules(s).quests || s.errand || s.tail || s.heist?.phase === 'brief' || n.loyal || n.contact || n.fixer || n.informant || !(n.asked === undefined ? (s.favourDay ?? 0) < dayOf(s.t) : s.t >= n.asked) || !calm(s)) return [];
   // Somebody else's tapes are gone for good: they think of something new.
   const kept = n.favour && !(n.favour === 'tapes' && !tapesNow(s)) ? n.favour : null;
   const all: Favour[] = kept ? [kept] : (tapesFirst(s, n) ? ['tapes' as const, 'tail' as const, 'bag' as const] : ['tail' as const, 'bag' as const, 'tapes' as const]).filter((k) => k !== s.lastFavour);

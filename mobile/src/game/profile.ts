@@ -1,6 +1,7 @@
 // The player's profile: everything that outlives a run and lives in the store. Progress (meta) per save slot, the slot in
 // use, settings, the tips already shown and whether the intro comic has played. Game reads and changes these only through
 // here, so the save format (keys and JSON) has one owner. The keys are the browser build's, so old saves load unchanged.
+import { type Custom, parseCustom } from '../../../src/survival/custom';
 import { type Meta, type NemesisRec, newAlias, newMeta, parseMeta } from '../../../src/survival/meta';
 import { type RunHead, type SavedRun, readHead, readRun, writeRun } from '../../../src/survival/runSave';
 import { LANGS, type Lang, deviceLang } from '../../../src/survival/i18n';
@@ -19,7 +20,7 @@ const slotKey = (i: number) => (i === 0 ? META_KEY : `${META_KEY}.${i + 1}`);
 const RUN_KEY = 'survive.run', runKey = (i: number) => `${RUN_KEY}.${i + 1}`;
 /** What the slot picker shows of a save, without loading it. `run`: the clock of the run left in it, in game minutes. */
 export type SlotInfo = { i: number; active: boolean; empty: true } | {
-  i: number; active: boolean; empty: false; quick: boolean; alias: string; hood: number; runs: number; wins: number; leaks: number; crew: { hood: number }[]; ng: number; unlocked: number; nemesis: string | null; nem: NemesisRec | null; run: number | null;
+  i: number; active: boolean; empty: false; custom: boolean; alias: string; hood: number; runs: number; wins: number; leaks: number; crew: { hood: number }[]; ng: number; unlocked: number; nemesis: string | null; nem: NemesisRec | null; run: number | null;
 };
 /** A save nobody has played or named yet counts as empty. */
 const unplayed = (m: Meta) => m.runs === 0 && !m.you.alias;
@@ -95,16 +96,19 @@ export class Profile {
   /** Forget the tips shown (replay tips, or a new player in a slot). */
   clearTips() { this.tipsSeen.clear(); this.saveTips(); this.streetTipsSeen.clear(); this.store.set(STREET_TIP_KEY, '[]'); this.swipes = {}; this.store.set(SWIPE_KEY, '{}'); }
 
-  // ---------- quick play or story (decisions 296, 302) ----------
+  // ---------- Story-Mode or Custom Mode ----------
   /** No run played to its end here, and none left open: this save's mode can still be chosen. */
   fresh(): boolean { return this.meta.runs === 0 && this.runHead() === null; }
-  /** Quick play or story, for good once the save's first run is under way. False when it is too late. */
+  /** Custom Mode (`hardcore`) or story, for good once the save's first run is under way. False when it is too late. */
   setMode(mode: Meta['mode']): boolean {
     if (!this.fresh()) return false;
     const { mode: _was, ...rest } = this.meta;
     this.meta = mode ? { ...rest, mode } : rest; this.saveMeta();
     return true;
   }
+
+  /** Custom Mode's settings for this save's next run. A new save may set them before it picks the mode. */
+  setCustom(c: Custom) { this.meta.custom = parseCustom(c); this.saveMeta(); }
 
   // ---------- alias (decision 131) ----------
   /** Deal a handle if there is none yet. */
@@ -137,7 +141,7 @@ export class Profile {
       const m = raw ? parseMeta(raw) : null;
       const active = i === this.slot;
       if (!m || unplayed(m)) return { i, active, empty: true };
-      return { i, active, empty: false, quick: m.mode === 'hardcore', alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, crew: m.crew.map((c) => ({ hood: c.hood })), ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null, nem: m.nemesis ?? null, run: this.headOf(i)?.t ?? null };
+      return { i, active, empty: false, custom: m.mode === 'hardcore', alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, crew: m.crew.map((c) => ({ hood: c.hood })), ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null, nem: m.nemesis ?? null, run: this.headOf(i)?.t ?? null };
     });
   }
   /** Switch to slot i and load its progress. Null when nothing changed; else whether it holds a new player, who gets the

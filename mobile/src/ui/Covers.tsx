@@ -38,7 +38,8 @@ import { MAP_INK } from './mapInk';
 import { dropFrame, type DropFrame } from './mapGeom';
 import { MapHotspots, districtCard } from './MapHotspots';
 import { GoalTrack, goalHint } from './GoalTrack';
-import { clock, dayOf, CLUES, SURVIVE_DAYS } from '../../../src/survival/sim';
+import { perkFits } from '../../../src/survival/custom';
+import { clock, dayOf } from '../../../src/survival/sim';
 import { t, localize, lower } from '../../../src/survival/i18n';
 
 export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
@@ -46,7 +47,7 @@ export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0
 /** Title: see-through over the live city, night grade, scanlines, glitching logo, one tap to enter. */
 export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
-  const tm = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, crew: x.meta.crew, ng: x.meta.ng, slot: x.slot, nem: x.meta.nemesis ?? null, snd: sfx.soundOn, run: x.savedRun, giveUp: x.giveUpAsk, lost: x.runLost, pick: x.pickMode, quick: x.quick }));
+  const tm = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, crew: x.meta.crew, ng: x.meta.ng, slot: x.slot, nem: x.meta.nemesis ?? null, snd: sfx.soundOn, run: x.savedRun, giveUp: x.giveUpAsk, lost: x.runLost, pick: x.pickMode, custom: x.custom }));
   // The street behind frames your crew over the logo, or beside it where there is no room above (game.ts camera).
   const logo = useRef<unknown>(null), { width: vw, height: vh } = useViewport();
   const frame = () => { void measure(logo.current).then((r) => { if (r?.w) g.titleLogo = r; }); };
@@ -71,14 +72,14 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           </View>
           {tm.pick ? null : (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(6) }}>
-              <ModeBadge quick={tm.quick} />
+              <ModeBadge custom={tm.custom} />
               {tm.ng ? <View accessible accessibilityLabel={t('New Game+ {0}', tm.ng)}><Badge tone="amber" icon="crown"><Text style={type.num('sm', '800')}>{`+${tm.ng}`}</Text></Badge></View> : null}
               {tm.nem ? <Stat nem icon="skull" label={t('{0} is hunting you', tm.nem.name)} hint={STAT_HINT.nemesis(tm.nem)}><B>{tm.nem.name}</B> {t('is hunting you')}</Stat> : null}
             </View>
           )}
         </Animated.View>
         {/* The one thing to do: the same solid amber plate as every other screen's ▶ (layout pass). A new save picks its mode here. */}
-        {tm.pick ? <Animated.View style={[{ marginTop: u(8) }, tin(700)]}><ModePick onPick={(quick) => start(() => g.startAs(quick))} /></Animated.View> : <Animated.View style={[{ marginTop: u(8), ...(DOLL ? null : { boxShadow: `0 14px 40px ${A.amber(0.18)}` }) }, tin(700)]}>
+        {tm.pick ? <Animated.View style={[{ marginTop: u(8) }, tin(700)]}><ModePick onStory={() => start(() => g.startAs(false))} onCustom={() => g.openCustom()} /></Animated.View> : <Animated.View style={[{ marginTop: u(8), ...(DOLL ? null : { boxShadow: `0 14px 40px ${A.amber(0.18)}` }) }, tin(700)]}>
           <Btn tier="primary" size="lg" autoFocus icon="play" label={tm.run === null ? t('Start run {0}', tm.runs + 1) : t('Continue: {0}', runClock(tm.run))} onPress={() => start()} sound="big" style={{ minHeight: u(60) }} />
           <View pointerEvents="none" style={[fill, { overflow: 'hidden', borderRadius: u(DOLL ? 18 : 0) }]}><Animated.View style={[fill, grad(`linear-gradient(100deg, transparent 30%, ${A.white(0.28)} 50%, transparent 70%)`), sweep]} /></View>
           {go ? <Animated.View pointerEvents="none" style={[fill, { backgroundColor: A.white(0.9) }, fadeIn(80)]} /> : null}
@@ -93,7 +94,9 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           ) : <Btn tier="ghost" onPress={() => g.askGiveUp(true)} style={{ alignSelf: 'center' }}>{t('Give up run')}</Btn>}
         <Animated.View style={[{ flexDirection: 'row', gap: u(4), justifyContent: 'center', marginTop: u(DOLL ? 6 : 2) }, tin(850)]}>
           <TBtn icon="slots" word={t('Saves')} label={t('Save slots, slot {0} in use', tm.slot + 1)} onPress={() => g.openSlots()} />
-          <TBtn icon="crown" word={t('Leaderboard')} label={t('Leaderboard')} onPress={() => g.openBoard()} />
+          {/* Custom Mode has no leaderboard: its settings stand there. */}
+          {tm.custom && !tm.pick ? <TBtn icon="sliders" word={t('Customize')} label={t('Customize')} onPress={() => g.openCustom()} />
+            : <TBtn icon="crown" word={t('Leaderboard')} label={t('Leaderboard')} onPress={() => g.openBoard()} />}
           <TBtn icon="gear" word={t('Settings')} label={t('Settings')} onPress={() => g.openSettings()} />
           <TBtn icon={tm.snd ? 'sound' : 'mute'} word={t('Sound')} label={tm.snd ? t('Sound on') : t('Sound off')} onPress={() => g.toggleSound()} />
         </Animated.View>
@@ -453,11 +456,11 @@ const RED = DOLL ? T.dangerSoft : T.coral;
 export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const b = useGame((x) => {
-    const m = x.meta;
+    const m = x.meta, c = x.rules;
     return {
-      run: x.setup.run, runs: m.runs, wins: m.wins,
-      perks: (Object.keys(PERKS) as PerkKey[]).filter((k) => m.perks.includes(k)).map((k) => ({ k, on: m.loadout.includes(k) })),
-      equipped: m.loadout.filter((p) => m.perks.includes(p)).length, slots: m.slots, locked: lockedPerks(m),
+      plain: x.plain, custom: x.custom, mods: c.mods, run: x.setup.run, runs: m.runs, wins: m.wins,
+      perks: (Object.keys(PERKS) as PerkKey[]).filter((k) => m.perks.includes(k) && perkFits(c, k)).map((k) => ({ k, on: m.loadout.includes(k) })),
+      equipped: m.loadout.filter((p) => m.perks.includes(p) && perkFits(c, p)).length, slots: m.slots, locked: lockedPerks(m),
       alias: m.you.alias, draft: x.aliasDraft, pad: !!x.padName, hoodI: HOODS[m.you.hood] ? m.you.hood : 0, hood: (HOODS[m.you.hood] ?? HOODS[0]).c,
     };
   });
@@ -473,17 +476,17 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   const face = roomy ? 64 : Math.min(60, Math.floor((Math.min(vw - 36, col) - 24) / 5));
   const shown = peek ?? focus ?? b.perks.find((p) => p.on)?.k ?? b.perks[0]?.k ?? null;
   const next = (
-    <Btn tier="primary" size="lg" autoFocus label={t('See the hunters')} onPress={() => g.deploy()} />
+    <Btn tier="primary" size="lg" autoFocus label={b.plain ? t('Start run {0}', b.run) : t('See the hunters')} onPress={() => g.deploy()} />
   );
   return (
     <>
-    <CoverScroll kind="brief" col={col} insets={insets} footer={next} head={<TopBar insets={insets} step={1} of={3} back={{ label: t('Title'), onPress: () => g.toTitle() }} pad={b.draft === null} />} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} strong col={col} />}>
+    <CoverScroll kind="brief" col={col} insets={insets} footer={next} head={<TopBar insets={insets} step={1} of={b.plain ? 0 : 3} back={{ label: t('Title'), onPress: () => g.toTitle() }} pad={b.draft === null} />} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} strong col={col} />}>
       <Animated.Text style={[type.tele('sm', T.muted), { letterSpacing: u(2.2), marginBottom: u(-6) }, bin(0)]}>{t('YOU RUN AS')}</Animated.Text>
       {b.draft === null ? (
         <Animated.View style={[{ flexDirection: 'row', alignItems: 'center' }, bin(0)]}>
           {/* Press your handle to type your own (it goes on the shared leaderboard). */}
           <Press accessibilityRole="button" accessibilityLabel={t('Alias {0}. Edit alias', b.alias)} onPress={() => g.editAlias()} hitSlop={6}
-            tip={{ title: t('Edit alias'), sub: t('Your name on the leaderboard'), icon: 'pen', tone: b.hood, text: t('Type your own handle, or generate one.') }}
+            tip={{ title: t('Edit alias'), sub: b.custom ? undefined : t('Your name on the leaderboard'), icon: 'pen', tone: b.hood, text: t('Type your own handle, or generate one.') }}
             style={(ps) => [{ flexDirection: 'row', alignItems: 'center', gap: u(10), flexShrink: 1, minHeight: u(TOUCH), paddingRight: u(8), borderRadius: u(r.sm), cursor: 'text' } as never, (ps as { hovered?: boolean }).hovered ? { backgroundColor: T.well } : null]}>
             <Animated.Text style={[type.display('d2'), { flexShrink: 1 }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit><Scramble text={b.alias} /></Animated.Text>
             <Icon e="pen" size="lg" color={T.muted} />
@@ -512,7 +515,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
         {/* Who you picked, in a few words: a temper, never a power (every hacker plays the same). */}
         <Text style={[type.body('md'), { marginTop: u(8) }]}>{HACKER_LORE[HACKERS[b.hoodI].key].hook}</Text>
       </Animated.View>
-      {b.perks.length || b.locked.length ? (
+      {b.mods && (b.perks.length || b.locked.length) ? (
         <Animated.View style={bin(120)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), marginTop: u(6), marginBottom: u(10) }}>
             <Icon e={CAT.perk.glyph} size="sm" color={DOLL ? T.amber : T.cyan} /><Text style={DOLL ? word('base', '700', { color: DP.cream }) : type.tele('xs', T.cyan)}>{DOLL ? CAT.perk.Many : CAT.perk.Many.toUpperCase()}</Text>
@@ -773,16 +776,16 @@ function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
 export function Result({ insets }: { insets: { top: number; bottom: number; left?: number; right?: number } }) {
   const g = useGameObj();
   const d = useGame((x) => (x.screen === 'result' ? x.debrief() : null)) as Debrief | null;
-  const next = useGame((x) => ({ step: x.resultStep(), ready: x.resultReady(), best: x.spoils?.settled.best ?? {}, leak: x.spoils?.settled.leak ?? 0, crew: x.meta.crew, ng: x.meta.ng, quick: x.quick }));
+  const next = useGame((x) => ({ step: x.resultStep(), ready: x.resultReady(), best: x.spoils?.settled.best ?? {}, leak: x.spoils?.settled.leak ?? 0, crew: x.meta.crew, ng: x.meta.ng, plain: x.plain }));
   if (!d) return null;
   return (
     <CoverScroll kind="result" insets={insets} footer={<EndButtons step={next.step} wait={!next.ready} />}
       hero={<Freeze kind={d.kind} heading={d.heading} />}>
       {next.leak ? <Animated.View style={binShort(0)}><LeakRow crew={next.crew} ng={next.ng} /></Animated.View> : null}
-      {/* Quick play says how it ended and leaves out the advice. */}
-      <Animated.View style={binShort(next.leak ? 200 : 0)}><LeadCard c={next.quick ? { ...d.card, fix: undefined, luck: undefined } : d.card} /></Animated.View>
+      {/* A plain run says how it ended and leaves out the advice. */}
+      <Animated.View style={binShort(next.leak ? 200 : 0)}><LeadCard c={next.plain ? { ...d.card, fix: undefined, luck: undefined } : d.card} /></Animated.View>
       <Animated.View style={binShort(350)}><ScoreLine days={d.days} shards={d.shards} best={next.best} /></Animated.View>
-      <Animated.View style={binShort(500)}>{next.quick ? <RunStats d={d} /> : <FullCaseFile d={d} />}</Animated.View>
+      <Animated.View style={binShort(500)}>{next.plain ? <RunStats d={d} /> : <FullCaseFile d={d} />}</Animated.View>
     </CoverScroll>
   );
 }
@@ -807,7 +810,7 @@ function LeadCard({ c }: { c: CaseCard }) {
   );
 }
 const statBox = () => ({ backgroundColor: DOLL ? DP.plum : T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(10), marginTop: u(6) }) as const;
-/** The run in numbers: what quick play shows instead of the case file. */
+/** The run in numbers: what a plain run shows instead of the case file. */
 const RunStats = ({ d }: { d: Debrief }) => (
   <View style={[statBox(), { gap: u(6) }]}>
     {d.stats.map((x) => (
