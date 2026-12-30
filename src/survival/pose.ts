@@ -404,6 +404,17 @@ const DEFS: Record<string, ClipDef> = {
     osc: [['fy', 0.12, 330], ['by', 0.12, 370, 1], ['hy', 0.12, 1500]],
   },
   handsDown: { mode: 'real', ms: 520, keys: [{ u: 0, lean: -0.05, hy: 0.15, fx: 1.4, fy: -4.2, bx: 1.4, by: -4.2 }, { u: 1, e: 'io', ...REST, lean: 0, hy: 0 }] },
+  /** In the road before a car: feet apart, both arms straight out. Stop. */
+  halt: {
+    mode: 'idle', ms: 340,
+    keys: [{ u: 0 }, { u: 0.4, e: 'out', drop: 0.7, lean: 0.12, ff: 0.6, fx: 2.4, fy: 1.4, bx: 2.4, by: 1.4 }, { u: 1, e: 'back', drop: 0.35, lean: -0.1, ff: 0.9, hy: -0.1, fx: 5.6, fy: -0.5, bx: 5.4, by: -0.7 }],
+    osc: [['fy', 0.15, 420], ['by', 0.15, 470, 1]],
+  },
+  /** A car door: take the handle, lean back, throw it open. */
+  pull: {
+    mode: 'real', ms: 620,
+    keys: [{ u: 0 }, { u: 0.35, e: 'out', lean: 0.24, fx: 5, fy: 1.2, bx: 1.4, by: 4 }, { u: 0.45 }, { u: 0.75, e: 'back', lean: -0.26, ff: 0.8, fx: 1.2, fy: 1.8, bx: -1, by: 4.6 }, { u: 1, e: 'io', ...REST, lean: 0, ff: 0 }],
+  },
   /** Spotted: a start, arms up, then into the run (the legs keep running). */
   flinch: {
     mode: 'real', ms: 380, upper: true,

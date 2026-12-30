@@ -6,11 +6,11 @@ The script designer has three parts: the craft below, the script format in `src/
 
 | | First intro | A run's opening |
 |---|---|---|
-| Plays | Once per save, 38 s | Every run, 5 to 6 s |
+| Plays | Once per save, 33 s | Every run, 5 to 7 s |
 | Question it plants | The forecast says you will be arrested tonight. Is it ever wrong? | Will it go better than last time? |
 | Job | Why you are hunted, and why you hide in a crowd | What happened last time, then go |
-| Picture | A hack, the crime forecast with your faces, camera 7, night into morning | Where your last run left you: a corp van, a couch, or a street with a news drone over it |
-| Camera | Pushes in, then climbs out over the city | Starts on what happened, ends at the hideout's door |
+| Picture | A hack, the crime forecast with your faces, hunters from every side, night into morning | Where your last run left you: the corp's car, a couch, or a street with a news drone over it |
+| Camera | Close on whoever matters: the headline, whoever speaks, the way out shutting. The lights go out, then it climbs out over the city | Starts on what happened, ends where the run starts |
 | Voices | Crew, newsreader, corp radio, three subtitles | One line that says what happened (corp radio, a friend, the newsreader), one answer from the crew |
 | Never shows | Anything about a last run | The arrest, an alarm, the lockdown, the server-room screen |
 
@@ -20,22 +20,35 @@ The script designer has three parts: the craft below, the script format in `src/
 |---|---|---|---|
 | `forecast` | The crew wants the evidence out of MegaCorp, and finds it | The crime forecast cuts in: four hackers will be arrested tonight. The faces are theirs | opens |
 | `doubt` | They want it to be a mistake | The forecast is never wrong, and midnight is 13 minutes away | but |
-| `lockdown` | They want to beat it: the evidence says the corp rigs it, so they book a flight | The screen flashes ALL ACCOUNTS FROZEN and the card is dead; then the city is locked at midnight, so it has to be now, on foot | therefore |
-| `cam7` | They want the street | The camera has them, just as forecast | but |
-| `hunt` | The corp wants its forecast to come true | All four are hunted; they go to ground until there is a crowd | therefore |
+| `lockdown` | They want to beat it: the evidence says the corp rigs it, so they book a flight | The screen flashes ALL ACCOUNTS FROZEN and the card is dead; then the whole city is locked, so they stay inside | therefore |
+| `hunt` | The corp wants its forecast to come true | Four hunters come in from every side; the crew waits for daylight and a crowd | therefore |
 | `plan` | You want out | Three shards, four days | therefore |
+
+Nobody walks in the intro (decision 351). A beat where the four ran out, saw camera 7 and ran back in was cut: it undid itself, and four people turning round in one doorway got in each other's way.
 
 ## A run's opening, by how the last run ended
 
 | Last run | Where | What you see | What it says |
 |---|---|---|---|
-| Caught, or caught by your nemesis | `van` | Night. A corp van drives you off; the crew blocks the road, you jump out, all four run home into the morning | You were caught, and your friends came for you |
+| Caught, or caught by your nemesis | `van` | Night. The corp's car drives you off. One of the crew steps in front of it with both arms out, one opens its back door, you get out, they let it through, and the sun comes up | You were caught, and your friends came for you |
 | Collapsed | `couch` | Dark, then you open your eyes on the hideout's couch, the crew around you | You broke down, and they carried you home |
-| Escaped, or nothing to report | `street` | The corp's news drone hangs over the open hideout with a headline, the crew answers it, it flies off | What the corp makes of it, and why you go again |
+| Escaped, or nothing to report | `street` | The corp's news drone hangs over the four of you on the street with a headline, the crew answers it, it flies off | What the corp makes of it, and why you go again |
 
 The crew's money is gone (decision 224), and nobody explains it: it is a dead card in the intro, an empty fridge in the hideout, a guard who finds no coin on you. In the city nobody tries a card: they know, so they ask. Keep it that way in new lines.
 
-Every opening ends on the same frame: the four of you at the hideout's door, then out, 3 2 1 GO. The first cut played all of them in front of the server-room screen with a headline and a joke ("You're out already?" "The van door was loose."). Nobody could tell why they stood there again, so what happened is now the picture, not a remark about it.
+Every opening ends on the same frame: the four of you on the street where the run starts, then 3 2 1 GO. Nobody walks in or out of the hideout to get there (decision 351): after a catch the run starts where the car left you, and after a collapse the picture goes dark in the room and comes back on the street. After a catch the crew used to run out of the door, back in and out again. The first cut played all of them in front of the server-room screen with a headline and a joke ("You're out already?" "The van door was loose."). Nobody could tell why they stood there again, so what happened is now the picture, not a remark about it.
+
+## How every scene is staged
+
+| Rule | Here |
+|---|---|
+| One set of bars, one height, from a scene's first frame to GO | `BARS` in `story.ts`, drawn only by `Effects.tsx` |
+| Fill the frame. On a phone the top and the bottom of a room are empty unless the camera is close | `introCam().room`: 2.05 to 3.05 times the street's zoom |
+| A headline is on screen whole while it is news, a speaker is on screen while they speak | The keys of `introCam()` |
+| People are 40% bigger inside, where the furniture is big | `ROOM_SIZE` |
+| Rooms go in the dark. Nothing sinks, fades or changes place in front of you | `dipAt` |
+| Houses stand still. What has to be low for the scene is low from its first frame until GO | `clear` on the stage and the view |
+| The scene ends where the run starts. If it can't, move the start, not the people | `vanSpots`, `startOpening` in `game.ts` |
 
 ## The craft, and where it comes from
 
@@ -54,7 +67,7 @@ Every opening ends on the same frame: the four of you at the hideout's door, the
 
 The same guides ask for 1.5 to 2 s per line. The check allows 1.3 s, because some lines are three words long.
 
-House rules, ours and not from a source: the picture says it first and words add what it can't; the narrator gets place, time and the goal, people get everything else; the joke comes after the danger; anything the player will use later (the hunters, camera 7, the way out, the crowd) is planted here. **The stranger test:** somebody who knows nothing gets every line from the picture under it. A line that needs the lore, or a rule explained first, goes. The first cut failed it: nobody understood why there were four sticks, or what "a short trip" was about.
+House rules, ours and not from a source: the picture says it first and words add what it can't; the narrator gets place, time and the goal, people get everything else; the joke comes after the danger; anything the player will use later (the hunters, the way out, the crowd) is planted here. **The stranger test:** somebody who knows nothing gets every line from the picture under it. A line that needs the lore, or a rule explained first, goes. The first cut failed it: nobody understood why there were four sticks, or what "a short trip" was about.
 
 ## To change or add a script
 

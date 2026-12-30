@@ -39,9 +39,9 @@ import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, aimAt, faceTo, f
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
-import type { DoorSide, IntroFrame, News, RunFrame } from './story';
+import { BARS, type DoorSide, type IntroFrame, type News, type RunFrame } from './story';
 /** What the stage needs of a frame: a run opening's (decision 159) or the intro's (decision 162). */
-export type StageShot = Pick<IntroFrame, 'cam' | 'alarm' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'shards'>> & { news: News | null; id: RunFrame['id'] | IntroFrame['id'] };
+export type StageShot = Pick<IntroFrame, 'cam' | 'alarm' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'shards'>> & { news: News | null; id: RunFrame['id'] | IntroFrame['id'] };
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign, VehBox, VehFrame } from './render3d';
 import { pingRing } from './catch';
 import type { PingMark } from './trail';
@@ -142,6 +142,8 @@ const freshState = () => ({
   /** You are up on the roofs: every building stays up. */
   fociUp: false,
   frameDt: 16,
+  /** The scene `drawStage` last set the houses for. */
+  stageClear: undefined as Pos[] | undefined,
   /** This frame's ladders (2D, night): their strokes and the outlines of the buildings drawn in front of them. */
   ladderGlow: [] as { pts: number[]; w: number; hulls: { x: number; y: number }[][] }[],
   beamView: null as View | null,
@@ -191,22 +193,22 @@ const PING_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { /** The headline or message under the status bar, in the middle: no bubble goes behind it. */ slot?: { w: number; bottom: number } | null; /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; /** How far the light goes (cells): further from a roof. */ far?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The pill stands on the backdoor and says what its sign would. */ doorPill?: boolean; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
+export type View = { /** The count before a run: the houses stay as the opening left them, clear of these (cells) and nobody else. The first is you. */ clear?: Pos[] | null; /** The headline or message under the status bar, in the middle: no bubble goes behind it. */ slot?: { w: number; bottom: number } | null; /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; /** How far the light goes (cells): further from a roof. */ far?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The pill stands on the backdoor and says what its sign would. */ doorPill?: boolean; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
   /** The radar view: the screen between these is free, and names and plates stay off (hacking audit, 6). */ wide?: { top: number; bottom: number } | null;
   /** Standing in front of something you can use: which way you keep looking (radians, tiles). */ meYaw?: number;
   /** The setting is on: draw the ground each hunter in sight watches (decision 319). */
   watch?: boolean;
   /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 175). */ calm?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
-  stage?: { ox: number; oz: number; frame: StageShot; door: number; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
+  stage?: { ox: number; oz: number; frame: StageShot; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
     /** `act`: the action clip they play (pose.ts, as in a run), `run`: running, not walking. */
-    crew: { name: string; col: string; x: number; z: number; face: 1 | -1; act?: string | null; run?: boolean; moving?: boolean; /** How solid, how high off the floor (cells), which way they lie (story.ts RunSeat). */ alpha?: number; lift?: number; yaw?: number; tag?: boolean }[];
+    crew: { name: string; col: string; x: number; z: number; face: 1 | -1; act?: string | null; run?: boolean; moving?: boolean; /** How solid, how high off the floor (cells), which way they lie (story.ts RunSeat). */ alpha?: number; lift?: number; yaw?: number; tag?: boolean; size?: number }[];
+    /** What houses may not hide (cells), the first `clearBig` of it with room around. Fixed for the whole scene: houses that went down and up with everyone's steps flickered (owner, Dec 2026). */
+    clear?: Pos[]; clearBig?: number; /** What trees may not hide, just as fixed. */ thin?: Pos[];
     /** A run opening's corp van and news drone (story.ts runFrame), relative to the set. */
     van?: NonNullable<RunFrame['van']>; drone?: NonNullable<RunFrame['drone']>; /** 0..1 black: your eyes are shut. */ dark?: number;
-    /** The intro's street beats: the crew fading (0..1), the district's hunters fading in, and the light (night 0..1, hour). */
+    /** The intro's last beats: the crew fading (0..1), the district's hunters fading in, and the light (night 0..1, hour). */
     crewAlpha?: number; hunters?: { id: number; pos: Pos; app?: Hunter['app']; nemesis?: boolean; alpha: number }[]; light?: { night: number; hour: number };
-    /** Camera 7's identity match on `who` (a crew seat): the box's scale (1.6 → 1) and opacity. */
-    lock?: { who: number; k: number; op: number };
     /** What a crew seat is saying, in a bubble over their head. */
     say?: { seat: number; text: string; op: number } } };
 /** How long a decoy flares after the ping took it (game minutes: 1.5 s at 1×). */
@@ -1770,6 +1772,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ...(s.stay ? [{ x: s.stay.house.x + 0.5, y: s.stay.house.y + 0.5 }] : []),
     // People around you stay visible too (decision 71).
     ...s.npcs.filter((n) => !npcInBed(s, n) && Math.hypot(n.pos.x - (air ?? s.runner.pos).x, n.pos.y - (air ?? s.runner.pos).y) < 24 && seen(n.pos)).map((n) => tileToCell(n.pos))];
+  if (v.clear) RS.foci = v.clear;
   // How high each focus stands (decision 174). Up on a roof, what you tapped and your waypoints are up there too (the
   // roof's height under them); hunters stand where they are; people and houses are on the street.
   const upHere = (p: Pos | null | undefined) => (me.h > 0 && p ? roofStoreys(R, p) : 0);
@@ -2198,7 +2201,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!bl.h && underRoof(d, b.pos)) { RS.fades.delete(`x${x.id}`); continue; }
     // On the way to the cells they walk behind whoever has them.
     const cuffed = heldBy(s, x.id), held = cuffed || b.caughtAt === undefined ? 1 : Math.max(0, 1 - (s.t - b.caughtAt) / BODY.held);
-    const fa = fadeOf(`x${x.id}`, levelSeen(bl), now, dtMs) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
+    // Waiting for GO they are there from the first frame: the opening has just shown them on the same spot.
+    const fa = Math.max(b.hold ? 1 : 0, fadeOf(`x${x.id}`, levelSeen(bl), now, dtMs)) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
     if (fa <= 0) continue;
     const a = animate(`x${x.id}`, bl.pos === b.pos ? glide(b) : bl.pos, dtMs, (b.speed > BODY.walk || !!b.roof) && b.caughtAt === undefined && !b.hold);
     // Held: face the hunter who has them; waiting at the door: face the street like you.
@@ -2588,7 +2592,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     const ps = STAGE_PS[k] ?? (STAGE_PS[k] = poseState());
     const pose = drive(ps, a.moving > 0.3 ? null : c.act ?? null, -1, now, a.moving > 0.3);
     const cc = tileToCell(a);
-    return { x: cc.x, y: cc.y, z: dollhouse() && c.lift ? c.lift / STOREY : undefined, look: 'hacker' as Look, a, seed: hash(k, 5, 3), o: { hood: c.col, alpha: ca * (c.alpha ?? 1), pose, yaw: c.yaw } };
+    return { x: cc.x, y: cc.y, z: dollhouse() && c.lift ? c.lift / STOREY : undefined, look: 'hacker' as Look, a, seed: hash(k, 5, 3), o: { hood: c.col, alpha: ca * (c.alpha ?? 1), pose, yaw: c.yaw, size: c.size } };
   });
   for (const h of st.hunters ?? []) {
     if (h.alpha <= 0.02) continue;
@@ -2596,24 +2600,28 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     people.push({ x: cc.x, y: cc.y, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: h.alpha } });
   }
   // Out on the street the district behaves as in a run: the walls in front of the four of you go down, a shop's roof lifts
-  // while someone is inside (the hideout as they walk out of it), and anyone under a roof that is still on stays hidden.
+  // while someone is inside, and anyone under a roof that is still on stays hidden.
   if (f.sink > 0.12) {
-    RS.foci = people.map((p) => ({ x: p.x, y: p.y })); if (st.van) RS.foci.push({ x: st.ox + st.van.x, y: st.oz + st.van.z }); RS.fociZ = []; RS.heroFoci = RS.foci.length; RS.fociUp = false;
+    RS.foci = st.clear ?? people.map((p) => ({ x: p.x, y: p.y })); RS.fociZ = []; RS.heroFoci = st.clear ? st.clearBig ?? 0 : RS.foci.length; RS.fociUp = false;
+    // The first frame of a scene already has its houses where they will be.
+    if (st.clear !== RS.stageClear) RS.frameDt = 1e6;
+    RS.stageClear = st.clear;
     for (let k = 0; k < g.CW + g.CH - 1; k++)
       for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
         const y = k - x, tm = g.rows[y][x] as Cell, p = toScreen(v, x + 0.5, y + 0.5);
         if (p.x < -v.tw * 2 || p.x > v.w + v.tw * 2 || p.y < -v.tw || p.y > v.h + v.tw * 4) continue;
         if (tm === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, tm !== '#', storiesAt(d, x, y));
       }
+    RS.frameDt = dtMs;
     for (let i = people.length - 1; i >= 0; i--) if (underRoof(d, { x: people[i].x * SCALE - 0.5, y: people[i].y * SCALE - 0.5 })) people[i] = { ...people[i], o: { ...people[i].o, alpha: 0 } };
   }
   // The corp van of a run's opening: the city's own van in the corp's paint.
   const cv = st.van, veh = cv && cv.alpha > 0.02 ? { id: 0, kind: 'van', paint: 4, pos: { x: (st.ox + cv.x) * SCALE - 0.5, y: (st.oz + cv.z) * SCALE - 0.5 }, dir: cv.dir } as Vehicle : null, [body, stripe] = VEH_PAINT.van[4];
   RS.R3!.frame(scene3D(d), {
-    ...(cv && veh ? dollhouse() ? { vans: [{ kind: 'van' as const, x: st.ox + cv.x, y: st.oz + cv.z, dir: cv.dir, body, stripe, alpha: cv.alpha, lamp: 1, hazard: cv.hazard, seed: 0 }] } : { vehicles: [{ parts: vehicleParts(veh, 1, cv.hazard && Math.floor(now / 260) % 2 === 0), alpha: cv.alpha }] } : {}),
+    ...(cv && veh ? dollhouse() ? { vans: [{ kind: 'corp' as const, open: cv.door, x: st.ox + cv.x, y: st.oz + cv.z, dir: cv.dir, body, stripe, alpha: cv.alpha, lamp: 1, hazard: cv.hazard, seed: 0 }] } : { vehicles: [{ parts: vehicleParts(veh, 1, cv.hazard && Math.floor(now / 260) % 2 === 0), alpha: cv.alpha }] } : {}),
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: st.light?.night ?? 0.4, blackout: false, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
     walls: RS.wallN, kind: d.kind, hour: st.light?.hour ?? STAGE_HOUR,
-    stage: { ox: st.ox, oz: st.oz, alarm: f.alarm, door: st.door, side: st.side, sink: f.sink, now, news: f.news, shards: f.shards, who: st.crew, drone: st.drone },
+    stage: { ox: st.ox, oz: st.oz, alarm: f.alarm, side: st.side, sink: f.sink, now, news: f.news, shards: f.shards, who: st.crew, drone: st.drone, thin: st.thin },
   });
   const scale = v.tw / 64;
   // The intro's hunters: a red pulse round each, so they read as hunters from up over the district.
@@ -2628,32 +2636,18 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     if (!people[k] || people[k].look !== 'hacker') return;
     const p = toScreen(v, people[k].x, people[k].y), fa = (c.tag ? 1 : 1 - f.sink) * (st.crewAlpha ?? 1) * (c.alpha ?? 1) * (1 - (st.dark ?? 0));
     if (fa < 0.05 || !c.name) return;
-    ctx.save(); ctx.globalAlpha = fa; if (dollhouse()) float.over(`stage${k}`, p); plate(ctx, p.x, p.y - 36 * scale, c.name, scale, c.col); if (dollhouse()) float.done(); ctx.restore();
+    ctx.save(); ctx.globalAlpha = fa; if (dollhouse()) float.over(`stage${k}`, p, 29 * (c.size ?? 1)); plate(ctx, p.x, p.y - 36 * scale * (c.size ?? 1), c.name, scale, c.col); if (dollhouse()) float.done(); ctx.restore();
   });
   if (st.dark) { ctx.save(); ctx.globalAlpha = st.dark; ctx.fillStyle = '#06070d'; ctx.fillRect(0, 0, v.w, v.h); ctx.restore(); }
-  // The line being said, over the head of whoever says it, inside the intro's letterbox bars.
-  const bar = f.shards === undefined ? 0.01 : 0.08, sy = st.say, by = sy ? people[sy.seat] : undefined;
+  // The line being said, over the head of whoever says it, inside the bars.
+  const bar = BARS, sy = st.say, by = sy ? people[sy.seat] : undefined;
   if (sy && by) {
     const p = toScreen(v, by.x, by.y);
     if (dollhouse()) float.speech(ctx, { key: `stage${sy.seat}`, foot: p, say: sy.text, alpha: sy.op, view: { x: 0, y: v.h * bar, w: v.w, h: v.h * (1 - 2 * bar) }, now }, st.crew[sy.seat].col);
     else bubble(ctx, p.x, p.y - 46 * scale, sy.text, bubbleScale(scale), sy.op);
   }
   if (dollhouse()) float.talk(ctx);
-  // Camera 7's identity match: drawn here, in the same frame and view as the figure, so it frames you exactly (feet to the top
-  // of the hair) at any zoom and while you walk and the camera moves.
-  const lk = st.lock, me = lk ? people[lk.who] : undefined;
-  if (lk && me && lk.op > 0.01) {
-    const q = toScreen(v, me.x, me.y), h = v.tw * FIGURE_RISE, w = h * 0.52 * lk.k, bh = h * 1.22 * lk.k, cy = q.y + h * 0.06 - h * 0.61;
-    ctx.save(); ctx.globalAlpha = lk.op; ctx.strokeStyle = NEON.danger; ctx.lineWidth = 2;
-    ctx.strokeRect(q.x - w / 2, cy - bh / 2, w, bh);
-    ctx.fillStyle = NEON.danger; ctx.font = '700 11px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-    ctx.fillText(t('MATCH {0}%', 97), q.x - w / 2, cy - bh / 2 - 3);
-    ctx.restore();
-  }
 }
-/** A standing figure's height on screen per pixel of cell width (`tw`): 0.54 cells from the feet to the top of the hair, and one
- *  cell of height rises tw/√2 · cos 30° = 0.6124 tw in the 3D camera (render3d.ts `frame`). */
-const FIGURE_RISE = 0.54 * 0.6124;
 /** The crew's action clips on the stage, one per seat. */
 const STAGE_PS: PoseState[] = [];
 /** Hand the world drawing to the Three.js renderer (`null` while there is none: nothing is drawn). Overlays stay on the 2D canvas. */

@@ -148,7 +148,6 @@ const RAW_NOIR = {
   xc9d0ea: '#c9d0ea',
   xcccccc: '#cccccc',
   xcceeee: '#cceeee',
-  xccffee: '#ccffee',
   hacker: '#d42bb8',
   crewGold: '#d4a12b',
   xd6aaff: '#d6aaff',

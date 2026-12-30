@@ -20,7 +20,8 @@ import { RADIO_LOOKS, type RadioLook } from '../../../src/survival/radioLook';
 import { dollhouse, PAL } from '../../../src/survival/dollhouse/look';
 import { RADIO_BODY } from '../../../src/survival/dollhouse/bubbles';
 import { t } from '../../../src/survival/i18n';
-import { AlarmSign, barStyle, director, DOLL_FX, board, DollFlash, Medal, stickerText, stud } from './dollhouseFx';
+import { BARS } from '../../../src/survival/story';
+import { AlarmSign, director, DOLL_FX, board, DollFlash, Medal, stickerText, stud } from './dollhouseFx';
 
 /** True for `ms` after `id` changes to something: the spotted sign has the screen to itself while it shows. */
 function useWhile(id: number, ms: number): boolean {
@@ -124,18 +125,18 @@ export const LOC_CARD = { text: T.ink, bg: T.base, pad: 10, radius: 10 };
 const LANE = { h: 30, gap: 5, top: 8 } as const, HEAD_H = 56, SCOUT_H = 56;
 
 export function Effects({ h, hud }: { h: number; hud: number }) {
-  const e = useGame((g) => ({ ...g.flags, fx: g.fx, loc: g.loccard, beat: g.beat, day: g.dayCard, scout: g.droneLeft() !== null, alertbar: g.alertbar, flash: g.flash }));
+  const e = useGame((g) => ({ ...g.flags, film: g.film(), fx: g.fx, loc: g.loccard, beat: g.beat, day: g.dayCard, scout: g.droneLeft() !== null, alertbar: g.alertbar, flash: g.flash }));
   const reduced = useReducedMotion();
   const alarm = useWhile(DOLL_FX ? e.alertbar : 0, 2600);
   // The scout drone's strip has the first place under the bar while it flies.
   const slot = hud + u(LANE.top + (e.scout ? SCOUT_H : 0));
-  const bars = e.deploying ? 0.11 : e.endKind === 'caught' ? 0.09 : e.cinebars ? 0.08 : 0;
+  const bars = e.film || e.endKind === 'caught' || e.cinebars ? BARS : 0;
   return (
     <View pointerEvents="none" style={fill}>
       {e.starving && !e.ending ? <Animated.View style={[fill, grad(`radial-gradient(110% 80% at 50% 50%, transparent 50%, ${A.starve(0.6)})`), pulseAlt(1700)]} /> : null}
       {e.fx ? <Fx key={e.fx.id} kind={e.fx.kind} /> : null}
-      <View style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never, DOLL_FX ? barStyle(bars, true) : null]} />
-      <View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never, DOLL_FX ? barStyle(bars, false) : null]} />
+      {/* A scene opens with its bars in place; they slide away when it is over, and slide in where a scene grows out of play (a catch). */}
+      {(['top', 'bottom'] as const).map((side) => <View key={side} style={{ position: 'absolute', left: 0, right: 0, [side]: 0, height: u(h * bars), backgroundColor: DOLL_FX ? PAL.ink : RAW.black, transitionProperty: 'height', transitionDuration: e.film ? 0 : 600 } as never} />)}
       {e.loc ? (
         <Animated.View key={e.loc.id} style={[{ position: 'absolute', left: u(18), bottom: u(h * 0.11 + 16), gap: u(2), padding: u(LOC_CARD.pad), borderRadius: u(LOC_CARD.radius), backgroundColor: LOC_CARD.bg }, DOLL_FX ? { ...director(e.loc.color), paddingHorizontal: u(14) } : null, loc]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(7) }}><View style={{ width: u(14), height: u(2), backgroundColor: e.loc.color }} /><Text style={type.tele('sm', readable(e.loc.color))}>{e.loc.small}</Text></View>

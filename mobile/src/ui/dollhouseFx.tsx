@@ -72,11 +72,6 @@ export function DollFlash({ kind, ms }: { kind: string; ms: number }) {
   );
 }
 
-/** The letterbox: plum with a cream trim, sliding in like a theatre's proscenium. */
-export const barStyle = (h: number, top: boolean): ViewStyle => ({
-  backgroundColor: PAL.ink, ...(h > 0 ? { [top ? 'borderBottomWidth' : 'borderTopWidth']: u(3), borderColor: PAL.wood } : null),
-});
-
 /** The level-up burst's scenery: a turning paper sunburst, two clay rings, confetti, and the gold coin the number stands on. */
 export function LevelBurst({ big, hit }: { big: boolean; hit: number }) {
   const S = 640, mask = 'radial-gradient(circle, black 30%, transparent 69%)';
