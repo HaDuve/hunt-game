@@ -56,7 +56,7 @@ import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, duckM
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import * as shots from '../../../src/survival/dollhouse/shots';
-import { type RunPlace, ROOM_SIZE, CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, IntroFrame, debriefData, endWord, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, vanSpots, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
+import { type RunPlace, BARS, ROOM_SIZE, CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, IntroFrame, debriefData, endWord, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, vanSpots, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, streetTip, urgentTip } from './tips';
 import { TIP_LINKS } from './about';
@@ -100,6 +100,8 @@ export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakou
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown; seed?: () => number };
 
+/** How much of the room's height a story scene shows (cell widths at the street's zoom). */
+const ROOM_TALL = 5.4;
 /** The street's base zoom is the first; the closer two are only for the test scripts' close-ups (`zoom`). What the player picks is `zoomLevel`. */
 export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
 /** How much closer the camera sits during a chase. */
@@ -399,6 +401,9 @@ export class Game {
   get lane() { return this.cues.lane; }
   get pops() { return this.cues.pops; } set pops(v) { this.cues.pops = v; }
   flash = 0;
+  /** The room's scenes are framed for an upright phone, from the headline on the wall down to the crew's feet. A wide screen is not
+   *  that tall: the camera stands further back there, so none of it is cut off. The change to the street happens in the dark. */
+  private roomFit(sink: number) { const v = this.view; return sink >= 1 ? 1 : Math.min(1, (v.h * (1 - 2 * BARS)) / (ROOM_TALL * baseTw(v.w, v.h) * ZOOMS[0])); }
   /** While the count runs the houses stay as the opening left them (null: as in a run). */
   countClear() { return this.breakout && !this.plain ? this.opening.clear : null; }
   /** A story scene is on: the intro, a run's opening, and the count until GO. The same bars over all of it (Effects.tsx). */
@@ -3260,7 +3265,7 @@ export class Game {
     if (this.screen === 'breakout') {
       const f = this.openingNow()!, H = this.opening;
       view.cam = { x: H.ox + f.cam.x, y: H.oz + f.cam.z };
-      view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom;
+      view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom * this.roomFit(f.sink);
       view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
       return;
     }
@@ -3268,7 +3273,7 @@ export class Game {
       // The intro's shots (decision 162): scripted camera, in cells around where the hideout stands.
       const f = introFrame(this.introIdx, now - this.introT0, this.reducedMotion, this.introHunt), o = this.introStage()!;
       view.cam = { x: o.ox + f.cam.x, y: o.oz + f.cam.z };
-      view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom;
+      view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom * this.roomFit(f.sink);
       view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
       return;
     }
