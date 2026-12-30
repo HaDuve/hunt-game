@@ -25,7 +25,8 @@ import { Cell, DIRS8, Grid, HUNTER_VIEW, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf
 import { HUNTER_SPRINT, dashes, isClose, needsRest, runStyle, wantsSprint } from './stamina';
 import { doorSpots } from './door';
 import { fmtLeft } from './timeLeft';
-import { ROOF, climbAt, climbTime, islandAt, nearestLadder, overlook, roofFov, roofsOf, storeysAt } from './roofs';
+import { besideLadder, heldUp, hunterOnIt, LINE, reachOnLadder, roomOn, turnAt, youOnIt } from './onLadder';
+import { ROOF, climbTime, islandAt, nearestLadder, overlook, roofFov, roofsOf, storeysAt } from './roofs';
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } from './fixer';
 import { type Buffs, type Joker, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers, hackPool, SPEED_JOKERS } from './jokers';
@@ -302,7 +303,7 @@ export const IDLE_VERBS = new Set<SpotVerb>(['sit', 'relax', 'browse', 'act', 'w
 export type Action =
   | { kind: 'walk'; to: Pos }
   | { kind: 'npc'; npc: number; verb: NpcVerb; dest?: number }
-  | { kind: 'spot'; at: Pos; spot: SpotKind; verb: SpotVerb; dest?: number; land?: Pos; veh?: number; act?: PartAct; piece?: PieceId }
+  | { kind: 'spot'; at: Pos; spot: SpotKind; verb: SpotVerb; dest?: number; land?: Pos; veh?: number; act?: PartAct; piece?: PieceId; /** On a ladder: turned round halfway; told to wait for room. */ back?: boolean; told?: boolean }
   /** Lift the keycard off an elite hunter's belt (decision 170). */
   | { kind: 'lift'; hunter: number; verb: 'pick' };
 
@@ -1288,6 +1289,13 @@ export function queue(s: SimState, a: Action) {
   // Taps go to the level you're on (owner, decision 174): ladders are the way between.
   const upThere = a.kind === 'spot' && (a.spot === 'den' || ROOF_VERBS.has(a.verb));
   if (onRoof(s) ? a.kind !== 'walk' && !upThere : upThere) return;
+  // On a ladder you turn round for a tap back where you came from; anything else, and all on a cable, waits till you are off it.
+  if (traversal(s)) {
+    const on = youOnIt(s);
+    if (!on || a.kind !== 'walk' || (on.up ? islandAt(roofs(s), a.to) >= 0 : islandAt(roofs(s), a.to) !== on.ladder.island)) return;
+    leaveFlow(s); turnRound(s); r.queue.push(a);
+    return;
+  }
   leaveFlow(s);
   // From inside the dumpster you can dig through it without climbing out (decision 173).
   // With the Hobo perk you sleep in it too (decision 275).
@@ -1319,6 +1327,7 @@ function floorBy(g: Grid, to: Pos, from: Pos): Pos | null {
  *  first, so a goal that changes many times a second neither slows you down nor makes you jump. A spot you can't stand on
  *  means the floor nearest to it, but never a room you don't point at. False if there is no way: you keep the goal you had. */
 export function rewalk(s: SimState, to: Pos): boolean {
+  if (traversal(s)) return false;
   const r = s.runner, g = rgrid(s), goal = onRoof(s) ? g.nearestWalkable(to) : floorBy(g, to, r.pos);
   if (!goal || inputLocked(s) || s.result) return false;
   const next = r.progress > 0 ? r.path[0] : undefined, at = next ?? r.pos, rest = g.path(at, goal);
@@ -1347,6 +1356,15 @@ export function drive(s: SimState, v: Pos | null) {
   const u = { x: v.x / m, y: v.y / m }, k = Math.min(1, m);
   // In a dumpster a push peeks over the edge it points at; only a longer push climbs out (decision 173, `climbOut`).
   if (r.hiding && !s.travel) { r.drive = null; peek(s, binSide(u)); return; }
+  // On a ladder or a cable you hang on: only a push back the way you came turns you round, and only on a ladder.
+  const on = traversal(s);
+  if (on) {
+    const x = on.to.x - on.from.x, y = on.to.y - on.from.y;
+    if (on.verb !== 'ride' && (x * u.x + y * u.y) / (Math.hypot(x, y) || 1) < -LADDER_PUSH) turnRound(s);
+    r.queue = r.queue.slice(0, 1);
+    r.driveOff = 0; r.driveRound = null; r.drive = { x: u.x * k, y: u.y * k };
+    return;
+  }
   if (!r.drive) {
     const a = r.queue[0];
     // Halfway over a fence: land first.
@@ -1442,6 +1460,8 @@ function runDrive(s: SimState, dt: number) {
 export function cancel(s: SimState, i: number) {
   const r = s.runner;
   if (inputLocked(s)) return;
+  // Halfway up a ladder, stop means back the way you came; from a cable there is no way back.
+  if (i === 0 && traversal(s)) { turnRound(s); return; }
   // In a dumpster, stop backs out one step at a time (decision 173): a search, then the peek, then the lid.
   if (i === 0 && r.hiding) {
     if (r.current || r.queue.length) { r.current = null; r.queue = []; }
@@ -3571,6 +3591,9 @@ function runRunner(s: SimState, dt: number) {
     return;
   }
   if (r.current) {
+    // Somebody slower just ahead on the ladder: you wait for room, hanging there.
+    const on = youOnIt(s);
+    if (on && heldUp(s, on)) return;
     if (r.current.action.kind === 'lift' && !liftHolds(s, r.current.action.hunter)) { r.current = null; r.queue.shift(); return; }
     r.current.left -= dt;
     if (r.current.left <= 0) {
@@ -3617,6 +3640,15 @@ function runRunner(s: SimState, dt: number) {
     if (c && !roomSpots(s, c).some((o) => o.verb === a.verb)) { r.queue.shift(); toast(s, darkWhy(s, a.verb, c)); return; }
   }
   if (a.kind === 'spot' && IDLE_VERBS.has(a.verb)) { r.queue.shift(); startIdle(s, a); return; }
+  // Somebody is on the ladder: you wait till there is room, unless you push another way.
+  if (a.kind === 'spot' && (a.verb === 'climb' || a.verb === 'descend') && a.land) {
+    const l = roofs(s).ladders[a.dest ?? -1], d = r.drive, x = a.land.x - a.at.x, y = a.land.y - a.at.y;
+    if (l && !roomOn(s, l, a.verb === 'climb')) {
+      if (d && x * d.x + y * d.y < LADDER_PUSH * Math.hypot(x, y) * Math.hypot(d.x, d.y)) r.queue.shift();
+      else if (!a.told) { a.told = true; toast(s, t('🪜 Somebody is on the ladder. Wait for room.')); }
+      return;
+    }
+  }
   // A climb or a cable ride is odd for anyone watching.
   if (a.kind === 'spot' && a.verb === 'climb') witnessOOC(s, 20, N_('climbing a building'));
   if (a.kind === 'spot' && a.verb === 'ride') witnessOOC(s, 20, N_('riding a cable'));
@@ -3649,11 +3681,23 @@ export function roofOptions(s: SimState, p: Pos, reach: number): SpotOption[] {
   for (const o of out) { const w = spotWait(s, o.verb, o.at); if (w.wait > 0) { o.wait = w.wait; o.why = w.why; } }
   return out;
 }
+/** How much in line with a ladder a push has to be (cosine) to mean it: on to it, or back the way you came. */
+const LADDER_PUSH = 0.6;
+/** Turn round on a ladder: from the same rung back to where you set off. */
+function turnRound(s: SimState) {
+  const c = s.runner.current, a = c?.action, r = s.runner;
+  if (!c || !youOnIt(s) || a?.kind !== 'spot' || !a.land) return;
+  const up = a.verb !== 'climb', back: Action = { ...a, at: a.land, land: a.at, verb: up ? 'climb' : 'descend', back: !a.back }, of = c.of ?? c.left;
+  r.current = { action: back, left: of - c.left, of };
+  r.queue = [back]; r.path = [];
+  // You now set off from the other end.
+  r.pos = { ...back.at }; r.z = up ? 0 : 1;
+}
 /** Pushing `u` into a ladder, a ladder's top or a cable's anchor close by: take it. Of several, the one most in line with
  *  the push. In a chase you have to mean it: running along a wall never takes you up the ladder on it. */
 function runInto(s: SimState, u: Pos, at: Pos): SpotOption | null {
   const flee = runningOn(s);
-  let best: SpotOption | null = null, bk = flee ? 0.97 : 0.6;
+  let best: SpotOption | null = null, bk = flee ? 0.97 : LADDER_PUSH;
   for (const o of roofOptions(s, at, flee ? 1.2 : 2.5)) {
     if (!o.land || !MOVE_VERBS.has(o.verb) || o.wait) continue;
     const dx = o.land.x - o.at.x, dy = o.land.y - o.at.y, m = Math.hypot(dx, dy) || 1;
@@ -3670,16 +3714,21 @@ export function traversal(s: SimState): { from: Pos; to: Pos; k: number; verb: S
   const fromZ = a.verb === 'climb' ? 0 : up(a.at), toZ = a.verb === 'descend' ? 0 : a.verb === 'ride' ? (R.cables[a.dest ?? -1]?.toH ?? 0) : up(a.land);
   return { from: a.at, to: a.land, k: Math.min(1, Math.max(0, 1 - c.left / (c.of || 1))), verb: a.verb, fromZ, toZ };
 }
-/** Whether a hunter's hands reach you: close along the ground and in height. On a ladder or a cable you count where you
- *  are on it, not where you set off, and a roof counts by its storeys (owner, Dec 2026). */
+/** Whether a hunter's hands reach you: close along the ground and in height. On a ladder it counts how high you hang (onLadder.ts),
+ *  on a cable where you are on it, and a roof counts by its storeys (owner, Dec 2026). */
 export function inGrabReach(s: SimState, h: Hunter): boolean {
+  const on = youOnIt(s);
+  if (on) return reachOnLadder(s, on, h, GRAB_RANGE);
   if (h.climb) return false;
   const r = s.runner, R = roofs(s), m = traversal(s);
-  // On a ladder it is where you are drawn: in front of the wall till you step over the edge.
-  const st = m ? Math.abs(m.toZ - m.fromZ) : 0, c = m && m.verb !== 'ride' ? climbAt(m.k, st, m.verb === 'climb') : null, k = m ? (c ? (m.verb === 'climb' ? c.over : 1 - c.over) : m.k) : 0;
-  const at = m ? { x: r.pos.x + (m.to.x - m.from.x) * k, y: r.pos.y + (m.to.y - m.from.y) * k } : r.pos;
-  const up = m ? (c ? c.h : m.fromZ + (m.toZ - m.fromZ) * m.k) : onRoof(s) ? storeysAt(R, r.pos) : 0;
+  const at = m ? { x: r.pos.x + (m.to.x - m.from.x) * m.k, y: r.pos.y + (m.to.y - m.from.y) * m.k } : r.pos;
+  const up = m ? m.fromZ + (m.toZ - m.fromZ) * m.k : onRoof(s) ? storeysAt(R, r.pos) : 0;
   return dist(h.pos, at) <= GRAB_RANGE && Math.abs(up - (hz(h) ? storeysAt(R, h.pos) : 0)) <= GRAB_HEIGHT;
+}
+/** Where whoever sees you goes: to you, or to the end of the ladder you are making for. */
+function headedFor(s: SimState): { at: Pos; z: 0 | 1 } {
+  const on = youOnIt(s);
+  return on ? { at: { ...(on.up ? on.ladder.top : on.ladder.foot) }, z: on.up ? 1 : 0 } : { at: { ...s.runner.pos }, z: s.runner.z ?? 0 };
 }
 /** Hunters who heard or saw a roof move come to look (they climb if it's up there). */
 function heardOnRoof(s: SimState, at: Pos, z: 0 | 1, range: number, lead: string) {
@@ -3692,7 +3741,7 @@ function heardOnRoof(s: SimState, at: Pos, z: 0 | 1, range: number, lead: string
 function finishRoof(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
   const r = s.runner, R = roofs(s);
   r.path = [];
-  if (a.verb === 'climb' && a.land) { r.pos = { ...a.land }; r.z = 1; earn(s, 'vault', r.pos); toast(s, t('🪜 Up on the roofs.')); }
+  if (a.verb === 'climb' && a.land) { r.pos = { ...a.land }; r.z = 1; if (!a.back) earn(s, 'vault', r.pos); toast(s, t('🪜 Up on the roofs.')); }
   if (a.verb === 'descend' && a.land) { r.pos = grid(s).nearestWalkable(a.land); r.z = 0; }
   if (a.verb === 'ride' && a.land) {
     const c = R.cables[a.dest ?? -1];
@@ -4312,7 +4361,8 @@ function runHunters(s: SimState, dt: number) {
 
     if (h.suspicion >= 100 && sees && h.mode !== 'chase' && !inChase(s) && s.perks.includes('streetsmarts') && s.alibiDay !== dayOf(s.t)) believe(s, h);
     else if (h.suspicion >= 100 && sees) {
-      s.track = { d: s.d, at: { ...r.pos }, t: s.t, vx: s.rVel?.x ?? 0, vy: s.rVel?.y ?? 0, z: r.z ?? 0 };
+      const to = headedFor(s);
+      s.track = { d: s.d, at: to.at, t: s.t, vx: s.rVel?.x ?? 0, vy: s.rVel?.y ?? 0, z: to.z };
       // Eyes on you again: whatever hunt was on is over, everyone back on the radio's live fix.
       if (s.hunt) { s.hunt = null; for (const o of huntersHere(s)) if (o.role) { o.role = undefined; if (o.mode === 'investigate') { o.target = { ...r.pos }; o.repathAt = 0; o.giveUpAt = Math.max(o.giveUpAt, s.t + RADIO.giveUp); } } }
       h.role = undefined;
@@ -4346,7 +4396,7 @@ function runHunters(s: SimState, dt: number) {
         burnOutfit(s, t('seen by a hunter'));
       }
       h.mode = 'chase';
-      h.target = { ...r.pos }; h.tz = r.z ?? 0;
+      h.target = { ...to.at }; h.tz = to.z;
       h.giveUpAt = s.t + CHASE_SEARCH;
       s.calmSince = s.t;
       if (found) flush(s, h);
@@ -4380,19 +4430,28 @@ function runHunters(s: SimState, dt: number) {
       else { h.target = { ...b.pos }; h.giveUpAt = Math.max(h.giveUpAt, s.t + 5); }
     }
     // Movement: a climb or leap under way finishes first; at the ladder or the edge they set off (decision 174).
+    // At a ladder they take turns (onLadder.ts): in line, one after another, with room between them.
+    let turn = checking(s, h) ? null : turnAt(s, h);
     if (checking(s, h)) h.path = [];
     else if (h.climb) {
+      const on = hunterOnIt(s, h);
+      if (on && !r.stun && heldUp(s, on)) { h.climb.t0 += dt; h.climb.until += dt; }
       if (s.t >= h.climb.until) { h.pos = { ...h.climb.to }; h.z = h.climb.z; h.climb = null; h.via = null; h.path = []; h.repathAt = 0; }
-    } else if (h.via && dist(h.pos, h.via.at) <= 1.5) {
-      h.climb = { from: { ...h.pos }, to: { ...h.via.land }, z: h.via.z, t0: s.t, until: s.t + climbTime(storeysAt(roofs(s), h.via.z ? h.via.land : h.pos) || 1, climber(s, h) ? ROOF.climb : ROOF.hunterClimb) };
+    } else if (h.via && turn === 'go') {
+      h.climb = { from: { ...h.via.at }, to: { ...h.via.land }, z: h.via.z, t0: s.t, until: s.t + climbTime(storeysAt(roofs(s), h.via.z ? h.via.land : h.via.at) || 1, climber(s, h) ? ROOF.climb : ROOF.hunterClimb) };
       h.path = [];
-    } else if (h.mode === 'patrol') {
-      if (hz(h)) { if (!h.path.length || !h.via) hunterGo(s, h, pick(s, patrol), 0); }
-      else if (!h.path.length) goTo(g, h, s.street ? patrolGoal(s, h) : pick(s, patrol));
-    } else if (h.target && (s.t >= h.repathAt || !h.path.length)) {
-      const cut = cutCorner(s, h, dt);
-      hunterGo(s, h, cut ?? h.target, cut ? 0 : h.tz ?? 0);
-      h.repathAt = s.t + (h.mode === 'chase' || h.prey !== undefined ? 1 : 5);
+    } else {
+      if (h.mode === 'patrol') {
+        if (hz(h)) { if (!turn && (!h.path.length || !h.via)) hunterGo(s, h, pick(s, patrol), 0); }
+        else if (!h.path.length) { h.via = null; goTo(g, h, s.street ? patrolGoal(s, h) : pick(s, patrol)); }
+      } else if (h.target && (s.t >= h.repathAt || (!h.path.length && !turn))) {
+        const cut = cutCorner(s, h, dt);
+        hunterGo(s, h, cut ?? h.target, cut ? 0 : h.tz ?? 0);
+        h.repathAt = s.t + (h.mode === 'chase' || h.prey !== undefined ? 1 : 5);
+      }
+      turn = turnAt(s, h);
+      if (turn === 'wait') h.path = [];
+      else if (turn === 'back') { const end = h.path[h.path.length - 1]; if (!end || dist(end, h.via!.at) < LINE.clear) h.path = besideLadder(s, h, hz(h) ? roofs(s).grid : g); }
     }
     const was = { ...h.pos };
     runHunterBreath(s, h, sees, sight, dt);
@@ -4462,6 +4521,7 @@ function runHunters(s: SimState, dt: number) {
       h.lead = null;
       h.mode = 'patrol';
       h.target = null; h.tz = 0;
+      if (!h.climb) h.via = null;
       h.prey = undefined;
       h.path = [];
       h.suspicion = Math.min(h.suspicion, LOST_SUSPICION);
@@ -4475,10 +4535,12 @@ function runHunters(s: SimState, dt: number) {
       } else if (hz(h)) hunterGo(s, h, pick(s, patrol), 0); else goTo(g, h, pick(s, patrol));
     }
 
-    if (reach && !runnerHidden(s) && !h.climb && s.t >= (h.reelUntil ?? 0) && ((h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER + skill(s, 'slip')) || r.look === 'hacker' || r.stun)) {
+    // Face to face on a ladder nobody needs a second look.
+    const rung = youOnIt(s), met = !!rung && !!h.climb;
+    if (reach && !runnerHidden(s) && s.t >= (h.reelUntil ?? 0) && (met || (h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER + skill(s, 'slip')) || r.look === 'hacker' || r.stun)) {
       if (shrugOff(s, h)) continue;
-      s.result = { kind: 'caught', text: r.stun ? t('A drone zapped you on the roof, and a hunter climbed up to cuff you.') : hz(h) ? t('A hunter climbed up after you and grabbed you on the roof.') : t('A corp hunter grabbed you.'), by: h.id };
-      note(s, 'end', t('Grabbed'), { why: r.look === 'hacker' && h.mode !== 'chase' ? [t('You walked right up to them in your hacker look.')] : s.chase?.why, lead: s.chase?.lead, scene: { ...catchScene(s), roof: hz(h) ? true : undefined } });
+      s.result = { kind: 'caught', text: r.stun ? t('A drone zapped you on the roof, and a hunter climbed up to cuff you.') : met ? t('You ran into a hunter on the ladder.') : rung ? t('A hunter pulled you off the ladder.') : hz(h) ? t('A hunter climbed up after you and grabbed you on the roof.') : t('A corp hunter grabbed you.'), by: h.id };
+      note(s, 'end', t('Grabbed'), { why: met && h.mode !== 'chase' ? [t('You ran into a hunter on the ladder.')] : r.look === 'hacker' && h.mode !== 'chase' ? [t('You walked right up to them in your hacker look.')] : s.chase?.why, lead: s.chase?.lead, scene: { ...catchScene(s), roof: hz(h) ? true : undefined } });
       if (speedCaught(s)) countFeat(s, 'speedhunts');
     }
   }
@@ -4903,6 +4965,7 @@ export function useJoker(s: SimState, i: number): boolean {
     toast(s, t('📡 Radios tapped for {0} min.', mins));
   }
   if (j === 'safehouse') {
+    if (traversal(s)) { toast(s, t('🪜 Not while you hang there. Get off first.')); return false; }
     const g = grid(s), here = cellOf(r.pos);
     const blocks = (p: Pos) => { const c = cellOf(p); return (Math.abs(c.x - here.x) + Math.abs(c.y - here.y)) / 3; };
     const homes = g.spots('H');

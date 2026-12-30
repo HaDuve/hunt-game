@@ -688,7 +688,7 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
   describe('an action taken on the run is run to (owner, Dec 2026)', () => {
     type Pt = { x: number; y: number };
     const twice = (at: () => Pt) => { for (const wait of [120, 0]) { const pt = at(); g.hover(pt); g.tap(pt.x, pt.y, 'move'); clk.advance(wait, g); } };
-    const ladder = () => { const l = atLadder(); const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!; return () => midLadder(o); };
+    const ladder = () => { Object.assign(g.s.runner, { current: null, queue: [], path: [] }); const l = atLadder(); const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!; return () => midLadder(o); };
     const shift = (on: boolean) => { (g as unknown as { sprintKey: boolean }).sprintKey = on; };
     const onIt = () => expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
     /** Off on a walk away from the ladder, at a run or not. */
