@@ -40,6 +40,7 @@ import { MapHotspots } from './MapHotspots';
 import { escapePlan } from '../../../src/survival/escapePlan';
 import { StopList, type StopLeads, useTripShare } from './StopList';
 import { t, untranslate } from '../../../src/survival/i18n';
+import { clue } from '../../../src/survival/bagSwap';
 import { toastCue } from '../game/cues';
 import { contactsOf, dayGoals } from '../game/dayGoal';
 import { hueGap, readable } from './readable';
@@ -227,7 +228,8 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
     if (!x.logOpen || x.logView !== 'log') return null;
     const s = x.s, street = !!s.setup.street;
     return {
-      goals: street ? [] : dayGoals(dayOf(s.t), s).filter((q) => !q.plan), plan: street ? null : { ...escapePlan(s), when: exitOpen(s) ? t('Open now') : t('Opens in {0}', fmtLeft(doorIn(s))), days: runDays(s), pinned: x.gpsPin?.d === s.exit.d }, contacts: street ? [] : contactsOf(s), bare: street,
+      // Who has your friend's bag. Not what they have to answer: that is yours to remember.
+      goals: [...(s.errand && s.errand.phase !== 'brief' ? [{ text: `${t('The bag in the park:')} ${clue(s.errand)}`, done: false }] : []), ...(street ? [] : dayGoals(dayOf(s.t), s).filter((q) => !q.plan))], plan: street ? null : { ...escapePlan(s), when: exitOpen(s) ? t('Open now') : t('Opens in {0}', fmtLeft(doorIn(s))), days: runDays(s), pinned: x.gpsPin?.d === s.exit.d }, contacts: street ? [] : contactsOf(s), bare: street,
       // Only what happened: what people said was in their bubbles. A warning is red, as it was when it came.
       rows: s.toasts.filter((tm) => tm.text).slice(-LAST_LINES).reverse().map((tm) => { const c = toastCue(untranslate(tm.text)); return { time: clock(tm.t).split(' · ')[1], text: tm.text, bad: c?.tone === 'bad' && !!c.big }; }),
     };
@@ -671,6 +673,7 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
     if (x.overview.kind === 'bed' && e) {
       const blocks = Math.max(1, Math.round((Math.abs(e.at.x - s.runner.pos.x) + Math.abs(e.at.y - s.runner.pos.y)) / 24));
       const host = e.npc === null ? null : s.npcs[e.npc];
+      if (e.bag && s.errand) return { look: true, icon: '🎒', title: t('A park, {0} block{1} away', blocks, blocks === 1 ? '' : 's'), sub: clue(s.errand) };
       if (e.lift !== undefined) return { look: true, icon: '🚗', title: t('{0}\'s car, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Ride to {0} {1}. Get spotted on the way and it\'s off.', CITY[e.lift].icon, CITY[e.lift].name) };
       return e.npc === null
         ? { look: true, icon: '🏠', title: t('Safehouse, {0} block{1} away', blocks, blocks === 1 ? '' : 's'), sub: t('Get there unseen. Spotted, it\'s burned.') }

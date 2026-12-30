@@ -4,6 +4,7 @@
 // how the mark looks is mobile/src/ui/Mark.tsx.
 import { type ObjRef, belongs } from './hit';
 import { CITY } from './city';
+import { askable, besideThem, carrier, mayAsk, startSwap, swapping, waits, seatBeside } from './bagSwap';
 import { canExplain } from './cover';
 import { t } from './i18n';
 import { guestCatch } from './brushoff';
@@ -134,6 +135,8 @@ export function stepsOf(s: SimState, x: Thing): Step[] {
 }
 /** What the mark on this thing says, or null when a tap would do nothing. */
 export function markOf(s: SimState, x: Thing): Mark | null {
+  const swap = x.kind === 'npc' && carrier(s)?.id === x.id ? swapping(s) : null;
+  if (swap !== null) return { step: swapStep(s), left: 0, progress: swap };
   const r = s.runner, f = flowOf(s, x), a = r.current?.action ?? r.queue[0];
   // A one-off step under way keeps its place while the ring fills.
   if (f && a && a.kind !== 'walk') {
@@ -147,6 +150,7 @@ export function markOf(s: SimState, x: Thing): Mark | null {
 function mayBring(s: SimState, n: Npc): string {
   const h = n.loyal ? 3 : Math.min(3, Math.max(0, n.affinity)), to = Math.min(3, h + heartsWon(s)), night = hour(s.t) >= 20 || hour(s.t) < 6;
   if (h === 3) return mayGossip(s, n) ? t('May have a lead') : hunterSeen(s, n) ? t('May spot a hunter') : t('Told you everything');
+  if (to >= 2 && (mayAsk(s, n) || (to === 3 && waits(s, n)))) return t('May need a favour');
   if (to === 3) return t('Lies to hunters for you');
   if (to === 1) return chatChance(s, n) < 0.6 ? t('Might share lunch') : t('Will share lunch');
   if (!n.staff && (n.bigAt ?? 0) <= s.t && night && n.stock.couch > 0) return t('May offer a couch');
@@ -184,6 +188,7 @@ export function takeStep(s: SimState, x: Thing): Step | null {
   if (!m || m.progress !== null) return null;
   const f = flowOf(s, x), at = thingPos(s, x) ?? s.runner.pos;
   const fresh = !f || !all(s, x, f.danger, f.done).some((q) => q.id === m.step.id && !f.done.includes(q.id));
+  if (m.step.id === 'bagswap') startSwap(s);
   if (!m.step.action) return m.step;
   queue(s, m.step.action);
   s.flow = { key: thingKey(x), done: [...(fresh ? [] : f!.done), m.step.id], danger: fresh ? inDanger(s) : f!.danger, at: { ...at } };
@@ -200,6 +205,9 @@ function all(s: SimState, x: Thing, danger: boolean, done: string[], running = f
   return place(s, x, danger, done, running);
 }
 
+/** Beside whoever has the bag: hands on it, now or once nobody looks. */
+const swapStep = (s: SimState) => step('bagswap', 'bag', t('Swap bags'), t('Clothes nobody has on file'), hunterWatching(s) ? t('A hunter is looking') : '', hunterWatching(s) ? 'crime' : 'cover', null, { big: true });
+
 function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   if (npcInBed(s, n) || inChase(s)) return [];
   const act = (verb: Extract<Action, { kind: 'npc' }>['verb']): Action => ({ kind: 'npc', npc: n.id, verb });
@@ -213,6 +221,11 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   // Even somebody hostile hears you out while they hold the phone (decision 335).
   if ((m === 'hostile' && !canExplain(s, n)) || (n.snubUntil > s.t && !running)) return [];
   if (s.cover && !running) return [];
+  // The bag (decision 337): the question for anybody in the park, then the bench beside the one who has it.
+  if (s.errand?.with === n.id && !running) return [];
+  if (carrier(s) === n) return besideThem(s) ? [swapStep(s)] : [step('sitby', 'bench', t('Sit down'), t('Right beside them'), '', 'cover', { kind: 'spot', at: seatBeside(s), spot: 'bench', verb: 'sit' })];
+  const code = askable(s, n);
+  if (code !== null || (running && done.includes('code'))) return [step('code', 'ask', t('Ask'), code ? t('“{0}”', code) : '', t('Strangers find it odd'), 'neutral', act('code'), { big: true })];
   const calls = s.callWarn?.npc === n.id, explain = running || canExplain(s, n);
   // Asked who you are (decision 335): your word against what they saw. With the phone in their hand there is nothing else to do.
   const asked = !calls && s.curious?.npc === n.id && s.t < s.curious.until;

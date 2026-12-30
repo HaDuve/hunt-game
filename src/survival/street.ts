@@ -9,6 +9,7 @@ import { rngOf } from './meta';
 import { kitFor, ROOKIE } from './ranks';
 import { type DistrictKey, type Role, CITY, onStreetLine, roadAxis } from './city';
 import { type Cell, type Grid, type Pos, cellOf, centre, dist, eq, stepLength } from './world';
+import { errandPart } from './bagSwap';
 import { helpHere, sendHelp, speakUp, vouches } from './cover';
 import { goTo, grid, hour, hz, note, rand, toast } from './simCore';
 import { N_, t } from './i18n';
@@ -52,6 +53,8 @@ export const STREET = {
 export type PartPlace = 'cafe' | 'work' | 'sidewalk' | 'park' | 'bench';
 /** What someone playing a part is seen doing (pose.ts `act:…`). */
 export type PartAct = 'cup' | 'phone' | 'sweep' | 'photo' | 'sit';
+/** What city people can be seen doing: a part, or what somebody in the park always does (bagSwap.ts). */
+export type Habit = PartAct | 'news' | 'pigeons';
 export type PartRow = { look: Role; place: PartPlace; act: PartAct; hours: readonly (readonly [number, number])[] };
 /** Who does what, where and when: read by the rules, the city people, the HUD and the bot. Hours are [from, to). */
 export const PARTS: readonly PartRow[] = [
@@ -78,7 +81,10 @@ export function partAt(g: Grid, look: string, p: Pos, tm: number): PartRow | nul
   return (place && PARTS.find((x) => x.look === look && x.place === place && open(x, h))) || null;
 }
 /** A city person doing what people like them do here and now (they have to stand still for it). Staff have work to do. */
-export function npcPart(s: SimState, n: Npc): PartRow | null {
+export function npcPart(s: SimState, n: Npc): PartRow | { act: Habit } | null {
+  return errandPart(s, n) ?? (s.errand?.cast.some((x) => x.npc === n.id) ? null : cityPart(s, n));
+}
+function cityPart(s: SimState, n: Npc): PartRow | null {
   return !s.street || n.staff || n.path.length || s.talk?.npc === n.id ? null : partAt(grid(s), n.role, n.pos, s.t);
 }
 /** The part you are playing where and when it fits, or null. */
