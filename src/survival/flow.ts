@@ -4,6 +4,7 @@
 // how the mark looks is mobile/src/ui/Mark.tsx.
 import { type ObjRef, belongs } from './hit';
 import { CITY } from './city';
+import { canExplain } from './cover';
 import { t } from './i18n';
 import { guestCatch } from './brushoff';
 import { guestPos } from './guests';
@@ -209,9 +210,16 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
     return dealt(s) && !running ? [] : [step('deal', 'hack', t('Deal'), ok ? t('Trade a hack for a surprise') : t('Needs a hack to trade'), ok ? t('1 in 3: they trace the hack') : '', 'neutral', act('trade'), { big: ok })];
   }
   const m = mood(s, n), out: Step[] = [];
-  if (m === 'hostile' || (n.snubUntil > s.t && !running)) return [];
+  // Even somebody hostile hears you out while they hold the phone (decision 335).
+  if ((m === 'hostile' && !canExplain(s, n)) || (n.snubUntil > s.t && !running)) return [];
+  if (s.cover && !running) return [];
+  const calls = s.callWarn?.npc === n.id, explain = running || canExplain(s, n);
+  // Asked who you are (decision 335): your word against what they saw. With the phone in their hand there is nothing else to do.
+  const story = () => out.push(step('explain', 'ask', t('Explain'), calls ? t('Puts the phone away') : s.runner.look === 'hacker' ? t('Warms up to you') : t('Vouches for you later'), t('Wrong answers: hunters come'), 'neutral', act('explain'), { big: true }));
+  if (calls && explain && !running) { story(); return out; }
   const talking = s.talk?.npc === n.id, cold = m === 'busy' || m === 'suspicious';
   if (running || (bagReady(s, n) && !outfitGood(s))) out.push(step('bag', 'shirt', t('Swap look'), '', changeLoss(s, n.loyal ? t('{0} may say no', who) : t('{0} may tell hunters', who)), 'neutral', act('bag')));
+  if (explain) { story(); if (!running) return out; }
   const now = talking ? chatNow(s, { kind: 'npc', id: n.id }) : null;
   const gain = now ? now.next : mayBring(s, n), loss = now ? now.risk : n.loyal ? '' : t('May brush you off');
   // The talk has gone quiet: it starts over.

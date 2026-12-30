@@ -1,5 +1,6 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
+import { COVER, answer, canExplain, comingOver, listener } from './cover';
 import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
@@ -131,6 +132,10 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (s.travel.loop && (s.travel.to === m.want || (loopRisk(s) ?? 0) >= 0.2)) getOff(s);
     return;
   }
+  // Asked who they are (cover.ts): a player gets most answers right. And a phone in somebody's hand is worth a word, if they stand close.
+  if (s.cover) { if (s.cover.phase === 'ask' && s.t > s.cover.until - COVER.answer + 10) { const right = r01(m) < 0.85, i = s.cover.answers.findIndex((x) => x.fits === right); answer(s, Math.max(0, i)); } return; }
+  const hears = listener(s);
+  if (hears && dist(hears.pos, r.pos) < 8 && !comingOver(s, hears) && r01(m) < 0.6 && takeStep(s, { kind: 'npc', id: hears.id })) return;
   const talk = (n: Npc) => { m.goal = 'talk'; m.talk = n.id; m.talkAt = s.t; if (takeStep(s, { kind: 'npc', id: n.id })) stats.loops.chat++; };
   const busyWith = (goal: string) => m.goal === goal && (r.queue.length > 0 || r.sleep);
 
@@ -396,6 +401,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const c = nearestPos(r.pos, [...m.seenClues.values()]);
     return set('clue', { kind: 'spot', at: c, spot: 'clue', verb: 'pickup' });
   }
+  // 7b. Somebody wary wonders who you are: talk it over.
+  const asks = people.filter((p) => dist(p.pos, r.pos) < 10 && canExplain(s, p));
+  if (asks.length && r01(m) < 0.5 && takeStep(s, { kind: 'npc', id: nearest(r.pos, asks)!.id })) return;
   // 8. Make friends (needed for couches and so people don't talk).
   // Players go back to people who already smile at them (🙂), and are sometimes careless about moods.
   const near = people.filter((p) => dist(p.pos, r.pos) < 25 && !p.loyal && !p.fixer && !p.staff && p.snubUntil <= s.t);

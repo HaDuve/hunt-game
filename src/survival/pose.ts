@@ -408,7 +408,7 @@ export const CLIPS: Record<string, Clip> = Object.fromEntries(Object.entries(DEF
 
 /** Which clip a sim verb plays (several verbs share one). `spot` picks a variant (a cup at the café). */
 const ALIAS: Record<string, string> = {
-  share: 'askFood', bag: 'swap', take: 'swap', unpeg: 'swap', couch: 'ask', lift: 'ask', order: 'askCup', leftovers: 'askFood',
+  share: 'askFood', explain: 'ask', bag: 'swap', take: 'swap', unpeg: 'swap', couch: 'ask', lift: 'ask', order: 'askCup', leftovers: 'askFood',
   tap: 'drink', sink: 'drink', dryer: 'search', bed: 'sleep:bench',
   jack: 'tip', pick: 'search', trade: 'ask',
   descend: 'climb',

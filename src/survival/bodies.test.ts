@@ -8,7 +8,8 @@ import { CITY } from './city';
 import { Pos, dist } from './world';
 
 type S = ReturnType<typeof newSim>;
-const calm = (s: S) => { s.hunters = []; };
+/** No hunters, and nobody left today who calls out to you (cover.ts). */
+const calm = (s: S) => { s.hunters = []; s.nosy = { [s.d]: 99 }; };
 /** A walkable tile with open ground for `r` tiles all round. */
 const openAt = (s: S, r = 8): Pos => {
   const g = grid(s);

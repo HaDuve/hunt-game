@@ -26,6 +26,7 @@ import { OUT, type OnLadder } from './climb';
 import { CABLE_HANG, cableAt, climbAt, roofsOf, storeysAt as roofStoreys, overlook, seesAcross } from './roofs';
 import { artOn, drawGlyph, drawLabel, labelWidth, sayParts } from './icons';
 import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './radioLook';
+import { COVER } from './cover';
 import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pieceSpot, pointing, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
@@ -1995,7 +1996,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // The one you're talking to turns to you and listens.
     // Whoever is calling you in holds the receiver to their ear, and faces you.
     const calls = s.callWarn?.npc === n.id && s.callWarn.d === s.d;
-    if (calls) faceTo(a, n.pos, r.pos);
+    if (calls || s.cover?.npc === n.id) faceTo(a, n.pos, r.pos);
     // Whoever sits does so on the bench, a stool of the terrace or the grass (seat.ts), once they are there.
     const acts = actingPose(vk, calls ? 'phone' : sits && !(rest && seat?.ready) ? null : part?.act ?? null, a, now, seat?.still ? false : a.moving > 0.3), np = acts ?? partnerFor(n);
     const sat = onSeat(nk, acts, tileToCell(a), seat), cc = sat ?? tileToCell(a);
@@ -2016,7 +2017,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (outlined.has(n.id) && !L) faded(() => crowdOutline(ctx, p.x, p.y, scale));
         if (n.contact && !v.wide) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, CONTACT, WORLD_SIGN.contact));
         if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, t('Fixer'), scale, NEON.magentaDeep, WORLD_SIGN.fixer));
-        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
+        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n) && !(s.cover?.npc === n.id && s.cover.phase === 'ask')) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
     });
   }
@@ -2062,6 +2063,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       ctx.restore();
     });
   }
+  // Waiting for your answer (cover.ts): the same ring runs out.
+  const cv = s.cover, asks = cv?.phase === 'ask' && cv.d === s.d ? s.npcs[cv.npc] : null;
+  if (cv && asks && inLid(asks.pos)) overlays.push(() => { const cc = tileToCell(anims.get(`n${s.d}:${asks.id}`) ?? asks.pos); if (dollhouse()) float.warning(`npc${asks.id}`, toScreen(v, cc.x, cc.y), Math.max(0, Math.min(1, (cv.until - s.t) / COVER.answer)), cv.called ? WORLD_SIGN.call : 'ask', now, !!v.calm); });
   const rev = !v.over && revealing(s);
   const danger = threat(s), youAt = tileToCell(anims.get('runner') ?? r.pos), youP = toScreen(v, youAt.x, youAt.y), sg = Math.min(scale, (SIGN_MAX * worldText.k) / sig.SIGN_TALL);
   for (const h of huntersHere(s)) {
