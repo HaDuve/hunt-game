@@ -33,8 +33,9 @@ import { rideLabel, rideShown } from './ridePicture';
 import { PAL } from '../../../src/survival/dollhouse/look';
 import { allReadouts } from './readouts';
 import { youTagAt, youTagText, youTagWidth } from './youTag';
-import { CityArt, DistrictLabel, ShutArt, YOU_GLOW, YouGlow, YouHere, mapCentre, metroPath, planBox, plateAt } from './CityPlan';
+import { CityArt, DistrictLabel, ShutArt, YOU_GLOW, YouGlow, YouHere, hqOnMap, mapCentre, metroPath, planBox, plateAt } from './CityPlan';
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
+import { onTheirWay } from '../../../src/survival/corp';
 import { cityFrame, exitOnPlan, pointAlong, roadMid, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots } from './MapHotspots';
 import { escapePlan } from '../../../src/survival/escapePlan';
@@ -355,6 +356,8 @@ export const cityMapData = (x: Game) => {
       // The backdoor: its search area until you have seen it, and how long until it opens.
       door: doorLead(s) === 'lost' ? null : { d: s.exit.d, when: exitOpen(s) ? t('open now') : t('opens in {0}', fmtLeft(doorIn(s))), left: exitOpen(s) ? t('open now') : fmtLeft(doorIn(s)), key: s.runner.clues >= shardsNeeded(s),
         area: doorLead(s) === 'signal' ? marked(s.exit.d, s.exit.hint!, s.exit.r!, true) : null },
+      // Whoever is on the way to the cells of the hunters' HQ, and who sits in there.
+      hq: s.corp ? { d: s.corp.d, coming: ((w) => (w ? { name: s.rivals?.[w.id]?.name ?? '', car: w.car } : null))(onTheirWay(s)), cells: s.corp.cells.map((id) => s.rivals?.[id]?.name ?? '') } : null,
       // Where you're headed (decision 138): the same gold pin as on the street.
       goal: (() => { const e = tr ? null : gpsGoal(s); return e ? { d: s.d, icon: goalIcon(e), x: Math.round(e.at.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(e.at.y / CITY[s.d].grid.H * 200) / 200 } : null; })(),
       nodes: CITY.map((c) => ({ friends: contactsOf(s).filter((k) => k.d === c.id).map((k) => k.name), id: c.id, icon: c.icon, name: c.name, exit: doorLead(s) === 'found' && s.exit.d === c.id ? { x: s.exit.at.x, y: s.exit.at.y } : null, sub: c.hasSubway, van: c.hasVans, sig: s.clues.some((k) => k.known && k.d === c.id), seen: c.id === s.d ? huntersHere(s).length : undefined })),
@@ -463,6 +466,8 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
                 </G>
               );
             })}
+            {/* Somebody caught is on the way to the HQ: so are a hunter and their car. */}
+            {m.hq?.coming ? <HqNews d={m.hq.d} car={m.hq.coming.car} W={W} H={H} /> : null}
             {/* A note made this area smaller: how large it was stays as a faint outline. */}
             {news.map((n) => (n.was ? <Circle key={n.key} cx={n.was.x} cy={n.was.y} r={n.was.r} fill={n.col} fillOpacity={0.08} stroke={n.col} strokeOpacity={0.9} strokeWidth={1.4} strokeDasharray="2 4" /> : null))}
             {tr ? <TransitRoute tr={tr} W={W} H={H} /> : <YouHere {...you} tag={news.length ? null : youTagAt(you, youTagWidth(youTagText()), W, H, [...marks.filter((k) => k.key !== 'you'), ...CITY.map((c) => { const o = P(c.id), b = plateAt(c.id, W, H); return { x: o.x + b.x, y: o.y + b.y, w: b.w, h: b.h }; })])} />}
@@ -603,6 +608,11 @@ function YouPulse({ x, y, W, H }: { x: number; y: number; W: number; H: number }
     </View>
   );
 }
+/** A badge on the HQ: they are bringing somebody in. */
+function HqNews({ d, car, W, H }: { d: number; car: boolean; W: number; H: number }) {
+  const p = hqOnMap(d, W, H);
+  return p ? <G transform={`translate(${p.x + p.r + 3},${p.y - p.r - 3})`}><Circle r={7.5} fill={T.danger} stroke={T.void} strokeWidth={1.8} /><IconG e={car ? '🚘' : 'walk'} x={0} y={0} size={10} color={T.ink} weight={2.2} /></G> : null;
+}
 type CityMapData = NonNullable<ReturnType<typeof cityMapData>>;
 /** The in-run map's icons as marks (QA, Dec 2026): what each one is, on hover, long press or the controller ring. */
 export function cityMarks(m: CityMapData, W: number, H: number): MapMark[] {
@@ -627,7 +637,7 @@ export function cityMarks(m: CityMapData, W: number, H: number): MapMark[] {
   }
   if (m.goal) { const q = at(m.goal.d, m.goal.x, m.goal.y); out.push({ key: 'goal', ...q, r: 13, label: t('GPS goal'), card: MARK_CARD.goal(m.goal.icon), d: m.goal.d, pad: true }); }
   else if (m.pin) { const q = at(m.pin.d, m.pin.x, m.pin.y); out.push({ key: 'pin', ...q, r: 12, label: t('Waypoint in {0}', CITY[m.pin.d].name), card: MARK_CARD.pin(CITY[m.pin.d].name), d: m.pin.d, pad: true }); }
-  out.push(...baseMarks(W, H, null, true));
+  out.push(...baseMarks(W, H, null, true, m.hq ? MARK_CARD.hq(CITY[m.hq.d].name, m.hq.coming?.name, m.hq.coming?.car, m.hq.cells) : undefined));
   return out;
 }
 /** What moves along a trip's route. */

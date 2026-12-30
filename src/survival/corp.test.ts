@@ -83,7 +83,7 @@ describe('breaks', () => {
   it('never too many at once', () => {
     const s = start(); run(s, 250);
     for (const q of s.hunters) if (q.needs) q.needs = { hunger: 20, energy: 20 };
-    s.ping.next = 1e9; s.speed = undefined; s.mob = undefined;
+    s.ping.next = 1e9; s.speed = undefined; s.mob = null;
     const crew = s.hunters.filter((h) => !h.op).length;
     run(s, 120, () => { const q = s.hunters.filter((h) => !h.op && (h.road || h.base)); expect(q.length).toBeLessThanOrEqual(Math.max(1, Math.round(crew * BREAK.away))); return false; });
   });
@@ -103,7 +103,7 @@ describe('inside the HQ', () => {
     for (const q of s.hunters) if (q !== h) { q.pos = { ...CITY[s.d].streets[0] }; q.blindUntil = Infinity; }
     s.runner.pos = CITY[s.d].grid.nearestWalkable({ x: h.pos.x - 6, y: h.pos.y });
     expect(inHq(s, s.runner.pos)).toBe(true);
-    const grew = () => { h.suspicion = 0; h.path = []; h.face = Math.PI; tick(s, 0.25); return h.suspicion; };
+    const grew = () => { h.suspicion = 0; h.path = []; h.peek = { a: Math.PI, until: s.t + 1 }; tick(s, 0.25); return h.suspicion; };
     expect(grew()).toBeGreaterThan(0);
   });
 });

@@ -6,7 +6,9 @@
 import React, { memo } from 'react';
 import { Circle, Defs, G, LinearGradient, Path, Pattern, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { BARRIERS, Barrier, CITY, EDGE, ROADS, districtTags } from '../../../src/survival/city';
-import { CELL, labelScale, mapCentre, mapScale, metroLegs, metroStations, openGap, planAt, planBox, plateText, roadCurve, roadMid } from './mapGeom';
+import { CELL, labelScale, mapCentre, mapScale, metroLegs, metroStations, openGap, planAt, planBox, plateText, roadCurve, roadMid, spotAt } from './mapGeom';
+import { HQ_SIZE } from '../../../src/survival/hq';
+import { SCALE } from '../../../src/survival/world';
 
 export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, spotAt, stationAt } from './mapGeom';
 import { IconG } from './Icon';
@@ -14,7 +16,7 @@ import { districtPaint, MAP_INK as K, signTint } from './mapInk';
 import { DOLL, sans, T } from './theme';
 import { YOU_TAG_H, youTagText, youTagWidth } from './youTag';
 
-const ROOF = new Set('#HCOiclyz');
+const ROOF = new Set('#HCOiclyzhoajue');
 const hash = (x: number, y: number, k: number) => { const h = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
 
 /** The metro line through every station and back to the first, drawn like a transit map: straight runs and 45° bends only. */
@@ -264,6 +266,25 @@ export const ShutArt = memo(function ShutArt({ W, H }: { W: number; H: number })
   );
 });
 
+/** Where the hunters' HQ stands on a map, or null in a run without one, and how large its sign is. */
+export function hqOnMap(id: number, W: number, H: number): { x: number; y: number; r: number } | null {
+  const c = CITY[id].hq;
+  return c ? { ...spotAt(id, { x: (c.x + HQ_SIZE / 2) * SCALE, y: (c.y + HQ_SIZE / 2) * SCALE }, W, H), r: Math.max(7, 8.5 * Math.min(1, mapScale(W, H))) } : null;
+}
+/** The hunters' HQ on a city map: its tower in their red. */
+export const HqArt = memo(function HqArt({ W, H }: { W: number; H: number }) {
+  return (
+    <G>
+      {CITY.map((c) => { const p = hqOnMap(c.id, W, H); return p ? (
+        <G key={c.id} transform={`translate(${p.x},${p.y})`}>
+          <Rect x={-p.r - 2} y={-p.r - 2} width={2 * p.r + 4} height={2 * p.r + 4} rx={4} fill={K.shadow} />
+          <Rect x={-p.r} y={-p.r} width={2 * p.r} height={2 * p.r} rx={3} fill={K.block} stroke={T.danger} strokeWidth={1.6} />
+          <IconG e="🏢" x={0} y={0} size={p.r * 1.5} color={T.ink} weight={2.2} />
+        </G>
+      ) : null; })}
+    </G>
+  );
+});
 /** How strongly the metro line is drawn. */
 const METRO_QUIET = 0.45;
 /** Everything under the labels: outskirts, river, roads, barriers, metro line and the district plans. */
@@ -308,6 +329,7 @@ export const CityArt = memo(function CityArt({ W, H, here, metro, l = 0, t = 0, 
           <Path d={`M${p.x - 2.6},${p.y + 2.4}V${p.y - 2.4}L${p.x},${p.y + 0.6}L${p.x + 2.6},${p.y - 2.4}V${p.y + 2.4}`} stroke={K.metroSign} strokeWidth={1.3} strokeLinejoin="round" strokeLinecap="round" fill="none" />
         </G>
       ))}
+      <HqArt W={W} H={H} />
       <Rect {...all} fill="url(#vignette)" />
     </G>
   );

@@ -14,7 +14,7 @@ import { nightK } from '../../../src/survival/night';
 import { besideThem, carrier } from '../../../src/survival/bagSwap';
 import { asker } from '../../../src/survival/cover';
 import { sayNow, talkNow } from '../../../src/survival/talkNow';
-import { inHq, spotsOf } from '../../../src/survival/corp';
+import { inHq, postOf, spotsOf } from '../../../src/survival/corp';
 import { shelfAt } from '../../../src/survival/tapes';
 import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS, onStreetLine } from '../../../src/survival/city';
@@ -2380,11 +2380,11 @@ export class Game {
     const s = this.s;
     // Only the officers stand in the lineup (owner QA, Dec 2026): the boss, then the elites, nearest first; your nemesis
     // too if they're still a rookie. The rookies are the "+N" tile.
-    const officers = s.hunters.filter((h) => (h.rank ?? 0) > 0 || h.nemesis).sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0) || (a.district === s.d ? 0 : 1) - (b.district === s.d ? 0 : 1) || a.id - b.id);
+    const officers = s.hunters.filter((h) => (h.rank ?? 0) > 0 || h.nemesis).sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0) || (postOf(a) === s.d ? 0 : 1) - (postOf(b) === s.d ? 0 : 1) || a.id - b.id);
     const cast = officers.slice(0, 5);
     this.screen = 'deploy'; this.dropMap = false;
     const id = this.uid++;
-    this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, rank: h.rank ?? 0, squad: s.hunters.filter((x) => x.squad === h.id && x !== h).length, lead: (h.rank ?? 0) > 0 ? -1 : cast.findIndex((x) => x !== h && x.id === h.squad), where: CITY[h.district].name, skills: (s.corpSkills ?? []).filter((k) => SKILLS[k].who === ((h.rank ?? 0) === 2 ? 'boss' : 'elite') && (h.rank ?? 0) > 0) })) };
+    this.lineup = { id, total: s.hunters.filter((h) => !h.op).length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, rank: h.rank ?? 0, squad: s.hunters.filter((x) => x.squad === h.id && x !== h).length, lead: (h.rank ?? 0) > 0 ? -1 : cast.findIndex((x) => x !== h && x.id === h.squad), where: CITY[postOf(h)].name, skills: (s.corpSkills ?? []).filter((k) => SKILLS[k].who === ((h.rank ?? 0) === 2 ? 'boss' : 'elite') && (h.rank ?? 0) > 0) })) };
     cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id && !this.dropMap) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, DEPLOY.first + i * DEPLOY.step));
     // It stays until you hold to deploy: the threat you are about to face, read at your pace.
     this.deployTimer = id;
@@ -3107,7 +3107,11 @@ export class Game {
     if (lv?.h && !s.scout) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
     // Indoors the camera settles on the room and its front area, instead of on you: both are furnished (decision 223).
     if (this.view.film) { const f = this.view.film, m = filmMe(f), c = tileToCell(filmFocus(f)); target.x = c.x - 0.4 * m.h; target.y = c.y - 0.4 * m.h; }
-    else if (this.room && this.roomNow()) { const q = this.room; target.x = (q.x0 + q.x1) / 2; target.y = (q.y0 + q.y1) / 2; }
+    else if (this.room && this.roomNow()) { const q = this.room, mx = (q.x0 + q.x1) / 2, my = (q.y0 + q.y1) / 2;
+      // A room wider than the screen (the hunters' HQ on a phone) slides along with you.
+      const k = Math.min(1, 1.6 * Math.max(0, 1 - (view.w * 0.9) / (((q.x1 - q.x0 + q.y1 - q.y0) / 2) * b.tw)));
+      target.x = mx + (target.x - mx) * k; target.y = my + (target.y - my) * k;
+    }
     // From the window seat it frames what you watch: halfway between you and the far pavement, with you still in the picture.
     const out = !this.view.film && s.runner.idle?.verb === 'watch' ? acrossStreet(s) : null;
     if (out) { const c = tileToCell(out), dx = c.x - target.x, dy = c.y - target.y, k = Math.min(0.5, WATCH_LEAD / (Math.hypot(dx, dy) || 1)); target.x += dx * k; target.y += dy * k; }

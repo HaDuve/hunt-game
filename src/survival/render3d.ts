@@ -124,6 +124,8 @@ export type Frame3D = {
   /** The crew's hideout set (decision 159): shown instead of the district until it has sunk into the street. */
   stage?: StageFrame;
   /** The dumpster you peek out of (decision 173): its cell, how far its lid is up (0..1, `lift` stories at the edge) and the edge (0 +x, 1 +y, 2 -x, 3 -y). */
+  /** The camera tapes are still on their shelf (hunters' HQ). */
+  tapes?: boolean;
   binLid?: { x: number; y: number; k: number; side: number; lift: number } | null;
   /** The phone booth you use (booth.ts): its cell, how far its door is open (0..1), and where you hold its receiver (cells, world height), if you do. */
   booth?: { x: number; y: number; door: number; held: { x: number; y: number; h: number } | null } | null;
@@ -366,6 +368,8 @@ export class Renderer3D {
   private fogKey = ''; private sightRev = -1;
   private signs: { s: THREE.Sprite; cell?: [number, number]; size: number; place?: PlaceKind; /** 0 there, 1 stepped back (`inFront`), in between see-through (`signCovers`). */ away: number }[] = [];
   private halos: THREE.Points | null = null;
+  /** The camera tapes in the hunters' HQ (town.ts `tapes`): off the shelf once you have them. */
+  private tapes: THREE.Mesh | null = null;
   /** The phone booths' doors and receivers in one mesh (town.ts `booths`), as they rest, and which booth is not at rest. */
   private booths: { mesh: THREE.Mesh; at: ReturnType<TownBuilder['booths']>; pos: Float32Array; nor: Float32Array; moved: ReturnType<TownBuilder['booths']>[number] | null; key: string } | null = null;
   /** Every dumpster lid in one mesh; per lid its first vertex, vertex count and footprint, and its resting positions. */
@@ -1080,7 +1084,7 @@ export class Renderer3D {
     // Props: every box the 2D prop functions draw, at the same place, size and colour; those standing on the ground get a darker foot.
     const lg = new Geo(), lidAt = new Map<number, { v0: number; n: number; x0: number; z0: number; x1: number; z1: number }>();
     if (doll) {
-      doll.interior(); doll.street(); doll.leftovers(sc.boxes); wins.push(...doll.wins);
+      doll.interior(); doll.hqRooms(); doll.street(); doll.leftovers(sc.boxes); wins.push(...doll.wins);
       for (const l of doll.lids(lg)) lidAt.set(l.y * 4096 + l.x, { v0: l.v0, n: l.n, x0: l.x + 0.23, z0: l.y + 0.36, x1: l.x + 0.9, z1: l.y + 0.84 });
     } else for (const b of sc.boxes) {
       if (b.lid) {
@@ -1159,6 +1163,11 @@ export class Renderer3D {
         bm.layers.enable(MIRRORED); this.district.add(bm);
         this.booths = { mesh: bm, at, pos: Float32Array.from(bg.pos), nor: Float32Array.from(bg.nor), moved: null, key: '' };
       }
+    }
+    this.tapes = null;
+    if (doll) {
+      const tg = new Geo();
+      if (doll.tapes(tg)) { const m = (this.tapes = new THREE.Mesh(tg.build(), this.townMat())); m.frustumCulled = false; m.customDepthMaterial = depth; m.renderOrder = DRAW.booths; this.district.add(m); }
     }
     // Signs: icon billboards, pulled a little toward the camera so their own wall never clips them.
     for (const s of signs) {
@@ -1276,7 +1285,7 @@ export class Renderer3D {
     this.facTmp = this.facSet; this.facSet = seen;
     if (changed) { this.U.uFac.value!.needsUpdate = true; this.shadowDirty = true; }
     this.stage.update(f.stage);
-    this.liftLid(f.binLid ?? null); this.openBooth(f.booth ?? null);
+    this.liftLid(f.binLid ?? null); this.openBooth(f.booth ?? null); if (this.tapes) this.tapes.visible = f.tapes !== false;
     this.drawVehicles(f.vehicles ?? []);
     this.district.visible = !f.stage || f.stage.sink > 0.12;
     this.light(f, t);

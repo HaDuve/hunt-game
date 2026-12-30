@@ -4717,7 +4717,7 @@ function nemesisRead(s: SimState, d: number, at: Pos, R: number, sent: Hunter[])
   if (d !== s.d || s.travel || (!spot && read !== 'sprint' && read !== 'crowd')) return;
   const tip = HABITS[read];
   if (here) toast(s, '', n.pos, { kind: 'hunter', id: n.id }, rank === ROOKIE ? t('📻 Heads up: {0}', lower(tip.read)) : who && who !== n ? t('📻 {0}, {1}{2} I know this one.', who.name, lower(tip.plan.charAt(0)), tip.plan.slice(1)) : t('📻 {0} I know this one.', tip.plan));
-  if (who && who !== n) toast(s, rank === BOSS && !here ? t('📻 Boss {0}, your nemesis, radios in from {1}: "{2}"', n.name, CITY[n.district].name, tip.plan) : '', who.pos, { kind: 'hunter', id: who.id }, rank === BOSS ? t('📻 Copy, boss.') : t('📻 Copy, {0}.', n.name));
+  if (who && who !== n) toast(s, rank === BOSS && !here ? t('📻 Boss {0}, your nemesis, radios in from {1}: "{2}"', n.name, whence(n), tip.plan) : '', who.pos, { kind: 'hunter', id: who.id }, rank === BOSS ? t('📻 Copy, boss.') : t('📻 Copy, {0}.', n.name));
 }
 /** Where a habit takes the hunters, near the ping: null for habits with no place. */
 function habitSpot(d: number, k: Habit, at: Pos, R: number): Pos | null {

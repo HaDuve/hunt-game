@@ -21,7 +21,7 @@ import { TIPS } from './tips';
 
 /** An icon, a few words, and what there is to know about them. */
 export type GuideRow = { icon: string; name: string; text: string };
-export type TopicId = 'controls' | 'blend' | 'chase' | 'sight' | 'pings' | 'needs' | 'people' | 'places' | 'travel' | 'night' | 'roofs' | 'speedhunt' | 'gear' | 'campaign';
+export type TopicId = 'controls' | 'blend' | 'chase' | 'hq' | 'sight' | 'pings' | 'needs' | 'people' | 'places' | 'travel' | 'night' | 'roofs' | 'speedhunt' | 'gear' | 'campaign';
 /** Things a hunter takes the same way. `tone`: the colour their view has for it in the street (Settings, "Show what hunters see"). */
 export type GuideGroup = { tone: 'fine' | 'odd' | 'giveaway'; name: string; text: string; items: { icon: string; name: string }[] };
 /** `gist`: the rule in one sentence, always on show. `facts`, `rows`, `more` and `groups` open under it, in
@@ -34,7 +34,7 @@ export const TIP_TOPIC: Record<string, TopicId | 'win' | 'start'> = {
   you: 'start', hunter: 'chase', npc: 'people', park: 'places', bench: 'places', bin: 'places', fountain: 'places', cafe: 'places', cafeIn: 'places', laundry: 'places', bags: 'blend',
   library: 'places', shelter: 'places', shop: 'places', boutique: 'places', line: 'places', door: 'chase', fence: 'chase', phone: 'places', board: 'places', clothes: 'places', gate: 'travel', subway: 'travel', van: 'travel',
   rumour: 'win', ping: 'pings', pingSleep: 'pings', speedhunt: 'speedhunt', known: 'blend', joker: 'gear', clue: 'win', exit: 'win', area: 'win', dark: 'night', torch: 'night', lid: 'chase',
-  part: 'blend', check: 'blend', opening: 'blend',
+  part: 'blend', check: 'blend', opening: 'blend', hq: 'hq', corpcar: 'hq',
 };
 const needRow = (k: Need): GuideRow => ({
   thirst: { icon: 'water', name: t('Water'), text: t('Fountains, taps, locals.') },
@@ -68,7 +68,7 @@ function deeds(): GuideGroup[] {
   const by: Record<Exclude<Act, 'stand'>, [icon: string, name: string]> = {
     walk: ['steps', t('Just walking')], sprint: ['shoe', t('Sprinting')], rummage: ['bin', t('Digging through bins')], rough: ['zzz', t('Sleeping outside')], fence: ['fence', t('Hopping a fence')],
     honk: ['car', t('A driver honks at you')], alarm: ['sound', t('Setting off a car alarm')], change: ['shirt', t('Changing clothes')], climb: ['ladder', t('Climbing and roofs')],
-    gear: ['hacker', t('Wearing hacker gear')], steal: ['bag', t('Stealing')], breakIn: ['lock', t('Breaking in')],
+    gear: ['hacker', t('Wearing hacker gear')], steal: ['bag', t('Stealing')], breakIn: ['lock', t('Breaking in')], trespass: ['hq', t('Walking into their HQ')],
   };
   const tone = (k: Act): GuideGroup['tone'] => (ODD[k].proof ? 'giveaway' : ODD[k].jump || ODD[k].rate[1] ? 'odd' : 'fine');
   const items = (x: GuideGroup['tone']) => (Object.keys(by) as (keyof typeof by)[]).filter((k) => tone(k) === x).map((k) => ({ icon: by[k][0], name: by[k][1] }));
@@ -118,6 +118,17 @@ export function guide(): Guide {
           t('A dumpster hides you if nobody sees you climb in. Listen for heavy boots.'),
           t('Each time they spot you, you get a wanted star. Stars make hunters faster.'),
           t('Lie low and the stars fade.'),
+        ],
+      },
+      {
+        id: 'hq', icon: 'hq', title: t('The hunters’ HQ'), gist: t('They start there, rest there and lock up hackers. It’s on your map.'),
+        facts: [
+          t('Their black car brings and fetches them. They see you from inside it.'),
+          t('Another hacker caught? Soon a hunter and the car are at the HQ.'),
+          t('Hungry and tired hunters go home for a break. Fewer are outside then.'),
+          t('An operator sits at the screens and walks the rooms now and then.'),
+          t('Inside, no outfit helps you.'),
+          t('Steal the camera tapes in there, and the cameras forget your face.'),
         ],
       },
       {
