@@ -42,7 +42,7 @@ export function outfit(s: Game['s']): Readout & { state: Hidden } {
 }
 
 // ---------- needs ----------
-/** Above it a ring round the icon says "fine"; at or below it the tube shows. */
+/** Above it the ring round the icon is the whole gauge; at or below it the tube shows too. */
 export { NEED_LOW };
 const NEED_HINT: Record<string, string> = localize({
   water: 'Fountains, taps, locals.',

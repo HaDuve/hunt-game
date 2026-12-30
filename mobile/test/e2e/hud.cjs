@@ -1,7 +1,8 @@
 // The HUD in a real run, posed: calm, crisis, paused, a pill, an acting tip, three hacks with a sprint. Saves a shot of each,
 // lists HUD text that is cut with "…" and parts that overlap.
-// Scene `names` puts every district's name up with three stars lit; `signs` taps the console, `walk` walks past a dumpster, `learned` knows every swipe.
-// node hud.cjs <webDir> <outDir> [scenes=calm,crisis,paused,pill,tip,hacks,crime,names,signs,walk,learned] [w=390] [h=844] [controls=tap|thumbs|mouse] [lang=en|de] [ui=] [dpr=2]
+// Scene `names` puts every district's name up with three stars lit; `signs` taps the console, `walk` walks past a dumpster, `learned` knows every swipe,
+// `needs` and `low` show the need rings above and below the point where the tube opens.
+// node hud.cjs <webDir> <outDir> [scenes=calm,crisis,paused,pill,tip,hacks,crime,names,signs,walk,learned,needs,low] [w=390] [h=844] [controls=tap|thumbs|mouse] [lang=en|de] [ui=] [dpr=2]
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const serve = require('./serve.cjs');
@@ -41,6 +42,8 @@ const check = () => {
       Object.assign(r, { look: 'worker', oocUntil: 0, current: null, idle: null, sleep: null, hiding: false, queue: [], path: [], needs: { hunger: 90, thirst: 90, energy: 90 }, emptySince: { hunger: null, thirst: null, energy: null } });
       const spot = () => { const c = gr.cells('b')[0]; r.pos = gr.nearestWalkable({ x: c.x * 8 + 12, y: c.y * 8 + 12 }); r.needs.hunger = 40; };
       if (scene === 'crisis') { r.needs.thirst = 0; r.needs.hunger = 0; r.needs.energy = 30; r.emptySince.thirst = s.t - 100; r.emptySince.hunger = s.t - 30; s.wanted = 2; s.knownLook = 'worker'; s.ping.last = { t: s.t, d: s.d, at: { ...r.pos } }; }
+      if (scene === 'needs') r.needs = { thirst: 96, hunger: 75, energy: 57 };
+      if (scene === 'low') r.needs = { thirst: 50, hunger: 25, energy: 8 };
       if (scene === 'paused') g.setSpeed(0);
       if (scene === 'pill') spot();
       if (scene === 'walk') { spot(); r.needs.hunger = 90; window.__walk = setInterval(() => { if (r.queue.length) return; const c = gr.cells('b')[0], y = c.y * 8 + 12; window.__side = !window.__side; r.queue.push({ kind: 'walk', to: gr.nearestWalkable({ x: c.x * 8 + (window.__side ? 24 : 4), y }) }); }, 30); }
