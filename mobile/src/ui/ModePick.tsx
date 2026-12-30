@@ -1,24 +1,24 @@
-// Quick play or story (decisions 296 and 302): the one choice of a new save, on the title and right under the empty save slot. The
-// two keys stand side by side and a press starts the run. Quick play is the default: the wide amber one, focused. A save keeps its
-// mode and wears its name.
+// Story-Mode or Custom Mode: the one choice of a new save, on the title and right under the empty save slot. The two keys stand
+// side by side. Story-Mode is the default (owner, Dec 2026): the wide amber one, focused, and a press starts the run. Custom Mode
+// opens its settings first (Custom.tsx). A save keeps its mode and wears its name.
 import { Text, View } from 'react-native';
 import { Icon } from './Icon';
 import { Badge, Btn } from './kit';
 import { T, u, word } from './theme';
 import { t, localize } from '../../../src/survival/i18n';
 
-const MODES: { quick: boolean; icon: string; name: string }[] = localize([
-  { quick: true, icon: 'fast', name: 'Quick play' },
-  { quick: false, icon: 'hack', name: 'Story-Mode' },
+const MODES: { custom: boolean; icon: string; name: string }[] = localize([
+  { custom: false, icon: 'hack', name: 'Story-Mode' },
+  { custom: true, icon: 'sliders', name: 'Custom Mode' },
 ]);
-export function ModePick({ onPick }: { onPick: (quick: boolean) => void }) {
+export function ModePick({ onStory, onCustom }: { onStory: () => void; onCustom: () => void }) {
   return (
     <View style={{ flexDirection: 'row', gap: u(10) }}>
       {MODES.map((m) => {
-        const ink = m.quick ? T.amberInk : T.ink;
+        const ink = m.custom ? T.ink : T.amberInk;
         return (
-          <Btn key={m.name} tier={m.quick ? 'primary' : 'secondary'} size="lg" autoFocus={m.quick} sound="big" onPress={() => onPick(m.quick)} accessibilityLabel={m.name}
-            style={{ flexGrow: m.quick ? 3 : 1, flexShrink: 1, gap: u(6), minHeight: u(60), paddingHorizontal: u(10) }}>
+          <Btn key={m.name} tier={m.custom ? 'secondary' : 'primary'} size="lg" autoFocus={!m.custom} sound={m.custom ? 'none' : 'big'} onPress={m.custom ? onCustom : onStory} accessibilityLabel={modeName(m.custom)}
+            style={{ flexGrow: m.custom ? 1 : 3, flexShrink: 1, gap: u(6), minHeight: u(60), paddingHorizontal: u(10) }}>
             <Icon e={m.icon} size="lg" color={ink} />
             <Text numberOfLines={1} style={word('lg', '900', { color: ink })}>{m.name}</Text>
           </Btn>
@@ -27,5 +27,5 @@ export function ModePick({ onPick }: { onPick: (quick: boolean) => void }) {
     </View>
   );
 }
-export const modeName = (quick: boolean) => (quick ? t('Quick play') : t('Story-Mode'));
-export const ModeBadge = ({ quick }: { quick: boolean }) => <Badge>{modeName(quick)}</Badge>;
+export const modeName = (custom: boolean) => (custom ? t('Custom Mode') : t('Story-Mode'));
+export const ModeBadge = ({ custom }: { custom: boolean }) => <Badge>{modeName(custom)}</Badge>;

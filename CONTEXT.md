@@ -52,13 +52,16 @@ _Avoid_: Sweep (that is the ping itself), raid
 
 ### Saves
 
-**Quick play**:
-A save without hacks, mods, implants and hints whose runs start straight on 3, 2, 1, GO and last two days. The default of a new save, and kept for good. Saves store it as `hardcore`, its first name.
-_Avoid_: Hardcore, hard, casual
-
 **Story-Mode**:
-A save played with everything the game has: the opening film, hacks, mods, implants and hints, in runs of four days. The second choice of a new save, and every save from before the choice.
+A save played with everything the game has: the opening film, hacks, mods, implants and hints, in runs of four days. The default of a new save, every save from before the choice, and the only mode with a leaderboard.
 _Avoid_: Arcade, normal, campaign
+
+**Custom Mode**:
+A save whose runs have in them what the player switched on: story, hacks, mods, XP, side quests, needs, pings, speedhunts, and how much of each. It starts with two plain days and no hacks, mods or XP. No leaderboard. Saves store it as `hardcore`, its first name; it was Quick play after that. In the code: `custom.ts`, `rules(s)`.
+_Avoid_: Quick play, hardcore, normal mode
+
+**Plain run**:
+A Custom Mode run without the story: no film, briefing, news card or hint, straight on 3, 2, 1, GO.
 
 ### Finding the fun
 

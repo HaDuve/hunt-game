@@ -131,7 +131,8 @@ const RULES: Rule[] = localize([
   [/You are in\. The good stuff/u, hack('YOU ARE IN')],
   [/In and out\. No trace/u, good('NO TRACE')],
 
-  [/^🚧 Speedhunt over/u, good('ROADS OPEN', true)],
+  [/^🚧 Speedhunt over.*roads are open/u, good('ROADS OPEN', true)],
+  [/^🚧 Speedhunt over/u, good('SPEEDHUNT OVER', true)],
   [/^🎯 It was after you/u, hack('BLAMED SOMEONE ELSE', true)],
   [/^🎯 It was never after you/u, good('NOT AFTER YOU', true)],
   [/^🛂 gatecrash/u, hack('ROADS OPEN FOR YOU', true)],
