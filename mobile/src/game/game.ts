@@ -11,7 +11,9 @@ import { STAIR_SECS, stairCell, stairShot, stairWalk } from '../../../src/surviv
 import { RIDE, VEH } from '../../../src/survival/traffic';
 import { dollhouse } from '../../../src/survival/dollhouse/look';
 import { nightK } from '../../../src/survival/night';
-import { answer, asker } from '../../../src/survival/cover';
+import { besideThem, carrier } from '../../../src/survival/bagSwap';
+import { asker } from '../../../src/survival/cover';
+import { sayNow, talkNow } from '../../../src/survival/talkNow';
 import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS, onStreetLine } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
@@ -55,7 +57,7 @@ import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, n
 import { rumble } from './pad';
 import { type Command, type Dir, type InputCtx, InputRouter, STEER, type PadBtn, type PadFrame } from './inputRouter';
 import { BusyQueue } from './busy';
-import { HEAD_MS, Presenter, type PresenterHost } from './presenter';
+import { BUBBLE, HEAD_MS, Presenter, type PresenterHost } from './presenter';
 import { placeLabels } from './ringLabels';
 export { BUBBLE, CLOSE_SLOW_MS, HEAD_MS, headMs, HIT_STOP_MS, LADDER_MS, POP_MS, radioToast, type Beat, type Pop } from './presenter';
 import { Profile, SAVE_SLOTS, type Controls, type Settings, type SlotInfo, type Store, snapUi } from './profile';
@@ -242,7 +244,7 @@ export const STEP_GUARD_MS = 400;
 /** Something you can choose, and how far it is from the point that chooses. */
 export type ActTarget = Thing & { d: number };
 /** The mark's words for the walk to a goal waiting on your GPS (decision 138). */
-const goalStep = (): Step => ({ id: 'goal', icon: 'pin', word: t('Walk on'), gain: t('They are waiting'), loss: '', seen: 'neutral', action: null });
+const goalStep = (bag?: boolean): Step => ({ id: 'goal', icon: bag ? 'bag' : 'pin', word: t('Walk on'), gain: bag ? t('To the bag') : t('They are waiting'), loss: '', seen: 'neutral', action: null });
 export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null; /** There because the mouse points at it. */ hover?: boolean; /** Not under the mouse, but the nearest thing to it. */ near?: boolean; /** The conversation you are in with them. */ chat?: ChatNow };
 
 /** Where your outfit fits right now, for the dock's hint line (acting in the normal game). */
@@ -384,6 +386,10 @@ export class Game {
   /** The zoom-out: 'radio' after 📡 (every hunter), 'bed' when a couch or safehouse is offered (where you'll sleep). */
   overview: { phase: 'out' | 'hold' | 'in'; t0: number; kind?: 'radio' | 'bed' } | null = null;
   private escortShown: unknown = null;
+  /** The favour whose park you have been shown. */
+  private errandShown: unknown = null;
+  /** When that look begins; 0 for none due. */
+  private errandLook = 0;
   /** The departure shot: from where, which way (cells per unit), the zoom it started at, and the label. */
   departFx: { t0: number; cam: Pos; cy: number; tw: number; dir: Pos; screenDir: Pos; label: string; /** Down the metro stairs: no pull-back and no compass, only the dark. */ under: boolean } | null = null;
   /** The arrival shot: `dir` points from the district you left to this one, in cells. */
@@ -459,7 +465,7 @@ export class Game {
   private registerBusy() {
     const b = this.busy;
     b.register({ kind: 'chase', active: () => levelBusy(this.s) === 'chase' || (!!this.alert && this.frameNow < this.alert.until), calmMs: CHASE_CALM_MS });
-    b.register({ kind: 'chat', active: () => !!this.s.talk || !!this.s.cover, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
+    b.register({ kind: 'chat', active: () => !!this.s.talk || !!talkNow(this.s), calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
     // A hack in a booth or at a computer, and the ping that comes right after it: new hacks wait until you had time to run.
     b.register({ kind: 'jack', active: () => !!jackedIn(this.s) || (this.s.ping.warned && this.s.ping.next - this.s.t <= JACK.ping), calmMs: LEVEL_CALM_MS });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
@@ -539,7 +545,7 @@ export class Game {
     const s = this.s, r = s.runner, Z = ENGAGE_ZOOM;
     if (!this.started || this.screen !== 'none' || s.result || s.travel || s.scout || this.overview || this.breakout || r.sleep || r.hiding || this.departFx || this.arriveFx) return Z.stand;
     const cur = r.current?.action;
-    if ((cur && cur.kind !== 'walk') || s.talk || s.cover || r.idle) return Z.busy;
+    if ((cur && cur.kind !== 'walk') || s.talk || talkNow(s) || r.idle) return Z.busy;
     const m = this.shown(now);
     if (m && !m.step.tells) return Z.glow;
     if (cur || r.queue.length || this.steering) return Z.walk;
@@ -764,7 +770,7 @@ export class Game {
   /** How fast the clock runs when it runs: 1 is normal speed. Only safe sleep speeds it up by itself; the rest is your key. */
   timeMult() {
     const s = this.s;
-    return s.onboard || s.scout || s.cover ? 1 : safeAsleep(s) ? FAST_FF : SPEED_MULT[this.speed] || 1;
+    return s.onboard || s.scout || talkNow(s) ? 1 : safeAsleep(s) ? FAST_FF : SPEED_MULT[this.speed] || 1;
   }
   /** The part of the screen you fill: the whole phone booth while you use one. */
   meBox() {
@@ -1288,7 +1294,7 @@ export class Game {
         : r.hiding && !a ? (r.sleep ? t('Asleep in a dumpster') : r.peek != null ? t('Peeking out of a dumpster') : t('Hiding in a dumpster'))
           : r.idle && !a ? VERB_LABEL[r.idle.verb] ?? t('Resting')
           : r.sleep ? (r.sleep.quality === 'couch' ? t('Sleeping on a couch') : t('Sleeping rough'))
-            : !a && gl && !gl.live ? (gl.npc === null ? t('Safehouse on your GPS') : (gl.lift !== undefined ? t('{0}\'s car is waiting', s.npcs[gl.npc].name) : t('{0} is waiting', s.npcs[gl.npc].name)))
+            : !a && gl && !gl.live ? (gl.bag ? t('Fetching a bag') : gl.npc === null ? t('Safehouse on your GPS') : (gl.lift !== undefined ? t('{0}\'s car is waiting', s.npcs[gl.npc].name) : t('{0} is waiting', s.npcs[gl.npc].name)))
             : !a ? this.hint()
               : a.kind === 'walk' ? t('Walking') : a.kind === 'lift' ? VERB_LABEL.pick : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc] ? LOOK[s.npcs[a.npc].role][1].replace(/ \(.*\)/, '') : ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
     const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? (r.sleep ? '💤' : '🫣') : r.idle && !a ? VERB_ICON[r.idle.verb] : r.sleep ? '💤' : !a && gl && !gl.live ? '📍' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
@@ -1753,7 +1759,7 @@ export class Game {
   /** The mark on the goal waiting on your GPS: tapped, it spins while you walk there. */
   private goalMark(at: Pos): GameMark {
     const a = this.s.runner.queue[0], going = a?.kind === 'walk' && dist(a.to, at) < 1;
-    return { step: goalStep(), left: 0, progress: going ? 0 : null, ...(going ? { going } : {}), on: { kind: 'goal', at } };
+    return { step: goalStep(gpsGoal(this.s)?.bag), left: 0, progress: going ? 0 : null, ...(going ? { going } : {}), on: { kind: 'goal', at } };
   }
   /** You are in the middle of something that is no plain walk: it keeps the mark. */
   private underWay(): boolean {
@@ -1767,7 +1773,7 @@ export class Game {
     if (!this.started || s.result || this.screen !== 'none' || s.scout || this.overview || this.breakout) return null;
     const off = loopStep(s);
     if (off) return { step: off, left: 0, progress: null, on: null };
-    if (s.cover) return null;
+    if (talkNow(s)) return null;
     const leaving = leaveMark(s);
     if (leaving) return { ...leaving, on: null };
     if (s.travel || s.escort || inputLocked(s)) return null;
@@ -1776,6 +1782,8 @@ export class Game {
     // Somebody reaches for the phone and would still listen, or just called out to you: that comes before whatever stands closer.
     const hears = r.hiding || r.sleep ? null : asker(s);
     if (hears) return this.markOn({ kind: 'npc', id: hears.id });
+    // On the bench beside whoever has the bag: the swap, whatever else the bench is good for.
+    if (besideThem(s)) return this.markOn({ kind: 'npc', id: carrier(s)!.id });
     const stay = stayMark(s);
     // In the middle of something in a room: the way out of it, beside whatever more there is to do there.
     const on = (x: Thing): GameMark | null => { const m = this.markOn(x); return !stay ? m : m && m.on === this.flowThing ? { ...m, stay } : { ...stay, on: this.flowThing ?? x }; };
@@ -1856,14 +1864,14 @@ export class Game {
     return true;
   }
   /** Where the two of you stand on screen while they ask: your answers go under both, or on a low screen to your free side. */
-  talkBox() { const c = this.s.cover, n = c && drawnNpcs.find((q) => q.id === c.npc), b = this.meBox(); return { x: b.x, y: b.y, w: b.w, h: b.h, foot: Math.max(b.y + b.h, (n?.y ?? 0) + 3 * this.view.tw / 64), left: !n || n.x <= b.x + b.w / 2 }; }
+  talkBox() { const c = talkNow(this.s), n = c && drawnNpcs.find((q) => q.id === c.npc), b = this.meBox(); return { x: b.x, y: b.y, w: b.w, h: b.h, foot: Math.max(b.y + b.h, (n?.y ?? 0) + 3 * this.view.tw / 64), left: !n || n.x <= b.x + b.w / 2 }; }
   /** The height your answers take up, with the gap round them (Answers.tsx); 0 where they stand beside you. */
   answersH: number | null = null;
   /** Which answer a keyboard or controller is on. */
   answerSel = 0;
   /** What you say to whoever asks who you are (cover.ts). */
   answer(i: number) {
-    if (!this.started || this.screen !== 'none' || this.paused() || !answer(this.s, i)) return;
+    if (!this.started || this.screen !== 'none' || this.paused() || !sayNow(this.s, i)) return;
     this.answerSel = 0; if (this.speed === 0) this.speed = 1;
     sfx.sfx('tap'); sfx.buzz(12); this.emit();
   }
@@ -1871,7 +1879,8 @@ export class Game {
   next() {
     const s = this.s;
     if (!this.started || s.result || s.travel || this.screen !== 'none' || inputLocked(s) || this.paused()) return;
-    if (s.cover) { if (s.cover.answers.length) { this.answerSel = (this.answerSel + 1) % s.cover.answers.length; sfx.tick(0.8); this.emit(); } return; }
+    const talk = talkNow(s);
+    if (talk) { if (talk.answers.length) { this.answerSel = (this.answerSel + 1) % talk.answers.length; sfx.tick(0.8); this.emit(); } return; }
     const ts = this.actTargets(), on = this.mark()?.on, i = on && on.kind !== 'goal' ? ts.findIndex((x) => thingKey(x) === thingKey(on)) : -1;
     const x = ts[(i + 1) % Math.max(1, ts.length)];
     if (!x || (i === 0 && ts.length === 1)) { sfx.sfx('locked'); return; }
@@ -1931,7 +1940,7 @@ export class Game {
     if (this.jOpen) { this.confirmJoker(); return; }
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     if (s.scout) { this.callDrone(); return; }
-    if (s.cover) { if (this.padUsed) this.answer(this.answerSel); return; }
+    if (talkNow(s)) { if (this.padUsed) this.answer(this.answerSel); return; }
     const m = this.look();
     if (m?.step.id === 'flee' && !m.going) { this.leaveRoom(m.step); return; }
     if (m?.step.id === 'up' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.getUp(); return; }
@@ -2078,7 +2087,7 @@ export class Game {
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '', word: false };
     this.view.film = null; this.filmAt = 0;
     this.cues.reset();
-    this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort; this.droneWas = this.droneHome = this.pushSpent = false;
+    this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort; this.errandShown = this.s.errand?.phase === 'brief' ? null : this.s.errand; this.errandLook = 0; this.droneWas = this.droneHome = this.pushSpent = false;
   }
   // ---------- leaving a run and coming back (menu audit, 1) ----------
   /** The question before a run is left. */
@@ -2991,6 +3000,15 @@ export class Game {
       this.escortShown = s.escort;
       if (!again && !this.quick && !this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; sfx.whoosh(1.2); this.emit(); }
     }
+    // A friend's bag: the same look, at the park it is in. In Quick play too, for nothing else says which park.
+    if (s.errand?.phase === 'find' && s.errand !== this.errandShown) {
+      this.errandShown = s.errand; this.errandLook = now + BUBBLE.show;
+    }
+    // Their last line first, then the look.
+    if (this.errandLook && now >= this.errandLook) {
+      this.errandLook = 0;
+      if (s.errand && !this.overview && this.started && !s.result) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; sfx.whoosh(1.2); this.emit(); }
+    }
     // Setting off for another district: hold the clock while the camera pulls back and drifts that way.
     if (s.travel && s.travel !== this.departSeen) {
       this.departSeen = s.travel;
@@ -3068,7 +3086,7 @@ export class Game {
     view.top = this.layout.top; view.bottom = this.layout.bottom;
     let want = clearOfCard((view.top + view.bottom) / 2 + b.tw * 0.18, this.dayCard ? this.slotBox?.bottom ?? 0 : 0, b.tw, view.bottom);
     // Asked who you are: the camera makes room for your answers under the two of you, or on a low screen for the question over them.
-    if (!s.cover) this.answersH = null;
+    if (!talkNow(s)) this.answersH = null;
     else if (this.answersH) { const q = this.talkBox(); want = Math.min(want, view.bottom - this.answersH - (q.foot - q.y - q.h) - 3 * b.tw / 64); }
     else if (this.answersH === 0) { const q = this.talkBox(); want = Math.max(want, view.bottom - (q.foot - q.y - q.h) - 6 * b.tw / 64); }
     b.cy = b.cy ? b.cy + (want - b.cy) * (this.camCut() ? 1 : Math.min(1, dtMs / 200)) : want;
@@ -3207,7 +3225,7 @@ export class Game {
     const e = gpsGoal(s);
     if (e) {
       const ec = tileToCell(e.at), host = e.npc !== null ? s.npcs[e.npc] : null;
-      ring(toScreen(view, ec.x, ec.y), GPS, `${goalIcon(e)} ${e.lift !== undefined ? `→ ${CITY[e.lift].name}` : e.npc === null ? t('SAFEHOUSE') : (host ? t('{0}\'s place', host.name) : t('Their place'))}`.toUpperCase());
+      ring(toScreen(view, ec.x, ec.y), GPS, `${goalIcon(e)} ${e.lift !== undefined ? `→ ${CITY[e.lift].name}` : e.bag ? t('THE BAG') : e.npc === null ? t('SAFEHOUSE') : (host ? t('{0}\'s place', host.name) : t('Their place'))}`.toUpperCase());
       if (host && dist(host.pos, s.runner.pos) > 12) { const hc = tileToCell(host.pos); ring(toScreen(view, hc.x, hc.y), GPS, (host.name ?? '').toUpperCase(), 0.7); }
     }
     if (o.kind === 'radio') {

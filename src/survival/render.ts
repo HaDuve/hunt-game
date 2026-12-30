@@ -26,7 +26,9 @@ import { OUT, type OnLadder } from './climb';
 import { CABLE_HANG, cableAt, climbAt, roofsOf, storeysAt as roofStoreys, overlook, seesAcross } from './roofs';
 import { artOn, drawGlyph, drawLabel, labelWidth, sayParts } from './icons';
 import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './radioLook';
+import { bagOnYou, besideThem, carrier, swapping } from './bagSwap';
 import { COVER, attends } from './cover';
+import { talkNow } from './talkNow';
 import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pieceSpot, pointing, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
@@ -1996,7 +1998,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // The one you're talking to turns to you and listens.
     // Whoever is calling you in holds the receiver to their ear, and faces you.
     const calls = s.callWarn?.npc === n.id && s.callWarn.d === s.d;
-    if (calls || s.cover?.npc === n.id || attends(s, n)) faceTo(a, n.pos, r.pos);
+    if (calls || talkNow(s)?.npc === n.id || attends(s, n)) faceTo(a, n.pos, r.pos);
     // Whoever sits does so on the bench, a stool of the terrace or the grass (seat.ts), once they are there.
     const acts = actingPose(vk, calls ? 'phone' : sits && !(rest && seat?.ready) ? null : part?.act ?? null, a, now, seat?.still ? false : a.moving > 0.3), np = acts ?? partnerFor(n);
     const sat = onSeat(nk, acts, tileToCell(a), seat), cc = sat ?? tileToCell(a);
@@ -2005,6 +2007,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (np && !acts) faceTo(a, n.pos, aim ?? r.pos);
     // Someone with a laundry bag is worth finding: they swap looks (decision 209).
     if (L && bagReady(s, n) && fa > 0.02) sig.bagAtHip(L, cc, a.face, n.id, fa, now, !!v.calm);
+    // The bag you came for, once you know who has it; on the bench both stand before you two and change sides (bagSwap.ts).
+    if (L && carrier(s) === n) {
+      if (!besideThem(s)) sig.bagAtHip(L, cc, a.face, n.id, fa, now, !!v.calm);
+      else sig.bagsSwap(L, cellOf(s.errand!.bench), n.id, swapping(s) ?? 0);
+    }
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {
@@ -2017,7 +2024,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (outlined.has(n.id) && !L) faded(() => crowdOutline(ctx, p.x, p.y, scale));
         if (n.contact && !v.wide) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, CONTACT, WORLD_SIGN.contact));
         if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, t('Fixer'), scale, NEON.magentaDeep, WORLD_SIGN.fixer));
-        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n) && !(s.cover?.npc === n.id && s.cover.phase === 'ask')) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
+        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n) && !(talkNow(s)?.npc === n.id && talkNow(s)!.answers.length)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
     });
   }
@@ -2272,6 +2279,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill();
           if (left > 0) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
           }
+          if (L && bagOnYou(s) && !s.stay && !high && !s.travel && !v.scene && !v.over && ra > 0.5) sig.bagAtHip(L, cc, a.face, sig.YOUR_BAG, ra, now, !!v.calm);
           if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps, solid: !!steps, climb: filmed ? undefined : me.climb, yaw: steps ? steps.yaw : me.climb && !filmed ? Math.atan2(me.climb.dy, me.climb.dx) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         // Nothing floats over your head: the ring is the only mark on you. In a dumpster it goes round the dumpster.

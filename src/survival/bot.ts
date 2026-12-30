@@ -1,12 +1,13 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
+import { askable, besideThem, carrier, errandGoal, errandTalk, reply, swapping } from './bagSwap';
 import { COVER, answer, canExplain, comingOver, listener } from './cover';
 import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
   Action, CLUES, DISGUISED_RANGE, seesHunter, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   boothDoor, serving, MIN_PER_SEC, FAST_FF, safeAsleep, onRoof, roofOptions, roofHeat, peek, streetSide,
-  bagReady, cupComing, roomOffers, getOff, inChase, boardStage, loopOrder, loopPace, loopRisk, NEED_OK,
+  bagReady, hunterWatching, cupComing, roomOffers, getOff, inChase, boardStage, loopOrder, loopPace, loopRisk, NEED_OK,
   setSprint, blackoutWorks, jokerWait, stationTop,
 } from './sim';
 import { markOf, takeStep } from './flow';
@@ -134,6 +135,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   }
   // Asked who they are (cover.ts): a player gets most answers right. And a phone in somebody's hand is worth a word, if they stand close.
   if (s.cover) { if (s.cover.phase === 'ask' && s.t > s.cover.until - COVER.answer + 10) { const right = r01(m) < 0.85, i = s.cover.answers.findIndex((x) => x.fits === right); answer(s, Math.max(0, i)); } return; }
+  // A friend with a favour, or somebody in the park (bagSwap.ts): yes to the friend, and most times they notice the wrong answer.
+  if (errandTalk(s)) { if (r01(m) < 0.15) reply(s, s.errand!.phase === 'brief' || (s.errand!.cast.find((x) => x.npc === s.errand!.with)!.role === 'bag') !== (r01(m) < 0.1) ? 0 : 1); return; }
+  if (swapping(s) !== null) return;
   const hears = listener(s);
   if (hears && dist(hears.pos, r.pos) < 8 && !comingOver(s, hears) && r01(m) < 0.6 && takeStep(s, { kind: 'npc', id: hears.id })) return;
   const talk = (n: Npc) => { m.goal = 'talk'; m.talk = n.id; m.talkAt = s.t; if (takeStep(s, { kind: 'npc', id: n.id })) stats.loops.chat++; };
@@ -360,6 +364,20 @@ function think(s: SimState, m: Mind, stats: RunStats) {
       : nearestPos(r.pos, BEDS[d]);
     if (!b) return;
     return set('sleep', { kind: 'spot', at: b, spot: BENCHES[d].includes(b) ? 'bench' : 'park', verb: 'sleep' });
+  }
+  // 5b. A bag to fetch: to the park, ask whoever fits, and swap on the bench while nobody looks.
+  if (s.errand && !night) {
+    const e = s.errand, to = errandGoal(s), them = carrier(s);
+    if (them) {
+      if (besideThem(s)) { if (!hunterWatching(s)) takeStep(s, { kind: 'npc', id: them.id }); return; }
+      if (!busyWith('bag') && takeStep(s, { kind: 'npc', id: them.id })) m.goal = 'bag';
+      return;
+    }
+    if (busyWith('bag')) return;
+    if (to) return set('bag', { kind: 'walk', to });
+    const fits = e.cast.filter((x) => askable(s, s.npcs[x.npc]) !== null && (r01(m) < 0.1 || !!x.role)), who = fits[Math.floor(r01(m) * fits.length)];
+    if (who && takeStep(s, { kind: 'npc', id: who.npc })) m.goal = 'bag';
+    return;
   }
   // 6. Exit once it opens, we have the clues and we have found the door.
   if (r.clues >= CLUES && exitOpen(s) && s.exit.d === d && doorLead(s) === 'found') {
