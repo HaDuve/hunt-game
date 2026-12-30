@@ -9,6 +9,7 @@ import { start3D } from '../../../src/survival/host3d';
 import { NONE, cssFilter, filterTarget, stepFilter } from './canvasFilter';
 import { useTapAndPinch } from './gestures';
 import { MOUSE_HOLD } from '../game/game';
+import { PINCH_STEP, WheelReader } from '../game/zoom';
 import { set3DProblem } from './No3D';
 
 export default function GameCanvas({ width, height }: { width: number; height: number }) {
@@ -43,6 +44,30 @@ export default function GameCanvas({ width, height }: { width: number; height: n
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); stop3D?.(); };
   }, [g, width, height]);
+  // The wheel, two fingers sliding on a trackpad, or pinching it: one zoom level at a time (decision 346). On the window, so it
+  // works over the console too; with a menu open the game says no and the wheel scrolls that menu.
+  useEffect(() => {
+    const wheel = new WheelReader();
+    const onWheel = (e: WheelEvent) => {
+      if (!g.canZoom()) return;
+      e.preventDefault(); // else a trackpad pinch zooms the whole page
+      const n = wheel.move(e.deltaY, e.timeStamp, e.deltaMode, e.ctrlKey);
+      if (n) g.zoomBy(n);
+    };
+    // Safari reports a trackpad pinch in events of its own. On an iPhone they come on top of the touches gestures.ts reads.
+    let from = 1;
+    const onGesture = (e: Event) => {
+      if (!g.canZoom() || navigator.maxTouchPoints > 0) return;
+      e.preventDefault();
+      const k = (e as Event & { scale: number }).scale;
+      if (e.type === 'gesturestart') { from = 1; return; }
+      const n = k >= from * PINCH_STEP ? 1 : k <= from / PINCH_STEP ? -1 : 0;
+      if (n) { from = k; g.zoomBy(n); }
+    };
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('gesturestart', onGesture); window.addEventListener('gesturechange', onGesture);
+    return () => { window.removeEventListener('wheel', onWheel); window.removeEventListener('gesturestart', onGesture); window.removeEventListener('gesturechange', onGesture); };
+  }, [g]);
   // A mouse over the city: what's under it glows and carries the mark (Mark.tsx), with a pointer over anything usable.
   // Only a real mouse: the mouse moves a browser makes up after a finger's tap don't count.
   const onHover = (ev: PointerEvent) => {
