@@ -1,6 +1,7 @@
 // Isometric pseudo-3D renderer for the survival PoC. Draws one district on a canvas:
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
+import { riseK, riseSink } from './follow';
 import { ALARM_PANEL, FITS, type Facing, PLACES, type PieceId, type PlaceKind, turn, turnBox } from './places';
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
 import { puddleDepth, underWater } from './puddles';
@@ -2126,7 +2127,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Coming in from next door: fading in as they walk up the road-out pocket (owner, Dec 2026).
     const hl = hunterLevel(s, h);
     const staged = filmFolk(film, `h${h.id}`, h.climb ? hl : undefined);
-    const hfa = staged ? 1 : fadeOf(`h${h.id}`, levelSeen(hl) || (!h.climb && hunterSeen(h)), now, dtMs) * edgeFade(s.d, h.pos);
+    const up = h.rise ? riseK(s, h) : 1, hfa = (up < 1 ? Math.min(1, up / 0.55) : 1) * (staged ? 1 : fadeOf(`h${h.id}`, levelSeen(hl) || (!h.climb && hunterSeen(h)), now, dtMs) * edgeFade(s.d, h.pos));
     if (!hunterSeen(h) && (rev || followed(h))) {
       // Reveal joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
@@ -2153,7 +2154,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       draw: () => {
         const p = lifted(v, cc, hl.h);
         const gl = glowFor('hunter', h.id);
-        people.push({ x: cc.x, y: cc.y, z: staged && h.climb ? staged.h : hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, perch, climb: staged ? undefined : hl.climb, yaw: hl.climb && !staged ? Math.atan2(hl.climb.dy, hl.climb.dx) : still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged ? staged.yaw : perch ? sits!.yaw : a.moving <= 0.3 && h.heading !== undefined ? faceOf(s, h) : undefined, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
+        people.push({ x: cc.x, y: cc.y, z: staged && h.climb ? staged.h : hl.h + (up < 1 ? riseSink(s, h) : 0), look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, perch, climb: staged ? undefined : hl.climb, yaw: hl.climb && !staged ? Math.atan2(hl.climb.dy, hl.climb.dx) : still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged ? staged.yaw : perch ? sits!.yaw : a.moving <= 0.3 && h.heading !== undefined ? faceOf(s, h) : undefined, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis }, { ...gl, k: gl.k * hfa }, now));
         // In the dollhouse look a hunter's sign sits between head and plates, so the stack starts above it.
         const barUp = h.suspicion > 5 && h.mode === 'patrol', street = s.street ? streetSign(h, s.t) : null, signUp = !!L && (!!street || barUp || h.mode !== 'patrol' || h.prey !== undefined);

@@ -45,6 +45,8 @@ export type Walker = {
   waited: number;
   /** Where they came into view out of nowhere (up a metro exit, out of a car), and when: they fade in there. */
   from?: Pos; born?: number;
+  /** Runs to a car and gets in (follow.ts): fades out at its door. */
+  car?: true;
   /** Came up the metro stairs (they rise out of them as they fade in). */
   up?: boolean;
   /** When you last tried to chat with them: they brushed you off, and are off the mark for a while (sim.ts `hail`). */
@@ -116,7 +118,7 @@ export function edgeFade(d: number, p: Pos): number {
 /** How solid a walker looks: the pocket fade, or into a metro entrance the last few tiles. */
 export function walkerFade(d: number, w: Walker): number {
   const appear = w.from ? Math.min(1, 0.25 + dist(w.pos, w.from) / TRANSIT.metroFade) : 1;
-  if (w.metro) return Math.min(appear, Math.max(0, Math.min(1, dist(w.pos, w.exit) / TRANSIT.metroFade)));
+  if (w.metro || w.car) return Math.min(appear, Math.max(0, Math.min(1, dist(w.pos, w.exit) / TRANSIT.metroFade)));
   return Math.min(appear, edgeFade(d, w.pos));
 }
 

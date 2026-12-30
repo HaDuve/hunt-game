@@ -86,6 +86,8 @@ export type Vehicle = {
   bay?: boolean;
   /** A friend's car waiting at the curb to give you a lift (sim.ts liftCar). */
   lift?: boolean;
+  /** The hunters' car after your van (follow.ts): it is moved from there ('led'), or has done its job and leaves like any other. */
+  tail?: 'led' | 'free';
   /** Parked for good at the curb (decision 209): the one whose alarm you can set off. */
   parked?: boolean;
   /** Squeezing through what holds it up (see `TRAFFIC.ghostFor`): until when, and whether through people too. */
@@ -462,6 +464,7 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
     }
   }
   for (const v of [...tr.cars]) {
+    if (v.tail === 'led') continue;
     // Backing up, what is behind it is what lies ahead.
     const rev = v.route.length > 0 && v.route.length <= (v.back ?? 0), me = rev ? { ...v, dir: v.dir + Math.PI } : v;
     const S = VEH[v.kind], u = fwd(me), half = S.len / 2;
