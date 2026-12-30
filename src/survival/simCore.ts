@@ -176,12 +176,14 @@ export const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.n
 /** Behind the locked door of a restroom (decision 223). */
 export const inRestroom = (s: SimState) => s.runner.idle?.verb === 'restroom';
 export const runnerHidden = (s: SimState) => !!s.stay || s.runner.sleep?.quality === 'couch' || s.runner.hiding || inRestroom(s) || !!s.travel || s.onboard?.phase === 'drive';
-export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d && h.mode === 'chase');
+/** Hunters who chased you are still on their way into the district you are in, or ride the metro with you (follow.ts). */
+export const followed = (s: SimState) => !!s.follow?.by.length;
+export const inChase = (s: SimState) => followed(s) || s.hunters.some((h) => h.district === s.d && h.mode === 'chase');
 /** The one answer to "are they still after me?": a hunter has you in sight, one hunts you but can't see you, one is getting
  *  suspicious, or nobody is after you. While any hunter here chases it is never `safe`, whatever their suspicion says. */
 export type Threat = 'hunted' | 'dodging' | 'watched' | 'safe';
 export function threat(s: SimState): Threat {
-  let top: Threat = 'safe';
+  let top: Threat = followed(s) ? 'dodging' : 'safe';
   for (const h of s.hunters) {
     if (h.district !== s.d) continue;
     if (h.mode === 'chase') { if (h.saw) return 'hunted'; top = 'dodging'; } else if (h.suspicion >= 50 && top === 'safe') top = 'watched';

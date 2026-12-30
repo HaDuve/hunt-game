@@ -22,18 +22,19 @@ import type { SimState } from './sim';
 // and when the hunters got an HQ to start from, a car, prisoners to bring in and breaks to take (338, every seed),
 // and when a friend could have a drone after them instead of a bag, which the bot shakes off (340),
 // and when things began to be used from the side you come to (343, every seed but 2 and 7),
-// and when a speedhunt began to start with its first ping and to leave the roads open (348, every seed that lives to see one):
+// and when a speedhunt began to start with its first ping and to leave the roads open (348, every seed that lives to see one),
+// and when a chase began to go on in the next district, for you and for the other hackers (349, every seed but 2 and 7):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
-  [1, 1, 'timeout', 2640, 1541837002, 104, 39, 0, 7],
+  [1, 1, 'caught', 1148, 325452874, 157, 94, 0, 3],
   [2, 1, 'caught', 626, 2109144797, 20, 56, 0, 2],
-  [3, 1, 'timeout', 2640, 2979763244, 120, 161, 1, 8],
-  [4, 1, 'timeout', 2640, 1203647623, 61, 161, 2, 7],
-  [5, 1, 'caught', 2324, 99078584, 157, 118, 1, 4],
-  [6, 1, 'caught', 1176, 107569591, 56, 214, 0, 4],
+  [3, 1, 'timeout', 2640, 444844264, 126, 136, 1, 9],
+  [4, 1, 'timeout', 2640, 4182824185, 103, 232, 0, 5],
+  [5, 1, 'caught', 1127, 3868278410, 148, 230, 1, 4],
+  [6, 1, 'timeout', 2640, 3430682423, 118, 143, 0, 8],
   [7, 4, 'caught', 606, 2428850787, 104, 177, 0, 1],
-  [11, 4, 'caught', 5206, 1262428618, 154, 77, 0, 8],
+  [11, 4, 'caught', 6899, 1990926776, 57, 94, 0, 13],
 ];
 
 describe('normal runs', () => {
