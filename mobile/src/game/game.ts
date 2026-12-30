@@ -11,6 +11,7 @@ import { STAIR_SECS, stairCell, stairShot, stairWalk } from '../../../src/surviv
 import { RIDE, VEH } from '../../../src/survival/traffic';
 import { dollhouse } from '../../../src/survival/dollhouse/look';
 import { nightK } from '../../../src/survival/night';
+import { answer, asker } from '../../../src/survival/cover';
 import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS, onStreetLine } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
@@ -458,7 +459,7 @@ export class Game {
   private registerBusy() {
     const b = this.busy;
     b.register({ kind: 'chase', active: () => levelBusy(this.s) === 'chase' || (!!this.alert && this.frameNow < this.alert.until), calmMs: CHASE_CALM_MS });
-    b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
+    b.register({ kind: 'chat', active: () => !!this.s.talk || !!this.s.cover, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
     // A hack in a booth or at a computer, and the ping that comes right after it: new hacks wait until you had time to run.
     b.register({ kind: 'jack', active: () => !!jackedIn(this.s) || (this.s.ping.warned && this.s.ping.next - this.s.t <= JACK.ping), calmMs: LEVEL_CALM_MS });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
@@ -538,7 +539,7 @@ export class Game {
     const s = this.s, r = s.runner, Z = ENGAGE_ZOOM;
     if (!this.started || this.screen !== 'none' || s.result || s.travel || s.scout || this.overview || this.breakout || r.sleep || r.hiding || this.departFx || this.arriveFx) return Z.stand;
     const cur = r.current?.action;
-    if ((cur && cur.kind !== 'walk') || s.talk || r.idle) return Z.busy;
+    if ((cur && cur.kind !== 'walk') || s.talk || s.cover || r.idle) return Z.busy;
     const m = this.shown(now);
     if (m && !m.step.tells) return Z.glow;
     if (cur || r.queue.length || this.steering) return Z.walk;
@@ -763,7 +764,7 @@ export class Game {
   /** How fast the clock runs when it runs: 1 is normal speed. Only safe sleep speeds it up by itself; the rest is your key. */
   timeMult() {
     const s = this.s;
-    return s.onboard || s.scout ? 1 : safeAsleep(s) ? FAST_FF : SPEED_MULT[this.speed] || 1;
+    return s.onboard || s.scout || s.cover ? 1 : safeAsleep(s) ? FAST_FF : SPEED_MULT[this.speed] || 1;
   }
   /** The part of the screen you fill: the whole phone booth while you use one. */
   meBox() {
@@ -1766,11 +1767,15 @@ export class Game {
     if (!this.started || s.result || this.screen !== 'none' || s.scout || this.overview || this.breakout) return null;
     const off = loopStep(s);
     if (off) return { step: off, left: 0, progress: null, on: null };
+    if (s.cover) return null;
     const leaving = leaveMark(s);
     if (leaving) return { ...leaving, on: null };
     if (s.travel || s.escort || inputLocked(s)) return null;
     const flee = fleeMark(s);
     if (flee) return { ...flee, on: { kind: 'npc', id: flee.npc } };
+    // Somebody reaches for the phone and would still listen, or just called out to you: that comes before whatever stands closer.
+    const hears = r.hiding || r.sleep ? null : asker(s);
+    if (hears) return this.markOn({ kind: 'npc', id: hears.id });
     const stay = stayMark(s);
     // In the middle of something in a room: the way out of it, beside whatever more there is to do there.
     const on = (x: Thing): GameMark | null => { const m = this.markOn(x); return !stay ? m : m && m.on === this.flowThing ? { ...m, stay } : { ...stay, on: this.flowThing ?? x }; };
@@ -1850,10 +1855,23 @@ export class Game {
     this.hoverCache.at = -1e9; this.look(); this.emit();
     return true;
   }
+  /** Where the two of you stand on screen while they ask: your answers go under both, or on a low screen to your free side. */
+  talkBox() { const c = this.s.cover, n = c && drawnNpcs.find((q) => q.id === c.npc), b = this.meBox(); return { x: b.x, y: b.y, w: b.w, h: b.h, foot: Math.max(b.y + b.h, (n?.y ?? 0) + 3 * this.view.tw / 64), left: !n || n.x <= b.x + b.w / 2 }; }
+  /** The height your answers take up, with the gap round them (Answers.tsx); 0 where they stand beside you. */
+  answersH: number | null = null;
+  /** Which answer a keyboard or controller is on. */
+  answerSel = 0;
+  /** What you say to whoever asks who you are (cover.ts). */
+  answer(i: number) {
+    if (!this.started || this.screen !== 'none' || this.paused() || !answer(this.s, i)) return;
+    this.answerSel = 0; if (this.speed === 0) this.speed = 1;
+    sfx.sfx('tap'); sfx.buzz(12); this.emit();
+  }
   /** F, or a controller's second button: the mark moves on to the next thing in reach. */
   next() {
     const s = this.s;
     if (!this.started || s.result || s.travel || this.screen !== 'none' || inputLocked(s) || this.paused()) return;
+    if (s.cover) { if (s.cover.answers.length) { this.answerSel = (this.answerSel + 1) % s.cover.answers.length; sfx.tick(0.8); this.emit(); } return; }
     const ts = this.actTargets(), on = this.mark()?.on, i = on && on.kind !== 'goal' ? ts.findIndex((x) => thingKey(x) === thingKey(on)) : -1;
     const x = ts[(i + 1) % Math.max(1, ts.length)];
     if (!x || (i === 0 && ts.length === 1)) { sfx.sfx('locked'); return; }
@@ -1913,6 +1931,7 @@ export class Game {
     if (this.jOpen) { this.confirmJoker(); return; }
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     if (s.scout) { this.callDrone(); return; }
+    if (s.cover) { if (this.padUsed) this.answer(this.answerSel); return; }
     const m = this.look();
     if (m?.step.id === 'flee' && !m.going) { this.leaveRoom(m.step); return; }
     if (m?.step.id === 'up' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.getUp(); return; }
@@ -2035,6 +2054,7 @@ export class Game {
       case 'stop': if (!this.askLeave()) this.stop(); return;
       case 'act': this.act(); return;
       case 'next': this.next(); return;
+      case 'answer': this.answer(c.i); return;
       case 'toggleMap': this.toggleMap(); return;
       case 'toggleLog': this.toggleLog(); return;
       case 'pause': this.togglePause(); return;
@@ -3017,6 +3037,7 @@ export class Game {
     this.streetFrame();
     this.cues.streetCues();
     this.cues.nightCues();
+    this.cues.coverCues(now);
     this.cues.runDayCard(now);
     this.checkTips(now);
     if (this.lvl?.phase === 'burst' && now - this.lvl.at >= this.lvl.ms) this.startSpin(now);
@@ -3045,7 +3066,11 @@ export class Game {
     const view = this.view, s = this.s, b = this.base;
     b.tw = this.tw(now);
     view.top = this.layout.top; view.bottom = this.layout.bottom;
-    const want = clearOfCard((view.top + view.bottom) / 2 + b.tw * 0.18, this.dayCard ? this.slotBox?.bottom ?? 0 : 0, b.tw, view.bottom);
+    let want = clearOfCard((view.top + view.bottom) / 2 + b.tw * 0.18, this.dayCard ? this.slotBox?.bottom ?? 0 : 0, b.tw, view.bottom);
+    // Asked who you are: the camera makes room for your answers under the two of you, or on a low screen for the question over them.
+    if (!s.cover) this.answersH = null;
+    else if (this.answersH) { const q = this.talkBox(); want = Math.min(want, view.bottom - this.answersH - (q.foot - q.y - q.h) - 3 * b.tw / 64); }
+    else if (this.answersH === 0) { const q = this.talkBox(); want = Math.max(want, view.bottom - (q.foot - q.y - q.h) - 6 * b.tw / 64); }
     b.cy = b.cy ? b.cy + (want - b.cy) * (this.camCut() ? 1 : Math.min(1, dtMs / 200)) : want;
     // While leaving, the camera stays where you set off: the departure shot pulls back from there, not from where you'll arrive.
     const leaving = s.travel && (this.departFx || this.departSeen !== s.travel);

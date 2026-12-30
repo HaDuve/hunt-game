@@ -6,7 +6,7 @@ import type { NpcVerb, SpotVerb } from './sim';
 
 /** `do.<verb>`: the step you were at. */
 const VERBS: Record<NpcVerb | SpotVerb, string> = localize({
-  chat: 'talking to a local', share: 'asking a local for a favour', couch: 'asking for a couch', bag: 'swapping your look', lift: 'getting into a car',
+  chat: 'talking to a local', explain: 'explaining yourself', share: 'asking a local for a favour', couch: 'asking for a couch', bag: 'swapping your look', lift: 'getting into a car',
   drink: 'drinking at a fountain', search: 'digging through a bin', sleep: 'bedding down outside', pickup: 'digging out the shard', leave: 'going through the backdoor', go: 'setting off for another district',
   hop: 'hopping a fence', hide: 'climbing into a dumpster', tip: 'phoning in a fake tip', read: 'reading a notice board', swap: 'rummaging in a clothes bin', leftovers: 'asking for leftovers', tap: 'drinking from a back tap',
   browse: 'browsing in a shop', dryer: 'raiding the dryers', nap: 'dozing in a corner', news: 'reading the papers', soup: 'getting soup', bed: 'taking a bed in the shelter',

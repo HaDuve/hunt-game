@@ -7,7 +7,7 @@
 import type { InputNote } from './controlMode';
 
 /** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
-export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
+export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log' | 'one' | 'two' | 'three';
 export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null;
   /** The device behind this frame's input (readPad sets it); absent, a named controller is assumed, else the keyboard. */
   from?: 'pad' | 'keys' | null;
@@ -76,6 +76,8 @@ export type Command =
   | { t: 'act' }
   /** The mark moves on to the next thing in reach. */
   | { t: 'next' }
+  /** 1, 2 or 3: that answer. */
+  | { t: 'answer'; i: number }
   | { t: 'toggleMap' }
   | { t: 'toggleLog' }
   | { t: 'pause' }
@@ -165,6 +167,7 @@ export class InputRouter {
       if (uiUp) { if (hit('b')) yield { t: 'back' }; else if (c.tip && hit('start')) yield { t: 'pause' }; }
       // E does what the mark says, F moves the mark to the next thing; M and L open the map and the log.
       else if (hit('b')) yield { t: 'stop' };
+      else if (hit('one') || hit('two') || hit('three')) yield { t: 'answer', i: hit('one') ? 0 : hit('two') ? 1 : 2 };
       else if (hit('a')) yield { t: 'act' };
       else if (hit('x')) yield { t: 'openJokers' };
       else if (hit('y')) yield { t: 'next' };

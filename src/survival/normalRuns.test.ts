@@ -15,17 +15,18 @@ import type { SimState } from './sim';
 // and when two close pings sent those same hunters through the hiding places between them (318 and 320 together, seed 4),
 // and when hunters began to see 25% less far (325, every seed but 2),
 // and when nine districts got a clothes shop and all of them washing lines, which the bot uses (331, every seed),
-// and when a step in height ended a roof, which moved ladders and cables (330, every seed):
+// and when a step in height ended a roof, which moved ladders and cables (330, every seed),
+// and when you could explain yourself to a local, which the bot does (335, seeds 3, 4, 5 and 7):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
   [1, 1, 'caught', 1093, 1954287999, 102, 47, 0, 3],
   [2, 1, 'caught', 1680, 1129714033, 168, 210, 1, 6],
-  [3, 1, 'timeout', 2640, 1806092798, 168, 143, 1, 7],
-  [4, 1, 'timeout', 2640, 259682268, 136, 177, 0, 7],
-  [5, 1, 'timeout', 2640, 2415199570, 121, 14, 1, 6],
+  [3, 1, 'timeout', 2640, 602117152, 115, 77, 1, 9],
+  [4, 1, 'caught', 1126, 1683370614, 52, 39, 0, 4],
+  [5, 1, 'caught', 1446, 1581547918, 92, 8, 0, 4],
   [6, 1, 'caught', 1068, 3823735317, 149, 158, 0, 4],
-  [7, 4, 'timeout', 6960, 2857627742, 114, 103, 2, 9],
+  [7, 4, 'timeout', 6960, 2970357536, 105, 48, 2, 9],
   [11, 4, 'caught', 614, 1101238254, 51, 232, 0, 1],
 ];
 

@@ -9,6 +9,7 @@ import { rngOf } from './meta';
 import { kitFor, ROOKIE } from './ranks';
 import { type DistrictKey, type Role, CITY, onStreetLine, roadAxis } from './city';
 import { type Cell, type Grid, type Pos, cellOf, centre, dist, eq, stepLength } from './world';
+import { helpHere, sendHelp, speakUp, vouches } from './cover';
 import { goTo, grid, hour, hz, note, rand, toast } from './simCore';
 import { N_, t } from './i18n';
 
@@ -177,7 +178,7 @@ function kindsOf(g: Grid): Set<PartPlace> {
  *  say), since nobody can ask you for a part you have nowhere to play. */
 export const partNow = (g: Grid, look: string, tm: number) => PARTS.find((x) => x.look === look && open(x, hour(tm)) && kindsOf(g).has(x.place)) ?? null;
 /** Busy with somebody: chatting, or walking home with a host. Nobody questions that, so a check passes: one per chat. */
-const inCompany = (s: SimState) => (!!s.talk && !s.talk.checked) || (!!s.escort && s.escort.npc !== null);
+const inCompany = (s: SimState) => (!!s.talk && !s.talk.checked) || (!!s.cover && !s.cover.checked) || (!!s.escort && s.escort.npc !== null);
 /** City people go where the table says, so there is always someone to copy: a doorway to work in, a lawn for visitors, the
  *  sidewalk (not the road) for cleaners (`streetGoal`). */
 function castParts(g: Grid, npcs: Npc[]) {
@@ -312,8 +313,14 @@ export function watch(s: SimState, h: Hunter, sees: boolean, d: number, dt: numb
   if (c) {
     if (near) c.seenAt = s.t;
     c.slip ??= slipNow(s) ?? undefined;
+    // About to go wrong: whoever believed you comes and greets you half-way through, and the hunter hears it. The check holds that long.
+    if (c.slip && !c.known && near && vouches(s)) {
+      c.help ??= sendHelp(s);
+      const half = s.t - STREET.check / 2;
+      if (c.help && s.coming) { if (c.since <= half) { if (helpHere(s)) c.known = speakUp(s); else c.since = half; } }
+    }
     // Walking off mid-check is an answer too; losing sight of you while you play your part is none.
-    if (s.t - c.seenAt > STREET.lost) { if (c.slip) verdict(s, h); else drop(s, h); return; }
+    if (s.t - c.seenAt > STREET.lost) { if (c.slip) verdict(s, h, true); else drop(s, h); return; }
     if (s.t - c.since >= STREET.check) verdict(s, h);
     return;
   }
@@ -342,16 +349,22 @@ function drop(s: SimState, h: Hunter) {
   st.checker = null; h.check = undefined; h.suspicion = 0; st.lullUntil = s.t + STREET.lost;
   walkOn(s, h);
 }
-function verdict(s: SimState, h: Hunter) {
-  const st = s.street!, slip = h.check!.slip, row = inPart(s);
+/** `left`: you got out of their sight, so nobody can speak up for you there and then. */
+function verdict(s: SimState, h: Hunter, left = false) {
+  const st = s.street!, { slip, known: heard } = h.check!, row = inPart(s);
   st.checker = null; h.check = undefined; st.lullUntil = s.t + STREET.lull;
-  if (!slip && (row || inCompany(s))) {
+  if (left) s.coming = null;
+  const known = heard ?? (!left && (slip || !(row || inCompany(s))) && vouches(s) ? speakUp(s) : null);
+  if (known || (!slip && (row || inCompany(s)))) {
     st.fails = 0; st.tally.passes++;
     if (!row && s.talk) s.talk.checked = true;
-    if (row) st.stale.push({ place: row.place, at: { ...s.runner.pos } });
+    if (!row && s.cover) s.cover.checked = true;
+    if (row && !known) st.stale.push({ place: row.place, at: { ...s.runner.pos } });
     st.last = { kind: 'pass', hunter: h.id, t: s.t };
     h.suspicion = 0; h.openUntil = s.t + STREET.opening;
-    says(s, h, PASS_SAY[(h.id + st.tally.passes) % PASS_SAY.length]());
+    // Greeted by somebody they can hear, the hunter just walks on.
+    const say = known ? known.hunter : PASS_SAY[(h.id + st.tally.passes) % PASS_SAY.length]();
+    if (say) says(s, h, say);
     walkOn(s, h);
     return;
   }

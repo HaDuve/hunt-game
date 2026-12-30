@@ -26,6 +26,7 @@ import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { ControlsCard } from './Controls';
 import { GuideSheet } from './Guide';
+import { Answers } from './Answers';
 import { CityMark } from './Mark';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
 import { padFamily, readPad } from '../game/pad';
@@ -134,6 +135,8 @@ export function GameScreen() {
         <Dock frame={frame} />
       </Animated.View>
       <Thumbs width={side ? (width - col) / 2 : width} bottom={thumbsBottom} side={side} />
+      {/* Over the thumbs: on a low screen the right thumb's area reaches under your answers. */}
+      <Answers width={W} />
       <ScoutBar top={hudB / k} maxWidth={Math.min(col, 340)} />
       <ShotPause bottom={ins.bottom} />
       <Overview maxWidth={Math.min(sheetW, 460)} bottom={ins.bottom} />
