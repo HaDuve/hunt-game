@@ -1,9 +1,9 @@
 // Zooming by hand (decision 344): three levels, stepped by the mouse wheel, a trackpad, two fingers or the right stick. These
 // readers turn raw movement into whole steps (+1 closer, -1 further away, 0 nothing yet); the Game holds the level.
 
-/** The three levels: 30% further away, normal, 30% closer. */
+/** The three levels: 50% further away, normal, 50% closer. */
 export type ZoomLevel = -1 | 0 | 1;
-export const HAND_ZOOM: Record<ZoomLevel, number> = { [-1]: 0.7, 0: 1, 1: 1.3 };
+export const HAND_ZOOM: Record<ZoomLevel, number> = { [-1]: 0.5, 0: 1, 1: 1.5 };
 /** How fast the camera follows a step (time constant, ms). */
 export const HAND_ZOOM_MS = 130;
 export const isZoomLevel = (v: unknown): v is ZoomLevel => v === -1 || v === 0 || v === 1;

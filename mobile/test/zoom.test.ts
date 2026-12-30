@@ -59,15 +59,15 @@ describe('the camera', () => {
     g = new Game(store, clk); g.setLayout(390, 844, 90, 700);
   });
 
-  it('three levels, 30% either way, and no further', () => {
+  it('three levels, 50% either way, and no further', () => {
     street();
     const w = g.view.tw;
-    g.zoomBy(1); run(1500); expect(g.view.tw / w).toBeCloseTo(1.3, 2);
-    g.zoomBy(1); run(500); expect(g.view.tw / w).toBeCloseTo(1.3, 2);
+    g.zoomBy(1); run(1500); expect(g.view.tw / w).toBeCloseTo(1.5, 2);
+    g.zoomBy(1); run(500); expect(g.view.tw / w).toBeCloseTo(1.5, 2);
     g.zoomBy(-1); run(1500); expect(g.view.tw / w).toBeCloseTo(1, 2);
-    g.zoomBy(-1); run(1500); expect(g.view.tw / w).toBeCloseTo(0.7, 2);
+    g.zoomBy(-1); run(1500); expect(g.view.tw / w).toBeCloseTo(0.5, 2);
     g.zoomBy(-1); run(500); expect(g.zoomLevel).toBe(-1);
-    expect(Object.values(HAND_ZOOM).sort()).toEqual([0.7, 1, 1.3]);
+    expect(Object.values(HAND_ZOOM).sort()).toEqual([0.5, 1, 1.5]);
   });
   it('the right stick takes one level per push, up is closer', () => {
     street();
