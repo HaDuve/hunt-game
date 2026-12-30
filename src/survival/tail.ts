@@ -1,4 +1,4 @@
-// The drone (decision 339): a corp drone follows a friend home, for it knows how they walk. Walk close to it, out of its light, and
+// The drone (decision 340): a corp drone follows a friend home, for it knows how they walk. Walk close to it, out of its light, and
 // your phone makes it forget them, one rotor after the other. Now and then it blinks and looks behind itself: get round to its other
 // side. If it films you, the corp has your clothes. Once it is yours it comes along to your friend's door, and there you say what it
 // does: follow a hunter till morning, or go on your deck. Pure rules: ui/Answers.tsx draws what you can say, dollhouse/signals.ts the drone.

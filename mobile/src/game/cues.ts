@@ -100,7 +100,7 @@ const RULES: Rule[] = localize([
   [/keycard is yours/u, good('KEYCARD')],
   // Bag swap (decision 337).
   [/^👕 Clothes the corp has no file on|^👁 The corp finds no file/u, good('NOT ON FILE', true)],
-  // The drone after a friend (decision 339).
+  // The drone after a friend (decision 340).
   [/^🛸 The drone filmed you/u, warn('FILMED')],
   [/^🛸 You lost them/u, no('TOO FAR OFF')],
   [/^🛸 The drone follows (.+)\. You see/u, (m) => good(t('YOUR DRONE IS ON {0}', m[1].toUpperCase()), true)],

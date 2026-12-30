@@ -1,5 +1,5 @@
 // Favours: what a friend may ask of you, and when. Each one is its own small game: a bag to fetch (bagSwap.ts, decision 337), the
-// camera tapes in the hunters' HQ (tapes.ts, decision 338) or a drone to shake off (tail.ts, decision 339). One at a time, one a day,
+// camera tapes in the hunters' HQ (tapes.ts, decision 338) or a drone to shake off (tail.ts, decision 340). One at a time, one a day,
 // and never the same one twice in a row.
 import { type Errand, bagNow, clue, startErrand } from './bagSwap';
 import { NOSY } from './cover';

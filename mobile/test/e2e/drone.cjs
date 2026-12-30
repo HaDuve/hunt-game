@@ -1,4 +1,4 @@
-// The drone after a friend (decision 339), one shot each: it flies in, the friend's two lines, the way home behind it, the blink, its light on you, the
+// The drone after a friend (decision 340), one shot each: it flies in, the friend's two lines, the way home behind it, the blink, its light on you, the
 // question what it should do, and a hunter it follows. PART=ask stops after the lines, PART=walk plays it by itself (changes sides when it blinks), PART=own makes it yours and takes it to their door, PART=lit stands in its light.
 // node drone.cjs <webDir> <outDir> [lang=en|de] [w=390] [h=844] [seed=7]
 const { chromium } = require('playwright');

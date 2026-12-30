@@ -245,7 +245,7 @@ The bars, dock, choice sheet, thumb controls, log, hack hand, tips and hover car
 | One console, not three strips | Clock and place, needs, and level share one plum plate; the city never shows between rows. From 900 points wide it is two corner plates, tools bottom right, and the top middle is city |
 | Three depths, one meaning each | Raised key: press it. Sunk well: read it, or it is locked. Flat plate: neither |
 | Warm for hands, neon for the corp | The parts you hold (speed switch, stick cap) are cream. Stars, shards and ping sit on a dark sign board and light up only when something is on |
-| One thing leads | A need that is fine is an icon in a mint ring; its glass tube opens at 55 or less. Empty: steady danger red with the time left in ink, only the glow pulses. Stars show once there is one |
+| One thing leads | The ring round a need's icon is how much is left, in its colour (mint, amber, red); its glass tube opens at 55 or less. Empty: steady danger red with the time left in ink, only the glow pulses. Stars show once there is one |
 | Your outfit badge says whether you are hidden | The ring: red known, cream nothing to act, amber you could act here, mint while you do. The largest mark on the console |
 | Mint is safe, cream is yours | Level and XP are cream. Text on danger red is ink, never white |
 | A tap on the console names every sign | One card, fed by `readouts.ts`; the log opens the same one |

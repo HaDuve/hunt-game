@@ -1,7 +1,7 @@
 // The console at the top (decisions 71 and 252): two rows and a thin foot line (Rewards.tsx). Row 1: the clock, the place and
 // the day, and on a sunk board the shards (with the whole key: the hours to the backdoor) and the time to the next ping, with the wanted stars once there is one. Row 2:
-// your outfit, whose ring says whether you are hidden (the largest mark up here), and the three needs: a ring round the icon
-// while they are fine, a tube once they are low. A tap anywhere opens the card that names them all (Signs in Overlays.tsx).
+// your outfit, whose ring says whether you are hidden (the largest mark up here), and the three needs: the ring round the
+// icon is how much is left, and a tube grows out of it once they are low. A tap anywhere opens the card that names them all (Signs in Overlays.tsx).
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { CLUES } from '../../../src/survival/sim';
