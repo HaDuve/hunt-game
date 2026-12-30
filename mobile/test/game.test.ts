@@ -2020,7 +2020,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(introFrame(2, INTRO_SHOTS[2].ms).sink).toBe(1);
     expect(introFrame(3, 100).hunters).toBe(0);
     expect(introFrame(3, 1500).hunters).toBe(1);
-    // The four of you never leave the room (decision 342): nobody walks, and they are gone before the street shows.
+    // The four of you never leave the room (decision 343): nobody walks, and they are gone before the street shows.
     INTRO_SHOTS.forEach((sh, k) => {
       for (let ms = 0; ms <= sh.ms; ms += 50) {
         const f = introFrame(k, ms);

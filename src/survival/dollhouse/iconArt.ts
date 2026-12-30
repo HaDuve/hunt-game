@@ -147,6 +147,7 @@ export const ICON_ART: Record<string, Layer[]> = {
   implant: [tube('M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3', P.amber, 2), clay(O(12, 12, 7.8), P.steelLight), clay(O(12, 12, 4.7), P.plum), flat(O(12, 12, 3.4), P.cyan), flat(O(12, 12, 1.6), P.ink), flat(O(13.3, 10.6, 0.8), '#ffffff'), line('M6.6 9.6l1.2.6M17.4 14.4l-1.2-.6M9.6 17.4l.6-1.2M14.4 6.6l-.6 1.2', P.plumLight, 1.2)],
   ram: [tube('M5 16.2v3M9.7 16.2v3M14.3 16.2v3M19 16.2v3', P.amber, 2.2), clay(B(2, 5.4, 20, 10.6, 1.3), P.leafLight), clay(B(4.4, 8, 4.4, 5.4, 0.7), P.steelLight), clay(B(10.4, 8, 4.4, 5.4, 0.7), P.steelLight), flat(O(18.6, 9.4, 1.3), P.cyan), line('M17.4 12.8h2.4', P.leafDark, 1.3)],
   gear: [clay('M10.3 1.8h3.4l.6 2.4l1.7.7l2.1-1.3l2.4 2.4l-1.3 2.1l.7 1.7l2.4.6v3.4l-2.4.6l-.7 1.7l1.3 2.1l-2.4 2.4l-2.1-1.3l-1.7.7l-.6 2.4h-3.4l-.6-2.4l-1.7-.7l-2.1 1.3l-2.4-2.4l1.3-2.1l-.7-1.7l-2.4-.6v-3.4l2.4-.6l.7-1.7l-1.3-2.1l2.4-2.4l2.1 1.3l1.7-.7z', P.steel), clay(O(12, 12.2, 3), P.plum), flat(O(12, 12.2, 1.3), P.cyan)],
+  sliders: [tube('M4 7h16M4 17h16', P.steel, 2.4), clay(O(16, 7, 3), P.amber), clay(O(8, 17, 3), P.cyan)],
   sound: [clay('M3 9h3.8l5.4-4.6v15.2L6.8 15H3z', P.steelLight), tube('M15.4 9.2a4 4 0 0 1 0 5.6M18.2 6.4a8 8 0 0 1 0 11.2', P.cyan, 2)],
   mute: [clay('M3 9h3.8l5.4-4.6v15.2L6.8 15H3z', P.steel), tube('M15.8 9.4l5 5.2M20.8 9.4l-5 5.2', P.clay, 2.4)],
   music: [tube('M8.6 17.6V5.6l11-2.2v12', VIOLET, 2.6), line('M8.8 8.6l10.6-2.1', VIOLET, 2.4), clay(E(6.2, 17.8, 2.9, 2.3), P.cyan), clay(E(17.2, 15.8, 2.9, 2.3), P.cyan)],

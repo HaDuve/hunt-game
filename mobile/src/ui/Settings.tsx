@@ -36,7 +36,7 @@ const ON = DOLL ? T.amber : T.cyan;
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn ? sfx.musicLevel : 0, snd: sfx.soundOn ? sfx.soundLevel : 0, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, pointer: x.lastPointer, tips: !x.tipsOff, watch: x.watchShown, quick: x.quick, tipsSeen: x.tipsSeen.size, run: x.started && !x.s.result, film: x.opensNow(), lang: x.settings.lang } : null));
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn ? sfx.musicLevel : 0, snd: sfx.soundOn ? sfx.soundLevel : 0, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, pointer: x.lastPointer, tips: !x.tipsOff, watch: x.watchShown, plain: x.plain, tipsSeen: x.tipsSeen.size, run: x.started && !x.s.result, film: x.opensNow(), lang: x.settings.lang } : null));
   // The tab whose controls show: the control in use when the sheet opened, then only a press on a tab changes it (decision 212).
   const [picked, setPicked] = useState<ControlMode | null>(null);
   const open = !!st;
@@ -96,7 +96,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           </>) : null}
           <Rule />
           <Toggle icon="eye" label={t('Show what hunters see')} on={st.watch} onPress={() => g.toggleWatch()} />
-          {st.quick ? null : <>
+          {st.plain ? null : <>
             <Toggle icon="bulb" label={t('Tutorial hints')} on={st.tips} onPress={() => g.toggleTips()} />
             {st.tips && st.tipsSeen ? <Btn tier="secondary" icon="bulb" onPress={() => g.replayTips()}>{t('Show all hints again')}</Btn> : null}
           </>}
@@ -150,11 +150,14 @@ const Rule = () => <View style={{ height: u(1), backgroundColor: T.line, marginV
 /** Whether this device has a motor to buzz: phones do; tablets from Apple, computers and iOS browsers don't. */
 const canVibrate = (touch: boolean) => Platform.OS === 'web' ? touch && typeof navigator !== 'undefined' && 'vibrate' in navigator : !(Platform.OS === 'ios' && Platform.isPad);
 /** An on/off switch row: cyan when on, quiet when off. */
-const Toggle = ({ label, on, onPress, icon }: { label: string; on: boolean; onPress: () => void; icon: string }) => (
-  <Press accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress} style={(ps) => [{ minHeight: ut(TOUCH), borderRadius: u(r.sm), flexDirection: 'row', alignItems: 'center', gap: u(9), paddingHorizontal: u(12), borderWidth: 1,
+export const Toggle = ({ label, sub, on, onPress, icon }: { label: string; /** What it is about, in a few words. */ sub?: string; on: boolean; onPress: () => void; icon: string }) => (
+  <Press accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={sub} accessibilityState={{ checked: on }} onPress={onPress} style={(ps) => [{ minHeight: ut(TOUCH), paddingVertical: u(sub ? 6 : 0), borderRadius: u(r.sm), flexDirection: 'row', alignItems: 'center', gap: u(9), paddingHorizontal: u(12), borderWidth: 1,
     backgroundColor: on ? `${T.cyan}12` : T.well, borderColor: on ? `${T.cyan}77` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line }, DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed }) : null, { transform: [{ translateY: u(ps.pressed ? 1 : 0) }] }]}>
     <Icon e={icon} size="md" color={on ? ON : T.muted} />
-    <Text style={[type.label('base'), { flex: 1 }]}>{label}</Text>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Text style={type.label('base')}>{label}</Text>
+      {sub ? <Text style={type.meta('sm')}>{sub}</Text> : null}
+    </View>
     <View style={{ width: u(30), height: u(18), borderRadius: u(9), padding: u(2), backgroundColor: on ? (DOLL ? T.mint : T.cyan) : DOLL ? A.black(0.4) : A.white(0.14), alignItems: on ? 'flex-end' : 'flex-start' }}>
       <View style={{ width: u(14), height: u(14), borderRadius: u(7), backgroundColor: on ? T.bg : T.ink2 }} />
     </View>
@@ -191,9 +194,9 @@ function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => v
     </View>
   );
 }
-/** The one slider of this sheet: drag or tap the rail. `cap`: past it the screen can't follow, so that stretch is dimmed.
+/** The one slider of this sheet and of Custom Mode's: drag or tap the rail. `cap`: past it the screen can't follow, so that stretch is dimmed.
  *  `onDrag` hears the value under the finger, null once it lifts; `onSet` the one it lifts on. */
-function Track({ label, text, v, min, max, cap = max, ticks = [], snap, onDrag, onSet, onStep }: {
+export function Track({ label, text, v, min, max, cap = max, ticks = [], snap, onDrag, onSet, onStep }: {
   label: string; text: string; v: number; min: number; max: number; cap?: number; ticks?: number[]; snap: (v: number) => number;
   onDrag: (v: number | null) => void; onSet: (v: number) => void; onStep: (dir: 1 | -1) => void;
 }) {
@@ -253,7 +256,7 @@ function Volume({ icon, label, level, onSet, autoFocus }: { icon: string; label:
     </View>
   );
 }
-const SizeStep = ({ e, label, disabled, onPress, autoFocus }: { e: string; label: string; disabled: boolean; onPress: () => void; autoFocus?: boolean }) => (
+export const SizeStep = ({ e, label, disabled, onPress, autoFocus }: { e: string; label: string; disabled: boolean; onPress: () => void; autoFocus?: boolean }) => (
   <Press autoFocus={autoFocus} accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} tip={label}
     style={(ps) => [{ width: ut(TOUCH), height: ut(TOUCH), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', borderWidth: 1, opacity: disabled ? 0.4 : 1,
       backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line }, DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed }) : null, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>

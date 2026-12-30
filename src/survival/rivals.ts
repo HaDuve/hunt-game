@@ -3,8 +3,9 @@
 // Rivals roll their own dice (`rrand`, s.rivalRng), never the game's, so seeded runs replay the same.
 // Cycles back to sim.ts are `import type` only.
 import type { Hunter, SimState } from './sim';
-import { GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, dayOf, district, grid, huntersHere, inChase, note, onDuty, roadsShut, roofs, step, toast, walk } from './simCore';
-import { HOODS, quickPlay } from './meta';
+import { GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, dayOf, district, grid, huntOn, huntersHere, inChase, note, onDuty, roadsShut, roofs, step, toast, walk } from './simCore';
+import { HOODS } from './meta';
+import { plain } from './custom';
 import { CITY, GATES, SUBWAY, Side, gateArrival, gateAt } from './city';
 import { pocketEnd, wayIn } from './transit';
 import { Pos, SCALE, centre, dist, eq } from './world';
@@ -35,7 +36,7 @@ const SPEED_CATCH = 0.08;
 export const CHATTER = localize({
   /** On GO, one each as the crew pulls apart. */
   part: ['Split!', "Don't look back.", 'See you outside.', 'Make them chase me.', 'Go, go!', "Don't call me. Ever.", 'Prove the forecast wrong!', 'Phones off. Now.', 'See you on the other side.'],
-  /** Parting lines that tell you how to play: not in a quick play run, which gives no hints. */
+  /** Parting lines that tell you how to play: not in a plain run, which gives no hints. */
   partTips: ['Stay off the main roads.', 'Ditch the hoodie, first chance.', 'Ask for water. People share.'],
   partCrew: ['Like old times. Go!', 'Same plan. Split!', 'See you outside.', 'Same corners as last time?', 'They never learn. Go!', 'Try not to get caught this time.'],
   /** A hacker the ping just lit up, bolting with hunters after them. */
@@ -243,7 +244,7 @@ export function runBodies(s: SimState, dt: number) {
       b.hold = false; b.path = g.path(b.pos, b.exit); b.sayAt = s.t + x.id * BODY.say;
     }
     if (b.sayAt !== undefined && s.t >= b.sayAt) {
-      const ls = x.crew ? CHATTER.partCrew : quickPlay(s) ? CHATTER.part : [...CHATTER.part, ...CHATTER.partTips];
+      const ls = x.crew ? CHATTER.partCrew : plain(s) ? CHATTER.part : [...CHATTER.part, ...CHATTER.partTips];
       toast(s, '', b.pos, { kind: 'rival', id: x.id }, ls[(s.rng0 + x.id) % ls.length]);
       b.sayAt = undefined;
     }
@@ -368,7 +369,7 @@ export function runRivals(s: SimState) {
     }
     if (s.t < x.next) continue;
     // The sweep waits for a speedhunt to end, for them as for you (sim.ts runPing).
-    if (roadsShut(s)) { x.next += 30; continue; }
+    if (huntOn(s)) { x.next += 30; continue; }
     x.next = s.t + RIVALS.every;
     const at = pingSpot(s, x, PING.radius);
     x.last = { d: x.d, at, r: PING.radius, t: s.t };

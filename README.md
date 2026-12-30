@@ -93,7 +93,7 @@ npm test        # core rules tests
 npm run build   # dist/index.html (survival) + dist-grid/grid.html (grid mission)
 npm run balance                  # bot plays until daily survival is known to ±5 points (under 1 min on 4 cores)
 npm run balance -- --vs origin/main     # the same seeds on main too: easier, harder or no difference
-QUICK=1 npm run balance          # the same for quick play runs
+QUICK=1 npm run balance          # the same for Custom Mode runs with its default settings
 npm run balance -- 300           # exactly 300 runs: per-day survival, death causes, loop usage
 SPEED='{"chase":0.95}' npm run balance -- --vs origin/main   # try a number without editing the sim (scripts/simTasks.ts KNOBS)
 npm run levelups -- 60   # real seconds between level-ups, bunching, where the XP comes from
