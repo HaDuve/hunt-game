@@ -311,7 +311,7 @@ export class Marks3D {
       for (let i = 0; i < L.nFan; i++) for (let air = 0; air < 2; air++) for (let j = 0; j < FAN_PTS; j++) {
         // Missing points repeat the last one: empty triangles.
         const s = (i * FAN_PTS + Math.min(j, L.fanN[i] - 1)) * 4, v = (i * 2 + air) * FAN_PTS + j;
-        P[v * 3] = L.fan[s]; P[v * 3 + 1] = air && j === 0 ? 0.3 : 0.02; P[v * 3 + 2] = L.fan[s + 1]; F[v * 4] = L.fan[s]; F[v * 4 + 1] = j ? (Math.min(j, L.fanN[i] - 1) - 1) / Math.max(1, L.fanN[i] - 2) * 2 - 1 : 0; F[v * 4 + 2] = L.fan[s + 2]; F[v * 4 + 3] = L.fan[s + 3]; A[v] = air;
+        P[v * 3] = L.fan[s]; P[v * 3 + 1] = air && j === 0 ? 0.3 : 0.028; P[v * 3 + 2] = L.fan[s + 1]; F[v * 4] = L.fan[s]; F[v * 4 + 1] = j ? (Math.min(j, L.fanN[i] - 1) - 1) / Math.max(1, L.fanN[i] - 2) * 2 - 1 : 0; F[v * 4 + 2] = L.fan[s + 2]; F[v * 4 + 3] = L.fan[s + 3]; A[v] = air;
       }
       g.setDrawRange(0, L.nFan * 2 * (FAN_PTS - 2) * 3); for (const n of ['position', 'aFan', 'aAir']) g.getAttribute(n).needsUpdate = true;
     }

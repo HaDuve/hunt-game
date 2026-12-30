@@ -9,6 +9,7 @@ import { HQ_CELLS, HQ_SIZE } from './hq';
 import { deskOn, held as heldBy, inHq, spotsOf } from './corp';
 import { raysOf, watchRays, wedge } from './watchArea';
 import { TAIL, lit, under } from './tail';
+import { coming, lightFan, lit as bugLit, sweeping } from './bugHunt';
 import { type Zones, heatOf } from './odd';
 import { guestPos, guestsOf } from './guests';
 import { glassFor } from './glass';
@@ -678,15 +679,25 @@ function binLid(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, op
 function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: number, y: number, host: Npc | null, now: number, dtMs: number, people?: Fig[]) {
   const sh = v.tw * 0.2, st = s.stay!, scale = v.tw / 64;
   if (people) {
+    if (sweeping(s)) {
+      // You look for the bug (bugHunt.ts): you walk where the rules say, phone in hand, and your friend waits by the wall.
+      const e = s.sweep!, a = animate('runner', s.runner.pos, dtMs), c = tileToCell(a), h = tileToCell(host!.pos), b = animate(`n${s.d}:${host!.id}`, host!.pos, dtMs), look = e.look && !e.way.length;
+      faceTo(b, host!.pos, s.runner.pos);
+      const P = drive(HOME.pose, look ? 'act:browse' : e.phase === 'hunt' && a.moving < 0.3 ? 'act:phone' : null, -1, now, a.moving > 0.3);
+      people.push({ x: c.x, y: c.y, z: 0.04, look: s.runner.look, a, seed: 0.31, o: { me: true, solid: true, size: ROOMY, hood: RS.runnerHood, pose: P } });
+      people.push({ x: h.x, y: h.y, z: 0.04, look: host!.role, a: b, seed: hash(host!.id, s.d, 1), o: { app: host!.app, size: ROOMY * 0.94 } });
+      HOME.size = ROOMY;
+      return;
+    }
     // Dollhouse: the room is a model (dollhouse/rooms.ts `home`), so only who is in it and the snoring are placed here. You come in by the
     // door, walk round to the front of the sofa bed, sit down and lie back (seat.ts), in real time however fast the night runs.
-    const { from, way } = homeWay({ x, y }, tileToCell(st.door)), at = { x: from.x * SCALE - 0.5, y: from.y * SCALE - 0.5 }, sofa = HOME_BED({ x, y }, way), theirs = { id: 'host', front: { x: x + 0.93, y: y + 0.3 }, hip: from, yaw: Math.PI * 0.75, h: 0, way: () => way.slice(0, 2) };
-    if (HOME.since !== st.since) { const late = s.t - st.since > 30; Object.assign(HOME, { since: st.since, in: late ? 1 : 0, pose: poseState() }); for (const [k, q] of [['home:me', sofa], ['home:host', theirs]] as const) { seatStep(k, null, { x: -99, y: -99 }, 0, false); anims.delete(k); if (late) settle(k, q, at); } }
-    HOME.in = Math.min(1, HOME.in + dtMs / 300);
+    const { from, way } = homeWay({ x, y }, tileToCell(st.door)), at = st.from ?? { x: from.x * SCALE - 0.5, y: from.y * SCALE - 0.5 }, sofa = HOME_BED({ x, y }, way), theirs = { id: 'host', front: { x: x + 0.93, y: y + 0.3 }, hip: from, yaw: Math.PI * 0.75, h: 0, way: () => way.slice(0, 2) };
+    if (HOME.since !== st.since) { const late = s.t - st.since > 30; Object.assign(HOME, { since: st.since, in: late || st.from ? 1 : 0, pose: poseState() }); for (const [k, q] of [['home:me', sofa], ['home:host', theirs]] as const) { seatStep(k, null, { x: -99, y: -99 }, 0, false); anims.delete(k); if (late) settle(k, q, at); } }
+    HOME.in = Math.min(1, HOME.in + dtMs / 300); HOME.size = Math.min(1.15, HOME.size + dtMs / 2500);
     const put = (key: string, q: Seat, look: Look, seed: number, o: Fig['o']) => {
       const view = seatStep(key, { seat: q, lie: true }, at, dtMs, false)!, a = animate(key, view.stand, dtMs), mine = key === 'home:me', P = mine ? drive(HOME.pose, view.ready ? 'sleep:bench' : null, -1, now, !view.still) : null;
       const sat = mine ? onSeat(key, P, tileToCell(a), view) : null, cc = sat ?? tileToCell(a);
-      people.push({ x: cc.x, y: cc.y, z: 0.04, look, a, seed, o: { ...o, pose: P, perch: sat?.perch, yaw: sat?.yaw ?? view.yaw, alpha: HOME.in } });
+      people.push({ x: cc.x, y: cc.y, z: 0.04, look, a, seed, o: { ...o, pose: P, perch: sat?.perch, yaw: sat?.yaw ?? view.yaw, alpha: HOME.in, size: mine ? HOME.size : Math.min(1, HOME.size) } });
     };
     if (host) put('home:host', theirs, host.role, hash(host.id, s.d, 1), { app: host.app });
     put('home:me', sofa, s.runner.look, 0.31, { me: true, big: true, hood: RS.runnerHood });
@@ -724,7 +735,9 @@ function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: numb
   if (k >= 1) snore(ctx, me, 0, scale, now, !!v.calm);
 }
 /** The night indoors being drawn: which one, how far you have faded in at its door, and what you do. */
-const HOME = { since: -1, in: 0, pose: poseState() };
+const HOME = { since: -1, in: 0, size: 1.15, pose: poseState() };
+/** How big you are drawn while you look round in there: a cell is a small room to walk about in. */
+const ROOMY = 0.86;
 /** Three z's drifting up from a sleeper at `p`, `up` pixels above it. */
 function snore(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, up: number, scale: number, now: number, calm: boolean) {
   if (dollhouse()) { float.snooze(ctx, p.x + 8 * scale, p.y - up - 14 * scale, now, calm); return; }
@@ -1992,6 +2005,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   if (s.stay) {
     const st = s.stay, host = st.npc === null ? null : s.npcs[st.npc], hx = st.house.x, hy = st.house.y;
+    if (L && sweeping(s) && !v.scene && !v.over) sig.sweep3(L, st.house, s.sweep!, s.t, lightFan(s), coming(s), bugLit(s), now, !!v.calm);
     sprites.push({ depth: hx + hy + 1.6, draw: () => livingRoom(ctx, v, s, hx, hy, host, now, dtMs, dollhouse() ? people : undefined) });
   }
   partnerPose(s, now);
@@ -2256,7 +2270,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (stepAt && RS.onSteps !== s.onboard && !steps!.down) { const q = anims.get('runner'); if (q) { q.x = stepAt.x; q.y = stepAt.y; } }
     RS.onSteps = stepAt ? s.onboard! : null;
     // The morning after a night in: out of the front door, not up off the pavement.
-    if (s.stay) { const q = anims.get('runner'), d = s.stay.door, h = s.stay.house, u = (h.x + 0.5) * SCALE - 0.5 - d.x, w = (h.y + 0.5) * SCALE - 0.5 - d.y, l = Math.hypot(u, w) || 1; if (q) { q.x = d.x + (u / l) * DOORSTEP; q.y = d.y + (w / l) * DOORSTEP; } }
+    if (s.stay && !s.sweep) { const q = anims.get('runner'), d = s.stay.door, h = s.stay.house, u = (h.x + 0.5) * SCALE - 0.5 - d.x, w = (h.y + 0.5) * SCALE - 0.5 - d.y, l = Math.hypot(u, w) || 1; if (q) { q.x = d.x + (u / l) * DOORSTEP; q.y = d.y + (w / l) * DOORSTEP; } }
     const at0 = filmed ? filmed.pos : stepAt ?? (me.pos === r.pos ? glide(r) : me.pos), high = filmed ? filmed.h : me.h;
     booth = L && !v.scene && !filmed ? boothStep(s, at0, now, dtMs) : null;
     // Sitting, lying down or climbing into something you are drawn walking up to it, and then on it (seat.ts).
@@ -2460,7 +2474,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       else bubble(ctx, bp.x, bp.y - 36 * scale, say, bubbleScale(scale), fade);
       continue;
     }
-    if (!who || (b.who.kind !== 'runner' && !seen(who.pos)) || !inLid(who.pos)) continue;
+    if (!who || (b.who.kind !== 'runner' && !(b.who.kind === 'npc' && s.stay?.npc === b.who.id) && !seen(who.pos)) || !inLid(who.pos)) continue;
     const a = anims.get(b.who.kind === 'runner' ? 'runner' : b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : b.who.kind === 'walker' ? `p${b.who.id}` : b.who.kind === 'guest' ? `g${s.d}:${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
     // Sized like the interface, not the camera: the catch call under the end zoom and every line on a desktop window.

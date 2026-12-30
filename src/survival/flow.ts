@@ -149,14 +149,14 @@ export function markOf(s: SimState, x: Thing): Mark | null {
 }
 /** What talking on with them may bring, in the words of the street: a consequence, never a number. */
 function mayBring(s: SimState, n: Npc): string {
-  const h = n.loyal ? 3 : Math.min(3, Math.max(0, n.affinity)), to = Math.min(3, h + heartsWon(s)), night = hour(s.t) >= 20 || hour(s.t) < 6;
+  const h = n.loyal ? 3 : Math.min(3, Math.max(0, n.affinity)), won = h + heartsWon(s), to = Math.min(bare(s) ? 3 : 2, won), night = hour(s.t) >= 20 || hour(s.t) < 6;
   if (h === 3) return mayGossip(s, n) ? t('May have a lead') : hunterSeen(s, n) ? t('May spot a hunter') : t('Told you everything');
-  if (to >= 2 && (mayAsk(s, n) || (to === 3 && waits(s, n)))) return t('May need a favour');
+  if (to >= 2 && (mayAsk(s, n) || (won >= 3 && waits(s, n)))) return t('May need a favour');
   if (to === 3) return t('Lies to hunters for you');
   if (to === 1) return chatChance(s, n) < 0.6 ? t('Might share lunch') : t('Will share lunch');
   if (!n.staff && (n.bigAt ?? 0) <= s.t && night && n.stock.couch > 0) return t('May offer a couch');
   if (!n.staff && (n.bigAt ?? 0) <= s.t && !night && n.role !== 'cleaner') return t('May give you a ride');
-  return t('May become a friend');
+  return h < 2 ? t('May become a friend') : mayGossip(s, n) ? t('May have a lead') : t('Told you everything');
 }
 /** The conversation you are in with this person: its stage, what the next bubble may win and what a no costs. */
 export function chatNow(s: SimState, x: Thing): ChatNow | null {
@@ -223,7 +223,7 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   if ((m === 'hostile' && !canExplain(s, n)) || (n.snubUntil > s.t && !running)) return [];
   if (s.cover && !running) return [];
   // The bag (decision 337): the question for anybody in the park, then the bench beside the one who has it.
-  if ((s.errand?.with === n.id || s.tail?.npc === n.id) && !running) return [];
+  if ((s.errand?.with === n.id || s.tail?.npc === n.id || (s.sweep?.phase === 'ask' && s.sweep.npc === n.id)) && !running) return [];
   if (carrier(s) === n) return besideThem(s) ? [swapStep(s)] : [step('sitby', 'bench', t('Sit down'), t('Right beside them'), '', 'cover', { kind: 'spot', at: seatBeside(s), spot: 'bench', verb: 'sit' })];
   const code = askable(s, n);
   if (code !== null || (running && done.includes('code'))) return [step('code', 'ask', t('Ask'), code ? t('“{0}”', code) : '', t('Strangers find it odd'), 'neutral', act('code'), { big: true })];

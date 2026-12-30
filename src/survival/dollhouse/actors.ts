@@ -30,7 +30,7 @@ import { climbPose, climbing, type OnLadder } from '../climb';
 import { RUNG } from '../ladder';
 
 /** One person this frame, as render.ts places them (the same options the 2D figure takes). */
-export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; /** Stays solid in front of where you stand (only you do otherwise). */ solid?: boolean; lying?: boolean; /** Sitting or lying on something (seat.ts): `x`, `y` are where the hips go. */ climb?: OnLadder | null; perch?: Perch; /** Tucked in: only the head shows, the blanket (`Extras.blanket`) stands for the rest. */ abed?: boolean; /** Lying: which way the body points. */ yaw?: number; pose?: Float32Array | null; rim?: number;
+export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** Drawn this much of their size: the room is roomier while you walk about in it. */ size?: number; /** You: what stands in front of you shows you through it. */ me?: boolean; /** Stays solid in front of where you stand (only you do otherwise). */ solid?: boolean; lying?: boolean; /** Sitting or lying on something (seat.ts): `x`, `y` are where the hips go. */ climb?: OnLadder | null; perch?: Perch; /** Tucked in: only the head shows, the blanket (`Extras.blanket`) stands for the rest. */ abed?: boolean; /** Lying: which way the body points. */ yaw?: number; pose?: Float32Array | null; rim?: number;
   /** A projection of them in this colour, not the person: scan lines, no shadow (the decoy, the ping's suspect, tapped radios). `x`: shows through walls. */ holo?: { c: string; x?: boolean };
   /** A lit contour in this colour: whatever the action button would talk to, or who counts as your crowd. */ pick?: { c: string; k: number } } };
 /** One vehicle: centre and heading in cells, its paint, how solid it is and its lamps. A bike's rider brings a coat and a skin tone. */
@@ -276,7 +276,7 @@ export class Actors {
     const mats: THREE.ShaderMaterial[] = [], worn = (m: THREE.ShaderMaterial) => { const c = new THREE.ShaderMaterial({ uniforms: { ...m.uniforms, ...dyeUniforms(who) }, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, depthWrite: m.depthWrite, depthFunc: m.depthFunc }); mats.push(c); return c; };
     const set = () => { const g = new THREE.InstancedBufferGeometry(), rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); for (const [n, a] of base) g.setAttribute(n, a); g.setIndex(index); rows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', rows); g.instanceCount = 0; return { g, rows }; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; this.group.add(o); return o; };
-    const own = set(), out: Model = { who, mats, body: add(own.g, worn(this.mat), 6), rows: own.rows, n: 0, seen: 0, picked: 0 };
+    const own = set(), out: Model = { who, mats, body: add(own.g, worn(this.mat), k === 'home' ? 1 : 6), rows: own.rows, n: 0, seen: 0, picked: 0 };
     out.body.layers.enable(MIRRORED);
     if (SEEN(k)) { const x = set(); out.xray = add(x.g, worn(this.ghost), 5); out.line = add(x.g, worn(this.rims[HUNT(k) ? 1 : 0]), 4); out.xrows = x.rows; }
     return (this.meshes[k] = out);
@@ -415,7 +415,7 @@ export class Actors {
       const want = o.yaw !== undefined ? o.yaw : lie > 0.05 ? (a.face > 0 ? -Math.PI / 4 : Math.PI * 0.75) : moved > 0.004 && mv > 0 && moved < 8 ? Math.atan2(dy, dx) : P || m.still > 900 ? rest : m.yaw;
       m.yaw = turn(m.yaw, want, calm ? 1 : 1 - Math.exp(-dt / (m.still ? 160 : 70))); m.x = a.x; m.y = a.y; m.at = now;
     }
-    const cy = Math.cos(m.yaw), sy = Math.sin(m.yaw), s = U * (o.big ? 1.15 : 1), sq = P ? P[SQ] : 0;
+    const cy = Math.cos(m.yaw), sy = Math.sin(m.yaw), s = U * (o.size ?? (o.big ? 1.15 : 1)), sq = P ? P[SQ] : 0;
     // Builds: hunters stand a head over everyone; citizens come short, tall, slight and broad.
     const cit = p.look !== 'hunter' && p.look !== 'hacker', q = (p.seed * 7.13) % 1, r = (p.seed * 23.7) % 1, kitB = p.look === 'hunter' ? BUILDS[HUNTER_KITS[hunterKitOf(o.app)].key] : null, tall = kitB ? kitB[0] : cit && !ownHead(p.look, o) ? 0.93 + 0.12 * q : 1, wide = kitB ? kitB[1] : tall === 1 ? 1 : cit ? tall * (0.95 + 0.12 * r) : 1, u = s * wide, h = s * tall;
     // Forward (cos, 0, sin), up, right (-sin, 0, cos).

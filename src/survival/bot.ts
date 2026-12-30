@@ -1,6 +1,7 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import { askable, besideThem, carrier, errandGoal, errandTalk, reply, swapping } from './bagSwap';
+import { HIDES, PLACE, atHand, beam, coming, shaded, sweepReply, tapSweep } from './bugHunt';
 import { tailReply, tailTalk } from './tail';
 import { heistTalk } from './tapes';
 import { sayNow } from './talkNow';
@@ -143,6 +144,19 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (errandTalk(s)) { if (r01(m) < 0.15) reply(s, s.errand!.phase === 'brief' || (s.errand!.cast.find((x) => x.npc === s.errand!.with)!.role === 'bag') !== (r01(m) < 0.1) ? 0 : 1); return; }
   // A friend with a drone after them (tail.ts): they stand still and say yes, and then stay close behind it, on the side it doesn't look at.
   if (s.tail?.phase === 'come' || s.tail?.phase === 'brief') { if (r.queue.length || r.path.length) queue(s, { kind: 'walk', to: { ...r.pos } }); if (tailTalk(s) && r01(m) < 0.15) tailReply(s, 0); return; }
+  // A bug in a friend's home (bugHunt.ts): out of the light, else to where the phone beats fastest, with a wrong look now and then.
+  if (s.sweep?.phase === 'ask' || s.sweep?.phase === 'found') { if (r01(m) < 0.15) sweepReply(s, s.sweep.phase === 'found' && r01(m) < 0.5 ? 1 : 0); return; }
+  if (s.sweep?.phase === 'out') return;
+  if (s.sweep?.phase === 'hunt') {
+    const e = s.sweep, l = beam(s), hot = coming(s) > 0.3 && !shaded(e.me);
+    if (e.look) { if (hot && l) tapSweep(s, { x: 0.58, y: 0.8 }); return; }
+    if (hot) { if (!e.way.length) tapSweep(s, e.me.y < 0.36 ? { x: 0.27, y: 0.25 } : { x: 0.58, y: 0.8 }); return; }
+    if (coming(s) || e.way.length) return;
+    const k = atHand(e), aim = r01(m) < 0.02 ? HIDES[Math.floor(r01(m) * HIDES.length)] : e.bug;
+    if (k && (k === e.bug || r01(m) < 0.01)) { sweepReply(s, 0); return; }
+    tapSweep(s, aim === 'robot' ? e.robot : PLACE[aim].at);
+    return;
+  }
   if (s.tail && tailTalk(s)) { if (r01(m) < 0.15) tailReply(s, 0); return; }
   if (s.tail) {
     const { drone, back, blink } = s.tail, f = s.npcs[s.tail.npc].pos, a = Math.atan2(f.y - drone.y, f.x - drone.x) + (back === blink ? Math.PI : 0), own = s.tail.phase === 'free', to = own ? { ...f } : grid(s).nearestWalkable({ x: drone.x + Math.cos(a) * 4, y: drone.y + Math.sin(a) * 4 });
