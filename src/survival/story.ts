@@ -430,7 +430,7 @@ export function factors(s: SimState, end: LogEntry | undefined): Factor[] {
   const out: Factor[] = [];
   const doing = sc.doing ?? '';
   const odd = isOdd(doing);
-  if (sc.speed) out.push({ key: 'speedhunt', icon: '🚧', title: t('Speedhunted'), text: t('The boss shut every way out and pinged you till they had you. It took {0} of {1} pings.', sc.speed.ping, sc.speed.of), tip: t('When the roads shut, get under a roof. Pings blur in there.'), avoidable: true });
+  if (sc.speed) out.push({ key: 'speedhunt', icon: '🚧', title: t('Speedhunted'), text: t('The boss had you pinged till they got you. It took {0} of {1} pings.', sc.speed.ping, sc.speed.of), tip: t('When one starts, get under a roof. Pings blur in there.'), avoidable: true });
   if (sc.drone) out.push({ key: 'zapped', icon: '🛸', title: t('Zapped on the roof'), text: t('You stayed up too long. A drone found you and a hunter climbed up.'), tip: t('Roofs are a route, not a home. Get down before the drones come.'), avoidable: true });
   else if (sc.roof) out.push({ key: 'roof', icon: '🪜', title: t('Cornered on a roof'), text: t('A hunter climbed up after you and you ran out of roof.'), tip: t('Up top, keep a ladder, a gap or a cable between you and them.'), avoidable: true });
   if (end?.text === t('Pulled out of the dumpster')) out.push({ key: 'dumpster', icon: '🗑️', title: t('Trapped in a dumpster'), text: t('A hunter watched you climb in, then simply opened the lid.'), tip: t('Break line of sight first. In view, a dumpster is a cage.'), avoidable: true });

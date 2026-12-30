@@ -58,7 +58,7 @@ const [dir, out, W = 390, H = 844, DPR = 1, LANG = 'en'] = process.argv.slice(2)
   await G(() => window.__game.closeCustom()); await wait(400);
   await G(() => window.__game.openSlots()); await wait(900); await shot('10-slots-used');
   // Everything on: hacks in the dock, the level, roads that stay open in a speedhunt.
-  await G(() => { const g = window.__game; g.closeSlots(); g.openCustom(); g.setCustom({ hacks: true, xp: true, needs: false, pings: false, speedBlocks: false }); });
+  await G(() => { const g = window.__game; g.closeSlots(); g.openCustom(); g.setCustom({ hacks: true, xp: true, needs: false, pings: false, speedShuts: false }); });
   await wait(600); await p.getByRole('button', { name: /^(Start run|Run \d+ starten)/ }).last().click(); await p.waitForFunction(() => window.__game.started && !window.__game.breakout, null, { timeout: 45000 }).catch(() => errs.push('no second run'));
   await wait(1500);
   const r = await G(() => { const { hacks, xp, needs, pings } = window.__game.rules; return [hacks, xp, needs, pings].join(); });

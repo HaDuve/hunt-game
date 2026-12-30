@@ -70,8 +70,8 @@ export const bossOf = (s: SimState) => s.hunters.find((h) => rankOf(h) === BOSS)
 export const streetPing = (s: SimState) => { const a = s.ping.last, b = s.ping.speed; return b && b.t > (a?.t ?? -1) ? b : a; };
 /** A speedhunt is on (speedHunt.ts). */
 export const huntOn = (s: SimState) => !!s.speed?.hunt;
-/** A speedhunt has shut every way out: no road, metro or van leaves any district. Hunters still pass. */
-export const roadsShut = (s: SimState) => huntOn(s) && rules(s).speedBlocks;
+/** A speedhunt has shut every way out (a Custom Mode setting): no road, metro or van leaves any district. Hunters still pass. */
+export const roadsShut = (s: SimState) => huntOn(s) && rules(s).speedShuts;
 /** Whether someone at `p` (on level `pz`) has you in sight within `range` (from a roof a little further). */
 export function eyesOn(s: SimState, p: Pos, pz: 0 | 1 = 0, range = Infinity, at: Pos = s.runner.pos): boolean {
   const r = s.runner, rz = r.z ?? 0;

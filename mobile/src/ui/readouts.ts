@@ -108,11 +108,11 @@ export function ping(s: Game['s']): Readout & { state: 'fired' | 'soon' | 'calm'
   };
 }
 
-/** A speedhunt: the ping it is on, how long the roads stay shut, and who it is after once you know. Null while none is on. */
+/** A speedhunt: the ping it is on, till when, and who it is after once you know. Null while none is on. */
 export function speedhunt(s: Game['s']): (Readout & { ping: number; value: string; who: string | null }) | null {
   const h = speedSeen(s);
   if (!h) return null;
-  const you = h.target === 'you', who = you ? t('After you') : h.name ? t('After {0}', h.name) : null, title = t('Speedhunt: ping {0}/{1}', h.ping, h.of), shut = rules(s).speedBlocks;
+  const you = h.target === 'you', who = you ? t('After you') : h.name ? t('After {0}', h.name) : null, title = t('Speedhunt: ping {0}/{1}', h.ping, h.of), shut = rules(s).speedShuts;
   return {
     icon: '🚧', tone: who && !you ? T.amber : T.danger, title, who, ping: h.ping, value: t('till {0}', hhmm(h.until)), sub: shut ? t('Roads open at {0}', hhmm(h.until)) : t('Over at {0}', hhmm(h.until)), label: [title, who, shut ? t('roads open at {0}', hhmm(h.until)) : t('Over at {0}', hhmm(h.until))].filter(Boolean).join(', '),
     text: !shut ? you ? t('They are after you. Move after every ping.') : h.name ? t('They are after {0}, not you.', h.name) : t('It could be you. Move after every ping.')

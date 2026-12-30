@@ -39,7 +39,7 @@ import { MAP_INK } from './mapInk';
 import { dropFrame, type DropFrame } from './mapGeom';
 import { MapHotspots, districtCard } from './MapHotspots';
 import { GoalTrack, goalHint } from './GoalTrack';
-import { perkFits } from '../../../src/survival/custom';
+import { STORY_RULES, hackFits, perkFits } from '../../../src/survival/custom';
 import { clock, dayOf } from '../../../src/survival/sim';
 import { t, localize, lower } from '../../../src/survival/i18n';
 
@@ -1130,7 +1130,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
 }
 /** A speedhunt got you: the hacks and implants against one, on offer from your next run on. */
 function SpeedKit() {
-  const kit = [...SPEED_JOKERS.map((j) => ({ key: j as string, icon: JOKER_DEFS[j].icon, name: JOKER_DEFS[j].name, text: JOKER_DEFS[j].short })), ...SPEED_IMPLANTS.map((k) => ({ key: k as string, icon: IMPLANTS[k].icon, name: IMPLANTS[k].name, text: IMPLANTS[k].text(1) }))];
+  const kit = [...SPEED_JOKERS.filter((j) => hackFits(STORY_RULES, j)).map((j) => ({ key: j as string, icon: JOKER_DEFS[j].icon, name: JOKER_DEFS[j].name, text: JOKER_DEFS[j].short })), ...SPEED_IMPLANTS.map((k) => ({ key: k as string, icon: IMPLANTS[k].icon, name: IMPLANTS[k].name, text: IMPLANTS[k].text(1) }))];
   return (
     <Animated.View style={[fadeIn(400), { gap: u(9), padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.amber}55`, backgroundColor: A.sheet(0.9) }]}>
       <View style={{ gap: u(2) }}>
