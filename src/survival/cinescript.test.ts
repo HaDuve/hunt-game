@@ -90,7 +90,7 @@ describe('a run opens on what happened last time', () => {
     expect(up.sink).toBe(0);
     expect([runFrame('couch', 0).dark, lie.dark]).toEqual([1, 0]);
   });
-  it('nobody walks in or out (decision 344): the only steps are yours, out of the van; everyone else changes place only while out of sight', () => {
+  it('nobody walks in or out (decision 345): the only steps are yours, out of the van; everyone else changes place only while out of sight', () => {
     for (const set of SETS) {
       let prev = runFrame(set, 0);
       for (let ms = 10; ms <= RUN_TAKES[set].ms; ms += 10) {

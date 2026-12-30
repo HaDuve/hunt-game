@@ -164,7 +164,7 @@ export function guide(): Guide {
           t('Seen stealing? Get out of sight before they call.'),
           t('Asked who you are? Say what fits your clothes and the street.'),
           t('Whoever believes you comes to help at a check, once a run.'),
-          t('Help a friend with a bag or a drone, and you meet them in later runs.'),
+          t('Only a favour makes a friend loyal. You meet loyal friends again.'),
         ],
       },
       {
