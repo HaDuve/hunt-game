@@ -10,12 +10,14 @@ import { bench, booth, boothDoor, boothReceiver, clothesBin, crates, cup, dumpst
 import { icon, screen, signFace, wallSign } from './signs';
 import { quarter, pickOf, type Quarter } from './districts';
 import { canvas, club, container, curtain, deck, finish, pillar, ribs, shed, tentTop } from './facade';
-import { cableMast, crest, eave, hut, spike, topOff } from './rooftops';
+import { cableMast, crest, den as bedUnderTin, eave, hut, spike, topOff } from './rooftops';
 import { board, junk, metro } from './kerbside';
 import { landmark } from './landmarks';
 import { bush, flowers, gate, hedge, picket, rock, tree, tub } from './nature';
+import { pegLine } from './washing';
 import { PLACES, type PlaceKind, stateAt, turn } from '../places';
-import { doorFacing } from '../world';
+import { doorFacing, type HqSide } from '../world';
+import { HQ_SKIN, hqBay, hqRoom, hqTapes, hqTop, hqWall } from './hq';
 import { glowCode, pieceAt } from './glow';
 import { barLooks, isCafeKind, themeOf } from './trades';
 import { fitOut, ROOMS, type Lit, type Room } from './rooms';
@@ -27,6 +29,10 @@ export type Town = {
   props: { kind: 'B' | 'b' | 'T' | 'K' | 'C' | 'F' | 'V' | 'W'; x: number; y: number }[];
   /** `tm`: the cell's letter (`d` at the door); `room`: what kind of room it belongs to. */
   rooms: { x: number; y: number; tm: string; room: string; open: number; kind: PlaceKind }[];
+  /** The hunters' HQ (hq.ts), a cell each: its letter, its sides (N, E, S, W), and whether it is the middle one. */
+  hq?: { x: number; y: number; c: string; sides: HqSide[]; mid: boolean }[];
+  /** The forecourt with their car's parking spot. */
+  bay?: { x: number; y: number };
   kerbs: { x: number; y: number; side: 0 | 1 | 2 | 3; from: number; to: number }[];
   corners: { x: number; y: number }[];
 };
@@ -47,23 +53,26 @@ export class TownBuilder {
   boothAt: { x: number; y: number }[] = [];
   private binAt: { x: number; y: number }[] = [];
   private cafe = new Map<string, number>(); private pads = 0;
-  /** Walls that carry a ladder, a neon sign or the backdoor: nothing else hangs there. */
+  /** Walls that carry a ladder, a washing line, a neon sign or the backdoor: nothing else hangs there. */
   private q: Quarter; private quiet = new Set<string>(); private peak = '';
-  private ladders = new Set<string>(); private signAt = new Map<string, Piece>();
+  private ladders = new Set<string>(); private lines = new Set<string>(); private dens = new Set<string>(); private signAt = new Map<string, Piece>();
   constructor(private sc: Scene3D, private town: Town, private st: (x: number, y: number) => number, private pieces: readonly Piece[]) {
     this.q = quarter(town.kind);
     this.k.edge = this.thin.edge = [0.05, 0.062, 0.115];
     for (const l of sc.gear?.ladders ?? []) this.ladders.add(`${l.cell.x},${l.cell.y},${l.face === 'S' ? 0 : 1}`);
     const w = sc.gear?.bare; if (w) this.ladders.add(`${w.x},${w.y},${w.face === 'S' ? 0 : 1}`);
+    for (const l of sc.gear?.lines ?? []) { const key = `${l.x},${l.y},${l.face === 'S' ? 0 : 1}`; this.ladders.add(key); this.lines.add(key); }
     for (const p of pieces) if (p.kind === 'sign' && p.glow) { const key = `${p.cell},${p.x0 >= p.cell[0] + 1 ? 1 : 0}`; if (!this.ladders.has(key)) this.signAt.set(key, p); }
     // Roofs with a way on or off keep their middle clear; the landmark takes the tallest of the others.
-    const g = sc.gear; for (const c of [...(g?.ladders ?? []).map((l) => l.cell), ...(g?.cables ?? []).flatMap((c2) => [c2.fromCell, c2.toCell])]) this.quiet.add(`${c.x},${c.y}`);
+    const g = sc.gear; for (const c of [...(g?.ladders ?? []).map((l) => l.cell), ...(g?.cables ?? []).flatMap((c2) => [c2.fromCell, c2.toCell]), ...(g?.dens ?? []).map((n) => n.cell)]) this.quiet.add(`${c.x},${c.y}`);
+    for (const n of g?.dens ?? []) this.dens.add(`${n.cell.x},${n.cell.y}`);
     let best = -1; for (const b of sc.blds) { const mid = Math.hypot(b.x + 0.5 - sc.CW / 2, b.y + 0.5 - sc.CH / 2), v = b.st + (b.look ? -3 : 0) - mid * 0.12 + rnd(b.x, b.y, 48) * 0.3; if (!b.shop && !this.quiet.has(`${b.x},${b.y}`) && b.x > 0 && b.y > 0 && b.x < sc.CW - 1 && b.y < sc.CH - 1 && v > best) { best = v; this.peak = `${b.x},${b.y}`; } }
     this.cafe = barLooks(town.rooms);
   }
   private paint(b: { x: number; y: number }) { return CAFES[(this.cafe.get(`${b.x},${b.y}`) ?? 0) % 3]; }
   isCafe(b: { x: number; y: number }) { return this.cafe.has(`${b.x},${b.y}`); }
   wallColour(b: Bld): string {
+    if (b.look === 'hq') return HQ_SKIN[0];
     if (this.isCafe(b)) return this.paint(b)[0];
     const L = b.look ? LOOK[b.look] : null, own = b.look === 'container' || b.look === 'tent';
     if (L) return L[0][Math.floor(hash(own ? b.x : b.x >> 2, own ? b.y : b.y >> 2, this.town.kind + 941) * L[0].length)];
@@ -72,8 +81,8 @@ export class TownBuilder {
   }
   private den(b: Bld) { return !b.look && !b.shop && !b.noWin && !this.isCafe(b) && b.st > 1 && this.town.kind !== 9 && rnd(b.x, b.y, 71) < 0.13; }
   /** The flat top of a block whose walls are down: a quiet slab in a dusty shade of its own roof. */
-  cutColour(b: Bld) { return blend(blend(this.wallColour(b), this.roofColour(b), 0.6), PAL.plumMid, 0.35); }
-  roofColour(b: Bld) { return b.look ? LOOK[b.look][1] || blend(this.wallColour(b), PAL.plum, 0.28) : blend(pickOf(this.q.roofs, this.town.kind, b.x, b.y, 2), PAL.plumMid, 0.25); }
+  cutColour(b: Bld) { return b.look === 'hq' ? HQ_SKIN[2] : blend(blend(this.wallColour(b), this.roofColour(b), 0.6), PAL.plumMid, 0.35); }
+  roofColour(b: Bld) { return b.look === 'hq' ? HQ_SKIN[1] : b.look ? LOOK[b.look][1] || blend(this.wallColour(b), PAL.plum, 0.28) : blend(pickOf(this.q.roofs, this.town.kind, b.x, b.y, 2), PAL.plumMid, 0.25); }
   /** Tiles on a pitched roof: the roof's colour with the sun in it. */
   private tileColour(b: Bld) { return blend(this.roofColour(b), pickOf([PAL.clay, this.q.wood[0], this.q.roofs[0], this.q.wood[1]], this.town.kind, b.x, b.y, 6), 0.42); }
   /** Draw in a wall's frame: u along it, v up, z out of it. Face 0 looks south, 1 east. */
@@ -91,6 +100,7 @@ export class TownBuilder {
   building(b: Bld) {
     const { k, st } = this, { x, y } = b, H = b.st * SH, wall = this.wallColour(b), cafe = this.isCafe(b), look = b.look ?? '', trim = cafe ? PAL.cream : look === 'neon' ? blend(wall, PAL.plumLight, 0.5) : look ? blend(wall, PAL.cream, 0.4) : blend(this.q.trim, wall, 0.3), neon = b.neon || PAL.cyan, dark = blend(wall, PAL.plum, 0.55);
     k.cell = this.cellOf(b, 1);
+    if (look === 'hq') { this.hq(b, H); return; }
     // Cornice: a bevelled lip that overhangs a little, so every roofline has a soft, chunky edge.
     const low = (dx: number, dy: number) => st(x + dx, y + dy) < b.st, o = 0.022, t = 0.06, h = 0.055, c: Paint = { c: trim, r: 0.014, hi: 0.3, foot: 0.8 };
     if (look !== 'tent' && look !== 'container') {
@@ -128,6 +138,7 @@ export class TownBuilder {
         if ((look === 'neon' || den) && !bare) { club(k, lo * SH, H, wall, neon, neon === PAL.magenta ? PAL.cyan : PAL.magenta, seed); if (sg) wallSign(k, 0.93, H - 0.27, sg.glow!, sg.on ?? 0, x * 7 + y, false, this.q.signs, f); return; }
         if (look === 'tower' && !bare) { curtain(k, lo * SH, H, wall, seed, neon); if (board >= 0) wallSign(k, 0.5, board * fh + fh * 0.52, sg!.glow!, sg!.on ?? 0, x * 7 + y, true, this.q.signs); return; }
         finish(k, look === 'stone' ? 7 : look === 'timber' ? 6 : b.face ?? 0, lo * SH, H, wall, trim, seed);
+        if (this.lines.has(key)) k.at([0.5, 0, 0], () => pegLine(k));
         let shown = 0;
         for (let i = 0; i < n; i++) {
           const v0 = i * fh; if (v0 + 0.02 < lo * SH) continue;
@@ -154,11 +165,19 @@ export class TownBuilder {
       if (shy && !this.sc.gear?.walk?.(x, y) && rnd(x, y, 57) < 0.8) k.at([x, H, y], () => topOff(k, own, this.q, wall, this.tileColour(b), turn, b.seedL));
       else {
         this.roof(b, H, wall, trim); const c = blend(trim, PAL.cream, 0.2);
-        if (!b.noWin && !cafe && rnd(x, y, 58) < 0.5) { if (low(0, -1) && turn) k.at([x, H, y + 0.02], () => crest(k, own, wall, c, b.seedL)); else if (low(-1, 0)) k.at([x + 0.02, H, y + 1], () => crest(k, own, wall, c, b.seedL), [0, Math.PI / 2, 0]); }
+        if (this.dens.has(`${x},${y}`)) k.at([x, H, y], () => bedUnderTin(k, wall, this.tileColour(b), c, b.seedR));
+        else if (!b.noWin && !cafe && rnd(x, y, 58) < 0.5) { if (low(0, -1) && turn) k.at([x, H, y + 0.02], () => crest(k, own, wall, c, b.seedL)); else if (low(-1, 0)) k.at([x + 0.02, H, y + 1], () => crest(k, own, wall, c, b.seedL), [0, Math.PI / 2, 0]); }
         else if (shy && low(0, -1) && low(-1, 0) && rnd(x, y, 59) < 0.85) { if (rnd(x, y, 61) < 0.55) k.at([x + 0.24, H, y + 0.24], () => spike(k, Math.floor(rnd(x, y, 62) * 3), this.tileColour(b), this.q.wood[b.seedR % 3])); else k.at([x, H, y], () => hut(k, 0.06, 0.06, wall, this.tileColour(b), c, b.seedR), [0, 0, 0], [0.86, 0.9, 0.86]); }
       }
     }
     this.cap(b, H, trim);
+  }
+  /** One cell of the hunters' HQ from outside (hq.ts). */
+  private hq(b: Bld, H: number) {
+    const { x, y } = b, { k, st } = this, r = this.town.hq?.find((q) => q.x === x && q.y === y), end = (dx: number, dy: number) => st(x + dx, y + dy) < b.st;
+    if (!r) return;
+    for (const f of [0, 1] as const) { const lo = f ? st(x + 1, y) : st(x, y + 1); if (lo < b.st) this.wall(b, f, () => hqWall(k, H, lo * SH, r.sides[f ? 1 : 2] === 'door', f ? [end(0, 1), end(0, -1)] : [end(-1, 0), end(1, 0)], f, f ? b.seedR : b.seedL)); }
+    k.at([x, H, y], () => hqTop(k, r.c, r.mid, [end(0, -1), end(1, 0), end(0, 1), end(-1, 0)]));
   }
   /** What you see when a block sinks out of the way: a cream rim, felt seams and one flat fitting, like the lid of a toy house. */
   private cap(b: Bld, H: number, trim: string) {
@@ -255,7 +274,7 @@ export class TownBuilder {
     const { k } = this, { x, y } = b, base = this.roofColour(b), q = (x0: number, z0: number, x1: number, z1: number, c: string, h = 0.002) => k.panel([x + x0, H + h, y + z1], [x + x1, H + h, y + z1], [x + x1, H + h, y + z0], [x + x0, H + h, y + z0], { c, out: [0, 1, 0] });
     for (const t of [0.25, 0.75]) q(0, t - 0.008, 1, t + 0.008, blend(base, PAL.ink, 0.35)); if (rnd(x, y, 33) < 0.45) { const u = 0.1 + rnd(x, y, 34) * 0.45, w = 0.1 + rnd(x, y, 35) * 0.4; q(u, w, u + 0.32, w + 0.24, blend(base, '#cbb7d8', 0.16), 0.003); q(u, w + 0.22, u + 0.32, w + 0.24, blend(base, PAL.ink, 0.3), 0.004); }
     const r = rnd(x, y, 30), a = 0.24 + 0.3 * rnd(x, y, 31), e = 0.24 + 0.3 * rnd(x, y, 32), iron: Paint = { c: PAL.steelLight, r: 0.014, hi: 0.3, foot: 0.75 };
-    if (b.noWin) return;
+    if (b.noWin || this.dens.has(`${x},${y}`)) return;
     if (!this.isCafe(b) && rnd(x, y, 37) < 0.16) this.skyline(x, y, H);
     if (this.isCafe(b)) { if (!b.doorL && !b.doorR) { k.at([x + 0.2, H, y + 0.2], () => planter(k, 0, 0, 1.1, 0.2)); k.at([x, H, y], () => { this.stringLights(); }); } else k.at([x + 0.5, H, y + 0.5], () => { const v = this.cafe.get(`${x},${y}`); if (!v) this.holo(b.doorR && !b.doorL); else if (v === 1) this.bigCup(); else this.catSign(); }); return; }
     // Each district has its own things on its roofs; a landing pad is a rare sight (two to a district).
@@ -400,6 +419,9 @@ export class TownBuilder {
         // The sign you find the place by: a cup in neon on a round board over the door, bulbs along the fascia.
         k.at([0.505, 0.74, 0.075], () => { k.at([0, 0, 0], () => k.lathe(0, 0, [[0.19, -0.03], [0.19, 0.0], [0.178, 0.012], [0, 0.012]], { c: PAL.ink, top: PAL.ink, foot: 1 }, 32), [Math.PI / 2, 0, 0]); k.tube(Array.from({ length: 17 }, (_, i) => [Math.cos((i / 16) * 6.2832) * 0.175, Math.sin((i / 16) * 6.2832) * 0.175, 0.016] as V3), 0.008, { c: PAL.magenta, glow: PAL.magenta, foot: 1 }, 4); k.at([0.02, -0.015, 0.024], () => icon(k, ['cup', 'heart', 'cat'][(this.cafe.get(`${b.x},${b.y}`) ?? 0) % 3], 0, 0, 0.25, PAL.amber, PAL.cyan, 0, 0.012)); });
         for (let i = 0; i < 8; i++) if (i < 2 || i > 5) k.ball(0.08 + i * 0.12, 0.632, 0.05, 0.015, 0.018, 0.015, { c: PAL.bulb, glow: PAL.bulb, foot: 1 }, 6, 4);
+      } else if (place === 'boutique') {
+        // A hanger in neon: the shop with something to wear.
+        k.at([0.505, 0.72, 0.075], () => { k.box(-0.2, -0.13, -0.03, 0.2, 0.14, 0.006, { c: PAL.ink, r: 0.02, hi: 0.3, foot: 1 }); k.tube([[-0.18, -0.11, 0.012], [0.18, -0.11, 0.012], [0.18, 0.12, 0.012], [-0.18, 0.12, 0.012], [-0.18, -0.11, 0.012]], 0.007, { c: PAL.amber, glow: PAL.amber, foot: 1 }, 4); k.at([0, 0.01, 0.018], () => icon(k, 'hanger', 0, 0, 0.23, PAL.magenta, PAL.cyan, 0, 0.011)); });
       }
     }, [0, 0, 0], [1, s, 1]);
     if (door) {
@@ -475,6 +497,11 @@ export class TownBuilder {
     }
   }
 
+  /** The rooms of the hunters' HQ, all on one floor. */
+  hqRooms() { const { k } = this; k.cell = [-1, -1, 0]; for (const r of this.town.hq ?? []) k.at([r.x, 0, r.y], () => hqRoom(k, r.c, r.sides, r.mid)); }
+  /** The camera tapes on their shelf, for a small mesh of their own: gone once you took them. */
+  tapes(g: GeoSink): boolean { const a = this.town.hq?.find((r) => r.c === 'a'); if (a) this.moving(g, a.x, a.y, hqTapes); return !!a; }
+
   /** What the whole district stands on: a chunky wooden tray with a brass line round it, like any good model town. */
   private base() {
     const { k } = this, { CW, CH } = this.sc, w = 0.5, g = 0.012, wood = blend(PAL.woodDark, PAL.plumMid, 0.35), f: Paint = { c: wood, top: PAL.wood, r: 0.04, hi: 0.3, foot: 0.72 }, l: Paint = { c: PAL.amber, glow: '#6a4312', r: 0.006, foot: 1 }, brass: Paint = { c: '#c99a45', r: 0.012, hi: 0.5, foot: 0.8 };
@@ -494,6 +521,7 @@ export class TownBuilder {
       else { dumpster(k, p.x, p.y); this.binAt.push({ x: p.x, y: p.y }); }
     });
     for (const l of this.sc.lamps) this.thin.cell = [-2 - l.x, -2 - l.y, 0], this.thin.at([l.x, 0, l.y], () => lamp(this.thin, 0.55 / 0.61237, hash(l.x * 8, l.y * 8, 3), this.inWay(l.x, l.y)));
+    if (this.town.bay) k.at([this.town.bay.x, 0, this.town.bay.y], () => hqBay(k));
     this.grow();
     // Kerbstones: a run of separate, slightly uneven stones along every street.
     for (const q of this.town.kerbs) k.at([q.x + 0.5, 0, q.y + 0.5], () => {

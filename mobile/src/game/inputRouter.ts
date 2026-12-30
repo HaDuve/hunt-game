@@ -7,7 +7,7 @@
 import type { InputNote } from './controlMode';
 
 /** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
-export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
+export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log' | 'one' | 'two' | 'three';
 export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null;
   /** The device behind this frame's input (readPad sets it); absent, a named controller is assumed, else the keyboard. */
   from?: 'pad' | 'keys' | null;
@@ -22,6 +22,8 @@ export type Dir = 'up' | 'down' | 'left' | 'right';
 export const STEER = { dead: 0.15, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
 /** Holding a direction against a menu's edge this long closes it and walks on that way (decision 136). */
 export const EDGE_CLOSE_MS = 500;
+/** How hard the d-pad pushes the map's cursor: slower than the stick, for the last bit. */
+export const AIM_DPAD = 0.5;
 
 /** What is on screen, read live: Game hands in getters, so each read sees the commands already carried out this frame. */
 export interface InputCtx {
@@ -40,6 +42,8 @@ export interface InputCtx {
   readonly leaving: boolean;
   readonly jokersOpen: boolean;
   readonly mapOpen: boolean;
+  /** The map's cursor is out: you picked a district and now place the waypoint in it. */
+  readonly aiming: boolean;
   readonly logOpen: boolean;
   readonly overview: boolean;
   /** The opening's street scene, before GO: only its Skip button answers. */
@@ -76,7 +80,13 @@ export type Command =
   | { t: 'act' }
   /** The mark moves on to the next thing in reach. */
   | { t: 'next' }
+  /** 1, 2 or 3: that answer. */
+  | { t: 'answer'; i: number }
   | { t: 'toggleMap' }
+  /** Push the map's cursor, -1..1 each way. */
+  | { t: 'aimMove'; x: number; y: number }
+  /** The waypoint goes where the map's cursor is. */
+  | { t: 'aimSet' }
   | { t: 'toggleLog' }
   | { t: 'pause' }
   | { t: 'speed'; step: -1 | 1 }
@@ -87,7 +97,7 @@ export type Command =
 /** In a run, the overlays that pushing past their edge closes: not settings, cover screens or the overview, nor the hacks with
  *  a controller, where only Ⓑ leaves. */
 export function edgeClosable(c: InputCtx) {
-  if (!c.inRun || c.travel || c.screen !== 'none' || c.settingsOpen || c.overview || (c.pad && c.jokersOpen)) return false;
+  if (!c.inRun || c.travel || c.aiming || c.screen !== 'none' || c.settingsOpen || c.overview || (c.pad && c.jokersOpen)) return false;
   return c.tip || c.jokersOpen || c.logOpen || c.mapOpen;
 }
 
@@ -98,6 +108,7 @@ export class InputRouter {
   private padDir: PadBtn | null = null;
   private padRepeat = 0;
   private uiWas = false;
+  private aimWas = false;
   /** A direction held since before the menu opened (you were running): it moves nothing there until let go once. */
   private carried = false;
   private steering = false;
@@ -137,7 +148,9 @@ export class InputRouter {
     // Ⓑ backs out (decision 118).
     if (c.padUsed) yield { t: 'ringShow' };
     const uiUp = c.screen !== 'none' || c.settingsOpen || c.controlsOpen || c.leaving || c.levelUp || c.jokersOpen || c.mapOpen || c.logOpen || c.overview || c.tip || c.opening;
-    if (uiUp && !this.uiWas && dirWas) this.carried = true;
+    // So does one still held when the map's cursor goes: it doesn't move the ring on to the next district.
+    if ((uiUp && !this.uiWas && dirWas) || (this.aimWas && !c.aiming && dir)) this.carried = true;
+    this.aimWas = c.aiming;
     if (!uiUp || !dir) this.carried = false;
     this.uiWas = uiUp;
     if (this.carried) dirHit = null;
@@ -148,6 +161,17 @@ export class InputRouter {
     if (!dir || this.carried || (c.edgePush && c.edgePush.dir !== dir) || !edgeClosable(c)) yield { t: 'edge', dir: null };
     const ep = c.edgePush;
     if (ep && now - ep.since >= EDGE_CLOSE_MS) yield { t: 'closeAtEdge' };
+    if (c.aiming) {
+      // The map's cursor: the stick or the d-pad moves it, Ⓐ sets the waypoint, Ⓑ goes back to the districts.
+      const d = (neg: PadBtn, pos: PadBtn) => (f.down.has(pos) ? AIM_DPAD : 0) - (f.down.has(neg) ? AIM_DPAD : 0);
+      const x = d('left', 'right') || f.x, y = d('up', 'down') || f.y;
+      if (x || y) yield { t: 'aimMove', x, y };
+      if (aDown && !aWas) yield { t: 'aimSet' };
+      else if (hit('b') || (c.pad && hit('lb'))) yield { t: 'back' };
+      else if (hit('y') || hit('map')) yield { t: 'closeMapLog' };
+      this.prev = new Set(f.down);
+      return;
+    }
     if (uiUp && scroll) yield { t: 'scroll', y: scroll };
     if (c.pad && c.inRun && !uiUp) yield* this.street(f, stick, hit);
     else if (uiUp && c.ringActive) {
@@ -165,6 +189,7 @@ export class InputRouter {
       if (uiUp) { if (hit('b')) yield { t: 'back' }; else if (c.tip && hit('start')) yield { t: 'pause' }; }
       // E does what the mark says, F moves the mark to the next thing; M and L open the map and the log.
       else if (hit('b')) yield { t: 'stop' };
+      else if (hit('one') || hit('two') || hit('three')) yield { t: 'answer', i: hit('one') ? 0 : hit('two') ? 1 : 2 };
       else if (hit('a')) yield { t: 'act' };
       else if (hit('x')) yield { t: 'openJokers' };
       else if (hit('y')) yield { t: 'next' };

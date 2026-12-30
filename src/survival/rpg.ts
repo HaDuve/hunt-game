@@ -3,7 +3,8 @@
 // calls in at the moments that pay. It keeps its own dice (`rpg.rng`), so none of this reshuffles a run's seed.
 import type { Hunter, Need, SimState } from './sim';
 import { type Joker, JOKER_DEFS, JOKER_FX, buffOn } from './jokers';
-import { quickPlay, type FeatStat, type PerkKey } from './meta';
+import type { FeatStat, PerkKey } from './meta';
+import { rules, skillFits } from './custom';
 import { SKILL_NAME } from './names';
 import type { Pos } from './world';
 import { getLang, t, localize } from './i18n';
@@ -196,10 +197,10 @@ export type Rpg = {
 /** XP each deed pays (owner QA, Dec 2026: "levelups are roughly happening every 30 seconds", risky and cool things pay
  *  more than mundane and easy ones). Mundane deeds (`MUNDANE`) pay little and wear off when repeated; risky ones
  *  (`RISKY`, plus close calls and chase grades) pay most, and only they ride the cover streak. */
-export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, door: 90, speedhunt: 120, shard: 180, dawn: 70, jack: 100, contract: 45, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120, arcade: 15 };
+export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, door: 90, speedhunt: 120, shard: 180, dawn: 70, jack: 100, contract: 45, deal: 5, vault: 1, lift: 160, heist: 120, tape: 40, sell: 80, proto: 120, arcade: 15 };
 export type XpSrc = keyof typeof XP | 'close' | 'grade' | 'datatape';
 export const MUNDANE: readonly XpSrc[] = ['chat', 'friend', 'loyal', 'look', 'vault', 'deal', 'rumour'];
-export const RISKY: readonly XpSrc[] = ['close', 'grade', 'jack', 'lift', 'shard'];
+export const RISKY: readonly XpSrc[] = ['close', 'grade', 'jack', 'lift', 'heist', 'shard'];
 /** The same mundane deed again within `window` game minutes pays `k` as much as the time before (chat after chat, climb
  *  after climb: the fifth pays a sixteenth). */
 export const WEAR = { window: 120, k: 0.5 };
@@ -216,9 +217,6 @@ export const CLOSE = { range: 9, clear: 13, lost: 4, cool: 90, xp: [25, 75] as c
 export const GRADES = ['C', 'B', 'A', 'S'] as const;
 export const GRADE_XP = [25, 55, 100, 170];
 export const SCORE = { day: 400, shard: 600, win: 3000, level: 50 };
-/** Quick play pays no XP, so its score counts hours on the run, shards and close calls; an escape pays on top, and more the less
- *  you were spotted on the way. The backend takes no more than a run without levels can score in Story-Mode (quickPlay.test.ts). */
-export const QUICK_SCORE = { hour: 25, shard: 600, close: 50, closeMost: 20, win: 3000, unseen: 1000, spotted: 100 };
 
 export function newRpg(seed: number): Rpg {
   return {
@@ -291,9 +289,9 @@ export function xpWorth(s: SimState, src?: XpSrc): number {
  *  what was paid. */
 export function gainXp(s: SimState, base: number, at?: Pos, text?: string, kind: RpgFx['kind'] = 'xp', extra: Partial<RpgFx> = {}): number {
   const rp = s.rpg;
-  if (!rp || s.result || quickPlay(s)) return 0;
+  if (!rp || s.result || !rules(s).xp) return 0;
   const src = extra.src as XpSrc | undefined;
-  const v = Math.round(base * xpWorth(s, src) * (buffOn(s, 'focus') ? JOKER_FX.focus.xp : 1) * (1 + skill(s, 'cache')) * (implant(s, 'midas') ? IMPLANT_FX.midas.xp : 1));
+  const v = Math.round(base * (rules(s).xpRate / 100) * xpWorth(s, src) * (buffOn(s, 'focus') ? JOKER_FX.focus.xp : 1) * (1 + skill(s, 'cache')) * (implant(s, 'midas') ? IMPLANT_FX.midas.xp : 1));
   if (src && MUNDANE.includes(src)) {
     const w = (rp.wear ??= {})[src];
     rp.wear[src] = { n: w && s.t - w.t < WEAR.window ? w.n + 1 : 1, t: s.t };
@@ -321,10 +319,10 @@ export function settleLevel(s: SimState) {
 }
 /** Do hacks you run always come back (Burner deck perk, Self-compiling deck implant)? */
 export const hacksRecharge = (s: SimState) => s.perks.includes('burner') || implant(s, 'compiler');
-/** Implants that would do nothing in this run: once your hacks never burn, the ones that stop them burning; once no ping
+/** Implants that would do nothing in this run: about something Custom Mode left out; once your hacks never burn, the ones that stop them burning; once no ping
  *  finds you or sprinting is free, the ones that do the same for a speedhunt only. */
 const pointless = (s: SimState, k: SkillKey) => ((k === 'mirror' || k === 'compiler') && hacksRecharge(s))
-  || (k === 'faraday' && implant(s, 'nullsig')) || (k === 'secondheart' && implant(s, 'overclock'));
+  || !skillFits(rules(s), k) || (k === 'faraday' && implant(s, 'nullsig')) || (k === 'secondheart' && implant(s, 'overclock'));
 /** Not yours to find yet. */
 const lockedImplant = (s: SimState, k: UniqueKey) => SPEED_IMPLANTS.includes(k) && !s.setup.speedKit;
 /** The three implants on offer for the next banked level-up (rolled once, kept until you pick). Each card rolls a tier
@@ -395,7 +393,7 @@ export const offerText = (s: SimState, o: Offer) => {
 /** Staying in character banks minutes toward the streak; anything odd, or a chase, drops it to ×1. */
 export function runCover(s: SimState, dt: number, ctx: { ooc: boolean; chased: boolean; paused: boolean }) {
   const rp = s.rpg;
-  if (!rp || quickPlay(s)) return;
+  if (!rp || !rules(s).xp) return;
   settleLevel(s);
   const before = coverMult(s);
   if (ctx.ooc || ctx.chased) {
@@ -457,7 +455,8 @@ export function dealContracts(s: SimState, day: number) {
   rp.contractDay = day; rp.bonusPaid = false;
   const pool = (Object.keys(CONTRACTS) as ContractKey[]);
   rp.contracts = [];
-  if (quickPlay(s)) return;
+  const c = rules(s);
+  if (!c.xp || !c.quests) return;
   const tierOf = Math.min(2, day - 1);
   while (rp.contracts.length < CONTRACTS_PER_DAY && pool.length) {
     const key = pool.splice(Math.floor(rpgRand(rp) * pool.length), 1)[0];
@@ -487,11 +486,6 @@ export function runScore(s: SimState): number {
   const rp = s.rpg;
   if (!rp) return 0;
   const start = s.setup?.startAt ?? 8 * 60;
-  if (quickPlay(s)) {
-    const Q = QUICK_SCORE, won = s.result?.kind === 'win', all = (s.setup.days ?? 0) * 24, seen = s.log.filter((e) => e.kind === 'spotted').length;
-    return (won ? all : Math.min(all, Math.max(0, Math.floor((s.t - start) / 60)))) * Q.hour + s.runner.clues * Q.shard + Math.min(Q.closeMost, rp.stats.close) * Q.close
-      + (won ? Q.win + Math.max(0, Q.unseen - Q.spotted * seen) : 0);
-  }
   const days = Math.max(0, Math.floor((s.t - start) / (24 * 60)));
   return rp.earned + days * SCORE.day + s.runner.clues * SCORE.shard + (rp.level - 1) * SCORE.level + (s.result?.kind === 'win' ? SCORE.win : 0);
 }

@@ -3,14 +3,17 @@
 // Units are cells; every toy sits round its own middle unless noted, and is a little too big on purpose: it must read on a phone.
 import { Clay, type V3 } from './clay';
 import { PAL } from './look';
+import { washing } from './washing';
 
-export const TOYS = ['coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 'cage', 'case', 'shard', 'drone', 'pin', 'bolt', 'cup', 'hoop',
+export const TOYS = ['coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 'cage', 'case', 'shard', 'drone', 'spy', 'fan', 'pin', 'bolt', 'cup', 'hoop',
   // What each running hack floats beside you (hacks.ts, `ITEM`).
   'house', 'bin', 'mask', 'pill', 'bulb', 'can', 'gift', 'radio', 'tape', 'bubble', 'nodrone', 'shirt', 'heart', 'sack', 'lens', 'glove', 'coil', 'target', 'ticket',
   // The corp's roadblock in a speedhunt (signals.ts), and what gatecrash.exe floats beside you.
   'barrier',
   // Somebody's washing (signals.ts); what is in people's hands is on the people (people.ts, `held`).
-  'laundry'] as const;
+  'laundry',
+  // What hangs on a washing line at night (washing.ts), from the middle of the wall's foot.
+  'washing'] as const;
 export type Toy = (typeof TOYS)[number];
 const ring = (r: number, y: number, n = 20, sq = 1): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r * sq]; });
 const W = '#ffffff';
@@ -91,6 +94,19 @@ const MAKE: Record<Toy, (k: Clay) => void> = {
       k.at([x * 0.27, 0.045, z * 0.27], () => { k.tube(ring(0.085, 0, 14), 0.014, { ...lit(0.7) }, 5); k.can(0, -0.015, 0, 0.02, 0.04, { c: PAL.steelLight }, 7); k.block(0, 0.012, 0, 0.15, 0.006, 0.024, { c: PAL.cream, r: 0.002, under: true }); });
     }
     k.tube([[0, 0.09, 0], [0, 0.19, 0]], 0.006, { c: PAL.steel }, 5); k.ball(0, 0.195, 0, 0.016, 0.016, 0.016, lit(1.2), 6, 5);
+  },
+  /** The drone that follows somebody (signals.ts `spy3`): the same machine with a face. Its camera hangs on an arm in front, with a visor
+   *  over a big lit eye, and a fin stands at the back, so you see from any side where it looks. Its four fans are toys of their own. */
+  spy(k) {
+    k.ball(0, 0, 0, 0.17, 0.085, 0.17, { c: PAL.steel, foot: 0.66, gloss: 0.3 }, 14, 9); k.ball(0, 0.07, 0, 0.09, 0.035, 0.09, { c: PAL.steelLight, foot: 0.85 }, 10, 6);
+    for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) k.tube([[x * 0.11, 0.02, z * 0.11], [x * 0.3, 0.045, z * 0.3]], 0.02, { c: PAL.steel }, 6);
+    k.tube([[0.1, -0.01, 0.1], [0.17, -0.03, 0.17]], 0.03, { c: PAL.plum }, 7); k.ball(0.19, -0.035, 0.19, 0.085, 0.075, 0.085, { c: PAL.ink, gloss: 1 }, 12, 9);
+    k.ball(0.235, -0.04, 0.235, 0.052, 0.052, 0.052, { ...lit(1.6) }, 10, 7); k.ball(0.19, 0.012, 0.19, 0.088, 0.04, 0.088, { c: PAL.cream, foot: 0.8 }, 12, 6);
+    k.tube([[-0.1, 0.05, -0.1], [-0.17, 0.17, -0.17]], 0.018, { c: PAL.steelLight }, 5); k.ball(-0.17, 0.18, -0.17, 0.022, 0.022, 0.022, lit(1.2), 7, 5);
+  },
+  /** One fan of it, round its own hub: the guard ring takes the tint. */
+  fan(k) {
+    k.tube(ring(0.1, 0, 16), 0.021, { ...lit(0.9) }, 6); k.can(0, -0.018, 0, 0.024, 0.045, { c: PAL.steelLight }, 7); k.block(0, 0.012, 0, 0.18, 0.006, 0.028, { c: PAL.cream, r: 0.002, under: true }); k.block(0, 0.012, 0, 0.028, 0.006, 0.18, { c: PAL.cream, r: 0.002, under: true });
   },
   /** Where you are going: a gold map pin with a cream eye. Tip at the origin. */
   pin(k) {
@@ -252,5 +268,6 @@ const MAKE: Record<Toy, (k: Clay) => void> = {
     sock([[-0.016, 0.226, 0.04], [-0.032, 0.246, 0.07], [-0.038, 0.226, 0.09]], PAL.cream); sock([[-0.038, 0.226, 0.09], [-0.039, 0.212, 0.096], [-0.04, 0.198, 0.098]], PAL.clay); sock([[-0.04, 0.198, 0.098], [-0.041, 0.18, 0.102], [-0.038, 0.166, 0.104]], PAL.cream); k.ball(-0.028, 0.158, 0.108, 0.024, 0.0165, 0.017, { c: PAL.clay }, 8, 6);
     for (const [x, z, r, c] of [[-0.02, -0.012, 0.034, '#8fc0c4'], [0.018, -0.02, 0.03, PAL.cream], [0.014, 0.018, 0.031, '#8fc0c4']] as const) k.ball(x, 0.232, z, r, r * 0.8, r, { c, foot: 0.8 }, 9, 6);
   },
+  washing,
 };
 export function toyMesh(t: Toy): Clay { const k = new Clay(); MAKE[t](k); return k; }

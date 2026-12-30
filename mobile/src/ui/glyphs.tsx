@@ -6,6 +6,7 @@ import { Text, View, ViewStyle } from 'react-native';
 import type { PadBtn } from '../game/game';
 import type { PadFamily } from '../game/pad';
 import { nav } from './focus';
+import { useGame } from './useGame';
 import { A, FS, font, mix, RAW, T, u } from './theme';
 import { PAL, dollhouseUI } from '../../../src/survival/dollhouse/look';
 
@@ -17,7 +18,7 @@ const FACE: Record<'a' | 'b' | 'x' | 'y', Record<Exclude<PadFamily, 'keys'>, [st
   y: { xbox: ['Y', RAW.padYellow], ps: ['△', RAW.psTeal], nintendo: ['X', RAW.padGrey] },
 };
 /** The keyboard key each button sits on (pad.ts KEYS). */
-export const KEYCAP: Partial<Record<PadBtn, string>> = { a: 'E', b: 'Esc', x: 'J', y: 'F', start: 'P', select: 'Tab', lb: ',', rb: '.', up: 'M', down: 'L', map: 'M', log: 'L' };
+export const KEYCAP: Partial<Record<PadBtn, string>> = { a: 'E', b: 'Esc', x: 'J', y: 'F', start: 'P', select: 'Tab', lb: ',', rb: '.', up: 'M', down: 'L', map: 'M', log: 'L', one: '1', two: '2', three: '3' };
 const SHOULDER: Partial<Record<PadBtn, Record<Exclude<PadFamily, 'keys'>, string>>> = {
   lb: { xbox: 'LB', ps: 'L1', nintendo: 'L' }, rb: { xbox: 'RB', ps: 'R1', nintendo: 'R' },
   run: { xbox: 'RT', ps: 'R2', nintendo: 'ZR' },
@@ -67,6 +68,8 @@ export function ToolGlyph({ keys, pad, size = 16, style }: { keys: PadBtn; pad: 
 /** Ⓐ on the corner of whatever the gold ring is on: what pressing will press. Not where it does nothing. */
 export function RingPrompt() {
   const rect = useSyncExternalStore(nav.subscribe, () => (nav.visible && nav.canPress() ? nav.rect : null), () => null);
-  if (!rect) return null;
+  // While you place a waypoint, Ⓐ belongs to the map's cursor.
+  const aiming = useGame((x) => !!x.mapAim && !x.settingsOpen);
+  if (!rect || aiming) return null;
   return <PadGlyph btn="a" size={18} style={{ position: 'absolute', left: rect.x + rect.w - u(11), top: rect.y - u(9), zIndex: 49 }} />;
 }

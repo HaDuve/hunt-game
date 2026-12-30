@@ -6,7 +6,7 @@ import type { PadBtn, PadFrame } from './game';
 /** Standard Gamepad API layout: button index to our names. */
 const STANDARD: [number, PadBtn][] = [[0, 'a'], [1, 'b'], [2, 'x'], [3, 'y'], [4, 'lb'], [5, 'rb'], [8, 'select'], [9, 'start'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 const KEYS: Record<string, PadBtn> = {
-  KeyE: 'a', Enter: 'a', Escape: 'b', Backspace: 'b', KeyQ: 'b', KeyJ: 'x', KeyF: 'y', KeyM: 'map', KeyL: 'log', KeyP: 'start', Space: 'start', Tab: 'select', Comma: 'lb', Period: 'rb', ShiftLeft: 'run', ShiftRight: 'run',
+  KeyE: 'a', Enter: 'a', Escape: 'b', Backspace: 'b', KeyQ: 'b', KeyJ: 'x', KeyF: 'y', KeyM: 'map', KeyL: 'log', Digit1: 'one', Digit2: 'two', Digit3: 'three', KeyP: 'start', Space: 'start', Tab: 'select', Comma: 'lb', Period: 'rb', ShiftLeft: 'run', ShiftRight: 'run',
 };
 const MOVE: Record<string, [number, number]> = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 

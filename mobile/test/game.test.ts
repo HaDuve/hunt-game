@@ -10,7 +10,9 @@ import { islandAt, storeysAt } from '../../src/survival/roofs';
 import { CITY, GATES, ROADS, gateArrival, gateAt as roadAt, onStreetLine } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
 import { SCALE, centre, dist } from '../../src/survival/world';
-import { roomBox } from '../../src/survival/sight';
+import { SIGHT, roofReach, roomBox } from '../../src/survival/sight';
+import { RADAR_MIN } from '../src/game/radar';
+import { atPosts } from '../../src/survival/testkit';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
@@ -55,8 +57,9 @@ beforeEach(() => { clk = new FakeClock(); store = memStore(); g = new Game(store
 /** Title → intro → briefing → lineup → the crew's opening (skipped) → GO, the way a first-time player goes through it. */
 /** Into a run, on the street. `dayCard`: keep the day-1 goal card waiting (else it is cleared, so the older tests' tips and
  *  beats come as they did before the card existed). */
+/** In the city, with the hunters already on their streets (their first minutes at the HQ are corp.test.ts's). */
 const deployed = (dayCard = false) => {
-  g.enter(); g.introDone(); g.deploy();
+  g.enter(); g.introDone(); g.deploy(); atPosts(g.s);
   clk.advance(200 + 4 * DEPLOY.step + 1000, g);
   g.skipLineup();
   g.breakoutSkip(); g.closeControls();
@@ -806,7 +809,7 @@ describe('jokers', () => {
     const t0 = g.s.t;
     clk.advance(1500, g);
     expect(g.s.t).toBe(t0); // paused
-    expect(g.view.tw).toBeLessThan(twBefore * 0.8); expect(g.view.tw).toBeGreaterThan(twBefore * 0.35); // pulled back, people still big enough to see
+    expect(g.view.tw).toBeLessThan(twBefore * 0.8); expect(g.view.tw).toBeGreaterThanOrEqual(twBefore * RADAR_MIN); // pulled back, people still big enough to see
     const me = g.meOnScreen(), wide = g.view.wide!; expect(me.x > 0 && me.x < g.view.w && me.y > wide.top && me.y < wide.bottom).toBe(true);
     g.tap(10, 10); // a tap anywhere continues
     expect(g.overview?.phase).toBe('in');
@@ -1510,8 +1513,11 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.view.roomK).toBe(0); expect(g.view.room).toBeNull();
     const l = roofs(g.s).ladders[0];
     stand(l.top, 1);
-    expect(g.view.dark).toBe(0); expect(g.view.tw / base).toBeLessThan(1);
+    // Decision 329: up there only what you can't see goes dim, and not as dark as on the street.
+    expect(g.view.dark).toBe(SIGHT.roof); expect(g.view.tw / base).toBeLessThan(1);
+    expect(g.view.far).toBeCloseTo(roofReach(storeysAt(roofs(g.s), l.top)), 1);
     stand(out);
+    expect(g.view.dark).toBe(1); expect(g.view.far).toBeCloseTo(SIGHT.far, 1);
     g.overview = { phase: 'out', t0: g['frameNow'], kind: 'radio' }; clk.advance(3000, g);
     expect(g.view.dark).toBe(0); expect(g.view.tw).toBeLessThan(base * CLOSE.street * 0.9);
   });

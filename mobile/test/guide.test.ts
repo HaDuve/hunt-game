@@ -18,11 +18,12 @@ import { STREET_TIPS, TIPS } from '../src/game/tips';
 import { GuideSheet } from '../src/ui/Guide';
 import { Title } from '../src/ui/Covers';
 import { GameContext } from '../src/ui/useGame';
-import { LEFTOVERS, LETHAL, PING, SPRINT, SURVIVE_DAYS } from '../../src/survival/sim';
-import { QUICK_DAYS } from '../../src/survival/meta';
+import { LEFTOVERS, LETHAL, PING, SPRINT } from '../../src/survival/sim';
+import { DEFAULT_CUSTOM, STORY_RULES } from '../../src/survival/custom';
 import { ODD } from '../../src/survival/odd';
 import { PARTS } from '../../src/survival/street';
 import { ROOF } from '../../src/survival/roofs';
+import { roofReach } from '../../src/survival/sight';
 import { glyphOf, splitLead } from '../../src/survival/icons';
 import { DE } from '../../src/survival/i18n.de';
 import { setLang } from '../../src/survival/i18n';
@@ -55,7 +56,7 @@ describe('the guide follows the rules', () => {
     const names = () => Object.fromEntries(guide().topics.find((x) => x.id === 'sight')!.groups!.map((x) => [x.tone, x.items.map((d) => d.name)]));
     expect(names().fine).toEqual(['Just walking']);
     expect(names().odd).toContain('Sprinting');
-    expect(names().giveaway).toEqual(['Climbing and roofs', 'Wearing hacker gear', 'Stealing', 'Breaking in']);
+    expect(names().giveaway).toEqual(['Climbing and roofs', 'Wearing hacker gear', 'Stealing', 'Breaking in', 'Walking into their HQ']);
     const was = ODD.sprint;
     ODD.sprint = { ...was, proof: true };
     try { expect(names().giveaway).toContain('Sprinting'); } finally { ODD.sprint = was; }
@@ -74,13 +75,15 @@ describe('the guide follows the rules', () => {
   });
   it('what it says without a number holds', () => {
     expect(Math.min(...Object.values(LETHAL))).toBe(LETHAL.thirst); // "thirst ends a run fastest"
+    expect(roofReach(3)).toBeGreaterThan(roofReach(1)); // "the higher the roof, the further you see"
     expect(ROOF.hunterClimb).toBeGreaterThan(ROOF.climb); // "hunters climb slower"
     expect(PING.every / 60).toBeGreaterThanOrEqual(3); expect(PING.every / 60).toBeLessThanOrEqual(12); // "every few hours"
     expect(Math.min(PING.perDay, PING.perStar)).toBeGreaterThan(0); // "each day and each star brings them sooner"
     expect(PING.coveredMul).toBeGreaterThan(1); // "under a roof they search a wider area"
     expect(SPRINT.dry).toBeLessThan(1); // "before you run out of breath"
     expect(LEFTOVERS.from).toBeGreaterThanOrEqual(18); // "in the evening"
-    expect(QUICK_DAYS).toBeLessThan(SURVIVE_DAYS); // "quick play is short"
+    expect(Object.values(STORY_RULES).every((v) => v !== false)).toBe(true); // "Story-Mode has it all"
+    expect([DEFAULT_CUSTOM.hacks, DEFAULT_CUSTOM.mods, DEFAULT_CUSTOM.xp]).toEqual([false, false, false]); // "in Custom Mode you switch them on"
     expect(PARTS.every((p) => [9, 14, 18].some((h) => p.hours.some(([a, b]) => h >= a && h < b)))).toBe(true); // every part has its time of day
   });
 });

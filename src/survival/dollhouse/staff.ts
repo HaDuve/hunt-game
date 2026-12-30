@@ -57,6 +57,12 @@ const clerk: Gear = (k, f) => {
   f.hat(k, () => { const red = trim(); hat(k, [[0.134, 0.07], [0.135, 0.13], [0.112, 0.18], [0.04, 0.2]], red); k.loft([[0, -0.1, 0.082], [0, -0.17, 0.084], [0, -0.225, 0.07]], [[0.105, 0.008], [0.092, 0.008], [0.056, 0.007]], red, { front: [0, 0, 1], rings: 6, seg: 12, n: 3 }); k.drum([0, -0.118, 0.13], [0, -0.136, 0.13], 0.03, cream, 14); k.drum([0, -0.134, 0.13], [0, -0.141, 0.13], 0.018, glow(), 10); }); badge(k, f); f.front(k, -0.09, 1.24, () => { lay(k, 0.07, 0.06, 0.006, { c: '#f0d060' }); k.box(-0.022, -0.012, 0.004, 0.022, 0.014, 0.009, inky); });
   inHand(k, () => { k.box(-0.45, -1.4, -0.35, 0.45, 0.9, 0.35, { ...inky, r: 0.12, under: true }); k.box(-0.6, 0.7, -0.5, 2.0, 1.7, 0.5, { c: '#e8e2d8', r: 0.14, under: true }); k.box(1.95, 0.85, -0.4, 2.1, 1.55, 0.4, { c: '#ff3b4a', glow: '#ff3b4a' }); });
 };
+/** The clothes shop: a tape measure round the neck, a chalk-and-pin cushion on the badge side, folded shirts over the arm. */
+const tailor: Gear = (k, f) => {
+  const tape: Paint = { c: '#f2c84a', foot: 0.9 }; badge(k, f); glasses(k, f, { c: '#8a3f5a', gloss: 0.4 });
+  k.b = B.chest; k.loft([[0, 0.004, 1.392], [0, 0.0, 1.42]], [[0.092, 0.092], [0.084, 0.086]], tape, { rings: 3, seg: 18, cap: [false, false] }); both((s) => f.line(k, [[s * 0.075, 1.38], [s * 0.066, 1.24], [s * 0.07, s > 0 ? 1.02 : 1.1]], 0.02, 0.006, tape, false, 14));
+  carry(k, () => { let y = 0; for (const [c, w] of [['#3f6f9c', 0], ['#f2ece2', 0.1], ['#d98aa8', -0.08], ['#3f8f86', 0.05]] as const) { k.at([w, y, 0], () => k.box(-1.5, 0, -2.0, 1.5, 0.55, 2.0, { c, r: 0.24, hi: 0.3, under: true })); y += 0.52; } });
+};
 /** The ticket hall: a peaked cap with a badge, gold on the shoulders, a ticket machine on a strap, a roll of tickets. */
 const tickets: Gear = (k, f) => {
   f.sling(k, 1, 0.026, 0.006, leather); badge(k, f); k.b = B.hips; k.box(0.17, -0.13, 0.86, 0.27, 0.03, 1.02, { c: '#c9994e', gloss: 0.6, r: 0.014, hi: 0.4 }); k.box(0.266, -0.1, 0.93, 0.276, 0.0, 0.995, glow()); k.box(0.2, -0.15, 0.89, 0.24, -0.125, 0.94, cream);
@@ -91,6 +97,7 @@ export const STAFF = {
   foodhall: pair('chefF', 'chefM', { gear: hall, top: ['#3a3f52', 0.9], glow: '#ffb23a', carry: true, tuck: 0.06 }),
   clerk: pair('clerkF', 'clerkM', { gear: clerk, trim: ['#c8322e', 0.95], top: ['#ece4d8', 0.9], legs: ['#2f3648', 0.9], glow: '#ffe08a', tuck: 0.07 }),
   tickets: pair('capF', 'capM', { gear: tickets, top: ['#28477e', 0.95], legs: ['#1f2a44', 0.9], trim: ['#28477e', 0.9], glow: '#ffd24a', carry: true }),
+  boutique: pair('suitF', 'waiterM', { gear: tailor, top: ['#8a3f5a', 0.9], legs: ['#2f2a3a', 0.9], glow: '#ffb0d0', carry: true }),
   arcade: pair('longF', 'arcadeM', { gear: arcade, top: ['#4a2a86', 0.95], legs: ['#2a2638', 0.8], glow: '#7dff6a', carry: true }),
   librarian: pair('cardiganF', 'argyleM', { gear: librarian, glow: '#ffd27a', carry: true }, { f: { top: ['#7a8a5a', 0.9] }, m: { hair: '#4a382e' } }),
   court: pair('robeF', 'robeM', { gear: court, top: ['#26222e', 0.97], legs: ['#26222e', 0.9], glow: '#ffd27a', carry: true }),
@@ -100,7 +107,7 @@ export const STAFF = {
 } as const satisfies Record<string, Pair>;
 /** Which uniform goes with a room (places.ts) or, for whoever serves outside, a job (`Appearance.work`). */
 const WORK: Record<string, keyof typeof STAFF> = {
-  cafe: 'barista', cafeIn: 'barista', coffeeKiosk: 'barista', server: 'waiter', lobbyBar: 'waiter', club: 'waiter', bakery: 'baker', foodHall: 'foodhall', shop: 'clerk', cornerShop: 'clerk', kiosk: 'clerk', ticketHall: 'tickets', arcade: 'arcade',
+  cafe: 'barista', cafeIn: 'barista', coffeeKiosk: 'barista', server: 'waiter', lobbyBar: 'waiter', club: 'waiter', bakery: 'baker', foodHall: 'foodhall', shop: 'clerk', cornerShop: 'clerk', kiosk: 'clerk', ticketHall: 'tickets', arcade: 'arcade', boutique: 'boutique',
   library: 'librarian', courthouse: 'court', lectureHall: 'lecturer', laundromat: 'laundry', shelter: 'helper', soupKitchen: 'helper',
 };
 export const uniform = (work: string): keyof typeof STAFF => WORK[work] ?? 'clerk';

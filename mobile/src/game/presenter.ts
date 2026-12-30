@@ -2,28 +2,32 @@
 // world cues, speech bubbles, the radio flash, headline beats, the new-day and arrival cards, and every sound and buzz
 // that goes with them. Game runs it each frame and reads its state for the screen; it never changes a rule. Sound comes
 // in through `SoundPort` (the audio module in the game, a fake in tests), so all of it is unit-tested on a bare sim.
-// A quick play run gets the sounds, the speech bubbles and "Spotted! Run!", and none of the other words, cards or flashes.
+// A Custom Mode run without the story gets the sounds, the speech bubbles and "Spotted! Run!", and none of the cards or flashes;
+// without hacks, XP and mods none of the other words either.
 import { CAT } from '../../../src/survival/names';
 import { beatMeaning, twoLines, type Meaning } from '../ui/slamPlan';
 import { RADIO_EARSHOT, RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { callsign } from '../../../src/survival/radioLook';
 import { toastCue } from './cues';
 import { sayParts, splitLead } from '../../../src/survival/icons';
-import { CITY } from '../../../src/survival/city';
-import { type Cell, Pos, SCALE, dist, roomAt } from '../../../src/survival/world';
-import { loopPace, Need, SimState, Travel, doorLead, doorWhen, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
+import { CITY, type District } from '../../../src/survival/city';
+import type { PlaceKind } from '../../../src/survival/places';
+import { Pos, dist } from '../../../src/survival/world';
+import { loopPace, Need, SimState, Travel, doorLead, doorWhen, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, placeAt, roomCell, torchOn } from '../../../src/survival/sim';
 import { Lane, SPOT_QUIET_MS } from './lane';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
+import { TAIL } from '../../../src/survival/tail';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, type DayCard } from './dayGoal';
 import { anims } from '../../../src/survival/figure';
 import { type Mood, personaOf } from '../../../src/survival/babble';
-import { Feet, HEAR, Wheels, carries, doing, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
-import { BUBBLE_FADE, Bubble, View, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
-import { hhmm } from '../../../src/survival/simCore';
-import { quickPlay } from '../../../src/survival/meta';
+import { Feet, HEAR, HOVER, Wheels, carries, doing, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
+import { BUBBLE_FADE, Bubble, View, puddleAt, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
+import { hhmm, roadsShut } from '../../../src/survival/simCore';
+import { hasLoot, plain, rules } from '../../../src/survival/custom';
 import { N_, t, untranslate } from '../../../src/survival/i18n';
+import { talkNow } from '../../../src/survival/talkNow';
 
 /** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. Your own scanner switching on is no hunter's word. */
 export const radioToast = (text: string) => /^📻/u.test(text) && !/^📻 Scanner on/u.test(untranslate(text));
@@ -54,20 +58,23 @@ const TOAST_FX: Record<string, string> = {
   '🛻': 'hop', '🔊': 'alarm', [N_('🚗 SCREECH')]: 'screech', [N_('🚗 It drove off')]: 'lift',
   '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup', [CHECK]: 'locked',
   '🔒': 'bolt', '🔓': 'unlock', '🏠': 'bolt', '🪪': 'unlock', '🧥': 'cloth', '🗄️': 'drawer', '🥨': 'paper', '🥫': 'vending', '🕹️': 'arcade', '🚇': 'station', '🎫': 'locked',
-  '🛸': 'drone', '🚁': 'drone', '🪜': 'climb', '🏃': 'land', '😮‍💨': 'pant', [N_('🚧 Speedhunt over')]: 'sleep', '🧊': 'sleep', '🧘': 'sleep', '🚧': 'caught', [N_('💥 Your jacket')]: 'hop', '💥': 'zap', '⚡': 'zap', '💉': 'inject', '💊': 'inject',
+  [N_('🛸 The drone filmed you.')]: 'caught', [N_('🛸 You lost them. The drone didn’t.')]: 'no', '🛸': 'drone', '🚁': 'drone', '🪜': 'climb', '🏃': 'land', '😮‍💨': 'pant', [N_('🚧 Speedhunt over')]: 'sleep', '🧊': 'sleep', '🧘': 'sleep', '🚧': 'caught', [N_('💥 Your jacket')]: 'hop', '💥': 'zap', '⚡': 'zap', '💉': 'inject', '💊': 'inject',
   '👁': 'exe', '👟': 'exe', '👻': 'exe', '🍀': 'exe', '🧤': 'exe', '🧠': 'exe', '🛂': 'exe', '💠': 'exe', '📟': 'data', '📼': 'data', '📶': 'data', '📍': 'data', '🧮': 'data',
-  '👣': 'uneasy', '⚠️': 'uneasy', '👀': 'uneasy', '🚨': 'uneasy', '📡': 'soon', '📞': 'phone', '💔': 'no', '🔋': 'off',
+  '👣': 'uneasy', '⚠️': 'uneasy', '👀': 'uneasy', '🚨': 'uneasy', '🚘': 'uneasy', '📡': 'soon', '📞': 'phone', '💔': 'no', '🔋': 'off',
 };
 
 /** How far gone you are, 0..1: from a quarter left of your lowest need down to nothing. The music goes dull with you. */
 export const wearyOf = (s: SimState) => Math.min(1, Math.max(0, (25 - Math.min(...Object.values(s.runner.needs))) / 25));
 
-/** How the door of each kind of room sounds (world.ts INDOOR). */
-const DOOR_FX: Partial<Record<Cell | '', string>> = { i: 'door', c: 'doorWood', l: 'doorGlass', y: 'doorHeavy', z: 'doorMetal' };
-/** Null for a garden: its way in is an arch without a door. */
-export const doorFx = (rows: string[], p: Pos) => DOOR_FX[roomAt(rows, Math.floor(p.x / SCALE), Math.floor(p.y / SCALE))] ?? null;
+/** How the door of each kind of place sounds. Only a small shop rings when you come in. */
+const DOOR_FX: Record<PlaceKind, string> = {
+  shop: 'door', cornerShop: 'door', kiosk: 'doorSlide', ticketHall: 'doorSlide', arcade: 'doorSlide', foodHall: 'doorSlide', boutique: 'doorGlass', lobbyBar: 'doorGlass', laundromat: 'doorGlass',
+  coffeeKiosk: 'doorWood', cafe: 'doorWood', cafeIn: 'doorWood', bakery: 'doorWood', club: 'doorHeavy', library: 'doorHeavy', lectureHall: 'doorHeavy', courthouse: 'doorHeavy', shelter: 'doorMetal', soupKitchen: 'doorMetal',
+};
+/** The sound of the door at `p`. Null for a garden: its way in is an arch without a door. */
+export const doorFx = (d: District, p: Pos) => { const c = roomCell(d.grid, p), kind = c && placeAt(d, c); return kind ? DOOR_FX[kind] : null; };
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
-export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'steer' | 'hush' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk'>;
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'carSplash' | 'steer' | 'hush' | 'music' | 'rain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk' | 'hover' | 'chirp'>;
 export type MusicState = Audio.MusicState;
 
 /** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
@@ -96,7 +103,10 @@ const RAILS_MS = 1800;
 export class Presenter {
   constructor(private host: PresenterHost, private snd: SoundPort) {}
   /** Quick play: what happens is heard, not written on the screen. */
-  private get quick() { return quickPlay(this.host.s); }
+  /** Custom Mode without the story: no card and no flash. */
+  private get plain() { return plain(this.host.s); }
+  /** Nothing to collect in it either: no word at all. */
+  private get silent() { const c = rules(this.host.s); return !c.story && !hasLoot(c) && !c.mods; }
 
   bubbles: Bubble[] = [];
   /** The hunters' newest radio line, flashed in the toast style for RADIO_MS (#61). */
@@ -181,11 +191,46 @@ export class Presenter {
     if (last.kind === 'start') { this.snd.tick(1.3, 0.1); this.snd.buzz(25); } else if (last.kind === 'pass') { this.snd.chime([784, 1175]); this.snd.buzz([15, 30, 15]); } else { this.snd.warnSting(); this.snd.buzz([30, 40, 30]); }
   }
   private streetHeard: unknown = null;
+  /** Who you explain yourself to (cover.ts): what they say stays up until you answered, in their voice; a nod chimes, a frown stings. */
+  coverCues(now: number) {
+    const c = talkNow(this.host.s);
+    if (!c) { this.asked = ''; return; }
+    const who = { kind: 'npc' as const, id: c.npc }, sig = c.key;
+    if (sig !== this.asked) {
+      if (c.mood) { if (c.mood === 'bad') { this.snd.warnSting(); this.snd.buzz([30, 40, 30]); } else this.snd.chime([784, 1175]); }
+      this.asked = sig; this.askedAt = now;
+      this.saysLater.delete(`npc${c.npc}`);
+      this.voiceOf(who, c.say, c.mood === 'bad' ? 'grumpy' : undefined);
+    }
+    this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== 'npc' || b.who.id !== c.npc), { who, say: c.say, until: now + 2 * BUBBLE.fade, at: this.askedAt }];
+  }
+  private asked = ''; private askedAt = 0;
+  private tailWas = '';
+  private hoverAt = 0;
+  /** The drone after your friend (tail.ts): its motors from where it hangs, two beeps of its own as it blinks, a chime for every fan that is
+   *  yours and a longer one for the last, a sting when its light finds you. */
+  private tailCues(now: number) {
+    const s = this.host.s, e = s.tail, still = this.host.speed === 0 || this.host.paused();
+    const at = e?.drone ?? (s.bye && s.bye.d === s.d ? s.bye.at : null), place = at && !still ? hear(s, at, HOVER.reach) : null;
+    if (place && now >= this.hoverAt && (e || s.t - s.bye!.t < 1)) { this.hoverAt = now + HOVER.every; this.snd.hover(HOVER.id, place, !e || e.phase === 'free' || e.phase === 'own' ? 1.18 : e.blink ? 0.82 : 1); }
+    if (place) this.snd.steer({ id: HOVER.id, pan: place.pan });
+    const go = e && (e.phase === 'go' || e.phase === 'free') ? e : null, k = go ? `${go.phase}|${go.blink}|${Math.floor(go.link * TAIL.rotors)}|${go.sure > 0.1}` : '';
+    if (k === this.tailWas) return;
+    const [phase, blink, fans, hot] = this.tailWas.split('|');
+    if (go && this.tailWas) {
+      if (go.phase === 'free' && phase === 'go') { this.snd.chime([784, 1175, 1568]); this.snd.buzz([15, 30, 15, 30, 40]); }
+      else if (Math.floor(go.link * TAIL.rotors) > Number(fans)) { this.snd.chime([784, 1175]); this.snd.buzz(15); }
+      if (go.blink && blink === 'false') { this.snd.chirp(place); this.hoverAt = 0; this.snd.buzz([20, 60, 20]); }
+      if (go.sure > 0.1 && hot === 'false') { this.snd.warnSting(); this.snd.buzz(40); }
+    }
+    this.tailWas = k;
+  }
   /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */
-  nightCues() {
+  nightCues(now: number) {
     const s = this.host.s, r = s.runner;
     if (s.callWarn && s.callWarn !== this.warned) { this.warned = s.callWarn; this.snd.warnSting(); this.snd.buzz([30, 40, 30]); }
     if (!s.callWarn) this.warned = null;
+    this.tailCues(now);
     const g = grid(s);
     const on = new Set<number>();
     for (const h of huntersHere(s)) if (torchOn(s, h)) {
@@ -234,14 +279,14 @@ export class Presenter {
     if (this.lastPos) this.stepAcc += dist(this.lastPos, r.pos);
     this.lastPos = { ...r.pos };
     const cell = grid(s).cellAt(r.pos) as string;
-    const door = cell === 'd' && this.lastCell !== 'd' ? doorFx(grid(s).rows, r.pos) : null;
+    const door = cell === 'd' && this.lastCell !== 'd' ? doorFx(district(s), r.pos) : null;
     if (door) this.snd.sfx(door);
     this.lastCell = cell;
     // One sound a step, as long as the drawn stride (gait.ts).
     const step = (anims.get('runner')?.stride ?? 5) / 2;
     if (this.stepAcc >= step && now - this.lastStepAt > 240 && !r.sleep && !r.hiding) {
       this.stepAcc -= step; this.lastStepAt = now;
-      this.snd.step(groundAt(cell));
+      this.snd.step(groundAt(cell), this.puddle(r.pos));
     }
     if (this.stepAcc > step * 2) this.stepAcc = step;
     this.pigeonSound(now);
@@ -265,6 +310,8 @@ export class Presenter {
   private heardAt = 0;
   /** In the dumpster: whether the lid is shut, cracked open or you are out; whether you hold your breath, and when your heart beats next. */
   private box: 'out' | 'shut' | 'peek' = 'out';
+  /** Is there water at `p` now, as the picture shows it? */
+  private puddle(p: Pos) { const s = this.host.s; return puddleAt(district(s), p, weatherAt(s.t).wet); }
   private held = false; private beatAt = 0;
   /** When something sounds far away next (ms). */
   private farAt = 0;
@@ -278,12 +325,13 @@ export class Presenter {
     const still = this.host.speed === 0 || this.host.paused();
     if (!live) { this.feet.clear(); this.wheels.clear(); this.near.clear(); this.box = 'out'; this.snd.hush(0); return; }
     if (dt < 250) for (const f of this.feet.next(s, now, dt)) {
-      this.snd.footfall({ boots: f.boots, run: f.run, ground: groundAt(grid(s).cellAt(f.pos) as string), place: f.place });
+      this.snd.footfall({ boots: f.boots, run: f.run, ground: groundAt(grid(s).cellAt(f.pos) as string), place: f.place, puddle: this.puddle(f.pos) });
       // Under a lid, boots this close go through the tin into your hands: with the sound off, you still know.
       if (f.boots && r.hiding && r.peek == null && dist(f.pos, r.pos) < HEAR.feel) this.snd.buzz(8);
     }
     if (dt < 250) for (const w of this.wheels.next(s, now, dt)) this.snd.pass(w);
     for (const w of this.wheels.sides(s, now)) this.snd.steer(w);
+    if (dt < 250) for (const w of this.wheels.splashes(s, now, (p) => this.puddle(p))) this.snd.carSplash(w);
     this.lidMoves(!r.hiding ? 'out' : r.peek != null ? 'peek' : 'shut', now);
     const d = nearestHunter(s)?.d ?? 99;
     if (!still) this.distance(now, d);
@@ -402,14 +450,14 @@ export class Presenter {
   /** A radio relay you can hear (📻 lines from the sim, not a hunter's own words): the radio flash, without a callsign. */
   private radioRelay(text: string) { this.flashRadio({ text: splitLead(text).text, look: 'default' }); }
   private flashRadio(r: Omit<RadioFlash, 'id'>) {
-    if (this.quick) return;
+    if (this.plain) return;
     const id = ++this.radioId;
     this.radio = { id, ...r };
     this.host.later(() => { if (this.radio?.id === id) { this.radio = null; this.host.emit(); } }, RADIO_MS);
   }
   /** A short word about what just happened, in the lane under the status bar. */
   cue(word: string, tone: Pop['tone'], icon?: string, big = false) {
-    if (this.host.started && !this.host.s.result && !this.quick) this.lane.add(this.now, this.host.nextId(), word, tone, icon, big);
+    if (this.host.started && !this.host.s.result && !this.silent) this.lane.add(this.now, this.host.nextId(), word, tone, icon, big);
   }
   /** One frame of the lane and the headline: one thing at a time under the status bar. Danger doesn't wait: it takes the slot
    *  from a headline that is no danger itself, and from the day card, which comes back once the lane is empty. */
@@ -436,7 +484,7 @@ export class Presenter {
 
   // ---------- the director (decision 88) ----------
   beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips'], big = !!this.host.s.result) {
-    if (this.quick && !this.host.s.result) return;
+    if (this.plain && !this.host.s.result) return;
     const b: Beat = { id: this.host.nextId(), kind, big, meaning: beatMeaning(kind), kicker, title, sub, hunter, pips };
     // The run's end always takes the screen; anything else waits for the day card or the spotted sign to go (one thing at a time).
     if (!this.host.s.result && (this.dayCard || this.now < this.lane.quietUntil)) this.beatHeld = b;
@@ -464,8 +512,8 @@ export class Presenter {
     if (this.dayCard && now - this.dayCard.at >= DAY_CARD_MS) { this.dayCard = null; this.host.emit(); }
     this.runLane(now);
   }
-  /** Quick play keeps one of them: the ring of a ping (owner, Dec 2026). */
-  pulseFx(kind: string) { if (!this.quick || kind === 'ping') this.fx = { id: this.host.nextId(), kind }; }
+  /** A plain run keeps one of them: the ring of a ping (owner, Dec 2026). */
+  pulseFx(kind: string) { if (!this.plain || kind === 'ping') this.fx = { id: this.host.nextId(), kind }; }
   director(now: number) {
     const s = this.host.s;
     this.now = now;
@@ -473,7 +521,7 @@ export class Presenter {
     const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0, hunt: s.speed?.hunt?.used ?? null };
     this.movementSound(now);
     this.surroundings(now);
-    this.snd.lidRain(s.runner.hiding && !s.travel && !s.result && !this.host.paused() ? weatherAt(s.t).rain : 0);
+    const sky = weatherAt(s.t); this.snd.rain(sky.rain, sky.wet, this.host.paused());
     if (!this.host.cine && !s.result) this.snd.music(this.musicFor(), s.wanted, wearyOf(s));
     if (!this.prev) { this.prev = p; return; }
     const o = this.prev;
@@ -481,10 +529,10 @@ export class Presenter {
     this.host.flags.chased = chasing;
     if ((p.d >= 0 && o.d >= 0 && p.d !== o.d) || (p.d >= 0 && o.d === -1)) {
       const d = district(s), n = huntersHere(s).length;
-      if (!this.quick) this.loccard = { id: this.host.nextId(), small: clock(s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: t('{0} hunter{1} here{2}', n, n === 1 ? '' : 's', s.hunters.some((h) => h.nemesis && h.district === s.d) ? t(' · your nemesis is here') : '') };
+      if (!this.plain) this.loccard = { id: this.host.nextId(), small: clock(s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: t('{0} hunter{1} here{2}', n, n === 1 ? '' : 's', s.hunters.some((h) => h.nemesis && h.district === s.d) ? t(' · your nemesis is here') : '') };
       this.snd.whoosh(1); this.snd.boom(0.35);
     }
-    if (day > o.day && !this.quick) this.dayPending = day;
+    if (day > o.day && !this.plain) this.dayPending = day;
     if (p.clues > o.clues) {
       const need = shardsNeeded(s);
       this.beatCard('clue', t('Key shard'), p.clues >= need ? t('KEY DECRYPTED') : t('SHARD RECOVERED'), p.clues >= need ? doorLead(s) === 'found' ? t('The backdoor {0}', doorWhen(s)) : t('Backdoor somewhere in {0}, {1}', CITY[s.exit.d].name, doorWhen(s)) : '', undefined, p.clues >= need ? undefined : { n: p.clues, of: need }, p.clues >= need);
@@ -498,7 +546,7 @@ export class Presenter {
     else if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
     // A speedhunt: everybody hears it start, and hears each of its pings, whoever it is after.
     if (p.hunt !== null && o.hunt === null) {
-      this.beatCard('speedhunt', '', t('SPEEDHUNT'), t('Every way out is shut till {0}', hhmm(s.speed!.hunt!.until)));
+      this.beatCard('speedhunt', '', t('SPEEDHUNT'), roadsShut(s) ? t('Every way out is shut till {0}', hhmm(s.speed!.hunt!.until)) : t('Ping after ping till {0}', hhmm(s.speed!.hunt!.until)));
       this.pulseFx('spot'); this.snd.alarm(); this.snd.boom(0.6); this.snd.buzz([60, 40, 60, 40, 60]);
     } else if (p.hunt !== null && p.hunt > o.hunt!) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
     for (const e of s.log.slice(o.log)) {
@@ -514,7 +562,7 @@ export class Presenter {
     this.rewards(now);
     if (s.ping.warned && !s.travel && this.host.speed > 0 && !this.host.paused() && now - p.tick > 2000) { this.snd.clock(); p.tick = now; }
     const empty = (Object.keys(s.runner.needs) as Need[]).some((k) => s.runner.needs[k] <= 0);
-    this.host.flags.starving = empty && !s.result && !this.quick;
+    this.host.flags.starving = empty && !s.result && !this.plain;
     if (empty && this.host.speed > 0 && !this.host.paused() && now - p.heart > 1700) { this.snd.heartbeat(); p.heart = now; }
     this.prev = p;
   }
@@ -531,7 +579,7 @@ export class Presenter {
   }
   /** A plain number floats up from where it was earned; words go in the lane. */
   private popAt(e: { at?: Pos }, text: string, tone: Pop['tone'], icon?: string, big = false) {
-    if (this.quick) return;
+    if (this.silent) return;
     if (!/^\+\d+$/.test(text)) { this.cue(text, tone, icon, big); return; }
     const c = tileToCell(e.at ?? this.host.s.runner.pos), sc = toScreen(this.host.view, c.x, c.y);
     // Pops fan out a little so two at once stay readable.

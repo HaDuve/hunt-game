@@ -70,7 +70,8 @@ describe('two pings close together', () => {
   it('the hunters on the ping go through the whole list, climb the roofs, and go back on patrol', () => {
     let climbed = 0, finished = 0, places = 0;
     for (const seed of [2, 5, 11, 12]) {
-      const s = quiet(seed), at = bins(s)[0];
+      // A dumpster with a roof they can climb close by.
+      const s = quiet(seed), at = bins(s).find((b) => combStops(CITY[s.d], b, b, 14).some((x) => x.kind === 'roof'))!;
       // You were here for two pings and left the city since.
       s.runner.pos = CITY[s.d].grid.nearestWalkable({ x: 12, y: 12 });
       s.ping.trail = [mark(at.x, at.y, s.d)]; s.ping.decoy = { d: s.d, at }; s.ping.next = s.t;

@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Platform, Pressable, View, ViewStyle } from 'react-native';
 import { BARRIERS, CITY, type Barrier } from '../../../src/survival/city';
-import { barrierMid, mapCentre, metroStations, plateAt, tagSpots } from './CityPlan';
+import { barrierMid, hqOnMap, mapCentre, metroStations, plateAt, tagSpots } from './CityPlan';
 import { mapFit, planAt, planBox } from './mapGeom';
 import { MAP_INK as K } from './mapInk';
 import { feel } from './feel';
@@ -16,7 +16,7 @@ import { t, localize } from '../../../src/survival/i18n';
 
 /** One icon on the map: its centre in the map's viewBox, its radius there (or a box), its card and a spoken label.
  *  `d`: the district it sits in, so a press can set a waypoint on it. `pad`: a controller ring stop. */
-export type MapMark = { key: string; x: number; y: number; r?: number; w?: number; h?: number; label: string; card: HintBody; d?: number; pad?: boolean };
+export type MapMark = { key: string; x: number; y: number; r?: number; w?: number; h?: number; label: string; card: HintBody; d?: number; pad?: boolean; };
 
 /** Smallest spot a finger or cursor gets, in screen points, whatever the icon's size. */
 export const MARK_MIN = 18;
@@ -35,11 +35,11 @@ export function markOnPlan(m: MapMark, W: number, H: number) {
   return { x: Math.max(0, Math.min(1, (m.x - o.x) / b.w)), y: Math.max(0, Math.min(1, (m.y - o.y) / b.h)) };
 }
 
-function Mark({ m, rect, W, H, onPick, level }: { m: MapMark; rect: ReturnType<typeof markRect>; W: number; H: number; onPick?: (id: number, fx: number, fy: number) => void; level?: number }) {
+function Mark({ m, rect, W, H, onPick, onAim, level }: { m: MapMark; rect: ReturnType<typeof markRect>; W: number; H: number; onPick?: (id: number, fx: number, fy: number) => void; onAim?: (id: number) => void; level?: number }) {
   const hint = useHint(m.card);
   const spot = onPick ? markOnPlan(m, W, H) : null;
   const pick = () => { if (!spot || m.d === undefined || !onPick) return false; feel.press('confirm'); onPick(m.d, spot.x, spot.y); return true; };
-  const f = useFocusable({ press: () => { pick(); }, disabled: !m.pad, level, tip: m.card, info: !spot });
+  const f = useFocusable({ press: () => { if (m.key === 'pin' && m.d !== undefined && onAim) { feel.press('confirm'); onAim(m.d); } else pick(); }, disabled: !m.pad, level, tip: m.card, info: !spot });
   const setRef = (n: unknown) => { hint.ref.current = n; f.ref.current = n; };
   const tone = typeof m.card === 'string' ? T.cyan : m.card.tone ?? T.cyan;
   return (
@@ -55,11 +55,11 @@ function Mark({ m, rect, W, H, onPick, level }: { m: MapMark; rect: ReturnType<t
 }
 
 /** The marks over a W×H map. Put it after MapHotspots so an icon wins over the district under it. */
-export function MapMarks({ W, H, marks, onPick, level }: { W: number; H: number; marks: MapMark[]; onPick?: (id: number, fx: number, fy: number) => void; level?: number }) {
+export function MapMarks({ W, H, marks, onPick, onAim, level }: { W: number; H: number; marks: MapMark[]; onPick?: (id: number, fx: number, fy: number) => void; /** Ⓐ on your waypoint: the cursor to move it with. */ onAim?: (id: number) => void; level?: number }) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      {box ? marks.map((m) => <Mark key={m.key} m={m} rect={markRect(m, W, H, box.w, box.h)} W={W} H={H} onPick={onPick} level={level} />) : null}
+      {box ? marks.map((m) => <Mark key={m.key} m={m} rect={markRect(m, W, H, box.w, box.h)} W={W} H={H} onPick={onPick} onAim={onAim} level={level} />) : null}
     </View>
   );
 }
@@ -91,7 +91,9 @@ export const MARK_CARD = {
   rumour: (name: string): HintBody => ({ title: t('Shard rumour'), sub: name, icon: 'shard', tone: T.cyan, text: t('Word on the street says there’s a shard in this district. Ask around to narrow it down.') }),
   exit: (name: string, when: string, key: boolean): HintBody => ({ title: t('Backdoor'), sub: `${name} · ${when}`, icon: 'door', tone: T.mint, text: key ? t('You have the whole key. Reach this door unseen to escape the city.') : t('Your way out. You still need the whole key to go through.') }),
   area: (name: string, when: string): HintBody => ({ title: t('Backdoor area'), sub: `${name} · ${when}`, icon: 'door', tone: T.mint, text: t('The backdoor is somewhere inside this circle. Walk its streets until you see it.') }),
-  rival: (who: string, c: string): HintBody => ({ title: who, sub: t('Other hacker · last ping'), icon: 'ping', tone: c, text: t('Where the corp last pinged them. The mark fades as the ping gets old.') }),
+  /** `coming`: a caught hacker on the way there; `car`: in the car, not on foot. `cells`: who sits in there. */
+  hq: (name: string, coming: string | null = null, car = false, cells: readonly string[] = []): HintBody => ({ title: t('Hunters’ HQ'), sub: name, icon: '🏢', tone: T.danger, text: t('They start here, eat and rest here, and lock up every hacker they catch.'),
+    rows: [...(coming ? [[car ? '🚘' : 'walk', t('On the way to the cells: {0}', coming)] as [string, string]] : []), ...(cells.length ? [['lock', t('In the cells: {0}', cells.join(', '))] as [string, string]] : [])] }),
   goal: (icon: string): HintBody => ({ title: t('GPS goal'), sub: { '🚗': t('A lift'), '🏠': t('Safehouse'), '🛋️': t('A couch for the night') }[icon] ?? t('Where you’re headed'), icon, tone: T.amber, text: t('Where your GPS is taking you. Follow the gold trail on the street.') }),
   pin: (name: string): HintBody => ({ title: t('Waypoint'), sub: name, icon: 'pin', tone: T.amber, text: t('The spot you marked. Your GPS routes you here. Clear it under the map.') }),
   from: (name: string): HintBody => ({ title: t('Set off from'), sub: name, icon: 'pin', tone: T.mint, text: t('Where this trip began.') }),
@@ -99,8 +101,9 @@ export const MARK_CARD = {
 } as const;
 
 /** The marks every city map shares: metro stations, barriers, each district's "how it plays" glyphs and, with a card for it, its name plate. */
-export function baseMarks(W: number, H: number, plate: ((id: number) => HintBody) | null, pad = false): MapMark[] {
+export function baseMarks(W: number, H: number, plate: ((id: number) => HintBody) | null, pad = false, hq?: HintBody): MapMark[] {
   const out: MapMark[] = [];
+  for (const c of CITY) { const p = hqOnMap(c.id, W, H); if (p) out.push({ key: 'hq', ...p, label: t('Hunters’ HQ in {0}', c.name), card: hq ?? MARK_CARD.hq(c.name), d: c.id, pad: true }); }
   for (const p of metroStations(W, H)) out.push({ key: `st${p.id}`, x: p.x, y: p.y, r: 6.2, label: t('Metro station, {0}', CITY[p.id].name), card: MARK_CARD.station(CITY[p.id].name), d: p.id, pad });
   for (const b of BARRIERS) { const p = barrierMid(b.a, b.b, W, H); out.push({ key: `ba${b.a}-${b.b}`, x: p.x, y: p.y, r: 5.2, label: t('{0} between {1} and {2}', BARRIER_CARD[b.kind].title, CITY[b.a].name, CITY[b.b].name), card: MARK_CARD.barrier(b.kind, CITY[b.a].name, CITY[b.b].name), pad }); }
   for (const c of CITY) {

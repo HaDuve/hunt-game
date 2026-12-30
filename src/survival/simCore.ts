@@ -9,6 +9,7 @@ import { BOSS, ROOKIE, type Rank } from './ranks';
 import { ROOF, roofsOf, seesAcross, type Roofs } from './roofs';
 import { vehicleAt, vehicleHides } from './traffic';
 import { within } from './places';
+import { rules } from './custom';
 import { t } from './i18n';
 
 // ---------- tuning the kernel and rivals.ts share ----------
@@ -49,10 +50,16 @@ export const toast = (s: SimState, text: string, at?: Pos, who?: Toast['who'], s
 export const district = (s: SimState): District => CITY[s.d];
 export const grid = (s: SimState): Grid => CITY[s.d].grid;
 export const huntersHere = (s: SimState) => s.hunters.filter((h) => h.district === s.d);
+/** Free to follow orders: not the operator, not on a break or at the desk in the HQ, nobody in their grip (corp.ts). */
+export const onDuty = (h: Hunter) => !h.op && !h.base && h.holds === undefined;
+/** The hunters here who follow orders. */
+export const crewHere = (s: SimState) => huntersHere(s).filter(onDuty);
 /** This district's roofs (decision 174). */
 export const roofs = (s: SimState): Roofs => roofsOf(district(s));
 /** Up on a roof. */
 export const onRoof = (s: SimState) => (s.runner.z ?? 0) === 1;
+/** Asleep in a den (decision 330): under a little roof of its own, so neither the street nor a drone finds you, only who comes up. */
+export const inDen = (s: SimState) => onRoof(s) && !!s.runner.sleep;
 /** The grid you walk on now: the roofs while you're up there. */
 export const rgrid = (s: SimState): Grid => (onRoof(s) ? roofs(s).grid : grid(s));
 export const hz = (h: Hunter): 0 | 1 => h.z ?? 0;
@@ -61,12 +68,15 @@ export const rankOf = (h: Hunter): Rank => h.rank ?? ROOKIE;
 export const bossOf = (s: SimState) => s.hunters.find((h) => rankOf(h) === BOSS) ?? null;
 /** The ping whose circle is on the street: the newest, regular or a speedhunt's. */
 export const streetPing = (s: SimState) => { const a = s.ping.last, b = s.ping.speed; return b && b.t > (a?.t ?? -1) ? b : a; };
-/** A speedhunt is on (speedHunt.ts): no road, metro or van leaves any district. Hunters still pass. */
-export const roadsShut = (s: SimState) => !!s.speed?.hunt;
+/** A speedhunt is on (speedHunt.ts). */
+export const huntOn = (s: SimState) => !!s.speed?.hunt;
+/** A speedhunt has shut every way out: no road, metro or van leaves any district. Hunters still pass. */
+export const roadsShut = (s: SimState) => huntOn(s) && rules(s).speedBlocks;
 /** Whether someone at `p` (on level `pz`) has you in sight within `range` (from a roof a little further). */
 export function eyesOn(s: SimState, p: Pos, pz: 0 | 1 = 0, range = Infinity, at: Pos = s.runner.pos): boolean {
   const r = s.runner, rz = r.z ?? 0;
   if (!pz && !rz) return dist(p, at) <= range && grid(s).lineOfSight(p, at) && !vehicleHides(s.traffic ?? undefined, p, at);
+  if (!pz && inDen(s)) return false;
   return seesAcross(roofs(s), grid(s), p, pz, at, rz, pz ? range * ROOF.overlook : range);
 }
 /** Random walkable tile inside a cell, near its middle. */
@@ -200,7 +210,7 @@ export const doorOf = (n: Npc) => {
   return door;
 };
 /** Indoors at home: everybody at night, and whoever runs a room until they leave for work again. */
-export const npcInBed = (s: SimState, n: Npc) => (bedtime(s.t) || !!n.staff) && !working(n, s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
+export const npcInBed = (s: SimState, n: Npc) => (bedtime(s.t) || !!n.staff || (!!n.inside && s.t >= n.inside[0] && s.t < n.inside[1])) && !working(n, s.t) && dist(n.pos, doorOf(n)) < (n.inside ? 3 : 1.5) && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
 export function note(s: SimState, kind: LogKind, text: string, extra: Partial<LogEntry> = {}) {
   s.log.push({ t: s.t, d: s.d, kind, text, ...extra });
 }

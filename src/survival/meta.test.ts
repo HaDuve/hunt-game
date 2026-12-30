@@ -5,6 +5,7 @@ import { debriefData } from './story';
 import { cleanName, LIMITS } from '../../backend/leaderboard/src/board';
 import { districtLight, newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, jokerRunning, JOKER_TIME, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
 import { doorOf } from './simCore';
+import { postOf } from './corp';
 import { dist } from './world';
 
 const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], days: 1, shards: 0, ...o });
@@ -275,7 +276,7 @@ describe('meta-progression', () => {
     const p = planRun(m, 11);
     const s = newSim(11, p);
     const h = s.hunters.find((x) => x.nemesis)!;
-    expect(h.district).toBe(p.nemesisAt);
+    expect(postOf(h)).toBe(p.nemesisAt); // they start at the HQ (338), and drive there
     expect(h.name).toBe('Vex');
     expect(p.nemesisAt).not.toBe(p.start);
   });

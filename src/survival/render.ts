@@ -3,13 +3,19 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { ALARM_PANEL, FITS, type Facing, PLACES, type PieceId, type PlaceKind, turn, turnBox } from './places';
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
-import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt, roomDoorCell } from './world';
-import { raysOf } from './watchArea';
+import { puddleDepth, underWater } from './puddles';
+import { Cell, HQ, HQ_GAP, Pos, SCALE, cellOf, centre, doorFacing, hqSides, openSides, roomAt, roomDoorCell } from './world';
+import { HQ_CELLS, HQ_SIZE } from './hq';
+import { deskOn, held as heldBy, inHq, spotsOf } from './corp';
+import { raysOf, watchRays, wedge } from './watchArea';
+import { TAIL, lit, under } from './tail';
 import { type Zones, heatOf } from './odd';
 import { guestPos, guestsOf } from './guests';
-import { easeSight, dimBox, roomBox, sightMap, type RoomBox } from './sight';
+import { glassFor } from './glass';
+import { SIGHT, easeSight, dimBox, roomBox, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
-import { BOOTH, FOOT, TERRACE, terraceAt, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
+import { sideOfBox, standOff } from './around';
+import { BOOTH, FOOT, TERRACE, terraceAt, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, HQ_RACK, INTERIOR, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance, stranger, rngOf } from './meta';
 import { SIT_DROP, drive, ease, playing, poseState, type PoseState, N as PN, WU as PWU, WL as PWL, LIFT as PLIFT, DROP as PDROP, SQ as PSQ, LEAN as PLEAN, LIE as PLIE, FX as PFX, FY as PFY, BX as PBX, BY as PBY, HX as PHX, HY as PHY } from './pose';
 import { BOOTH_ANIM, boothStep, deskJack, type BoothView } from './booth';
@@ -21,10 +27,13 @@ import { LADDER_BAR, LADDER_NIGHT_GLOW, RUNG, ladderPieces } from './ladder';
 import { storiesAt } from './heights';
 import { type Backdoor, DOOR, type Film, FILM, backdoorOf, doorOpen, filmFolk, filmMe } from './endfilm';
 import { OUT, type OnLadder } from './climb';
-import { CABLE_HANG, cableAt, climbAt, roofsOf, storeysAt as roofStoreys, seesAcross } from './roofs';
+import { CABLE_HANG, cableAt, climbAt, roofsOf, storeysAt as roofStoreys, overlook, seesAcross } from './roofs';
 import { artOn, drawGlyph, drawLabel, labelWidth, sayParts } from './icons';
 import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './radioLook';
-import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pieceSpot, pointing, runnerPose } from './figure';
+import { bagOnYou, besideThem, carrier, swapping } from './bagSwap';
+import { COVER, attends } from './cover';
+import { talkNow } from './talkNow';
+import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, aimAt, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pieceSpot, pointing, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
@@ -41,7 +50,8 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, VISION, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
+import { linesOut, washLines } from './washline';
+import { spotWait, shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, VISION, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, locked, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
 import { glide, hhmm, roadsShut, streetPing, threat } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -50,6 +60,7 @@ import { t } from './i18n';
 import { quarter } from './dollhouse/districts';
 import { PAL, dollhouse } from './dollhouse/look';
 import { kerbs, paintGround } from './dollhouse/ground';
+import { BAY, paintBay } from './dollhouse/hq';
 import type { Extras, Fowl, Person, Van } from './dollhouse/actors';
 import * as float from './dollhouse/bubbles';
 import { fmtLeft } from './timeLeft';
@@ -98,9 +109,15 @@ const freshState = () => ({
   peekA: { k: 0, side: 0 as BinSide, at: 0 },
   peekAnim: { x: 0, y: 0, phase: 0, face: 1, moving: 0 } as Anim,
   /** The dumpster you're peeking out of this frame (cell, how far its lid is up, over which edge), else null. */
-  binOpen: null as { x: number; y: number; k: number; side: BinSide; lift: number } | null,
+  binOpen: null as { x: number; y: number; k: number; side: BinSide; lift: number; over?: number } | null,
   /** The dumpster you climb into or out of, and the side you do it from. */
   climb: null as { x: number; y: number; side: BinSide } | null,
+  /** Which way you turned to the thing you use: kept till your hands are off it. */
+  useYaw: undefined as number | undefined,
+  /** How far back from it you are drawn (cells), eased. */
+  back: { x: 0, y: 0 },
+  /** The dumpster you dig in from outside, and the side you stand at. */
+  dig: null as { x: number; y: number; side: BinSide } | null,
   /** The blanket of your bed in the shelter: whose bed (cells, district), and how far it is drawn up. */
   blanket: { x: 0, y: 0, d: -1, k: 0 },
   /** How far you are through the restroom's door (0..1). */
@@ -120,6 +137,8 @@ const freshState = () => ({
   fociZ: [] as number[],
   /** How many of the first foci get your own clearance (you, then your waypoints): a wider cut and the soft sink ahead. */
   heroFoci: 1,
+  /** You are up on the roofs: every building stays up. */
+  fociUp: false,
   frameDt: 16,
   /** This frame's ladders (2D, night): their strokes and the outlines of the buildings drawn in front of them. */
   ladderGlow: [] as { pts: number[]; w: number; hulls: { x: number; y: number }[][] }[],
@@ -170,7 +189,7 @@ const PING_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The pill stands on the backdoor and says what its sign would. */ doorPill?: boolean; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
+export type View = { /** The headline or message under the status bar, in the middle: no bubble goes behind it. */ slot?: { w: number; bottom: number } | null; /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; /** How far the light goes (cells): further from a roof. */ far?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The pill stands on the backdoor and says what its sign would. */ doorPill?: boolean; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
   /** The radar view: the screen between these is free, and names and plates stay off (hacking audit, 6). */ wide?: { top: number; bottom: number } | null;
   /** Standing in front of something you can use: which way you keep looking (radians, tiles). */ meYaw?: number;
   /** The setting is on: draw the ground each hunter in sight watches (decision 319). */
@@ -249,8 +268,9 @@ function roomLit(s: SimState, pick?: PieceId | null): { x: number; y: number; dx
   const c = roomIn(s), d = c && roomDoorCell(grid(s).rows, c.x, c.y);
   return c && { ...c, dx: d?.x ?? -9, dy: d?.y ?? -9, lit: PLACES[placeAt(CITY[s.d], c)!].pieces.map((id) => (!pieceLit(s, c, id) ? 0 : !pick || pick === id ? 1 : 0.4)) };
 }
-/** An indoor room (shop, café, laundromat, library, shelter), or the door into one. */
-export function isShop(d: District, x: number, y: number) { return roomAt(d.grid.rows, x, y) !== ''; }
+/** An indoor room (shop, café, laundromat, library, shelter), the door into one, or a room of the hunters' HQ: a building whose roof lifts. */
+export function isShop(d: District, x: number, y: number) { return isHq(d, x, y) || roomAt(d.grid.rows, x, y) !== ''; }
+const isHq = (d: District, x: number, y: number) => HQ.has(d.grid.rows[y]?.[x] as Cell);
 /** Per room kind: floor colour, sign on the door, awning stripes. */
 const ROOM: Record<string, { floor: string; sign: string; stripe: string }> = {
   i: { floor: '#c79a66', sign: 'shop', stripe: '#e2574c' },
@@ -259,6 +279,8 @@ const ROOM: Record<string, { floor: string; sign: string; stripe: string }> = {
   y: { floor: '#9c6b4a', sign: 'library', stripe: '#7a5c8a' },
   z: { floor: '#c9b38f', sign: 'bed', stripe: '#f0b429' },
 };
+/** Awnings of their own, so you know the shop from down the street. */
+const AWNING: Partial<Record<PlaceKind, string>> = { boutique: '#b0476e' };
 /** Fences in a garden are hedges; elsewhere they're wooden boards. */
 const isHedge = (d: District, x: number, y: number) => hedgeAt(d.grid.rows, x, y);
 /** Wall finishes (decision 137): 0 plain render, 1 brick, 2 corrugated sheet, 3 clapboard siding, 4 concrete panels,
@@ -388,6 +410,7 @@ function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, 
     poly(ctx, D, hash(x, y, 3) < 0.5 ? '#6fae5a' : '#66a653');
     return;
   }
+  if (isHq(d, x, y)) { poly(ctx, D, '#4b4664'); return; }
   const room = roomAt(d.grid.rows, x, y);
   if (room) {
     poly(ctx, D, tm === 'd' ? '#8d6b4b' : ROOM[room].floor);
@@ -490,6 +513,14 @@ export function roofLifted(d: District, x: number, y: number, at: Pos[]): boolea
     return fx > bx && fx < bx + 4 && fy > by && fy < by + 4 && isShop(d, fx, fy);
   });
 }
+/** Where a hunter in their HQ sits down: the operator before the screens, two of those on a break at the table (dollhouse/hq.ts has the stools). */
+function seatIn(s: SimState, h: Hunter): { act: 'sit' | 'cup'; h: number; yaw: number } | null {
+  if (!h.base || h.mode !== 'patrol' || h.district !== s.d) return null;
+  const spots = spotsOf(s), on = (p: Pos) => Math.hypot(h.pos.x - p.x, h.pos.y - p.y) < 0.6;
+  if (!spots) return null;
+  if (h.op) return deskOn(s) === h && on(spots.desk) ? { act: 'sit', h: 0.13, yaw: -Math.PI / 2 } : null;
+  return h.base.why === 'rest' && spots.rest.slice(0, 2).some(on) ? { act: 'cup', h: 0.128, yaw: Math.PI } : null;
+}
 /** True while the shop cell under `p` (tile units) still has its roof on: people in there stay hidden until it lifts. */
 const GUEST_LOOKS: Look[] = ['local', 'visitor', 'worker'];
 function underRoof(d: District, p: Pos): boolean {
@@ -498,18 +529,20 @@ function underRoof(d: District, p: Pos): boolean {
 }
 /** What walls down works from: points buildings must not hide (cell units), how high each stands (storeys) and how
  *  many of the first get your own clearance (you, then your waypoints). */
-export type Foci = { at: Pos[]; z: number[]; hero: number };
+export type Foci = { at: Pos[]; z: number[]; hero: number; /** You are up on the roofs (not on a ladder): nothing sinks or lifts. */ up?: boolean };
 /**
  * Walls down, the target height factor for one building cell (1 = full, 0 = flat), before easing.
  * On the street (decision 137): buildings hiding you, what you tapped or a hunter after you sink; a shop's roof lifts
  * while someone is inside; houses just ahead of you sink softly so the street stays open.
- * Up on a roof (decision 174; QA: the city vanished around you up there): only foci up on the roofs count, and only a
- * building taller than the roof such a focus stands on, and in front of it, sinks. Your own roof, its neighbours, ladders,
- * cables and the street below stay; nothing on the street (waypoints, people, a shop someone is in) lifts or sinks.
+ * Up on a roof (decision 329): everything stays as it is built. A taller building in front of you turns to glass where it
+ * covers you and your roof (glass.ts). On a ladder only a building taller than where you hang, and in front of you, sinks; nothing on the street
+ * (waypoints, people, a shop someone is in) lifts or sinks. The same goes for a hunter on a roof while you are on the street.
+ * A closed place you are not in (`shut`, decision 329) keeps its roof on whatever is in it or behind it: sunk, it would show its inside.
  * The city's two far edges (decision 310): the camera looks from the south, so the north and west rows have the whole
  * city before them and stay up. Only somebody inside a row, on a road out, can have its next house before them.
  */
-export function wallTarget(v: View, d: District, x: number, y: number, shop: boolean, st: number, F: Foci): number {
+export function wallTarget(v: View, d: District, x: number, y: number, shop: boolean, st: number, F: Foci, shut = false): number {
+  if (F.up || shut) return 1;
   const sh = v.tw * 0.2, full = st * sh, up = (F.z[0] ?? 0) > 0, far = x < EDGE || y < EDGE;
   const blocks = (!up && shop && roofLifted(d, x, y, F.at.filter((_, i) => !((F.z[i] ?? 0) > 0)))) || F.at.some((f, i) => {
     if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
@@ -547,8 +580,11 @@ export function wallTarget(v: View, d: District, x: number, y: number, shop: boo
   return soft;
 }
 /** Walls down, as a height factor for one building cell (1 = full, 0 = flat), eased over time. */
-function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, st: number) {
-  const want = wallTarget(v, d, x, y, shop, st, { at: RS.foci, z: RS.fociZ, hero: RS.heroFoci });
+function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, st: number, shut = false) {
+  const F: Foci = { at: RS.foci, z: RS.fociZ, hero: RS.heroFoci, up: RS.fociUp }, c = isHq(d, x, y) ? d.hq : undefined;
+  let want = wallTarget(v, d, x, y, shop, st, F, shut);
+  // The hunters' HQ is one building: it goes down as a whole.
+  if (c) for (let i = 0; i < HQ_SIZE * HQ_SIZE && want > 0; i++) { const X = c.x + (i % HQ_SIZE), Y = c.y + Math.floor(i / HQ_SIZE); if (isHq(d, X, Y)) want = Math.min(want, wallTarget(v, d, X, Y, shop, st, F, shut)); }
   const k = `${d.kind}:${x}:${y}`;
   const f0 = RS.wallF.get(k) ?? 1;
   const f1 = f0 + (want - f0) * Math.min(1, RS.frameDt / 160);
@@ -1430,7 +1466,12 @@ const BLANKET = { up: 620, off: 260 }, WC_DOOR_MS = 260, DOORSTEP = 2.5;
 function binClimb(): typeof RS.binOpen {
   const c = RS.climb, u = RPS.u, up = (a: number, b: number) => ease(0, (u - a) / (b - a));
   const k = !c ? 0 : playing(RPS) === 'hide' ? up(0.1, 0.5) : playing(RPS) === 'hideIn' ? 1 - up(0.45, 1) : playing(RPS) === 'emerge' ? up(0, 0.25) * (1 - up(0.7, 1)) : 0;
-  return k > 0.01 ? { ...c!, k, lift: 1.9 } : null;
+  // From behind it is thrown right over, to hang down the front: standing up it would be in the way of your head, and of the view.
+  if (k > 0.01) return { ...c!, k, lift: 1.9, over: c!.side < 2 ? undefined : 4.3 };
+  // Digging from outside: you push it up before you lean in and let it down as you come up with what you found.
+  const q = RS.dig && playing(RPS)?.startsWith('search') ? up(0.06, 0.2) * (1 - up(0.8, 0.94)) : 0;
+  // From behind it stays low, or it would hide you.
+  return q > 0.01 ? { ...RS.dig!, k: q, lift: RS.dig!.side < 2 ? 1.9 : 0.3 } : null;
 }
 /** Your ear in a phone booth, from where you stand: the receiver's place while you call (cells; world height). */
 const EAR = { x: -0.025, y: 0.053, h: 0.593 };
@@ -1690,7 +1731,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const vis = sees(s);
   const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
   // A hunter shows as far off as they see you (decision 319), further than the street itself does.
-  const hunterSeen = (h: Hunter) => seen(h.pos) || seesHunter(s, h);
+  // In their HQ the walls are cut down to your knees, so you see who is in there with you, whatever room they are in.
+  const inThere = inHq(s, s.runner.pos), hunterSeen = (h: Hunter) => seen(h.pos) || seesHunter(s, h) || (inThere && inHq(s, h.pos));
   // Someone up on a roof (decision 174): from the street you see them only along the roof's edge.
   const R = roofs(s), up = onRoof(s);
   // With the scout drone up (decision 228) you look down from it: roofs too, and the houses open round what it finds.
@@ -1700,7 +1742,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const me = runnerLevel(s);
   RS.frameDt = dtMs;
   const wps = s.travel ? [] : waypoints.map(tileToCell);
-  RS.heroFoci = 1 + wps.length;
+  RS.heroFoci = 1 + wps.length; RS.fociUp = me.h > 0 && !me.climb && !s.travel && !v.over;
   // In a room the street keeps its signs, rings and name tags to itself (indoor audit): only what is in the room is said.
   const indoors = (v.roomK ?? 0) > 0.5 && !!v.room, sameRoom = (p: Pos) => { const q = v.room, c = tileToCell(p); return !!q && c.x >= q.x0 && c.x < q.x1 && c.y >= q.y0 && c.y < q.y1; };
   const inside = roomIn(s), centreOf = (c: Pos) => ({ x: c.x + 0.5, y: c.y + 0.5 });
@@ -1722,6 +1764,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const p = toScreen(v, x + 0.5, y + 0.5);
     return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw * 0.5 && p.y < v.h + v.tw * 3;
   };
+  // A closed place shows nothing of its inside unless you are in it (or have picked its lock).
+  const shutFrom = (x: number, y: number) => { const c = roomCell(g, centre({ x, y })); return !!c && !(inside && inside.x === c.x && inside.y === c.y) && locked(s, c); };
+  // What stays up in front of you turns to glass there: up on a roof a taller building, on the street a closed place. Asleep too, not in a dumpster.
+  const glassMe = tileToCell(me.climb || me.h > 0 ? me.pos : anims.get('runner') ?? me.pos), glass = s.travel || s.stay || v.over || (lid && s.runner.hiding) || inside ? null
+    : glassFor(g.CW, g.CH, glassMe, me.h, (x, y) => (me.h > 0 ? R.h[y * g.CW + x] === me.h : R.st[y * g.CW + x] === 0),
+      (x, y) => { const st = R.st[y * g.CW + x]; return st > me.h + 0.01 && (RS.fociUp || (isShop(d, x, y) && shutFrom(x, y))) ? st : 0; });
   const sprites: Sprite[] = [];
   // With gatecrash.exe running the barriers let you through: they swing open, their lamps turn mint and the signs name the next district again.
   const barred = roadsShut(s) && !v.scene && !v.over, shutTill = barred && shutIn(s) ? hhmm(s.speed!.hunt!.until) : null;
@@ -1732,7 +1780,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       const tm = g.rows[y][x] as Cell;
       if (lid && LID_HIDES.has(tm) && !lid.has({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE })) continue;
       // The geometry is already on the GPU; only the walls-down factors and the gate signs are worked out here.
-      if (tm === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, tm !== '#', storiesAt(d, x, y));
+      if (tm === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, tm !== '#', storiesAt(d, x, y), tm !== '#' && shutFrom(x, y));
       else if (tm === 'G' && !indoors && !v.scene && !v.over) sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y, shutTill) });
     }
   // Roof gear without 3D (decision 174): ladders as two rails up the wall, cables as a sagging line between masts.
@@ -1852,8 +1900,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.beginPath(); ctx.ellipse(end.x, end.y, 8, 4, 0, 0, 7); ctx.stroke();
   }
   // Fog of war: what you can see, as a small texture the 3D renderer smooths over the ground.
-  fog3(s, g, vis);
-  sight3(s, g, vis, dtMs, v.dark ?? 0);
+  const high = me.h > 0 && !air ? me : null;
+  fog3(s, g, vis, !!high);
+  sight3(s, g, vis, dtMs, v.dark ?? 0, high);
   if (!lid && !s.travel && !v.over) gpsGround(ctx, v, s, now, L);
 
   // People.
@@ -1870,6 +1919,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (L && !s.travel) for (const q of bagSpots(s)) if (inLid(q.bag)) {
     const cc = tileToCell(q.bag), fa = fadeOf(`l${s.d}:${q.site}`, seen(q.bag), now, dtMs);
     if (fa > 0.02) sig.laundryBag(L, cc, q.owner, fa);
+  }
+  // Washing on the lines at night (decision 331), until you take it. It goes with its wall when that folds down.
+  if (L && !s.travel && !v.over) for (const q of washLines(d)) {
+    const out = linesOut(s.t) && spotWait(s, 'unpeg', q.at).wait <= 0, fa = fadeOf(`w${s.d}:${q.id}`, out && inLid(q.at) && seen(q.at), now, dtMs) * Math.max(0, wallStands(d, q.x, q.y) * 4 - 3);
+    if (fa > 0.02) sig.washingOut(L, q.face === 'S' ? { x: q.x + 0.5, y: q.y + 1 } : { x: q.x + 1, y: q.y + 0.5 }, q.id + s.d, q.face === 'E', fa);
   }
   // Pigeons (decision 152): perched, circling or pecking; small grey birds with a green-violet neck so they read as pigeons.
   const fowl: Fowl[] = [], more: Extras = { birds: fowl, home: s.stay && dollhouse() ? s.stay.house : null, plain: v.over };
@@ -1964,7 +2018,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
     // The test is the roof as drawn, so a person never shows through it, and they go as soon as it closes (no fade-out hold).
     if (underRoof(d, n.pos)) { RS.fades.delete(`n${s.d}:${n.id}`); continue; }
-    const fa = fadeOf(`n${s.d}:${n.id}`, seen(n.pos), now, dtMs) * (drives ? boardAlpha(s, drives) : 1);
+    const fa = fadeOf(`n${s.d}:${n.id}`, seen(n.pos), now, dtMs) * (drives ? boardAlpha(s, drives) : 1) * (n.inside && s.t < n.inside[0] ? Math.min(1, (n.inside[0] - s.t) / 2) : 1);
     if (fa <= 0) continue;
     const vk = `${s.d}:${n.id}`;
     stillInView.add(vk);
@@ -1974,7 +2028,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // The one you're talking to turns to you and listens.
     // Whoever is calling you in holds the receiver to their ear, and faces you.
     const calls = s.callWarn?.npc === n.id && s.callWarn.d === s.d;
-    if (calls) faceTo(a, n.pos, r.pos);
+    if (calls || talkNow(s)?.npc === n.id || attends(s, n)) faceTo(a, n.pos, r.pos);
     // Whoever sits does so on the bench, a stool of the terrace or the grass (seat.ts), once they are there.
     const acts = actingPose(vk, calls ? 'phone' : sits && !(rest && seat?.ready) ? null : part?.act ?? null, a, now, seat?.still ? false : a.moving > 0.3), np = acts ?? partnerFor(n);
     const sat = onSeat(nk, acts, tileToCell(a), seat), cc = sat ?? tileToCell(a);
@@ -1983,6 +2037,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (np && !acts) faceTo(a, n.pos, aim ?? r.pos);
     // Someone with a laundry bag is worth finding: they swap looks (decision 209).
     if (L && bagReady(s, n) && fa > 0.02) sig.bagAtHip(L, cc, a.face, n.id, fa, now, !!v.calm);
+    // The bag you came for, once you know who has it; on the bench both stand before you two and change sides (bagSwap.ts).
+    if (L && carrier(s) === n) {
+      if (!besideThem(s)) sig.bagAtHip(L, cc, a.face, n.id, fa, now, !!v.calm);
+      else sig.bagsSwap(L, cellOf(s.errand!.bench), n.id, swapping(s) ?? 0);
+    }
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {
@@ -1995,7 +2054,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (outlined.has(n.id) && !L) faded(() => crowdOutline(ctx, p.x, p.y, scale));
         if (n.contact && !v.wide) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, CONTACT, WORLD_SIGN.contact));
         if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, t('Fixer'), scale, NEON.magentaDeep, WORLD_SIGN.fixer));
-        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
+        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n) && s.tail?.npc !== n.id && !(n.inside && s.t < n.inside[0]) && !(s.bye?.film && n.asked !== undefined) && !(talkNow(s)?.npc === n.id && talkNow(s)!.answers.length)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
     });
   }
@@ -2041,15 +2100,18 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       ctx.restore();
     });
   }
-  const rev = !v.over && revealing(s);
+  // Waiting for your answer (cover.ts): the same ring runs out.
+  const cv = s.cover, asks = cv?.phase === 'ask' && cv.d === s.d ? s.npcs[cv.npc] : null;
+  if (cv && asks && inLid(asks.pos)) overlays.push(() => { const cc = tileToCell(anims.get(`n${s.d}:${asks.id}`) ?? asks.pos); if (dollhouse()) float.warning(`npc${asks.id}`, toScreen(v, cc.x, cc.y), Math.max(0, Math.min(1, (cv.until - s.t) / COVER.answer)), cv.called ? WORLD_SIGN.call : 'ask', now, !!v.calm); });
+  const rev = !v.over && revealing(s), followed = (h: Hunter) => !v.over && s.t < (h.tailUntil ?? 0);
   const danger = threat(s), youAt = tileToCell(anims.get('runner') ?? r.pos), youP = toScreen(v, youAt.x, youAt.y), sg = Math.min(scale, (SIGN_MAX * worldText.k) / sig.SIGN_TALL);
   for (const h of huntersHere(s)) {
     if (!inLid(h.pos)) continue;
     // Coming in from next door: fading in as they walk up the road-out pocket (owner, Dec 2026).
     const hl = hunterLevel(s, h);
-    const staged = filmFolk(film, `h${h.id}`);
+    const staged = filmFolk(film, `h${h.id}`, h.climb ? hl : undefined);
     const hfa = staged ? 1 : fadeOf(`h${h.id}`, levelSeen(hl) || (!h.climb && hunterSeen(h)), now, dtMs) * edgeFade(s.d, h.pos);
-    if (!hunterSeen(h) && rev) {
+    if (!hunterSeen(h) && (rev || followed(h))) {
       // Reveal joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
       if (L) people.push({ x: cc.x, y: cc.y, look: 'hunter', a: animate(`h${h.id}`, h.pos, 0), seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, holo: { c: NEON.danger, x: true } } });
@@ -2061,7 +2123,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const a = animate(`h${h.id}`, staged?.pos ?? (h.climb ? hl.pos : glide(h)), dtMs, !staged && hunterRuns(s, h));
     const cc = tileToCell(a);
     // Whoever just spotted you turns to you and points: the body says it before any sign does.
-    const spots = !staged && v.spotter === h.id && !h.climb, still = spots && a.moving <= 0.3, pose = staged ? undefined : actingPose(`h${h.id}`, spots ? 'point' : null, a, now);
+    const spots = !staged && v.spotter === h.id && !h.climb, still = spots && a.moving <= 0.3, sits = staged || spots || a.moving > 0.3 ? null : seatIn(s, h), pose = staged ? undefined : actingPose(`h${h.id}`, spots ? 'point' : sits?.act ?? null, a, now);
+    const perch = sits && pose ? { h: sits.h, k: Math.min(1, pose[PDROP] / SIT_DROP) * pose[PWL], lie: 0 } : undefined;
     if (still) faceTo(a, h.pos, r.pos);
     // The ground they watch, if the setting is on. A hunter you only see through the reveal hack or who watches nobody has none.
     const eyes = v.watch && !v.scene && !v.over && !film && !staged && !indoors && !r.hiding && !s.stay ? watchOf(s, h) : null;
@@ -2074,7 +2137,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       draw: () => {
         const p = lifted(v, cc, hl.h);
         const gl = glowFor('hunter', h.id);
-        people.push({ x: cc.x, y: cc.y, z: hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, climb: staged ? undefined : hl.climb, yaw: hl.climb && !staged ? Math.atan2(hl.climb.dy, hl.climb.dx) : still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged ? staged.yaw : a.moving <= 0.3 && h.heading !== undefined ? faceOf(s, h) : undefined, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
+        people.push({ x: cc.x, y: cc.y, z: staged && h.climb ? staged.h : hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, perch, climb: staged ? undefined : hl.climb, yaw: hl.climb && !staged ? Math.atan2(hl.climb.dy, hl.climb.dx) : still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged ? staged.yaw : perch ? sits!.yaw : a.moving <= 0.3 && h.heading !== undefined ? faceOf(s, h) : undefined, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis }, { ...gl, k: gl.k * hfa }, now));
         // In the dollhouse look a hunter's sign sits between head and plates, so the stack starts above it.
         const barUp = h.suspicion > 5 && h.mode === 'patrol', street = s.street ? streetSign(h, s.t) : null, signUp = !!L && (!!street || barUp || h.mode !== 'patrol' || h.prey !== undefined);
@@ -2116,13 +2179,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const bl = b.move ? between(b.move.from, b.move.to, b.move.h0, b.move.h1, Math.min(1, Math.max(0, (s.t - b.move.t0) / Math.max(1e-6, b.move.until - b.move.t0))), b.move.verb, b.move.cable !== undefined ? R.cables[b.move.cable] : undefined)
       : { pos: b.pos, h: b.z ? roofStoreys(R, b.pos) : 0 } as Level;
     if (!bl.h && underRoof(d, b.pos)) { RS.fades.delete(`x${x.id}`); continue; }
-    const held = b.caughtAt !== undefined ? Math.max(0, 1 - (s.t - b.caughtAt) / BODY.held) : 1;
+    // On the way to the cells they walk behind whoever has them.
+    const cuffed = heldBy(s, x.id), held = cuffed || b.caughtAt === undefined ? 1 : Math.max(0, 1 - (s.t - b.caughtAt) / BODY.held);
     const fa = fadeOf(`x${x.id}`, levelSeen(bl), now, dtMs) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
     if (fa <= 0) continue;
     const a = animate(`x${x.id}`, bl.pos === b.pos ? glide(b) : bl.pos, dtMs, (b.speed > BODY.walk || !!b.roof) && b.caughtAt === undefined && !b.hold);
     // Held: face the hunter who has them; waiting at the door: face the street like you.
     const ch = b.chaser !== null ? huntersHere(s).find((h) => h.id === b.chaser) : undefined;
-    if (b.caughtAt !== undefined && ch) faceTo(a, b.pos, ch.pos);
+    if (b.caughtAt !== undefined && ch && !(cuffed && a.moving > 0.3)) faceTo(a, b.pos, ch.pos);
     const cc = tileToCell(a), hood = rivalColour(x);
     sprites.push({
       depth: liftDepth(cc, bl.h),
@@ -2136,6 +2200,17 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       },
     });
   }
+  // The hackers they have caught, behind the bars of the HQ.
+  if (!s.travel && s.corp?.d === s.d && d.hq) s.corp.cells.slice(-HQ_CELLS.length).forEach((id, i) => {
+    const x = s.rivals?.[id], cc = { x: d.hq!.x + HQ_CELLS[i][0], y: d.hq!.y + HQ_CELLS[i][1] }, at = { x: cc.x * SCALE - 0.5, y: cc.y * SCALE - 0.5 };
+    if (!x || underRoof(d, at) || !inLid(at)) return;
+    const a = animate(`x${id}`, at, dtMs), hood = rivalColour(x);
+    sprites.push({ depth: liftDepth(cc, 0), draw: () => {
+      const p = toScreen(v, cc.x, cc.y);
+      people.push({ x: cc.x, y: cc.y, look: 'hacker', a, seed: hash(id, 5, 3), o: { hood, yaw: Math.PI / 2 } });
+      if (!v.wide) overlays.push(() => { float.over(`rival${id}`, p); plate(ctx, p.x, p.y - 36 * scale, x.name, scale, hood); float.done(); });
+    } });
+  });
   // People crossing between districts (owner, Dec 2026): passers-by, and hunters walking off to another district, fading
   // out down the road-out pocket under its sign (or into the metro). A hunter keeps their own key, so the hand-off is seamless.
   if (!s.travel) for (const w of s.walkers ?? []) {
@@ -2163,7 +2238,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (blocks.length) vehs3.push({ parts: blocks, alpha: 1 });
   if (!s.travel && s.traffic?.d === s.d) for (const veh of s.traffic.cars) {
     if (!inLid(veh.pos)) continue;
-    const fa = fadeOf(`v${veh.id}`, seen(veh.pos), now, dtMs) * vehFade(s.d, veh, s.t);
+    // The hunters' car shows as soon as its nose or tail does: standing in its spot, its middle is round the corner from their door.
+    const end = (k: number) => seen({ x: veh.pos.x + Math.cos(veh.dir) * k, y: veh.pos.y + Math.sin(veh.dir) * k }), L2 = VEH.corp.len / 2;
+    const fa = fadeOf(`v${veh.id}`, seen(veh.pos) || (veh.kind === 'corp' && (end(L2) || end(-L2))), now, dtMs) * vehFade(s.d, veh, s.t);
     if (fa <= 0.01) continue;
     const cc = tileToCell(drawnAt(veh)), alarm = veh.alarm !== undefined && s.t < veh.alarm, blink = alarm && Math.floor(now / 260) % 2 === 0;
     const parts = vehicleParts(veh, nightK, blink);
@@ -2204,6 +2281,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // At a computer indoors: the same stages on its screen, and you turn to it.
     const desk = !booth && !filmed ? deskJack(s) : null, screen = desk && pieceSpot(s, desk.piece);
     if (L && desk && screen) sig.deskHack(L, tileToCell(screen), desk.piece === 'computer' ? 0.22 : 0.28, now, !!v.calm, desk.step);
+    // Whatever you use from its side, you turn to it, and stay turned till the last beat of the clip is over.
+    const act = r.current?.action, aim = !booth && !filmed && L ? aimAt(s) : null, busy = !!playing(RPS) && a.moving <= 0.3;
+    if (aim) RS.useYaw = Math.atan2(aim.y - r.pos.y, aim.x - r.pos.x); else if (!busy || (act && act.kind !== 'walk')) RS.useYaw = undefined;
+    if (act?.kind === 'spot' && act.verb === 'search' && !r.hiding && act.spot === 'bin') { const c = cellOf(act.at); RS.dig = { ...c, side: sideOfBox(c, FOOT.dumpster, r.pos) }; } else if (!busy) RS.dig = null;
+    { const at = act?.kind === 'spot' ? act : r.idle, to = aim && at && !at.piece ? standOff(d.grid, at.at, r.pos) : { x: 0, y: 0 }, k = 1 - Math.exp(-dtMs / 90); if (aim || !busy) { RS.back.x += (to.x - RS.back.x) * k; RS.back.y += (to.y - RS.back.y) * k; } }
     const dyaw = screen ? Math.atan2(screen.y - r.pos.y, screen.x - r.pos.x) : undefined;
     // The receiver goes from its hook to your ear with your hand.
     if (booth?.verb === 'tip' && booth.busy >= BOOTH_ANIM.grab) { const [x, h, y] = BOOTH.hook, c = tileToCell(a), k = ease(0, (booth.busy - BOOTH_ANIM.grab) / BOOTH_ANIM.raise); held = { x: x + booth.x + (c.x + EAR.x - x - booth.x) * k, y: y + booth.y + (c.y + EAR.y - y - booth.y) * k, h: h + (BOOTH.floor + EAR.h - h) * k }; }
@@ -2213,7 +2295,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // In a dumpster (decision 173) you are drawn in it: your ring round it, and your head over the edge you peek over.
     const inBin = !filmed && r.hiding && r.bin && clip !== 'hideIn' ? r.bin : null;
     const peekK = inBin ? ease(0, RS.peekA.k) : 0, pe = inBin ? binEdge(inBin, RS.peekA.side) : null;
-    const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : sat ?? tileToCell(a);
+    const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : sat ?? (seat || booth || filmed ? tileToCell(a) : ((q) => ({ x: q.x + RS.back.x, y: q.y + RS.back.y }))(tileToCell(a)));
     // Climbing into a bin you're already hidden, but we still see you sink in; popping out fades you back in.
     if (seat?.seat?.bin) { const f = seat.seat.front, h = seat.seat.hip; RS.climb = { ...cellOf({ x: h.x * SCALE, y: h.y * SCALE }), side: binSide({ x: f.x - h.x, y: f.y - h.y }) }; }
     const inBed = !!bed && !!seat, hidden = runnerHidden(s) && clip !== 'hideIn' && !inBed && (!inRestroom(s) || RS.wcK >= 1) && !(filmed && film!.ms >= FILM.act);
@@ -2247,7 +2329,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill();
           if (left > 0) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
           }
-          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps, solid: !!steps, climb: filmed ? undefined : me.climb, yaw: steps ? steps.yaw : me.climb && !filmed ? Math.atan2(me.climb.dy, me.climb.dx) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (L && bagOnYou(s) && !s.stay && !high && !s.travel && !v.scene && !v.over && ra > 0.5) sig.bagAtHip(L, cc, a.face, sig.YOUR_BAG, ra, now, !!v.calm);
+          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && RS.useYaw === undefined && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps, solid: !!steps, climb: filmed ? undefined : me.climb, yaw: steps ? steps.yaw : me.climb && !filmed ? Math.atan2(me.climb.dy, me.climb.dx) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? RS.useYaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         // Nothing floats over your head: the ring is the only mark on you. In a dumpster it goes round the dumpster.
         if (inBin && !s.stay && !v.scene && !v.over) {
@@ -2286,6 +2369,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     L.view = lid ? lid.fan(v).map((p) => ({ x: (p.x / v.w) * 2 - 1, y: 1 - (p.y / v.h) * 2 })) : null;
     for (const b of beams) { L.beam(b.fan.map(tileToCell), 1); if (!film && inBeam(s, b.h, r.pos) && !runnerHidden(s)) { const c = tileToCell(b.h.pos); L.bit('glow', c.x, c.y, 0.3, 0.55 + 0.08 * Math.sin(now / 90), '#ffe9bf', 1); L.bit('spark', c.x, c.y, 0.3, 0.24, '#fff4da', 1, now / 1400, 1, 1); } }
     if (s.drone && !s.travel) sig.drone3(L, s.drone, me.h, now);
+    if (s.tail && s.tail.d === s.d && !v.scene && !v.over) sig.tail3(L, s.tail, s.t, tileToCell(anims.get('runner') ?? me.pos), wedge(watchRays(g, g.nearestWalkable(s.tail.drone), TAIL.sight), s.tail.face, TAIL.half + 0.04), under(s) && !lit(s), now, !!v.calm);
+    const bye = s.bye && s.bye.d === s.d && !s.travel && !v.scene && !v.over ? s.bye : null, chased = bye?.hunter === undefined ? undefined : huntersHere(s).find((h) => h.id === bye.hunter);
+    if (bye) sig.bye3(L, bye, s.t, tileToCell(anims.get('runner') ?? me.pos), chased ? tileToCell(anims.get(`h${chased.id}`) ?? chased.pos) : null, bye.film ? wedge(watchRays(g, g.nearestWalkable(bye.at), TAIL.sight), bye.face, TAIL.half + 0.04) : null, now, !!v.calm);
+    for (const h of huntersHere(s)) if (s.t < (h.tailUntil ?? 0) && !(bye?.hunter === h.id && s.t - bye.t < TAIL.bye) && !s.travel && !v.scene && !v.over) sig.tailing(L, tileToCell(anims.get(`h${h.id}`) ?? h.pos), now, !!v.calm);
     if (r.stun && !s.travel) sig.stun3(L, tileToCell(me.pos), me.h, now);
     if (!s.travel && !v.scene && !v.over) {
       const rc = tileToCell(anims.get('runner') ?? me.pos), at = (q: { kind: string; id: number }, p: Pos) => tileToCell(anims.get(q.kind === 'npc' ? `n${s.d}:${q.id}` : `h${q.id}`) ?? p);
@@ -2306,9 +2393,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const eyes = eyesAt(s), sightAt = tileToCell(eyes === s.runner.pos ? anims.get('runner') ?? me.pos : eyes);
   RS.R3!.frame(scene3D(d, s.exit.d === d.id ? backdoorOf(s) : undefined), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
-    sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0 } : null,
+    sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, far: v.far ?? SIGHT.far, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0 } : null,
+    glass,
     booth: booth && { x: booth.x, y: booth.y, door: booth.door, held },
-    binLid: RS.binOpen,
+    binLid: RS.binOpen, tapes: s.corp?.tapes === undefined,
     walls: RS.wallN, kind: d.kind, smoke, calm: !!v.calm, room: roomLit(s, v.pick), vehicles: vehs3, vans, more, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
   });
   // The dollhouse beam lies on the street in 3D. Cutting it out of this flat veil too would light the low roofs in front of it.
@@ -2323,11 +2411,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.restore();
   }
   if (!L && s.drone && !s.travel) drawDrone(ctx, v, s, me, now);
+  // The drone after your friend: no bubble may cover it.
+  if (s.tail && s.tail.phase !== 'come' && s.tail.d === s.d && !s.travel && !v.scene && !v.over && dollhouse()) { const p = lifted(v, tileToCell(s.tail.drone), 2.1), k = v.tw; float.keepBox('tail', { x: p.x - 0.42 * k, y: p.y - 0.25 * k, w: 0.84 * k, h: 0.46 * k }); }
   if (up && !s.travel && !r.stun && !v.over) heatMeter(ctx, v, lifted(v, tileToCell(me.pos), me.h), roofHeat(s), now, !!L);
   if (!L && r.stun && !s.travel) { const p = lifted(v, tileToCell(me.pos), me.h); stunSparks(ctx, p, v.tw / 64, now); }
   if (lid) lid.draw(ctx, v);
   // Vision: the world beyond what you can see fades into dusk (the close camera's own dark, sight.ts, takes over from it).
-  const dusk = 0.5 * (1 - Math.max(v.dark ?? 0, v.roomK ?? 0));
+  const dusk = 0.5 * (1 - Math.max(Math.min(1, (v.dark ?? 0) / SIGHT.roof), v.roomK ?? 0));
   if (!s.travel && dusk > 0.01) {
     const c = tileToCell(air ?? glide(r)), p = toScreen(v, c.x, c.y);
     const R = (40 / SCALE) * v.tw / Math.SQRT2;
@@ -2397,7 +2487,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       // Laid out (dollhouse/bubbles.ts): over their name and badge, on the roof they stand on, inside the frame.
       const up1 = hu ? hunterLevel(s, hu).h : b.who.kind === 'runner' ? me.h : rv?.body?.z ? roofStoreys(R, rv.body.pos) : 0, n = b.who.kind === 'npc' ? s.npcs[b.who.id] : null;
       // Between the corner plates a line stays between them; under one it stays below it.
-      const sky = skyAt(v, p.x), side = v.plates && sky === v.top ? v.plates.w : 0;
+      const slot = v.slot && Math.abs(p.x - v.w / 2) < v.slot.w / 2 + 100 * worldText.k ? v.slot.bottom : 0;
+      const roof = skyAt(v, p.x), sky = Math.max(roof, slot), side = v.plates && roof === v.top ? v.plates.w : 0;
       const q: float.Say = { key: b.who.kind === 'runner' ? 'runner' : `${b.who.kind}${b.who.id}`, foot: lifted(v, cc, up1), say: b.say, alpha: fade, view: { x: side, y: sky, w: v.w - 2 * side, h: v.bottom - sky }, now };
       if (hu && (b.tone === 'catch' || sayParts(b.say).radio)) float.radio(ctx, q, radioLookFor(hu, b.tone), hu.name ? callsign(hu.name, hu.id) : null, now - (b.at ?? -1e9), !!v.calm, hu.id);
       else float.speech(ctx, q, hu ? NEON.danger : rv ? rivalColour(rv) : b.who.kind === 'runner' ? RS.runnerHood : n?.contact ? CONTACT : n?.fixer ? NEON.magentaDeep : undefined);
@@ -2415,7 +2506,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const bodyInView = (h: Hunter) => { const c = tileToCell(anims.get(`h${h.id}`) ?? h.pos), q = toScreen(v, c.x, c.y), y = q.y - 14 * scale; return q.x > 0 && q.x < v.w && y > v.top && y < v.bottom; };
     const marks: { p: Pos; cell?: { x: number; y: number }; icon: string; col: string }[] = [];
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: WORLD_SIGN.reveal, col: PAL.ping });
-    if (rev) for (const h of huntersHere(s)) if (v.wide || !hunterSeen(h)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });
+    for (const h of huntersHere(s)) if ((rev || followed(h)) && (v.wide || !hunterSeen(h))) marks.push({ p: h.pos, icon: rev ? WORLD_SIGN.revealed : 'drone', col: NEON.danger });
     if (!v.wide) for (const h of huntersHere(s)) if (h.mode !== 'patrol' && hunterSeen(h) && !bodyInView(h)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: WORLD_SIGN.clue, col: SHARD });
     // The backdoor: the middle of its search area, and once you have seen it the door, as soon as you hold the key to it.
@@ -2447,7 +2538,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (drops.length) { float.spread(drops, 36 * worldText.k, { x: cx - hw, y: cy - hh }, { x: cx + hw, y: cy + hh }); for (const m of drops) float.arrow(ctx, m); }
   }
   if (dollhouse()) {
-    for (const h of drawnHunters) float.keepClear(`hunter${h.id}`, h);
+    for (const h of drawnHunters) { float.keepClear(`hunter${h.id}`, h); if (h.sign) float.keepBox(`hunter${h.id}`, h.sign); }
     float.talk(ctx);
   }
   void hour; void (null as unknown as Npc);
@@ -2490,7 +2581,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
   // Out on the street the district behaves as in a run: the walls in front of the four of you go down, a shop's roof lifts
   // while someone is inside (the hideout as they walk out of it), and anyone under a roof that is still on stays hidden.
   if (f.sink > 0.12) {
-    RS.foci = people.map((p) => ({ x: p.x, y: p.y })); if (st.van) RS.foci.push({ x: st.ox + st.van.x, y: st.oz + st.van.z }); RS.fociZ = []; RS.heroFoci = RS.foci.length;
+    RS.foci = people.map((p) => ({ x: p.x, y: p.y })); if (st.van) RS.foci.push({ x: st.ox + st.van.x, y: st.oz + st.van.z }); RS.fociZ = []; RS.heroFoci = RS.foci.length; RS.fociUp = false;
     for (let k = 0; k < g.CW + g.CH - 1; k++)
       for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
         const y = k - x, tm = g.rows[y][x] as Cell, p = toScreen(v, x + 0.5, y + 0.5);
@@ -2591,27 +2682,28 @@ function atlas3(v: View, all: Fig[]) {
   figs.forEach((f, i) => figure(c, { tw } as View, { x: ((i % cols) + 0.5) * cw, y: (Math.floor(i / cols) + 0.9) * ch }, f.look, f.a, f.seed, place[i].show ? { ...f.o, noHead: true } : f.o));
   return { canvas: RS.atlas, cols, rows, at, heads };
 }
-/** Fog of war as a small texture: two samples per cell each way, smoothed on the GPU. */
-function fog3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }) {
-  const k = `${s.d}|${Math.round(s.runner.pos.x)},${Math.round(s.runner.pos.y)}${s.scout ? `|${Math.round(s.scout.at.x)},${Math.round(s.scout.at.y)}` : ''}`, W = g.CW * 2, H = g.CH * 2;
+/** Fog of war as a small texture: two samples per cell each way, smoothed on the GPU. Up high there is none: `sight3` has the view from there. */
+function fog3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }, high = false) {
+  const k = `${s.d}|${Math.round(s.runner.pos.x)},${Math.round(s.runner.pos.y)}${s.scout ? `|${Math.round(s.scout.at.x)},${Math.round(s.scout.at.y)}` : ''}${high ? '|up' : ''}`, W = g.CW * 2, H = g.CH * 2;
   if (k === RS.fogKey && RS.fogBuf?.length === W * H) return;
   RS.fogKey = k;
   if (RS.fogBuf?.length !== W * H) RS.fogBuf = new Uint8Array(W * H);
   for (let j = 0; j < H; j++)
     for (let i = 0; i < W; i++) {
       const x = i >> 1, y = j >> 1, c = g.rows[y][x];
-      RS.fogBuf[j * W + i] = c === '#' || c === 'f' || vis.has(g.key({ x: Math.floor((x + (i & 1 ? 0.75 : 0.25)) * SCALE), y: Math.floor((y + (j & 1 ? 0.75 : 0.25)) * SCALE) })) ? 255 : 0;
+      RS.fogBuf[j * W + i] = high || c === '#' || c === 'f' || vis.has(g.key({ x: Math.floor((x + (i & 1 ? 0.75 : 0.25)) * SCALE), y: Math.floor((y + (j & 1 ? 0.75 : 0.25)) * SCALE) })) ? 255 : 0;
     }
 }
 /** The light where you can see (sight.ts), followed smoothly as you walk; a new district or a first look starts settled. */
-function sight3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }, dt: number, dark: number) {
-  const n = g.CW * g.CH * 4, k = RS.fogKey, fresh = RS.sightBuf?.length !== n || RS.sightKey.split('|')[0] !== k.split('|')[0] || dark < 0.02;
+function sight3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }, dt: number, dark: number, high: Level | null) {
+  const n = g.CW * g.CH * 4, k = high ? `${RS.fogKey},${Math.round(high.pos.x)},${Math.round(high.pos.y)},${Math.round(high.h * 2)}` : RS.fogKey, fresh = RS.sightBuf?.length !== n || RS.sightKey.split('|')[0] !== k.split('|')[0] || dark < 0.02;
   if (RS.sightWant?.length !== n) RS.sightWant = new Uint8Array(n);
   if (fresh && RS.sightBuf?.length !== n) RS.sightBuf = new Uint8Array(n);
   if (RS.sightKey !== k) {
     RS.sightKey = k;
     const tile = (i: number, j: number) => ({ x: Math.floor(((i + 0.5) / 2) * SCALE), y: Math.floor(((j + 0.5) / 2) * SCALE) });
-    sightMap(g.rows, (i, j) => vis.has(g.key(tile(i, j))), tileToCell(eyesAt(s)), RS.sightWant!, (i, j) => g.blocksSight(tile(i, j)));
+    if (high) RS.sightWant!.set(overlook(roofs(s), high.pos, high.h));
+    else sightMap(g.rows, (i, j) => vis.has(g.key(tile(i, j))), tileToCell(eyesAt(s)), RS.sightWant!, (i, j) => g.blocksSight(tile(i, j)));
     // From the window seat the street has the light and the room behind you goes dim.
     const c = eyesAt(s) === s.runner.pos ? null : roomIn(s), box = c && roomBox(g.rows, c.x, c.y);
     if (box) dimBox(RS.sightWant!, g.CW, box);
@@ -2624,6 +2716,11 @@ const dangerRGB = [1, 3, 5].map((i) => parseInt(NEON.danger.slice(i, i + 2), 16)
 const NEON_CYCLE = ['#22e6ff', '#ff3fd0', '#ffb02e', '#3dff9a'];
 /** A district's static scene as the 3D renderer builds it (tests read the boxes props draw: what you see is what you get). */
 export const staticScene = (d: District): Scene3D => scene3D(d);
+/** Is there a puddle at `p` (tiles), as the picture shows it now? None before the district was drawn. */
+export function puddleAt(d: District, p: Pos, wet: number) {
+  const sc = RS.scene3, x = p.x / SCALE, y = p.y / SCALE;
+  return !!sc?.surf && wet > 0 && sc.key.includes(`${d.id}|${d.key}|`) && underWater(puddleDepth(x, y, sc.surf[Math.floor(y) * sc.CW + Math.floor(x)] ?? 3), wet);
+}
 /** The boxes, balls and signs a street object you can use is built from (fountain, bench, bin, café table, metro, van,
  *  phone booth, notice board, clothes bin). The 3D scene builds them from this, and so do the hit shapes (`propBoxes`):
  *  what you see is what you point at. */
@@ -2678,10 +2775,23 @@ export function propBoxes(d: District, x: number, y: number): RecBox[] {
 }
 /** How far a building cell stands this frame: 1 all of it, 0 sunk out of the way (walls down). */
 export const wallStands = (d: District, x: number, y: number) => RS.wallF.get(`${d.kind}:${x}:${y}`) ?? 1;
+/** A room of the hunters' HQ as plain boxes (the look without models): its walls and what INTERIOR (props.ts) puts in it. */
+function hqPlain(boxes: RecBox[], x: number, y: number, tm: Cell, sides: NonNullable<ReturnType<typeof hqSides>>) {
+  const put = (x0: number, y0: number, x1: number, y1: number, h: number, top: string, left: string) => boxes.push({ x0: x + x0, y0: y + y0, x1: x + x1, y1: y + y1, b: 0, h, top, left });
+  const e = 0.06, g0 = HQ_GAP[0] / SCALE, g1 = (HQ_GAP[HQ_GAP.length - 1] + 1) / SCALE;
+  sides.forEach((s, i) => {
+    if (s === 'open' || s === 'none') return;
+    const z = i === 0 || i === 3 ? 0 : 1 - e, h = i === 0 || i === 3 ? 0.9 : 0.35;
+    for (const [a, b] of s === 'wall' ? [[0, 1]] : [[0, g0], [g1, 1]]) if (i % 2) put(z, a, z + e, b, h, '#8d86ad', '#6a6488'); else put(a, z, b, z + e, h, '#8d86ad', '#6a6488');
+  });
+  const looks: Partial<Record<Cell, [number, string, string]>> = { o: [0.6, '#5a6ec0', '#33284a'], a: [1.1, '#c3c1d6', '#57506f'], j: [1.2, '#8d8aa6', '#4c3f68'], u: [0.6, '#dba062', '#6e4229'] }, k = looks[tm];
+  if (k) for (const b of INTERIOR[tm]) put(b[0], b[1], b[2], b[3], k[0], k[1], k[2]);
+  if (tm === 'a') put(HQ_RACK[0], HQ_RACK[1], HQ_RACK[2], HQ_RACK[3], 1.3, '#c3c1d6', '#57506f');
+}
 /** Everything static in a district, described once: ground texture, buildings, and every box the prop functions draw. */
 /** `door`: this run's backdoor, if it is in this district: its wall is built bare, so no window or shop front runs into it. */
 function scene3D(d: District, door?: Backdoor): Scene3D {
-  const key = `${door ? `${door.x},${door.y}|` : ''}${d.id}|${d.key}|${Object.keys(d.gates).join('')}${dollhouse() ? '|dollhouse' : ''}`;
+  const key = `${door ? `${door.x},${door.y}|` : ''}${d.hq ? `hq${d.hq.x},${d.hq.y}|` : ''}${d.id}|${d.key}|${Object.keys(d.gates).join('')}${dollhouse() ? '|dollhouse' : ''}`;
   if (RS.scene3?.key === key) return RS.scene3;
   const g = d.grid, rows = g.rows, th0 = THEMES[d.kind], CW = g.CW, CH = g.CH;
   // Ground: the 2D ground painter, un-projected so it lands top-down in a texture.
@@ -2698,6 +2808,11 @@ function scene3D(d: District, door?: Backdoor): Scene3D {
     paintGround(gx, R, plan); Object.assign(town, kerbs(plan));
     for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) if (surf[y * CW + x] === 0 && !road(x, y)) surf[y * CW + x] = 1;
   }
+  if (d.hq) {
+    // The parking spot of the hunters' car on their forecourt, and a gap in the kerb before it.
+    const x = d.hq.x + 2, y = d.hq.y + 2; paintBay(gx, R, x, y);
+    if (town) { town.bay = { x, y }; town.kerbs = town.kerbs.flatMap((q) => (q.x === x && q.y === y + 1 && q.side === 0 ? [{ ...q, to: BAY[0] - 0.5 }, { ...q, from: BAY[1] - 0.5 }] : [q])); }
+  }
   // Props: run the 2D prop functions against a blank context and keep the boxes they draw.
   const fake = blankCtx();
   const rv: View = { ...fv, tw: 5 };
@@ -2707,21 +2822,27 @@ function scene3D(d: District, door?: Backdoor): Scene3D {
   for (let y = 0; y < CH; y++)
     for (let x = 0; x < CW; x++) {
       const tm = rows[y][x] as Cell, shop = tm !== '#' && isShop(d, x, y), first = boxes.length;
+      if (isHq(d, x, y)) {
+        blds.push({ x, y, st: storiesAt(d, x, y), wall: '#3d3754', roof: '#322d47', cut: '#4b4465', shop: true, glass: true, per: 3, seedL: x * 31 + y, seedR: x * 17 + y * 3, doorL: false, doorR: false, stripe: '', sign: '', roofBox: 0, neon: town ? '' : NEON.danger, face: 0, look: 'hq' });
+        const sides = hqSides(rows, x, y)!;
+        if (town) (town.hq ??= []).push({ x, y, c: tm, sides, mid: x === d.hq!.x + 1 && y === d.hq!.y + 1 }); else hqPlain(boxes, x, y, tm, sides);
+        continue;
+      }
       if (tm === '#' || shop) {
         const bx = Math.floor(x / 4), by = Math.floor(y / 4), bs = bldStyle(d, x, y), wall = bs.wall;
         const rm = ROOM[roomAt(rows, x, y)] ?? ROOM.i, f = shop && tm === 'd' ? doorFacing(rows, x, y) : null;
         // The door only on the side it faces (decision 137).
         const rc = shop ? roomCell(d.grid, { x: x * SCALE + SCALE / 2, y: y * SCALE + SCALE / 2 }) : null, place = (rc && placeAt(d, rc)) || undefined;
-        const doorL = !!f && f[1] === 1, doorR = !!f && f[0] === 1;
+        const doorL = !!f && f[1] === 1, doorR = !!f && f[0] === 1, stripe = (place && AWNING[place]) || rm.stripe;
         blds.push({
           x, y, st: storiesAt(d, x, y), wall, roof: bs.roof, cut: shade(wall, 0.55), shop, glass: bs.glass, per: bs.per,
-          seedL: x * 31 + y, seedR: x * 17 + y * 3, doorL, doorR, stripe: rm.stripe, sign: rm.sign, place,
+          seedL: x * 31 + y, seedR: x * 17 + y * 3, doorL, doorR, stripe, sign: rm.sign, place,
           roofBox: bs.noWin ? 0 : hash(x, y, 11) < 0.3 ? 1 : !bs.glass && hash(x, y, 12) < 0.25 ? 2 : 0,
           face: bs.face, noWin: bs.noWin, look: shop ? '' : LOOKS[d.looks?.[y * CW + x] ?? 0],
           neon: !shop && (bs.neon || hash(bx, by, d.kind + 21) < 0.4) ? NEON_CYCLE[Math.floor(hash(bx, by, d.kind + 22) * 4)] : '',
         });
-        if (doorL) neon.push({ x: x + 0.5, y: y + 1.3, color: rm.stripe, place });
-        if (doorR) neon.push({ x: x + 1.3, y: y + 0.5, color: rm.stripe, place });
+        if (doorL) neon.push({ x: x + 0.5, y: y + 1.3, color: stripe, place });
+        if (doorR) neon.push({ x: x + 1.3, y: y + 0.5, color: stripe, place });
         if (town && shop) { town.rooms.push({ x, y, tm, room: roomAt(rows, x, y), kind: place!, open: openSides(rows, x, y) }); continue; }
         if (shop) { roomWalls(fake, rv, d, x, y, 1, true); roomWalls(fake, rv, d, x, y, 1, false); }
         if (shop && tm !== 'd') { if (!place || !FITS[place].room) interior(fake, rv, x, y, tm, 1); if (place) fitted(fake, rv, x, y, place, doorFacing(rows, x, y) ?? [1, 0], 1); }
@@ -2764,7 +2885,7 @@ function scene3D(d: District, door?: Backdoor): Scene3D {
     }
   RS.REC = null;
   const rf = roofsOf(d);
-  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: door && !door.shed ? { x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' : 'S' } : undefined } });
+  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, dens: rf.dens, lines: washLines(d), walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: door && !door.shed ? { x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' : 'S' } : undefined } });
 }
 /**
  * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the

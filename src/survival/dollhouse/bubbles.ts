@@ -149,6 +149,9 @@ export function done() { owner = null; }
 /** Someone a bubble must not cover: you, and every hunter in sight. */
 export function keepClear(key: string, foot: P) { taken.push({ box: { x: foot.x - 9 * zoom, y: foot.y - 28 * zoom, w: 18 * zoom, h: 30 * zoom }, key, body: true }); }
 
+/** Something over a head no bubble may cover: a hunter's eye tells you how their check goes. */
+export function keepBox(key: string, box: Box) { taken.push({ box, key, body: true }); }
+
 const PILL = 'pill';
 /** A part of the frame something else covers (the action pill, decision 219): bubbles go round it. */
 export function reserve(box: Box) { taken.push({ box, key: PILL }); }
@@ -242,7 +245,8 @@ export function talk(ctx: Ctx) {
     if (lifts.size > 60) lifts.clear();
     lifts.set(q.key, { x, y, to, at: now, under: low });
     taken.push({ box: b, key: q.key });
-    o.b = { x: x0 + x, y: y0 + y, w, h };
+    // The camera may jump while a shift still eases: never past the top of the frame, where the status bar would cut the line.
+    o.b = { x: x0 + x, y: Math.max(y0 + y, q.view.y + Math.min(pad, 3)), w, h };
     if (low) o.tip = { x: q.foot.x, y: q.foot.y + 2 * unit() };
   }
   const each = (f: (o: (typeof out)[number]) => void) => { for (const o of out) { ctx.save(); ctx.globalAlpha = o.l.q.alpha; f(o); ctx.restore(); } };

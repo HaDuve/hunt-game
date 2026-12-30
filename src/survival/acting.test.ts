@@ -6,13 +6,14 @@ import { KINDS } from './city';
 import { newMeta, planRun } from './meta';
 import { type Action, type SimState, checksOn, grid, newSim, queue, spotsNear, tick } from './sim';
 import { inPart, partAt, placesFor } from './street';
+import { atPosts } from './testkit';
 import { dist } from './world';
 
 const setup = (seed: number) => planRun({ ...newMeta(), unlocked: KINDS.map((k) => k.key) }, seed);
 const run = (s: SimState, min: number) => { for (let i = 0; i < min * 4 && !s.result; i++) tick(s, 0.25); };
 /** A worker at noon, one hunter, nobody else about. */
 function noon(hour = 13) {
-  const s = newSim(5, setup(5));
+  const s = atPosts(newSim(5, setup(5)));
   s.t = hour * 60; s.runner.look = 'worker'; s.runner.oocUntil = 0; s.knownLook = null; s.rivals = [];
   s.hunters = s.hunters.filter((h) => h.district === s.d).slice(0, 1); s.walkers = []; s.traffic = undefined; s.ping.next = 1e9;
   s.npcs.forEach((n) => { n.pos = { x: 1e4, y: 1e4 }; n.path = []; });

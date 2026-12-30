@@ -356,8 +356,14 @@ const DEFS: Record<string, ClipDef> = {
   },
   /** Browsing: lean in, reach for a shelf, turn things over, eyes moving along. */
   browse: BROWSE,
+  /** In the park (bagSwap.ts), behind an open newspaper on your feet, a page every so often. */
+  'act:news': {
+    mode: 'idle', ms: 520, prop: Prop.Paper,
+    keys: [{ u: 0 }, { u: 1, e: 'out', fx: 2.4, fy: 1.6, bx: 4.6, by: 1.8, hy: 0.4, propK: 1 }],
+    osc: [['fx', 1.6, 3600, 0, 'pulse'], ['hy', 0.12, 2900], ['hipX', 0.3, 4100]],
+  },
   /** Pigeons: crouch, a flick of crumbs every second or so. */
-  pigeons: {
+  'act:pigeons': {
     mode: 'idle', ms: 520, prop: Prop.Crumbs,
     keys: [{ u: 0 }, { u: 1, e: 'out', drop: 2.8, lean: 0.35, hy: 0.3, fx: 1.6, fy: 3.4, bx: 1.8, by: 3.6, propK: 1 }],
     osc: [['fx', 2.6, 1300, 0, 'pulse'], ['fy', -1.6, 1300, 0, 'pulse'], ['hx', 0.3, 3300]],
@@ -408,12 +414,12 @@ export const CLIPS: Record<string, Clip> = Object.fromEntries(Object.entries(DEF
 
 /** Which clip a sim verb plays (several verbs share one). `spot` picks a variant (a cup at the café). */
 const ALIAS: Record<string, string> = {
-  share: 'askFood', bag: 'swap', take: 'swap', couch: 'ask', lift: 'ask', order: 'askCup', leftovers: 'askFood',
+  share: 'askFood', explain: 'ask', code: 'ask', bag: 'swap', take: 'swap', unpeg: 'swap', couch: 'ask', lift: 'ask', order: 'askCup', leftovers: 'askFood',
   tap: 'drink', sink: 'drink', dryer: 'search', bed: 'sleep:bench',
   jack: 'tip', pick: 'search', trade: 'ask',
   descend: 'climb',
   // The pieces of a room (decision 223).
-  snack: 'pickup', bread: 'pickup', trays: 'pickup', jacket: 'search', records: 'search', picklock: 'search', ticket: 'read', play: 'tip', watch: 'sit:cafeIn', crowd: 'sit:library', restroom: 'drink',
+  snack: 'pickup', bread: 'pickup', trays: 'pickup', shoplift: 'swap', jacket: 'search', records: 'search', tapes: 'search', picklock: 'search', ticket: 'read', play: 'tip', watch: 'sit:cafeIn', crowd: 'sit:library', restroom: 'drink',
   // Traffic: the phone out to hack a parked car (the fake-tip clip).
   alarm: 'tip',
   // The parts of the street test are variants (`act:cup`); without one, just wait.

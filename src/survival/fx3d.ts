@@ -549,7 +549,8 @@ const FOUNT_F = /* glsl */ `
       s += (1.0 - smoothstep(0.2, 1.0, r)) * 0.0;
       col = vec3(0.86, 0.97, 1.0);
     }
-    float a = clamp(s, 0.0, 1.0) * vP.z;
+    // Foam and shimmer stay thin, so the water under them can mirror what stands behind it (water.ts).
+    float a = clamp(s, 0.0, 1.0) * vP.z * (kind > 1.5 ? 0.45 : 1.0);
     gl_FragColor = vec4(outc(col * vTint) * a, a);
   }`;
 

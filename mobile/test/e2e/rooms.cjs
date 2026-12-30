@@ -4,7 +4,7 @@
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
 const [dir, out, only = 'all', lang = 'en', W = 360, H = 740, every] = process.argv.slice(2);
-const PLACES = { shop: 13, cornerShop: 13, kiosk: 13, coffeeKiosk: 13, ticketHall: 13, arcade: 18, cafe: 13, cafeIn: 13, bakery: 9, lobbyBar: 20, foodHall: 14, club: 23, library: 13, lectureHall: 13, courthouse: 13, laundromat: 13, shelter: 13, soupKitchen: 13 };
+const PLACES = { shop: 13, cornerShop: 13, kiosk: 13, coffeeKiosk: 13, ticketHall: 13, arcade: 18, boutique: 13, cafe: 13, cafeIn: 13, bakery: 9, lobbyBar: 20, foodHall: 14, club: 23, library: 13, lectureHall: 13, courthouse: 13, laundromat: 13, shelter: 13, soupKitchen: 13 };
 /** The game on `dir`, started, its clock in our hands, hunters and pings out of the way. */
 async function open(b, url, { lang = 'en', w = 360, h = 740, dpr = 1 } = {}) {
   const ctx = await b.newContext({ viewport: { width: +w, height: +h }, deviceScaleFactor: dpr, hasTouch: true, isMobile: true, locale: lang });

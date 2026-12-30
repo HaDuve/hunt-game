@@ -1,8 +1,8 @@
 import { debriefData } from './story';
 import { describe, expect, it } from 'vitest';
-import { parkedCar, DRAIN, scheduleTarget, serving, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, boothDoor, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, FAST_FF, BLACKOUT_SIGHT } from './sim';
+import { freshNotice, placeAt, parkedCar, DRAIN, scheduleTarget, serving, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, boothDoor, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, FAST_FF, BLACKOUT_SIGHT } from './sim';
 import { glide } from './simCore';
-import { HUNTER_VIEW, SCALE, VIEW, centre, dist } from './world';
+import { HUNTER_VIEW, SCALE, VIEW, cellOf, centre, dist } from './world';
 import { PIGEONS, flockState, flocksOf } from './pigeons';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -250,6 +250,8 @@ describe('survival sim', () => {
     run(s, 8);
     expect(s.clues[0].r).toBe(12);
     expect(dist(s.clues[0].hint, s.clues[0].at)).toBeLessThanOrEqual(12);
+    // What it said, for the map: the area now and the one before (decision 328).
+    expect(freshNotice(s)).toEqual([{ d: 0, door: false, hint: s.clues[0].hint, r: 12, from: { hint: { x: board.x + 12, y: board.y }, r: 24 } }]);
   });
 
   it('starts a run not knowing where any shard is (decision 129)', () => {
@@ -269,6 +271,10 @@ describe('survival sim', () => {
     read();
     expect(s.clues.filter((c) => c.known).length).toBe(1);
     expect(s.log.some((e) => e.kind === 'rumour')).toBe(true);
+    const c = s.clues.find((x) => x.known)!;
+    expect(freshNotice(s)).toEqual([{ d: c.d, door: false, hint: c.hint, r: c.r, from: undefined }]);
+    // Taken before anybody looked at the map: no news any more.
+    const all = s.clues; s.clues = all.filter((x) => x !== c); expect(freshNotice(s)).toEqual([]); s.clues = all;
     read();
     expect(s.clues.filter((c) => c.known).length).toBe(1);
   });
@@ -713,7 +719,7 @@ describe('survival sim', () => {
     expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeUndefined();
     s.t = DAY + 10 * 60;
     expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeUndefined();
-    const shop = spots('i')[0];
+    const shop = spots('i').find((p) => placeAt(CITY[0], cellOf(p)) !== 'boutique')!;
     s.runner.pos = CITY[0].grid.nearestWalkable(shop);
     s.runner.needs.thirst = 20;
     queue(s, { kind: 'spot', at: shop, spot: 'shop', verb: 'tap' });

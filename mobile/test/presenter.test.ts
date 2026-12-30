@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { doorFx, Presenter, SPOT_COOLDOWN_MS, SPOT_SIGN_MS, type PresenterHost, type SoundPort, wearyOf } from '../src/game/presenter';
 import { CITY } from '../../src/survival/city';
-import { SCALE } from '../../src/survival/world';
+import { Grid, SCALE } from '../../src/survival/world';
+import type { PlaceKind } from '../../src/survival/places';
 import type { Vehicle } from '../../src/survival/traffic';
 import { contactsOf, dayGoals, DAY_GAP, RUNNER_TALL, besideCard, clearOfCard } from '../src/game/dayGoal';
 import { BREAKOUT, CINE, DAY_CARD_MS, DEPLOY, Game, LEVEL_CALM_MS as LEVEL_CALM, Store, dayCardText } from '../src/game/game';
@@ -181,21 +182,14 @@ describe('radio flash (#61)', () => {
   });
 });
 
-describe('rain on the dumpster lid (#52 follow-up)', () => {
-  it('drums only while you hide, unpaused, in the rain; pausing silences it', () => {
-    setWeather(1);
+describe('rain (decision 332)', () => {
+  it('you hear the weather the street shows, wherever you are, and a pause silences it', () => {
+    const { p, snd, pause, at } = setup(), heard = () => snd.last('rain')?.args;
     try {
-      const { s, p, snd, pause, at } = setup();
-      const rain = () => snd.last('lidRain')?.args[0];
-      p.director(at(100));
-      expect(rain()).toBe(0);
-      s.runner.hiding = { at: s.runner.pos } as never;
-      p.director(at(200));
-      expect(rain()).toBeGreaterThan(0);
-      pause(true); p.director(at(300));
-      expect(rain()).toBe(0);
-      pause(false); p.director(at(400));
-      expect(rain()).toBeGreaterThan(0);
+      setWeather(0); p.director(at(100)); expect(heard()).toEqual([0, 0, false]);
+      setWeather(1); p.director(at(200)); expect(heard()).toEqual([1, 1, false]);
+      pause(true); p.director(at(300)); expect(heard()).toEqual([1, 1, true]);
+      pause(false); p.director(at(400)); expect(heard()).toEqual([1, 1, false]);
     } finally { setWeather(null); }
   });
 });
@@ -419,7 +413,7 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
     expect(g.dayCard?.day).toBe(Math.floor(g.s.t / DAY) + 1);
   });
   it('waits behind an open menu, and holds headline beats while it is up', () => {
-    running(); g.s.speed = { ...g.s.speed!, ready: 1e9 }; clk.advance(DAY_CARD_MS + 100, g);
+    running(); g.s.hunters = []; g.s.speed = { ...g.s.speed!, ready: 1e9 }; clk.advance(DAY_CARD_MS + 100, g);
     g.mapOpen = true; nextDay(); clk.advance(200, g);
     expect(g.dayCard).toBeNull();
     g.mapOpen = false; g.s.ping.warned = true; g.s.ping.next = g.s.t + 900; g.lane.clear(); clk.advance(LEVEL_CALM + 200, g);
@@ -432,8 +426,12 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
 });
 
 describe('doors', () => {
-  it('a shop slides, a shelter clanks, and a garden, which has no door, makes no sound', () => {
-    const at = (rows: string[]) => doorFx(rows, { x: 1.5 * SCALE, y: 0.5 * SCALE });
-    expect(at(['idf'])).toBe('door'); expect(at(['zdf'])).toBe('doorMetal'); expect(at(['fdf'])).toBeNull();
+  const at = (rows: string[], kind?: PlaceKind) => doorFx({ grid: new Grid(rows), places: kind && new Map([[0, kind]]) } as never, { x: 1.5 * SCALE, y: 0.5 * SCALE });
+  it('a shop rings, a shelter clanks, and a garden, which has no door, makes no sound', () => {
+    expect(at(['id.'])).toBe('door'); expect(at(['zd.'])).toBe('doorMetal'); expect(at(['fd.'])).toBeNull();
+  });
+  it('only small shops ring: a ticket hall slides, a clothes shop has glass, a club a heavy door', () => {
+    expect(at(['id.'], 'cornerShop')).toBe('door');
+    expect(at(['id.'], 'ticketHall')).toBe('doorSlide'); expect(at(['id.'], 'boutique')).toBe('doorGlass'); expect(at(['cd.'], 'club')).toBe('doorHeavy');
   });
 });

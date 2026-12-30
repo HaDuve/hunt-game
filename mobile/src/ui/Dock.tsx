@@ -27,21 +27,21 @@ import { bare } from '../../../src/survival/street';
 export type DockFrame = { stage: number; row: number };
 export function Dock({ frame }: { frame: DockFrame | null }) {
   const g = useGameObj();
-  const test = useGame((x) => bare(x.s)), quick = useGame((x) => x.quick);
+  const test = useGame((x) => bare(x.s)), kit = useGame((x) => ({ log: !x.silent, hacks: x.rules.hacks }));
   const mode = useGame((x) => (x.tip ? 'tip' : 'tools'));
   // No "doing" line (owner, Dec 2026: the space matters more): the dock shows a tip or just its tools.
   const body = mode === 'tip' ? <TipCard /> : null;
   // The narrowest layout (a small phone, or the largest interface size on any phone) has no room for every key at full width.
-  const { width, height } = useViewport(), tight = width < 344 && !quick;
+  const { width, height } = useViewport(), tight = width < 344 && (kit.log || kit.hacks);
   const tools = (
     <View style={{ flexDirection: 'row', gap: u(tight ? 4 : 6), alignItems: 'center', justifyContent: 'space-between' }}>
       <View style={{ flexDirection: 'row', gap: u(tight ? 4 : 6) }}>
-        {quick ? null : <LogTool />}
+        {kit.log ? <LogTool /> : null}
         <IconBtn noFocus icon="map" label={t('City map')} tip={withKey(t('City map'), 'map')} onPress={() => g.toggleMap()} size={TOUCH} pad="map" sound="none" />
       </View>
       <Speeds w={tight ? 36 : 44} />
       <IconBtn noFocus icon="gear" label={t('Settings')} tip={withKey(t('Settings'), 'select')} onPress={() => g.openSettings()} size={TOUCH} pad="select" />
-      {test || quick ? null : <JokerButton />}
+      {test || !kit.hacks ? null : <JokerButton />}
     </View>
   );
   const low = height < PILL_BESIDE;
@@ -145,7 +145,7 @@ function TipCard() {
           <Text style={type.title('lg')}>{tm.title}</Text>
         </View>
       </View>
-      <Text style={[type.body('md'), { color: T.ink, marginTop: u(9), marginBottom: u(11), marginHorizontal: u(2) }]}>{key === 'you' && mouse ? t("The city is the corp's search grid now. Left-click to move; right-click or double-click people and things. The mark says what the next click does.") : tm.text}</Text>
+      <Text style={[type.body('md'), { color: T.ink, marginTop: u(9), marginBottom: u(11), marginHorizontal: u(2) }]}>{key === 'you' && mouse ? t("Left-click to move. Right-click people and things: the sign says what it does.") : tm.text}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: u(8) }}>
         <Btn tier="ghost" size="sm" onPress={() => g.dismissTip(true)} hitSlop={6}>{t('Skip all hints')}</Btn>
         <Btn tier="primary" size="md" autoFocus onPress={() => g.dismissTip()} style={{ paddingHorizontal: u(26), marginLeft: 'auto' }}>{t('Got it')}</Btn>

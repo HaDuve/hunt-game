@@ -3,9 +3,13 @@
 // "seen" set, and asks here which tip fits right now. No React Native, unit-tested through Game (test/game.test.ts).
 import { CAT } from '../../../src/survival/names';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
-import { CLUES, doorLead, exitAt, PING, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
+import { placeAt, roomCell, doorLead, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
 import { bagSpots } from '../../../src/survival/laundry';
+import { roadsShut } from '../../../src/survival/simCore';
+import { linesOut, washLines } from '../../../src/survival/washline';
+import { carIn, spotsOf } from '../../../src/survival/corp';
 import { View, tileToCell, toScreen } from '../../../src/survival/render';
+import { CITY } from '../../../src/survival/city';
 import { localize } from '../../../src/survival/i18n';
 
 export type Tip = { icon: string; title: string; text: string };
@@ -15,9 +19,9 @@ export type TipPick = { key: string; at: () => Pos };
 export type TipMemory = { seen: Set<string>; used: Set<string>; lastAt: number };
 
 export const TIPS: Record<string, Tip> = localize({
-  you: { icon: '🕶️', title: 'This is you', text: "The city is the corp's search grid now. Tap to move. Stand by people and places: the mark says what the next tap does." },
+  you: { icon: '🕶️', title: 'This is you', text: "Tap to move. Stand by people and things: the sign says what a tap does." },
   hunter: { icon: '🛡️', title: 'Corp hunter', text: 'The longer one watches, the surer they get. Break line of sight, or dress like a local.' },
-  npc: { icon: '🙂', title: 'Locals', text: 'Your only allies. Chat first; they share water or food, and friends a couch at night or a ride by day.' },
+  npc: { icon: '🙂', title: 'Locals', text: 'Your only allies. Chat first, then they share water, food or a couch.' },
   park: { icon: '🌳', title: 'Park', text: 'A last-resort bed. Sleeping rough draws looks, and every sound wakes you.' },
   bench: { icon: '🪑', title: 'Bench', text: "A hard bed. Behind a garden fence, the street can't see you." },
   bin: { icon: '🗑️', title: 'Dumpster', text: 'Scraps, or a place to vanish. Both look odd.' },
@@ -25,36 +29,40 @@ export const TIPS: Record<string, Tip> = localize({
   cafe: { icon: '☕', title: 'Café', text: 'Leftovers go out the back, mostly after dark.' },
   cafeIn: { icon: '☕', title: 'Café', text: 'Take a table: just another customer.' },
   laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers. A corner to nap in, out of sight.' },
-  bags: { icon: '🧺', title: 'Laundry bag', text: "Somebody's washing, waiting on the floor. A sure new outfit, but its owner may come back for it." },
+  bags: { icon: '🧺', title: 'Laundry bag', text: "A new outfit, unless its owner comes back first." },
   library: { icon: '📚', title: 'Library', text: 'Papers and whispers point to shard signals.' },
   shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup at mealtimes. At night, a bed hunters can't reach." },
   shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Browse a while and nothing about you looks odd.' },
+  boutique: { icon: '👕', title: 'Clothes shop', text: 'Steal an outfit that fits in here. Once it is closed, nobody inside sees you do it.' },
+  line: { icon: '👕', title: 'Washing line', text: 'At night somebody’s washing hangs here. A new outfit, if nobody sees you take it.' },
+  hq: { icon: '🏢', title: 'The hunters’ HQ', text: 'They come in here to eat and rest. Their camera tapes are on a shelf inside.' },
+  corpcar: { icon: '🚘', title: 'The hunters’ car', text: 'It drops them off and picks them up. They can see you from inside it.' },
   door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door.' },
   fence: { icon: '🚧', title: 'Fence', text: 'Run into it to hop over. Anyone who sees you climb remembers your face.' },
   phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads across town.' },
-  board: { icon: '📌', title: 'Notice board', text: 'Your crew hides tags in the gossip. Each board holds a lead to a shard or the backdoor.' },
+  board: { icon: '📌', title: 'Notice board', text: 'Your crew hides tags in here: a lead to a shard or the backdoor.' },
   clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit, no questions. Rummaging looks odd.' },
   gate: { icon: '🛣️', title: 'Road out', text: 'Walk past the sign to go on. Nobody follows unless a hunter sees you go.' },
-  subway: { icon: '🚇', title: 'Metro', text: 'The trains run in a circle. Tap to get off; every station you stay on, a ticket check gets likelier.' },
+  subway: { icon: '🚇', title: 'Metro', text: 'The trains run in a circle. Tap to get off, before a ticket check.' },
   van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels. Get off wherever it stops.' },
   rumour: { icon: '📶', title: 'Shard signal', text: 'A shard is broadcasting from in here. Sweep the area on foot.' },
-  ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h the corp traces you. Get under a roof or change direction: hunters wait where your last pings point. Never be alone on the street.` },
+  ping: { icon: '📡', title: "You've been pinged", text: 'Hunters know where you were. Change direction and stay near people.' },
   pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: "They're on their way. Wake up and move, or only sleep behind a door." },
-  speedhunt: { icon: '🚧', title: 'Speedhunt', text: 'The boss hunts one hacker and shuts every way out. Up to 4 pings, and nobody says on whom. Move after each one, not in a straight line.' },
+  speedhunt: { icon: '🚧', title: 'Speedhunt', text: 'Every way out is shut, and one hacker gets ping after ping. Is it you? Keep moving.' },
   known: { icon: '👁', title: 'They know your outfit', text: 'Every hunter now spots those clothes from further off. Change them.' },
   joker: { icon: CAT.joker.emoji, title: CAT.joker.Many, text: CAT.joker.blurb },
-  clue: { icon: '💾', title: 'Dead drop', text: `All ${CLUES} together are the key to the backdoor.` },
-  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${exitAt()}: be here with the whole key, then just walk through.` },
-  area: { icon: '🚪', title: 'Backdoor area', text: 'The way out is in here somewhere. Walk these streets until you see a steel door.' },
+  clue: { icon: '💾', title: 'Dead drop', text: 'All shards together are the key to the backdoor.' },
+  exit: { icon: '🚪', title: 'The backdoor', text: 'Your way out. The door says when it opens. Bring the whole key.' },
+  area: { icon: '🚪', title: 'Backdoor area', text: 'The way out is in here somewhere. Look for a steel door.' },
   dark: { icon: '🌑', title: 'The dark', text: 'Out of the light, a hunter has to get close to make you out.' },
   torch: { icon: '🔦', title: 'Flashlight', text: 'In the beam, the dark hides nothing. They sweep it where they lost you.' },
-  lid: { icon: '🗑️', title: 'Under the lid', text: "Lid down: you only hear footsteps. Nudge a way to peek over that edge; keep going to climb out. Act ducks back under the lid; with the lid down it searches for food." },
+  lid: { icon: '🗑️', title: 'Under the lid', text: "Listen for footsteps. Nudge a way to peek out, keep going to climb out." },
 });
 /** The acting tips (decision 207), in the street test and the normal game: three, each at its first time, remembered apart from the ones above. */
 export const STREET_TIPS: Record<string, Tip> = localize({
   part: { icon: '🎭', title: 'Act the part', text: 'Do what people dressed like you do here. Press once and hold still.' },
   check: { icon: '👁', title: 'You are being checked', text: 'In part until the ring is full: they walk on. Out of part: they grow sure.' },
-  opening: { icon: '💾', title: 'An opening', text: 'This one stops watching you for 8 seconds. Go now. This place will not fool them twice.' },
+  opening: { icon: '💾', title: 'An opening', text: 'This one looks away for a moment. Go now: this place won’t fool them twice.' },
 });
 /** What a tip on screen says, whichever game it came up in: an open tip stops the clock, so it always has words. */
 export const tipFor = (key: string): Tip | undefined => STREET_TIPS[key] ?? TIPS[key];
@@ -75,7 +83,7 @@ const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
   you: 1, hunter: 1, known: 1, npc: 1, ping: 1, pingSleep: 1, speedhunt: 1, joker: 2, rumour: 1, clue: 1, exit: 1, area: 1, dark: 1, torch: 1, lid: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
-  door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3, bags: 3,
+  door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3, bags: 3, boutique: 3, line: 3, hq: 1, corpcar: 1,
 };
 /** Tips that jump the queue, ignoring cooldowns and the calm wait. */
 export const URGENT = new Set(['hunter', 'ping', 'pingSleep', 'speedhunt']);
@@ -85,7 +93,7 @@ export const TIP_CALM_MS = 4000;
 /** The tip each kind of spot explains. */
 export const SPOT_TIP: Partial<Record<SpotKind, string>> = {
   fountain: 'fountain', bin: 'bin', bench: 'bench', park: 'park', clue: 'clue', exit: 'exit', gate: 'gate', subway: 'subway', van: 'van', fence: 'fence',
-  phone: 'phone', board: 'board', clothes: 'clothes', bags: 'bags', cafe: 'cafe', shop: 'shop', cafeIn: 'cafeIn', laundry: 'laundry', library: 'library', shelter: 'shelter',
+  phone: 'phone', board: 'board', clothes: 'clothes', bags: 'bags', line: 'line', cafe: 'cafe', shop: 'shop', cafeIn: 'cafeIn', laundry: 'laundry', library: 'library', shelter: 'shelter',
 };
 
 /** Tips that can't wait (playtest feedback): your first ping, your first ping while asleep, your first speedhunt, your first hunter. */
@@ -95,7 +103,7 @@ const g = grid(s);
   // Only sleeping rough is risky: behind a door (couch, safehouse) the ping can't touch you, so no 'wake up and move'.
   if (pinged && s.runner.sleep && s.runner.sleep.quality !== 'couch' && !s.runner.hiding && !mem.seen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
   if (pinged && !mem.seen.has('ping')) return { key: 'ping', at: () => s.runner.pos };
-  if (s.speed?.hunt && !mem.seen.has('speedhunt')) return { key: 'speedhunt', at: () => s.runner.pos };
+  if (roadsShut(s) && !mem.seen.has('speedhunt')) return { key: 'speedhunt', at: () => s.runner.pos };
   if (mem.seen.has('hunter') || mem.used.has('hunter')) return null;
   const vis = g.fov(s.runner.pos);
   const h = huntersHere(s).find((x) => {
@@ -122,11 +130,15 @@ const r = s.runner, g = grid(s);
   if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
   if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
   if (want('bags')) { const q = bagSpots(s).find((x) => visible(x.bag) && dist(x.bag, r.pos) < 30); if (q) return { key: 'bags', at: () => q.bag }; }
+  if (want('line') && linesOut(s.t)) { const q = washLines(CITY[s.d]).find((x) => visible(x.at) && dist(x.at, r.pos) < 24); if (q) return { key: 'line', at: () => q.at }; }
+  if (want('corpcar')) { const v = carIn(s); if (v && visible(v.pos)) return { key: 'corpcar', at: () => v.pos }; }
+  if (want('hq')) { const at = s.corp?.d === s.d ? spotsOf(s)!.steps.find(visible) : undefined; if (at) return { key: 'hq', at: () => at }; }
   if (want('exit') && s.exit.d === s.d && doorLead(s) === 'found' && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
   if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && x.known && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
   if (want('area') && s.exit.d === s.d && doorLead(s) === 'signal' && onScreen(s.exit.hint!)) return { key: 'area', at: () => s.exit.hint! };
   if (want('npc')) { const n = s.npcs.find((x) => !npcInBed(s, x) && visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
   const rc = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
+  const isBoutique = (p: Pos) => { const c = roomCell(g, centre(p)); return !!c && placeAt(CITY[s.d], c) === 'boutique'; };
   let best: { key: string; at: Pos; d: number; tier: number } | null = null;
   for (let y = rc.y - 4; y <= rc.y + 4; y++)
     for (let x = rc.x - 4; x <= rc.x + 4; x++) {
@@ -134,6 +146,7 @@ const r = s.runner, g = grid(s);
       if (!tm) continue;
       let key = CELL_TIP[tm];
       if (tm === 'd') { const rm = roomAt(g.rows, x, y); key = rm ? CELL_TIP[rm] : 'door'; }
+      if (key === 'shop' && isBoutique({ x, y })) key = 'boutique';
       if (!key || !want(key)) continue;
       const c = centre({ x, y });
       const pts = [c, { x: x * SCALE + 1, y: c.y }, { x: x * SCALE + SCALE - 2, y: c.y }, { x: c.x, y: y * SCALE + 1 }, { x: c.x, y: y * SCALE + SCALE - 2 }];

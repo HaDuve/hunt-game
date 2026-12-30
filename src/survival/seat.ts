@@ -6,8 +6,9 @@
 import { DROP, LIE, type PoseState, SIT_DROP, WL, ease } from './pose';
 import { BED, PIECES, type PieceId, pieceFor, sitOf, yourBed } from './places';
 import { BENCH, TERRACE, terraceAt } from './props';
-import { BIN_FOOT, type SimState, district, grid, onRoof, placeAt as kindAt, roomIn, shelterBed } from './sim';
+import { BIN_FOOT, type SimState, district, grid, onRoof, roofs, placeAt as kindAt, roomIn, shelterBed } from './sim';
 import { npcPart, placeAt } from './street';
+import { DEN } from './roofs';
 import { type Grid, type Pos, SCALE, cellOf, dist, doorFacing } from './world';
 
 /** Tiles a real second on the way to the seat, and when you leave in a hurry; behind the sim, faster than it moves by `CATCH`. */
@@ -75,6 +76,11 @@ export function bedSeat(c: Pos): Seat {
   const y = c.y + yourBed(c.x), x = (u: number): Pos => ({ x: c.x + u, y });
   return { id: `z${c.x},${c.y}`, front: x(BED.foot + 0.12), hip: x(BED.foot - 0.05), yaw: 0, h: BED.h, lie: { hip: x(BED.pillow + 0.27), yaw: 0 } };
 }
+/** The mattress in the den on roof cell `c`: you sit down on its edge and lie back, head by the hut. */
+export const denSeat = (c: Pos): Seat => {
+  const at = ([u, w]: readonly [number, number]): Pos => ({ x: c.x + u, y: c.y + w });
+  return { id: `D${c.x},${c.y}`, front: at(DEN.front), hip: at(DEN.hip), yaw: Math.PI / 2, h: DEN.h, lie: { hip: at(DEN.hip), yaw: 0 } };
+};
 /** The sofa bed of the home at cell `c` (dollhouse/rooms.ts `home`), and the way to it from the door (`homeWay`). */
 export const HOME_BED = (c: Pos, way: Pos[]): Seat => ({ id: `home${c.x},${c.y}`, front: { x: c.x + 0.62, y: c.y + 0.84 }, hip: { x: c.x + 0.62, y: c.y + 0.61 }, yaw: Math.PI / 2, h: 0.135, lie: { hip: { x: c.x + 0.68, y: c.y + 0.57 }, yaw: 0 }, way: () => way });
 /** In at the door of the home at cell `c`: from the doorstep, or, where a wall stands between, from just inside it; then round the sofa. */
@@ -90,9 +96,15 @@ function binSeat(bin: Pos, at: Pos): Seat {
 }
 
 // ---------- who wants one ----------
+/** The seat you walked up to: the one you stand before (`at`, tiles). */
+const seatBy = (seats: Seat[], at: Pos): Seat => seats.reduce((a, q) => (dist(tile(q.front), at) < dist(tile(a.front), at) - 0.01 ? q : a));
 /** What you are about to sit or lie down on, or do already. */
 export function yourRest(s: SimState): Rest | null {
   const r = s.runner, a = r.current?.action, spot = a?.kind === 'spot' ? a : null;
+  if (onRoof(s) && !s.travel && (spot?.spot === 'den' || (!a && r.sleep))) {
+    const n = roofs(s).dens.reduce<{ cell: Pos; at: Pos } | null>((q, m) => (q && dist(q.at, r.pos) <= dist(m.at, r.pos) ? q : m), null);
+    return n && { seat: denSeat(n.cell), lie: true };
+  }
   if (s.travel || s.stay || onRoof(s)) return !a && !r.sleep && !r.idle && !r.hiding && s.scout ? { seat: null, lie: false } : null;
   const g = grid(s), room = roomIn(s), bed = shelterBed(s) ?? (spot?.verb === 'bed' ? room : null);
   if (bed) return { seat: bedSeat(bed), lie: true };
@@ -100,13 +112,13 @@ export function yourRest(s: SimState): Rest | null {
   if (bin) return { seat: binSeat(bin, r.pos), lie: false };
   if (r.hiding) return null;
   const napping = !a && r.sleep?.until !== undefined, verb = spot ? spot.verb : a ? null : r.sleep ? (napping ? 'nap' : r.sleep.quality === 'rough' ? 'sleep' : null) : r.idle?.verb;
-  const act = verb === 'act' ? (spot ? spot.act : r.idle?.act) : null, sits = verb === 'sit' || act === 'sit', lies = verb === 'sleep' || verb === 'relax', bench = benchAt(g, r.pos);
-  if (bench && (sits || verb === 'sleep')) return { seat: benchSeats(bench)[0], lie: verb === 'sleep' };
+  const act = verb === 'act' ? (spot ? spot.act : r.idle?.act) : null, sits = verb === 'sit' || act === 'sit', lies = verb === 'sleep' || verb === 'relax', bench = benchAt(g, r.pos), by = spot?.at ?? r.idle?.at ?? r.pos;
+  if (bench && (sits || verb === 'sleep')) return { seat: seatBy(benchSeats(bench), by), lie: verb === 'sleep' };
   if (room && (sits || verb === 'watch' || verb === 'crowd' || verb === 'nap')) {
     const k = kindAt(district(s), room), id = (spot ? spot.piece : r.idle?.piece) ?? (k && verb ? pieceFor(k, verb) : null), seat = id && PIECES[id].sit ? pieceSeat(g, room, id) : null;
     return seat && { seat, lie: false };
   }
-  if ((sits || act === 'cup') && placeAt(g, r.pos) === 'cafe') { const seat = terraceNear(g, r.pos)?.[0]; return seat ? { seat, lie: false } : null; }
+  if ((sits || act === 'cup') && placeAt(g, r.pos) === 'cafe') { const seats = terraceNear(g, r.pos); return seats ? { seat: seatBy(seats, by), lie: false } : null; }
   return (sits && placeAt(g, r.pos) === 'park') || lies || (!a && !r.sleep && !r.idle && s.scout) ? { seat: null, lie: lies } : null;
 }
 const terraceNear = (g: Grid, p: Pos): Seat[] | null => (g.cellAt(p) === 'C' ? terraceSeats(cellOf(p)) : null);
@@ -126,8 +138,8 @@ export function npcSeat(s: SimState, id: number): Rest | null {
   if (mine && you!.lie) return null;
   let before = 0;
   for (const m of s.npcs) if (m.id < id && eq(cellOf(m.pos), c) && npcPart(s, m)?.act === part.act) before++;
-  // They leave you the first place for as long as there is another.
-  const free = [...seats.slice(1), ...(mine ? [] : [seats[0]])];
+  // They leave you the first place for as long as there is another, and whichever one you took.
+  const yours = (q: Seat) => mine && eq(q.hip, you!.seat!.hip), free = [...seats.slice(1), seats[0]].filter((q) => !yours(q));
   return free[before] ? { seat: free[before], lie: false } : null;
 }
 
@@ -152,7 +164,7 @@ export function seatStep(key: string, want: Rest | null, at: Pos, dt: number, hu
   if (!w && !want) return null;
   if (!w) WAYS.set(key, (w = { seat: want!.seat, lie: want!.lie, pos: { ...at }, route: want!.seat ? wayTo(want!.seat, at) : [], back: false, k: 0, was: { ...at }, v: 0, dt }));
   w.v += ((dt > 0 ? (dist(w.was, at) * 1000) / dt : 0) - w.v) * Math.min(1, dt / 120); w.was = { ...at }; w.dt = dt;
-  const down = w.k > UP, moved = want && (!same(w.seat, want.seat) || (!!w.seat && !!want.seat && !eq(w.seat.hip, want.seat.hip)));
+  const down = w.k > UP, moved = want && (!same(w.seat, want.seat) || (!!w.seat && !!want.seat && (!eq(w.seat.hip, want.seat.hip) || dist(w.seat.front, want.seat.front) > 0.05)));
   if (want && (!down || same(w.seat, want.seat))) w.lie = want.lie;
   if (want && moved && !down) { w.seat = want.seat; w.route = want.seat ? wayTo(want.seat, w.pos) : [{ ...at }]; w.back = false; }
   else if (want && w.back && same(w.seat, want.seat)) { w.back = false; w.route = w.seat && !down ? wayTo(w.seat, w.pos) : []; }

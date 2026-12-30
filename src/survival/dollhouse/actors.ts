@@ -2,6 +2,7 @@
 // and palette slot; a small float texture holds every actor's bone matrices and colours for the frame. So a kind costs one draw
 // call however many are in view, and posing one actor is ~15 matrices of arithmetic on the CPU (no canvas, no sprite upload).
 import * as THREE from 'three';
+import { MIRRORED } from '../water';
 import { Clay, withDetail } from './clay';
 import { ARM, B, BONES, ITEM, JOINT, REACH, SLOT, SLOTS } from './people';
 import { COMIC } from './comic';
@@ -14,6 +15,7 @@ import { vanMesh } from './van';
 import { backdoorMesh } from './backdoor';
 import { DOOR, type Backdoor } from '../endfilm';
 import { BIRD, CAR, bikeMesh, birdMesh, carMesh } from './vehicles';
+import { corpCarMesh } from './corpCar';
 import { PAL } from './look';
 import { NEON, blend } from '../neon';
 import { HAIR, SKIN } from '../paint';
@@ -32,7 +34,7 @@ export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; se
   /** A projection of them in this colour, not the person: scan lines, no shadow (the decoy, the ping's suspect, tapped radios). `x`: shows through walls. */ holo?: { c: string; x?: boolean };
   /** A lit contour in this colour: whatever the action button would talk to, or who counts as your crowd. */ pick?: { c: string; k: number } } };
 /** One vehicle: centre and heading in cells, its paint, how solid it is and its lamps. A bike's rider brings a coat and a skin tone. */
-export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike'; rider?: { jacket: string; skin: string }; x: number; y: number; dir: number; body: string; stripe: string; alpha: number; lamp: number; hazard: boolean; seed: number };
+export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike' | 'corp'; rider?: { jacket: string; skin: string }; x: number; y: number; dir: number; body: string; stripe: string; alpha: number; lamp: number; hazard: boolean; seed: number };
 
 /** One pigeon: where it stands or flies (cells; `z` up, in tile widths of screen height), its heading, wings beating, head down. */
 export type Fowl = { x: number; y: number; z: number; dir: number; flap: boolean; peck: number; alpha: number };
@@ -43,7 +45,7 @@ export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } 
 const SEAT_PAD = 1.9;
 /** World size of one figure unit (render3d.ts heads(): 0.0135 / KY), and of one storey. */
 const U = 0.0135 / 0.61237, SH = 0.2 / 0.61237;
-const THINGS = ['van', 'car', 'taxi', 'bike', 'bird', 'home', 'blanket', 'backdoor'] as const;
+const THINGS = ['van', 'car', 'taxi', 'bike', 'corp', 'bird', 'home', 'blanket', 'backdoor'] as const;
 type Thing = (typeof THINGS)[number];
 type Kind = Folk | Thing;
 export const KINDS: readonly Kind[] = [...FOLKS, ...THINGS];
@@ -56,13 +58,13 @@ const tress = (h: string) => (h === '#c2452b' ? '#a34f37' : h);
 /** Real skin and hair in full sun: the palest tones come down to `roof` luminance, or a face would burn out. */
 const sober = (h: string, roof: number) => { lum.set(h); return Math.min(1, roof / (0.21 * lum.r + 0.72 * lum.g + 0.07 * lum.b)); };
 /** Half length and width (cells) of the shade under each vehicle. */
-const PAD = { van: [0.56, 0.36], car: [0.48, 0.34], taxi: [0.48, 0.34], bike: [0.28, 0.13] } as const;
+const PAD = { van: [0.56, 0.36], car: [0.48, 0.34], taxi: [0.48, 0.34], bike: [0.28, 0.13], corp: [0.52, 0.37] } as const;
 /** People whose outline shows through whatever covers them: you, and any hunter you can already see. */
 const SEEN = (k: Kind | Half) => HUNT(k) || k.includes(':') || HACKERS.some((h) => h.key === k);
 /** Hunters, whichever armour they wear. */
 const HUNT = (k: Kind | Half) => k === 'hunter' || k === 'marshal';
 /** How the things are built. Nothing is modelled until it is in view; people come from casting.ts. */
-export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, bird: birdMesh, backdoor: backdoorMesh, home: () => { const k = new Clay(); home(k); return k; }, blanket: () => { const k = new Clay(); blanket(k); return k; } };
+export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, corp: corpCarMesh, bird: birdMesh, backdoor: backdoorMesh, home: () => { const k = new Clay(); home(k); return k; }, blanket: () => { const k = new Clay(); blanket(k); return k; } };
 const person = (k: Kind): k is Folk => k in CAST;
 const ROWS = 160, TEX_W = BONES * 3 + SLOTS + 2;
 
@@ -103,11 +105,11 @@ const V = `
   varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying vec3 vTone; varying float vMark; varying float vHatch; varying float vLight;`;
 
 /** How tall and broad each trade stands: a wall of a Heavy, a lanky Sniper, a stocky Flamer. */
-const BUILDS: Record<(typeof HUNTER_KITS)[number]['key'], [number, number]> = { rifle: [1.12, 1.18], heavy: [1.17, 1.46], runner: [1.08, 1.02], trench: [1.2, 1.16], handler: [1.05, 1.14], flamer: [1.04, 1.36], sniper: [1.24, 1.04], blade: [1.16, 1.08] };
+const BUILDS: Record<(typeof HUNTER_KITS)[number]['key'], [number, number]> = { rifle: [1.12, 1.18], heavy: [1.17, 1.46], runner: [1.08, 1.02], trench: [1.2, 1.16], handler: [1.05, 1.14], flamer: [1.04, 1.36], sniper: [1.24, 1.04], blade: [1.16, 1.08], desk: [1.02, 1] };
 /** Armour by trade, so a line of hunters tells apart by colour as well as outline. The red rim says hunter on all of them. */
-const TINT: Record<(typeof HUNTER_KITS)[number]['key'], string> = { rifle: '#56536e', heavy: '#3b3a42', runner: '#dcdde4', trench: '#5a2b3c', handler: '#34507c', flamer: '#86492c', sniper: '#5c6342', blade: '#2b2738' };
+const TINT: Record<(typeof HUNTER_KITS)[number]['key'], string> = { rifle: '#56536e', heavy: '#3b3a42', runner: '#dcdde4', trench: '#5a2b3c', handler: '#34507c', flamer: '#86492c', sniper: '#5c6342', blade: '#2b2738', desk: '#3d3a4d' };
 /** Which extras of the hunter model each kit wears (`charm`: fuel tanks). A nemesis always has the crest and the cape: rank shows. */
-const KIT: Record<(typeof HUNTER_KITS)[number]['key'], readonly string[]> = { rifle: ['hatA'], heavy: ['hatD'], runner: [], trench: ['hatB', 'prop'], handler: ['hatC'], flamer: ['charm', 'hatA'], sniper: ['hatB'], blade: ['hatA', 'prop'] };
+const KIT: Record<(typeof HUNTER_KITS)[number]['key'], readonly string[]> = { rifle: ['hatA'], heavy: ['hatD'], runner: [], trench: ['hatB', 'prop'], handler: ['hatC'], flamer: ['charm', 'hatA'], sniper: ['hatB'], blade: ['hatA', 'prop'], desk: ['hatC'] };
 /** What a blanket covers: all but the head. */
 const TUCKED = Object.values(B).filter((b) => b !== B.head);
 /** What makes a citizen themselves, 0..1: from how they look, so the same person wears the same clothes on the street and in a portrait. */
@@ -275,6 +277,7 @@ export class Actors {
     const set = () => { const g = new THREE.InstancedBufferGeometry(), rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); for (const [n, a] of base) g.setAttribute(n, a); g.setIndex(index); rows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', rows); g.instanceCount = 0; return { g, rows }; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; this.group.add(o); return o; };
     const own = set(), out: Model = { who, mats, body: add(own.g, worn(this.mat), 6), rows: own.rows, n: 0, seen: 0, picked: 0 };
+    out.body.layers.enable(MIRRORED);
     if (SEEN(k)) { const x = set(); out.xray = add(x.g, worn(this.ghost), 5); out.line = add(x.g, worn(this.rims[HUNT(k) ? 1 : 0]), 4); out.xrows = x.rows; }
     return (this.meshes[k] = out);
   }

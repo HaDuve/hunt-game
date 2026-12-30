@@ -1,10 +1,10 @@
 // The console at the top (decisions 71 and 252): two rows and a thin foot line (Rewards.tsx). Row 1: the clock, the place and
 // the day, and on a sunk board the shards (with the whole key: the hours to the backdoor) and the time to the next ping, with the wanted stars once there is one. Row 2:
-// your outfit, whose ring says whether you are hidden (the largest mark up here), and the three needs: a ring round the icon
-// while they are fine, a tube once they are low. A tap anywhere opens the card that names them all (Signs in Overlays.tsx).
+// your outfit, whose ring says whether you are hidden (the largest mark up here), and the three needs: the ring round the
+// icon is how much is left, and a tube grows out of it once they are low. A tap anywhere opens the card that names them all (Signs in Overlays.tsx).
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { CLUES } from '../../../src/survival/sim';
+import { shardsNeeded } from '../../../src/survival/sim';
 import { useGame, useGameObj } from './useGame';
 import { font, RAW, T, tabular, type, u, useViewport, word } from './theme';
 import { Icon } from './Icon';
@@ -33,14 +33,14 @@ export function Clock({ tight }: { tight?: boolean }) {
 /** What the corp is up to: wanted stars (only once one is lit, or the step on the mark would light one), shards, the next ping. */
 export function CorpBoard({ slim }: { slim?: boolean }) {
   const g = useGameObj();
-  const h = useGame((x) => ({ stars: x.s.wanted, next: starNext(x), found: x.s.runner.clues, wanted: wanted(x.s), shards: shards(x.s), door: hasKey(x.s) ? door(x.s) : null, ping: ping(x.s), pinged: pingShown(x.s, ping(x.s)) }));
+  const h = useGame((x) => ({ stars: x.s.wanted, next: starNext(x), found: x.s.runner.clues, all: shardsNeeded(x.s), wanted: wanted(x.s), shards: shards(x.s), door: hasKey(x.s) ? door(x.s) : null, ping: ping(x.s), pinged: pingShown(x.s, ping(x.s)) }));
   const last = !h.pinged, st = h.ping.state, ink = st === 'soon' ? T.amberInk : st === 'fired' || st === 'decoy' ? T.bg : st === 'calm' ? T.mint : T.ink, tap = () => g.openSigns();
   return (
     <View style={[well(), { flexDirection: 'row', alignItems: 'center' }]}>
       {h.stars || h.next ? <Info hint={h.wanted} label={h.wanted.label} onTap={tap}><Cell slim={slim}><Animated.View key={h.stars} style={motion.still ? null : popChip}><StarLamps wanted={h.stars} size={slim ? 12 : 14} next={h.next} /></Animated.View></Cell></Info> : null}
       {/* Once the key is whole its count says nothing any more: the hours to the backdoor take its place. */}
       {h.door ? <Info hint={h.door} label={h.door.label} onTap={tap}><Cell last={last} slim={slim}><Icon e="door" size="sm" color={h.door.tone} /><Text style={[type.num('md'), { color: h.door.tone }]}>{h.door.value}</Text></Cell></Info>
-        : <Info hint={h.shards} label={h.shards.label} onTap={tap}><Cell last={last} slim={slim}><Icon e="shard" size="sm" color={T.cyan} /><Text style={type.num('md')}>{h.found}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Cell></Info>}
+        : <Info hint={h.shards} label={h.shards.label} onTap={tap}><Cell last={last} slim={slim}><Icon e="shard" size="sm" color={T.cyan} /><Text style={type.num('md')}>{h.found}<Text style={{ color: T.muted }}>/{h.all}</Text></Text></Cell></Info>}
       {h.pinged ? <Info hint={h.ping} label={h.ping.label} onTap={tap}><Animated.View style={st === 'soon' ? blink(1000) : null}><Cell last slim={slim} glow={st === 'fired' ? T.ink : st === 'decoy' ? T.mint : st === 'soon' ? T.amber : undefined}>
         <Icon e={h.ping.icon} size="sm" color={ink} /><Text style={[type.num('md'), { color: ink, minWidth: u(24), textAlign: 'center' }]}>{h.ping.value}</Text>
       </Cell></Animated.View></Info> : null}
@@ -77,9 +77,9 @@ export function Hud() {
   );
 }
 
-/** Your outfit and needs. Quick play has no card that names every sign, so there a tap shows the one you tapped, like a hover. */
+/** Your outfit and needs. A bare Custom run has no card that names every sign, so there a tap shows the one you tapped, like a hover. */
 export function Needs() {
-  const g = useGameObj(), n = useGame((x) => ({ outfit: outfit(x.s), needs: needs(x), quick: x.quick })), tap = n.quick ? undefined : () => g.openSigns();
+  const g = useGameObj(), n = useGame((x) => ({ outfit: outfit(x.s), needs: needs(x), silent: x.silent })), tap = n.silent ? undefined : () => g.openSigns();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), height: u(38) }}>
       <Info stat hint={n.outfit} label={n.outfit.label} onTap={tap}><OutfitBadge icon={n.outfit.icon} state={n.outfit.state} /></Info>

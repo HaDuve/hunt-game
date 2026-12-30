@@ -7,8 +7,8 @@ import type { SpotKind, SpotVerb } from './sim';
 /** Opening hours [from, to), wrapping past midnight. */
 export type Hours = readonly [number, number];
 export type PlaceKind = 'shop' | 'cornerShop' | 'kiosk' | 'coffeeKiosk' | 'ticketHall' | 'arcade' | 'cafe' | 'cafeIn' | 'bakery' | 'lobbyBar' | 'foodHall' | 'club'
-  | 'library' | 'lectureHall' | 'courthouse' | 'laundromat' | 'shelter' | 'soupKitchen';
-export type PieceId = 'shelves' | 'tap' | 'snacks' | 'bars' | 'magazines' | 'tickets' | 'cabinet' | 'stool' | 'window' | 'restroom' | 'oven' | 'trays' | 'jacket' | 'floor'
+  | 'boutique' | 'library' | 'lectureHall' | 'courthouse' | 'laundromat' | 'shelter' | 'soupKitchen';
+export type PieceId = 'shelves' | 'rack' | 'tap' | 'snacks' | 'bars' | 'magazines' | 'tickets' | 'cabinet' | 'stool' | 'window' | 'restroom' | 'oven' | 'trays' | 'jacket' | 'floor'
   | 'machine' | 'sink' | 'bench' | 'table' | 'papers' | 'computer' | 'board' | 'lectern' | 'backrow' | 'records' | 'beds' | 'soup' | 'water' | 'clothes';
 export type Job = 'barista' | 'server' | 'clerk' | 'attendant' | 'librarian' | 'lecturer' | 'volunteer';
 export type Place = { hours: Hours; pieces: readonly PieceId[]; job: Job; shift?: Hours; /** Where whoever works there stands (u, v), when it isn't the usual spot of their job. */ post?: readonly [number, number] };
@@ -22,6 +22,7 @@ export const PLACES: Record<PlaceKind, Place> = {
   coffeeKiosk: { hours: [6, 24], pieces: ['stool', 'window', 'restroom'], job: 'barista' },
   ticketHall: { hours: [6, 24], pieces: ['shelves', 'tap', 'tickets'], job: 'clerk' },
   arcade: { hours: [12, 2], pieces: ['shelves', 'tap', 'cabinet'], job: 'clerk' },
+  boutique: { hours: [10, 20], pieces: ['shelves', 'rack'], job: 'clerk' },
   cafe: { hours: [7, 22], pieces: ['stool', 'window', 'restroom'], job: 'barista' },
   cafeIn: { hours: [7, 22], pieces: ['stool', 'window', 'restroom'], job: 'barista' },
   bakery: { hours: [5, 14], pieces: ['stool', 'oven', 'restroom'], job: 'barista' },
@@ -47,7 +48,8 @@ export const kindOf = (cell: string, block?: string): PlaceKind => (block === 'k
  *  room rule leaves it: `self` still works in a closed room with nobody in it. `turned`: its box is measured along the way to
  *  the street (see `turn`), so it can stand in the front area by the door. `seat`: the point you use it from (measured
  *  as its box is), when that is not simply the nearest free tile. `sit`: what you sit on there. */
-export type Piece = { verbs: readonly SpotVerb[]; box: readonly [number, number, number, number, number]; self?: boolean; turned?: boolean; seat?: readonly [number, number]; sit?: Sit };
+export type Piece = { verbs: readonly SpotVerb[]; box: readonly [number, number, number, number, number]; self?: boolean; turned?: boolean; seat?: readonly [number, number]; sit?: Sit;
+  /** From which sides (around.ts Side4), when somebody else needs one. */ sides?: readonly (0 | 1 | 2 | 3)[] };
 /** A place to sit as it is built (cells; `hip`, `from` and `face` measured as the piece's box is): where your hips go, how high it is, the way
  *  you look, and the free floor you sit down from. You use the piece from there, so you never walk through the seat to get onto it (seat.ts). */
 export type Sit = { hip: readonly [number, number]; h: number; face: readonly [number, number]; from: readonly [number, number] };
@@ -65,6 +67,7 @@ export const boxOf = (id: PieceId, f: Facing) => { const { box, turned } = PIECE
 export const PIECES: Record<PieceId, Piece> = {
   // Left of the counter, so neither it nor the clerk stands before you.
   shelves: { verbs: ['browse'], box: [0.08, 0.08, 0.92, 0.22, 1], seat: [0.3, 0.34] },
+  rack: { verbs: ['shoplift'], box: [1.14, 0.07, 1.6, 0.26, 1.1], self: true, turned: true },
   magazines: { verbs: ['browse'], box: [1.12, 0.07, 1.72, 0.22, 1], turned: true },
   tap: { verbs: ['tap'], box: [0.05, 0.32, 0.17, 0.52, 0.75], self: true },
   snacks: { verbs: ['snack'], box: [1.14, 0.07, 1.52, 0.22, 1], self: true, turned: true },
@@ -90,7 +93,8 @@ export const PIECES: Record<PieceId, Piece> = {
   records: { verbs: ['records'], box: [0.64, 0.05, 0.9, 0.17, 0.8], self: true },
   beds: { verbs: ['bed'], box: [0.1, 0.12, 0.55, 0.9, 0.4], self: true },
   clothes: { verbs: ['swap'], box: [0.1, 0.12, 0.45, 0.9, 0.4], self: true },
-  soup: { verbs: ['soup'], box: [0.6, 0.3, 0.9, 0.5, 0.9] },
+  // The volunteer stands behind the pot.
+  soup: { verbs: ['soup'], box: [0.6, 0.3, 0.9, 0.5, 0.9], sides: [0, 1, 2] },
   water: { verbs: ['sink'], box: [1.14, 0.08, 1.36, 0.24, 0.9], self: true, turned: true },
 };
 /** The shelter's beds (cells): where each starts across the room, where they end, half their width, how high you lie, and how far in a pillow is. */
@@ -138,6 +142,8 @@ export const FITS: Record<PlaceKind, Fit> = {
   kiosk: { people: [SHOPPER, [1.66, 0.34, 'browse', { to: [1.66, 0.1] }]], turned: [PANE, [1.12, 0.07, 1.72, 0.22], [1.5, 0.78, 1.62, 0.9]] },
   ticketHall: { room: [[0.08, 0.08, 0.92, 0.22]], people: [SHOPPER, [1.6, 0.2, 'sit', { to: [1.6, 0.9] }]], turned: [PANE, [1.14, 0.07, 1.36, 0.24], [1.5, 0.1, 1.84, 0.24], [1.6, 0.78, 1.72, 0.9]] },
   arcade: { room: [[0.08, 0.08, 0.92, 0.22]], people: [[1.54, 0.34, 'browse', { to: [1.54, 0.1] }], [1.79, 0.34, 'browse', { to: [1.79, 0.1] }]], turned: [PANE, [1.14, 0.07, 1.34, 0.24], [1.44, 0.07, 1.64, 0.24], [1.7, 0.07, 1.88, 0.24], [1.3, 0.78, 1.7, 0.9]] },
+  // The rail by the door, a tailor's dummy at the window, a table of folded shirts.
+  boutique: { people: [SHOPPER], turned: [PANE, [1.14, 0.07, 1.6, 0.26], [1.69, 0.1, 1.83, 0.24], [1.2, 0.77, 1.62, 0.9]] },
   cafe: CAFE, cafeIn: CAFE, coffeeKiosk: CAFE,
   bakery: { people: TABLE, turned: [PANE, [1.14, 0.07, 1.66, 0.22], [1.2, 0.78, 1.5, 0.9]] },
   lobbyBar: { people: TABLE, turned: [PANE, [1.14, 0.1, 1.34, 0.3], [1.42, 0.14, 1.5, 0.24], [1.62, 0.12, 1.76, 0.26], [1.14, 0.78, 1.26, 0.9]] },

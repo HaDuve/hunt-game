@@ -11,13 +11,39 @@
 //   d door / garden gate (blocks sight; you walk through)   i indoor floor (walls keep eyes out)
 //   T phone booth   N notice board   K clothes donation bin
 //   indoor rooms (walls keep eyes out): i corner shop, c café, l laundromat, y library, z night shelter
+//   the hunters' HQ (hq.ts): h hall, o operator's room, a archive, j cells, u canteen, e a way in
 import { cellFootprint } from './props';
 import type { PlaceKind } from './places';
 export const SCALE = 8;
 export type Pos = { x: number; y: number };
-export type Cell = '#' | '.' | 'P' | 'F' | 'B' | 'b' | 'H' | 'C' | 'O' | 'W' | 'S' | 'V' | 'G' | 'f' | 'd' | 'i' | 'T' | 'N' | 'K' | 'c' | 'l' | 'y' | 'z';
+export type Cell = '#' | '.' | 'P' | 'F' | 'B' | 'b' | 'H' | 'C' | 'O' | 'W' | 'S' | 'V' | 'G' | 'f' | 'd' | 'i' | 'T' | 'N' | 'K' | 'c' | 'l' | 'y' | 'z'
+  | 'h' | 'o' | 'a' | 'j' | 'u' | 'e';
 /** Indoor room floors, one letter per kind of place. */
 export const INDOOR = new Set<Cell>(['i', 'c', 'l', 'y', 'z']);
+/** The hunters' HQ (hq.ts): one building of several rooms round a hall. Not a place like the others: nobody works, eats or
+ *  sleeps here but hunters. */
+export const HQ = new Set<Cell>(['h', 'o', 'a', 'j', 'u', 'e']);
+/** Under a roof with walls round it: a room of any kind, or the hunters' HQ. */
+export const inside = (c: string | undefined) => INDOOR.has(c as Cell) || HQ.has(c as Cell);
+/** The hall and the ways in: one open space. The rooms round it have a doorway each. */
+const HALL = new Set<Cell>(['h', 'e']);
+/** How wide a doorway in the HQ is: these tiles of a room's side (of SCALE). */
+export const HQ_GAP = [3, 4, 5] as const;
+/** What a side (N, E, S, W) of an HQ cell is: `open`, a `gap` (a wall with a doorway in it), a `wall`, `none` (the room next to it
+ *  draws the wall), or the `door` to the street. */
+export type HqSide = 'open' | 'gap' | 'wall' | 'none' | 'door';
+export function hqSides(rows: readonly string[], x: number, y: number): HqSide[] | null {
+  const c = rows[y]?.[x] as Cell;
+  if (!HQ.has(c)) return null;
+  const at = (o: readonly [number, number]) => rows[y + o[1]]?.[x + o[0]] as Cell;
+  return N4.map((o, i) => {
+    const n = at(o), across = at([-o[0], -o[1]]);
+    if (!HQ.has(n)) return c === 'e' && across === 'h' ? 'door' : 'wall';
+    if (HALL.has(c)) return HALL.has(n) ? 'open' : 'none';
+    // Between two rooms the one to the west or north has the wall.
+    return HALL.has(n) ? 'gap' : i === 1 || i === 2 ? 'wall' : 'none';
+  });
+}
 /** The indoor room a door opens into, or the room itself ('' if neither). */
 export function roomAt(rows: string[], x: number, y: number): Cell | '' {
   const c = rows[y]?.[x] as Cell | undefined;
@@ -63,7 +89,7 @@ export const SOLID = new Set<Cell>(['#', 'f']);
 /** Cells solid wall to wall. A fence is only solid along its drawn run (props.ts), so the rest of its cell is ground. */
 const FILLED = new Set<Cell>(['#']);
 /** Cells that block sight (doors only when you're not standing in them; fences only along their run, see Grid). */
-export const OPAQUE = new Set<Cell>(['#', 'f', 'd']);
+export const OPAQUE = new Set<Cell>(['#', 'f', 'd', 'e']);
 
 export const centre = (c: Pos): Pos => ({ x: c.x * SCALE + SCALE / 2, y: c.y * SCALE + SCALE / 2 });
 export const cellOf = (p: Pos): Pos => ({ x: Math.floor(p.x / SCALE), y: Math.floor(p.y / SCALE) });
@@ -192,8 +218,8 @@ export class Grid {
 
   /** `lamps`: the district's street lamp density (lamp posts are solid). `roads`: which cells are streets and which way
    *  they run, so their middles cost more to walk (ROAD); none for roof grids and tests. `places`: what each room is, by its
-   *  cell, for the furniture of its kind. */
-  constructor(readonly rows: string[], lamps = 1, roads?: RoadAxis, readonly places?: ReadonlyMap<number, PlaceKind>) {
+   *  cell, for the furniture of its kind. `blocked`: more tiles nobody can stand on (roofs.ts). */
+  constructor(readonly rows: string[], lamps = 1, roads?: RoadAxis, readonly places?: ReadonlyMap<number, PlaceKind>, blocked: readonly Pos[] = []) {
     this.CW = rows[0].length;
     this.CH = rows.length;
     this.W = this.CW * SCALE;
@@ -205,17 +231,18 @@ export class Grid {
       for (let x = 0; x < this.W; x++) {
         const c = rows[Math.floor(y / SCALE)][Math.floor(x / SCALE)] as Cell;
         this.solid[y * this.W + x] = FILLED.has(c) ? 1 : 0;
-        this.opaque[y * this.W + x] = c === 'd' ? 2 : FILLED.has(c) ? 1 : 0;
+        this.opaque[y * this.W + x] = c === 'd' || c === 'e' ? 2 : FILLED.has(c) ? 1 : 0;
       }
     // Rooms have walls (decision 137): one tile thick along every side of the room and its door cell except the door's
     // face, so you go in and out only where the door is drawn, and nobody sees in through the back.
     for (let cy = 0; cy < this.CH; cy++)
       for (let cx = 0; cx < this.CW; cx++) {
-        const open = openSides(rows, cx, cy);
-        if (open === 15) continue;
+        const open = openSides(rows, cx, cy), hq = hqSides(rows, cx, cy);
+        if (open === 15 && !hq) continue;
         const x0 = cx * SCALE, y0 = cy * SCALE, e = SCALE - 1;
         for (let i = 0; i < SCALE; i++) {
           const wall = (fx: number, fy: number) => { const k = (y0 + fy) * this.W + x0 + fx; this.solid[k] = 1; this.opaque[k] = 1; };
+          if (hq) { hq.forEach((k, j) => { if (k === 'wall' || (k === 'gap' && !(HQ_GAP as readonly number[]).includes(i))) wall(j === 1 ? e : j === 3 ? 0 : i, j === 0 ? 0 : j === 2 ? e : i); }); continue; }
           if (!(open & 1)) wall(i, 0);
           if (!(open & 2)) wall(e, i);
           if (!(open & 4)) wall(i, e);
@@ -242,6 +269,7 @@ export class Grid {
           mark(ox + mx, oy + my);
           for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) mark(ox + tx, oy + ty);
         }, places);
+    for (const p of blocked) this.solid[p.y * this.W + p.x] = 1;
     const SW = this.W + 1;
     this.opaqueSum = new Int32Array(SW * (this.H + 1));
     for (let y = 0; y < this.H; y++)
@@ -354,6 +382,8 @@ export class Grid {
     }
     return out;
   }
+  /** Is there a way on foot from tile `a` to tile `b`? */
+  joined(a: Pos, b: Pos): boolean { const isle = this.isles ??= this.findIsles(); return isle[this.key(a)] !== 0 && isle[this.key(a)] === isle[this.key(b)]; }
   /** Number the connected pieces of the district: two tiles have a path between them exactly when their numbers match. */
   private findIsles(): Int32Array {
     const W = this.W, isle = new Int32Array(this.steps.length), todo: number[] = [];

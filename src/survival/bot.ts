@@ -1,18 +1,25 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
+import { askable, besideThem, carrier, errandGoal, errandTalk, reply, swapping } from './bagSwap';
+import { tailReply, tailTalk } from './tail';
+import { heistTalk } from './tapes';
+import { sayNow } from './talkNow';
+import { COVER, answer, canExplain, comingOver, listener } from './cover';
 import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
-  Action, CLUES, DISGUISED_RANGE, seesHunter, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
+  defaultSetup,  Action, CLUES, DISGUISED_RANGE, seesHunter, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   boothDoor, serving, MIN_PER_SEC, FAST_FF, safeAsleep, onRoof, roofOptions, roofHeat, peek, streetSide,
-  bagReady, cupComing, roomOffers, getOff, inChase, boardStage, loopOrder, loopPace, loopRisk, NEED_OK,
+  bagReady, hunterWatching, cupComing, roomOffers, getOff, inChase, boardStage, loopOrder, loopPace, loopRisk, NEED_OK,
   setSprint, blackoutWorks, jokerWait, stationTop,
 } from './sim';
 import { markOf, takeStep } from './flow';
 import { bagSpots } from './laundry';
+import { linesOut, washLines } from './washline';
 import { roadsShut } from './simCore';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
+import { hqSlot } from './hq';
 import { HUNTER_VIEW, Pos, cellOf, centre, dist } from './world';
 
 export type Loop =
@@ -130,6 +137,22 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (s.travel.loop && (s.travel.to === m.want || (loopRisk(s) ?? 0) >= 0.2)) getOff(s);
     return;
   }
+  // Asked who they are (cover.ts): a player gets most answers right. And a phone in somebody's hand is worth a word, if they stand close.
+  if (s.cover) { if (s.cover.phase === 'ask' && s.t > s.cover.until - COVER.answer + 10) { const right = r01(m) < 0.85, i = s.cover.answers.findIndex((x) => x.fits === right); answer(s, Math.max(0, i)); } return; }
+  // A friend with a favour, or somebody in the park (bagSwap.ts): yes to the friend, and most times they notice the wrong answer.
+  if (errandTalk(s)) { if (r01(m) < 0.15) reply(s, s.errand!.phase === 'brief' || (s.errand!.cast.find((x) => x.npc === s.errand!.with)!.role === 'bag') !== (r01(m) < 0.1) ? 0 : 1); return; }
+  // A friend with a drone after them (tail.ts): they stand still and say yes, and then stay close behind it, on the side it doesn't look at.
+  if (s.tail?.phase === 'come' || s.tail?.phase === 'brief') { if (r.queue.length || r.path.length) queue(s, { kind: 'walk', to: { ...r.pos } }); if (tailTalk(s) && r01(m) < 0.15) tailReply(s, 0); return; }
+  if (s.tail && tailTalk(s)) { if (r01(m) < 0.15) tailReply(s, 0); return; }
+  if (s.tail) {
+    const { drone, back, blink } = s.tail, f = s.npcs[s.tail.npc].pos, a = Math.atan2(f.y - drone.y, f.x - drone.x) + (back === blink ? Math.PI : 0), own = s.tail.phase === 'free', to = own ? { ...f } : grid(s).nearestWalkable({ x: drone.x + Math.cos(a) * 4, y: drone.y + Math.sin(a) * 4 });
+    if (dist(to, r.pos) > (own ? 3 : 1)) { m.goal = 'tail'; queue(s, { kind: 'walk', to }); }
+    return;
+  }
+  if (heistTalk(s)) { if (r01(m) < 0.15) sayNow(s, 0); return; }
+  if (swapping(s) !== null) return;
+  const hears = listener(s);
+  if (hears && dist(hears.pos, r.pos) < 8 && !comingOver(s, hears) && r01(m) < 0.6 && takeStep(s, { kind: 'npc', id: hears.id })) return;
   const talk = (n: Npc) => { m.goal = 'talk'; m.talk = n.id; m.talkAt = s.t; if (takeStep(s, { kind: 'npc', id: n.id })) stats.loops.chat++; };
   const busyWith = (goal: string) => m.goal === goal && (r.queue.length > 0 || r.sleep);
 
@@ -299,6 +322,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (dryer) bags.push({ at: dryer, a: { kind: 'spot', at: dryer, spot: 'laundry', verb: 'dryer' } });
     if (bin) bags.push({ at: bin, a: { kind: 'spot', at: bin, spot: 'clothes', verb: 'swap' } });
     for (const q of bagSpots(s)) bags.push({ at: q.bag, a: { kind: 'spot', at: q.bag, spot: 'bags', verb: 'take' } });
+    const rack = nearOk(SHOPS[d], 'shoplift');
+    if (rack) bags.push({ at: rack, a: { kind: 'spot', at: rack, spot: 'shop', verb: 'shoplift' } });
+    if (linesOut(s.t)) for (const q of washLines(CITY[d])) if (spotWait(s, 'unpeg', q.at).wait === 0) bags.push({ at: q.at, a: { kind: 'spot', at: q.at, spot: 'line', verb: 'unpeg' } });
     const best = bags.sort((a, b) => dist(a.at, r.pos) - dist(b.at, r.pos))[0];
     if (busyWith('copy')) return;
     if (best) { set('copy', best.a); return; }
@@ -352,6 +378,20 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (!b) return;
     return set('sleep', { kind: 'spot', at: b, spot: BENCHES[d].includes(b) ? 'bench' : 'park', verb: 'sleep' });
   }
+  // 5b. A bag to fetch: to the park, ask whoever fits, and swap on the bench while nobody looks.
+  if (s.errand && !night) {
+    const e = s.errand, to = errandGoal(s), them = carrier(s);
+    if (them) {
+      if (besideThem(s)) { if (!hunterWatching(s)) takeStep(s, { kind: 'npc', id: them.id }); return; }
+      if (!busyWith('bag') && takeStep(s, { kind: 'npc', id: them.id })) m.goal = 'bag';
+      return;
+    }
+    if (busyWith('bag')) return;
+    if (to) return set('bag', { kind: 'walk', to });
+    const fits = e.cast.filter((x) => askable(s, s.npcs[x.npc]) !== null && (r01(m) < 0.1 || !!x.role)), who = fits[Math.floor(r01(m) * fits.length)];
+    if (who && takeStep(s, { kind: 'npc', id: who.npc })) m.goal = 'bag';
+    return;
+  }
   // 6. Exit once it opens, we have the clues and we have found the door.
   if (r.clues >= CLUES && exitOpen(s) && s.exit.d === d && doorLead(s) === 'found') {
     if (!busyWith('exit')) set('exit', { kind: 'spot', at: s.exit.at, spot: 'exit', verb: 'leave' });
@@ -392,6 +432,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const c = nearestPos(r.pos, [...m.seenClues.values()]);
     return set('clue', { kind: 'spot', at: c, spot: 'clue', verb: 'pickup' });
   }
+  // 7b. Somebody wary wonders who you are: talk it over.
+  const asks = people.filter((p) => dist(p.pos, r.pos) < 10 && canExplain(s, p));
+  if (asks.length && r01(m) < 0.5 && takeStep(s, { kind: 'npc', id: nearest(r.pos, asks)!.id })) return;
   // 8. Make friends (needed for couches and so people don't talk).
   // Players go back to people who already smile at them (🙂), and are sometimes careless about moods.
   const near = people.filter((p) => dist(p.pos, r.pos) < 25 && !p.loyal && !p.fixer && !p.staff && p.snubUntil <= s.t);
@@ -527,7 +570,8 @@ export function playDay(snap: Snap, joker: Joker | 'none'): { alive: boolean; us
 const MIND = new WeakMap<SimState, Mind>();
 
 export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: SimState, goal: string) => void, force?: Joker | 'none', setup?: RunSetup): RunStats {
-  const s = newSim(seed, setup);
+  // The game as it is played: with the hunters' HQ, like every run planRun plans (meta.ts).
+  const plan = setup ?? defaultSetup(), s = newSim(seed, plan.hq === undefined && !plan.street ? { ...plan, hq: hqSlot(plan.keys, plan.start) } : plan);
   if (force) s.jokers = force === 'none' ? [] : [force];
   const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0, readBoard: false, pingSeen: 0, force, granted: -1e9, talk: -1, talkAt: 0, want: -1 };
   const loops = Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>;

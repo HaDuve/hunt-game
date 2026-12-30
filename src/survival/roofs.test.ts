@@ -1,10 +1,10 @@
 // Roofs (decision 174): the layout rules, and the sim rules that ride on them.
 import { describe, expect, it } from 'vitest';
-import { CITY, EDGE } from './city';
+import { CITY, EDGE, KINDS, STARTER, buildCity } from './city';
 import { RUNG } from './ladder';
 import { CABLE_HANG, CABLE_MAST, LADDER_GAP, ROOF, SMALL, climbAt, climbTime, cableAt, islandAt, roofsOf, storeysAt } from './roofs';
-import { DRONE, GRAB_HEIGHT, inGrabReach, newSim, onRoof, queue, roofHeat, roofOptions, roofs, tick, grid, huntersHere, MIN_PER_SEC, spotsNear, type SimState } from './sim';
-import { dist } from './world';
+import { DRONE, GRAB_HEIGHT, REACH, eyesOn, inGrabReach, newSim, onRoof, queue, roofHeat, roofOptions, roofs, tick, grid, huntersHere, MIN_PER_SEC, spotsNear, type SimState } from './sim';
+import { type Grid, type Pos, SCALE, dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
 const calm = (s: SimState) => { s.hunters = []; };
@@ -53,9 +53,11 @@ describe('roof layout (decision 174)', () => {
       for (let k = 0; k < R.h.length; k++) if (R.h[k]) { cells++; if (up[R.island[k]]) reach++; }
     }
     expect(ladders / blocks).toBeLessThan(1.05); // was 1.32 before decision 181
-    expect(close).toBeLessThanOrEqual(4); // in the whole city: two pairs; 46% stood within 2 cells of another before
-    // Without leaps between roofs (decision 209) a roof needs its own ladder or a cable: 97% of the area before, 70% then, 63% without ladders on small buildings (decision 211).
-    expect(reach / cells).toBeGreaterThan(0.6);
+    // Since a step in height ends a roof (decision 330), more roofs need a ladder of their own: 23% stand nearer than that (19% before the clothes shops of decision 331 changed a few houses), none nearer than half; 46% stood within 2 cells of another before 181.
+    expect(close / ladders).toBeLessThan(0.25);
+    for (const d of CITY) for (const a of roofsOf(d).ladders) for (const b of roofsOf(d).ladders) if (a.id < b.id) expect(dist(a.foot, b.foot)).toBeGreaterThanOrEqual(LADDER_GAP / 2);
+    // Without leaps between roofs (decision 209) a roof needs its own ladder or a cable: 97% of the area before, 70% then, 63% without ladders on small buildings (decision 211), 31% since a step in height ends a roof (decision 330).
+    expect(reach / cells).toBeGreaterThan(0.3);
   });
 
   it('puts no ladder on a small building (decision 211)', () => {
@@ -76,6 +78,35 @@ describe('roof layout (decision 174)', () => {
     }
   });
 
+  it('never strands you on any tile of any district, whichever roads lead out of it (owner, Dec 2026)', () => {
+    /** Which connected piece each tile belongs to. */
+    const pieces = (g: Grid) => {
+      const of = new Int32Array(g.W * g.H).fill(-1), size: number[] = [];
+      for (const p of g.FLOOR) {
+        if (of[p.y * g.W + p.x] >= 0) continue;
+        const n = size.length, todo = [p]; of[p.y * g.W + p.x] = n; size.push(0);
+        for (let q = todo.pop(); q; q = todo.pop()) {
+          size[n]++;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const t = { x: q.x + dx, y: q.y + dy }; if (g.walkable(t) && of[t.y * g.W + t.x] < 0) { of[t.y * g.W + t.x] = n; todo.push(t); } }
+        }
+      }
+      return { at: (p: Pos) => of[p.y * g.W + p.x], main: size.indexOf(Math.max(...size)) };
+    };
+    const sides = [{ x: 1, y: 0 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 0, y: 1 }];
+    for (const kind of KINDS) for (let roads = 1; roads < 16; roads++) {
+      const next = sides.filter((_, i) => (roads >> i) & 1);
+      buildCity([kind.key, ...next.map(() => STARTER[0])], false, { cells: [{ x: 1, y: 1 }, ...next], links: next.map((_, i) => [0, i + 1]) });
+      const d = CITY[0], R = roofsOf(d), up = pieces(R.grid), street = pieces(d.grid), name = `${kind.key} ${Object.keys(d.gates).join('')}`;
+      const ways = new Set(R.ladders.map((l) => up.at(l.top)));
+      const down = (p: Pos) => ways.has(up.at(p)), out = (p: Pos) => street.at(d.grid.nearestWalkable(p)) === street.main;
+      expect(R.grid.FLOOR.filter((p) => R.down[islandAt(R, p)] && !down(p)), name).toEqual([]);
+      expect(R.ladders.filter((l) => !out(l.foot)), name).toEqual([]);
+      expect(R.cables.filter((c) => !down(c.from) || !(c.toIsland < 0 ? out(c.to) : down(c.to))), name).toEqual([]);
+      expect(R.dens.filter((n) => !down(n.at)), name).toEqual([]);
+    }
+    buildCity(STARTER);
+  }, 60000);
+
   it('runs every cable downhill by whole storeys, sagging but never flat or uphill, and lands it somewhere walkable', () => {
     let street = 0;
     for (const d of CITY) {
@@ -92,6 +123,36 @@ describe('roof layout (decision 174)', () => {
       }
     }
     expect(street).toBeGreaterThan(0);
+  });
+
+  it('lets nobody walk between roofs of different heights, and everybody between roofs of the same one (decision 330)', () => {
+    let walls = 0, joined = 0;
+    for (const d of CITY) {
+      const R = roofsOf(d), g = R.grid;
+      for (let y = 1; y < g.H - 1; y++) for (let x = 0; x < g.W - 1; x++) for (const n of [{ x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 }, { x: x + 1, y: y - 1 }])
+        if (g.walkable({ x, y }) && g.walkable(n) && g.walkable({ x: n.x, y }) && g.walkable({ x, y: n.y })) expect(storeysAt(R, n), `${d.key} ${x},${y}`).toBe(storeysAt(R, { x, y }));
+      for (let y = 0; y < R.CH; y++) for (let x = 0; x < R.CW - 1; x++) {
+        const a = { x: x * SCALE + 4, y: y * SCALE + 5 }, b = { x: a.x + SCALE, y: a.y }, ha = storeysAt(R, a), hb = storeysAt(R, b);
+        if (!ha || !hb) continue;
+        if (ha === hb) { joined++; expect(g.path(a, b).length, `${d.key} ${x},${y}`).toBeGreaterThan(0); expect(islandAt(R, a)).toBe(islandAt(R, b)); }
+        else { walls++; expect(g.path(a, b), `${d.key} ${x},${y}`).toEqual([]); expect(islandAt(R, a)).not.toBe(islandAt(R, b)); }
+      }
+    }
+    expect(walls).toBeGreaterThan(50); expect(joined).toBeGreaterThan(50);
+  });
+
+  it('puts one den on a roof with room for it, out of the way, and you can walk there from the ladder (decision 330)', () => {
+    for (const d of CITY) {
+      const R = roofsOf(d);
+      expect(R.dens.length, d.key).toBeGreaterThan(3);
+      expect(new Set(R.dens.map((n) => n.island)).size).toBe(R.dens.length);
+      for (const n of R.dens) {
+        const l = R.ladders.find((q) => q.island === n.island)!, same = (c: { x: number; y: number }) => c.x === n.cell.x && c.y === n.cell.y;
+        expect(R.grid.path(l.top, n.at).length, `${d.key} den ${n.id}`).toBeGreaterThan(0);
+        expect(R.ladders.some((q) => same(q.cell)) || R.cables.some((c) => same(c.fromCell) || same(c.toCell))).toBe(false);
+        expect(R.grid.walkable({ x: n.cell.x * SCALE + 4, y: n.cell.y * SCALE + 1 })).toBe(false);
+      }
+    }
   });
 
   it('is the same layout every time', () => {
@@ -190,6 +251,50 @@ describe('roofs in play (decision 174)', () => {
     expect(roofHeat(s)).toBeLessThan(h1);
   });
 
+  /** Up on a roof with a den, tired, and asleep in it. */
+  const inBed = (seed: number) => {
+    const s = newSim(seed), R = roofs(s), n = R.dens[0], l = R.ladders.find((q) => q.island === n.island)!;
+    calm(s); s.ping.next = Infinity;
+    s.runner.pos = { ...l.top }; s.runner.path = []; s.runner.z = 1;
+    s.runner.needs = { thirst: 100, hunger: 100, energy: 20 };
+    queue(s, { kind: 'spot', ...roofOptions(s, l.top, Infinity).find((o) => o.spot === 'den')! });
+    for (let i = 0; i < 400 && !s.runner.sleep; i++) tick(s, 0.25);
+    expect(s.runner.sleep).toBeTruthy();
+    expect(dist(s.runner.pos, n.at)).toBeLessThanOrEqual(REACH);
+    return { s, R, n, l };
+  };
+  it('you sleep in a den until you are rested, and the roof heat stands still meanwhile (decision 330)', () => {
+    const { s } = inBed(3), heat = roofHeat(s), e = s.runner.needs.energy;
+    run(s, 180);
+    expect(s.runner.needs.energy).toBeGreaterThan(e + 30);
+    expect(roofHeat(s)).toBe(heat);
+    run(s, 8 * 60);
+    expect(s.runner.sleep).toBeNull(); expect(onRoof(s)).toBe(true); expect(s.result).toBeFalsy();
+    expect(roofHeat(s)).toBeGreaterThan(heat);
+  });
+  it('in a den neither the street nor a drone sees you, but a hunter on the roof does (decision 330)', () => {
+    const { s, R, n } = inBed(3);
+    // The roof's edge, seen from right below.
+    const k = R.foot.findIndex((f, i) => f >= 0 && islandAt(R, R.grid.fromKey(i)) === n.island), edge = R.grid.fromKey(k), below = R.grid.fromKey(R.foot[k]);
+    s.runner.pos = edge;
+    expect(eyesOn(s, below, 0)).toBe(false); expect(eyesOn(s, n.at, 1)).toBe(true);
+    s.drone = { pos: { ...edge }, phase: 'hunt', until: s.t + 90, t0: s.t, aim: { ...edge } };
+    run(s, DRONE.leave + 5);
+    expect(s.drone?.phase ?? 'leave').toBe('leave'); expect(s.runner.stun).toBeFalsy();
+    s.runner.sleep = null;
+    expect(eyesOn(s, below, 0)).toBe(true);
+  });
+  it('no den from the street, and none on another roof (decision 330)', () => {
+    const s = newSim(3), R = roofs(s), [a, b] = R.dens;
+    calm(s);
+    queue(s, { kind: 'spot', at: a.at, spot: 'den', verb: 'sleep', dest: a.id });
+    expect(s.runner.queue).toHaveLength(0);
+    s.runner.pos = { ...a.at }; s.runner.z = 1;
+    expect(roofOptions(s, a.at, Infinity).filter((o) => o.spot === 'den').map((o) => o.dest)).toEqual([a.id]);
+    queue(s, { kind: 'walk', to: b.at }); run(s, 5);
+    expect(s.runner.pos).toEqual(a.at);
+  });
+
   it('a hunter who sees you up there comes up after you', () => {
     const s = newSim(5);
     const keep = huntersHere(s)[0];
@@ -228,10 +333,10 @@ describe('roofs in play (decision 174)', () => {
       expect(r.z).toBe(to);
       return null;
     };
-    const ladder = (s: SimState) => { const R = roofs(s); return R.ladders.find((l) => storeysAt(R, l.top) >= 2)!; };
+    const ladder = (s: SimState) => { const R = roofs(s); return R.ladders.find((l) => storeysAt(R, l.top) >= 4)!; };
 
-    it('from the street: not once you are up the ladder, still on the first rungs', () => {
-      for (const [free, caught] of [[0, true], [0.5, false]] as const) {
+    it('from the street: not once you are high up the ladder, still on the lower rungs', () => {
+      for (const [free, caught] of [[0, true], [0.75, false]] as const) {
         const s = newSim(3), l = ladder(s), { hold } = pin(s, l.foot, 0);
         s.runner.pos = { ...l.foot }; s.runner.path = []; s.runner.z = 0;
         expect(move(s, l, 'climb', hold, free) !== null, `from ${free}`).toBe(caught);
@@ -244,20 +349,21 @@ describe('roofs in play (decision 174)', () => {
       expect(at).not.toBeNull();
       expect(at!).toBeGreaterThan(0.5);
     });
-    it('climbing down: from the street only near the ground', () => {
+    it('climbing down: from the street only on the lower rungs', () => {
       const s = newSim(3), l = ladder(s), { hold } = pin(s, l.foot, 0);
       s.runner.pos = { ...l.top }; s.runner.path = []; s.runner.z = 1;
       const at = move(s, l, 'descend', hold, 0);
       expect(at).not.toBeNull();
-      expect(at!).toBeGreaterThan(0.5);
+      expect(at!).toBeGreaterThan(0.25);
       expect(s.result!.text).not.toMatch(/on the roof/);
     });
     it('on the roofs: not across a step of a storey or more, right beside you on your own roof', () => {
       let steps = 0;
       const s = newSim(3), R = roofs(s), { h } = pin(s, { x: 0, y: 0 }, 1);
       s.runner.z = 1;
-      for (let y = 0; y < R.grid.H; y++) for (let x = 0; x < R.grid.W - 1; x++) {
-        const a = { x, y }, b = { x: x + 1, y };
+      for (let y = 0; y < R.grid.H; y++) for (let x = 0; x < R.grid.W - 2; x++) {
+        // The foot of the taller house takes a tile, so the two of you stand two apart.
+        const a = { x, y }, b = { x: x + 2, y };
         if (!R.grid.walkable(a) || !R.grid.walkable(b)) continue;
         s.runner.pos = a; h.pos = b;
         const gap = Math.abs(storeysAt(R, a) - storeysAt(R, b));

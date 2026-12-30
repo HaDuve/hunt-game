@@ -13,18 +13,26 @@ import type { SimState } from './sim';
 // hunters began to sprint in three ways (316, every seed), and when hunters began to see twice as far (319, every seed but 1),
 // and when they got a cone of view with three zones and a table of how odd each act is (320, every seed),
 // and when two close pings sent those same hunters through the hiding places between them (318 and 320 together, seed 4),
-// and when hunters began to see 25% less far (325, every seed but 2):
+// and when hunters began to see 25% less far (325, every seed but 2),
+// and when nine districts got a clothes shop and all of them washing lines, which the bot uses (331, every seed),
+// and when a step in height ended a roof, which moved ladders and cables (330, every seed),
+// and when you could explain yourself to a local, which the bot does (335, seeds 3, 4, 5 and 7),
+// and when a friend could send you for a bag, which the bot fetches (337, seeds 1, 2, 3 and 6),
+// and when hunters began to take turns on ladders and to reach you on them (336, seeds 1 and 3),
+// and when the hunters got an HQ to start from, a car, prisoners to bring in and breaks to take (338, every seed),
+// and when a friend could have a drone after them instead of a bag, which the bot shakes off (340),
+// and when things began to be used from the side you come to (343, every seed but 2 and 7):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
-  [1, 1, 'caught', 1419, 2653395663, 165, 67, 0, 8],
-  [2, 1, 'caught', 635, 2549156876, 146, 78, 0, 1],
-  [3, 1, 'timeout', 2640, 4258587184, 92, 93, 1, 6],
-  [4, 1, 'timeout', 2640, 2182163681, 155, 145, 1, 6],
-  [5, 1, 'caught', 1351, 141205587, 40, 68, 0, 5],
-  [6, 1, 'caught', 635, 149696594, 42, 12, 0, 2],
-  [7, 4, 'timeout', 6960, 483312447, 93, 156, 1, 14],
-  [11, 4, 'caught', 636, 21814205, 29, 81, 0, 2],
+  [1, 1, 'caught', 2245, 3570386615, 21, 18, 0, 7],
+  [2, 1, 'caught', 626, 2109144797, 20, 56, 0, 2],
+  [3, 1, 'timeout', 2640, 1810338301, 113, 41, 1, 6],
+  [4, 1, 'caught', 2369, 27561086, 102, 227, 0, 6],
+  [5, 1, 'caught', 1349, 3653725919, 158, 120, 1, 4],
+  [6, 1, 'timeout', 2640, 1373657022, 60, 168, 0, 8],
+  [7, 4, 'caught', 606, 2428850787, 104, 177, 0, 1],
+  [11, 4, 'caught', 1982, 385148578, 104, 211, 0, 5],
 ];
 
 describe('normal runs', () => {

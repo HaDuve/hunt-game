@@ -4,12 +4,15 @@
 // how the mark looks is mobile/src/ui/Mark.tsx.
 import { type ObjRef, belongs } from './hit';
 import { CITY } from './city';
+import { askable, besideThem, carrier, seatBeside, startSwap, swapping } from './bagSwap';
+import { mayAsk, waits } from './favours';
+import { canExplain } from './cover';
 import { t } from './i18n';
 import { guestCatch } from './brushoff';
 import { guestPos } from './guests';
 import { PIECES, ROOM_SPOTS, type PieceId } from './places';
 import { BOSS, ELITE_RANK } from './ranks';
-import { quickPlay } from './meta';
+import { hasLoot, rules } from './custom';
 import { hasSet } from './rpg';
 import { bare } from './street';
 import { fmtLeft, fmtTrip } from './timeLeft';
@@ -106,7 +109,7 @@ function rideCost(s: SimState, mode: 'subway' | 'van', at?: Pos): { loss: string
   return trace && check ? { loss: trace, notes: [{ icon: 'eye', text: check }] } : { loss: trace || check };
 }
 /** The last step of a jack-in calls a ping, unless the full Tech set or being off the grid keeps it away (sim.ts `jackIn`, `runPing`). */
-const jackPings = (s: SimState) => !hasSet(s, 'tech', 4) && !offGridAt(s, s.t + DURATION.jack + JACK.ping);
+const jackPings = (s: SimState) => rules(s).pings && !hasSet(s, 'tech', 4) && !offGridAt(s, s.t + DURATION.jack + JACK.ping);
 const finishLoss = (s: SimState) => {
   const w = crimeWitness(s);
   if (!jackPings(s)) return crimeLoss(s);
@@ -133,6 +136,8 @@ export function stepsOf(s: SimState, x: Thing): Step[] {
 }
 /** What the mark on this thing says, or null when a tap would do nothing. */
 export function markOf(s: SimState, x: Thing): Mark | null {
+  const swap = x.kind === 'npc' && carrier(s)?.id === x.id ? swapping(s) : null;
+  if (swap !== null) return { step: swapStep(s), left: 0, progress: swap };
   const r = s.runner, f = flowOf(s, x), a = r.current?.action ?? r.queue[0];
   // A one-off step under way keeps its place while the ring fills.
   if (f && a && a.kind !== 'walk') {
@@ -146,6 +151,7 @@ export function markOf(s: SimState, x: Thing): Mark | null {
 function mayBring(s: SimState, n: Npc): string {
   const h = n.loyal ? 3 : Math.min(3, Math.max(0, n.affinity)), to = Math.min(3, h + heartsWon(s)), night = hour(s.t) >= 20 || hour(s.t) < 6;
   if (h === 3) return mayGossip(s, n) ? t('May have a lead') : hunterSeen(s, n) ? t('May spot a hunter') : t('Told you everything');
+  if (to >= 2 && (mayAsk(s, n) || (to === 3 && waits(s, n)))) return t('May need a favour');
   if (to === 3) return t('Lies to hunters for you');
   if (to === 1) return chatChance(s, n) < 0.6 ? t('Might share lunch') : t('Will share lunch');
   if (!n.staff && (n.bigAt ?? 0) <= s.t && night && n.stock.couch > 0) return t('May offer a couch');
@@ -183,6 +189,7 @@ export function takeStep(s: SimState, x: Thing): Step | null {
   if (!m || m.progress !== null) return null;
   const f = flowOf(s, x), at = thingPos(s, x) ?? s.runner.pos;
   const fresh = !f || !all(s, x, f.danger, f.done).some((q) => q.id === m.step.id && !f.done.includes(q.id));
+  if (m.step.id === 'bagswap') startSwap(s);
   if (!m.step.action) return m.step;
   queue(s, m.step.action);
   s.flow = { key: thingKey(x), done: [...(fresh ? [] : f!.done), m.step.id], danger: fresh ? inDanger(s) : f!.danger, at: { ...at } };
@@ -199,6 +206,9 @@ function all(s: SimState, x: Thing, danger: boolean, done: string[], running = f
   return place(s, x, danger, done, running);
 }
 
+/** Beside whoever has the bag: hands on it, now or once nobody looks. */
+const swapStep = (s: SimState) => step('bagswap', 'bag', t('Swap bags'), t('Clothes nobody has on file'), hunterWatching(s) ? t('A hunter is looking') : '', hunterWatching(s) ? 'crime' : 'cover', null, { big: true });
+
 function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   if (npcInBed(s, n) || inChase(s)) return [];
   const act = (verb: Extract<Action, { kind: 'npc' }>['verb']): Action => ({ kind: 'npc', npc: n.id, verb });
@@ -209,9 +219,22 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
     return dealt(s) && !running ? [] : [step('deal', 'hack', t('Deal'), ok ? t('Trade a hack for a surprise') : t('Needs a hack to trade'), ok ? t('1 in 3: they trace the hack') : '', 'neutral', act('trade'), { big: ok })];
   }
   const m = mood(s, n), out: Step[] = [];
-  if (m === 'hostile' || (n.snubUntil > s.t && !running)) return [];
+  // Even somebody hostile hears you out while they hold the phone (decision 335).
+  if ((m === 'hostile' && !canExplain(s, n)) || (n.snubUntil > s.t && !running)) return [];
+  if (s.cover && !running) return [];
+  // The bag (decision 337): the question for anybody in the park, then the bench beside the one who has it.
+  if ((s.errand?.with === n.id || s.tail?.npc === n.id) && !running) return [];
+  if (carrier(s) === n) return besideThem(s) ? [swapStep(s)] : [step('sitby', 'bench', t('Sit down'), t('Right beside them'), '', 'cover', { kind: 'spot', at: seatBeside(s), spot: 'bench', verb: 'sit' })];
+  const code = askable(s, n);
+  if (code !== null || (running && done.includes('code'))) return [step('code', 'ask', t('Ask'), code ? t('“{0}”', code) : '', t('Strangers find it odd'), 'neutral', act('code'), { big: true })];
+  const calls = s.callWarn?.npc === n.id, explain = running || canExplain(s, n);
+  // Asked who you are (decision 335): your word against what they saw. With the phone in their hand there is nothing else to do.
+  const asked = !calls && s.curious?.npc === n.id && s.t < s.curious.until;
+  const story = () => out.push(step('explain', 'ask', asked ? t('Answer') : t('Explain'), calls ? t('Puts the phone away') : s.helped ? t('Warms up to you') : t('Covers for you once'), calls ? '' : t('Could call the corp'), 'neutral', act('explain'), { big: true }));
+  if (calls && explain && !running) { story(); return out; }
   const talking = s.talk?.npc === n.id, cold = m === 'busy' || m === 'suspicious';
   if (running || (bagReady(s, n) && !outfitGood(s))) out.push(step('bag', 'shirt', t('Swap look'), '', changeLoss(s, n.loyal ? t('{0} may say no', who) : t('{0} may tell hunters', who)), 'neutral', act('bag')));
+  if (explain) { story(); if (!running) return out; }
   const now = talking ? chatNow(s, { kind: 'npc', id: n.id }) : null;
   const gain = now ? now.next : mayBring(s, n), loss = now ? now.risk : n.loyal ? '' : t('May brush you off');
   // The talk has gone quiet: it starts over.
@@ -268,17 +291,19 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     : step('crowd', 'book', t('Sit with the students'), t('Hunters lose you in the crowd'), t('The lecture ends on the hour'), 'cover', a, { runs: true })));
   const jack = () => {
     const j = mine.find((q) => q.verb === 'jack');
-    if (!j || !s.rpg || quickPlay(s) || (j.wait && !running && !done.includes('jack'))) return;
+    if (!j || !s.rpg || !hasLoot(rules(s)) || (j.wait && !running && !done.includes('jack'))) return;
     const at = (dest: number): Action => ({ kind: 'spot', at: j.at, spot: j.spot, verb: 'jack', dest, piece: j.piece });
     out.push(step('jack', 'terminal', t('Jack in'), t('Maybe find a lead'), crimeLoss(s), 'crime', at(1), { big: true }),
-      step('stay', 'terminal', t('Stay in'), t('Get loot'), crimeLoss(s), 'crime', at(2)), step('finish', 'terminal', t('Finish'), canTrail(s) ? t('Leave the corp a false trail') : jackPings(s) ? t('Get full XP') : t('Get full XP, no trace'), finishLoss(s), 'crime', at(3), { big: true }));
+      step('stay', 'terminal', t('Stay in'), t('Get loot'), crimeLoss(s), 'crime', at(2)));
+    // Nothing waits at the end without XP to pay, unless it lays a false trail.
+    if (rules(s).xp || canTrail(s)) out.push(step('finish', 'terminal', t('Finish'), canTrail(s) ? t('Leave the corp a false trail') : jackPings(s) ? t('Get full XP') : t('Get full XP, no trace'), finishLoss(s), 'crime', at(3), { big: true }));
   };
   // A closed place (decision 223): only its lock. With hunters on your heels it only says so.
   const c = ROOM_SPOTS.has(x.spot) ? mine.find((q) => q.verb === 'picklock') : null;
   if (c && !running) {
     const room = cellOf(spotAt), at = placeAt(district(s), room) && locked(s, room) ? opensAt(s, room) : '';
     if (inChase(s)) return [step('shut', 'lock', t('Closed'), '', '', 'neutral', null, { notes: [{ text: t('Opens at {0}', at) }] })];
-    out.push(step('picklock', 'lock', t('Pick the lock'), t('No witnesses inside'), crimeLoss(s) || t('Alarm in 1 hour'), 'crime', { ...c, kind: 'spot' }, { big: true, notes: [{ text: t('Closed till {0}', at) }] }));
+    out.push(step('picklock', 'lock', t('Pick the lock'), placeAt(district(s), room) === 'boutique' && !outfitGood(s) ? t('A new outfit, no witnesses') : t('No witnesses inside'), crimeLoss(s) || t('Alarm in 1 hour'), 'crime', { ...c, kind: 'spot' }, { big: true, notes: [{ text: t('Closed till {0}', at) }] }));
     return out;
   }
   // A speedhunt has shut the metro and the vans: the mark only says so.
@@ -319,6 +344,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'shop':
       drink('tap');
       add(o('snack'), (a) => step('snack', 'food', t('Pocket a snack'), '', crimeLoss(s), 'crime', a, { preview: fills(s, 'hunger', FOOD.snack) }), need.hunger < NEED_OK);
+      add(o('shoplift'), (a) => step('shoplift', 'shirt', t('Steal an outfit'), t('One that fits in here'), changeLoss(s, crimeLoss(s)), 'crime', a, { big: true }), !outfitGood(s));
       add(o('ticket'), (a) => step('ticket', 'ticket', t('Take a lost ticket'), t('Nobody checks your next ride'), t('Hunters learn where you went'), 'neutral', a), !s.ticket);
       add(o('play'), (a) => step('play', 'pad', t('Play on'), t('Blend in while you play'), '', 'cover', a));
       { const k = placeAt(district(s), roomCell(grid(s), x.p) ?? cellOf(x.p));
@@ -354,7 +380,9 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Find a lead'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', changeLoss(s, oddLoss(s)), 'odd', a), !outfitGood(s)); break;
     case 'bags': add(o('take'), stealStep(s), !outfitGood(s)); break;
-    case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) || quickPlay(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
+    case 'line': add(o('unpeg'), (a) => step('unpeg', 'shirt', t('Steal the washing'), t('Get a new outfit'), changeLoss(s, crimeLoss(s)), 'crime', a), !outfitGood(s)); break;
+    case 'tapes': add(o('tapes'), (a) => step('tapes', 'tape', t('Steal the tapes'), t('Cameras forget your face'), t('They will search for you'), 'crime', a, { big: true })); break;
+    case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) || !rules(s).hacks ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
     case 'subway': { const cost = rideCost(s, 'subway', x.p); add(o('go'), (a) => step('board', 'metro', t('Get on'), cost.grabbed ? '' : t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), cost.loss, barrierOpen(s) ? 'neutral' : 'crime', a, { runs: true, big: true, notes: cost.notes })); break; }
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Escape the district'), rideCost(s, 'van').loss, free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
     case 'exit': {
@@ -368,6 +396,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       break;
     }
     case 'traffic': add(o('alarm'), (a) => step('alarm', 'car', t('Set off alarm'), t('People look at the car'), t('Hunters come to look'), 'neutral', a)); break;
+    case 'den': add(o('sleep'), (a) => step('sleep', 'zzz', t('Sleep'), t('Hidden from the street and drones'), t('Hunters can climb up'), 'cover', a, { runs: true, big: true, preview: fills(s, 'energy', SLEEPS) }), sleepy); break;
     case 'ladder': {
       add(o('climb'), (a) => step('climb', 'ladder', t('Climb'), t('Get away over the roofs'), oddLoss(s), 'odd', a));
       add(o('descend'), (a) => step('down', 'ladder', t('Climb down'), '', '', 'neutral', a));
@@ -384,21 +413,23 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
 
 /** What a place can be done with for a while, and the icon it says so with. */
 const SPENT_ICON: Partial<Record<SpotVerb, string>> = {
-  drink: 'fountain', tap: 'tapwater', sink: 'tapwater', read: 'board', news: 'news', swap: 'shirt', take: 'laundry', dryer: 'washer', tip: 'phone', jack: 'terminal', soup: 'soup', leftovers: 'croissant',
-  bread: 'croissant', snack: 'food', trays: 'food', bed: 'bed', ticket: 'ticket', jacket: 'jacket', play: 'pad', restroom: 'restroom', records: 'folder', ride: 'zip', alarm: 'car',
+  drink: 'fountain', tap: 'tapwater', sink: 'tapwater', read: 'board', news: 'news', swap: 'shirt', take: 'laundry', unpeg: 'shirt', dryer: 'washer', tip: 'phone', jack: 'terminal', soup: 'soup', leftovers: 'croissant',
+  bread: 'croissant', snack: 'food', trays: 'food', bed: 'bed', ticket: 'ticket', shoplift: 'shirt', jacket: 'jacket', play: 'pad', restroom: 'restroom', records: 'folder', ride: 'zip', alarm: 'car', sleep: 'zzz',
 };
 /** Tricks that rest everywhere once you did them anywhere: this very thing may be one you never touched. */
 const RESTS_ALL: ReadonlySet<SpotVerb> = new Set(['tip', 'alarm', 'soup', 'leftovers']);
 /** What fills which need: a full one leaves nothing to do there. */
-const FILLS: Partial<Record<SpotVerb, 'thirst' | 'hunger' | 'energy'>> = { drink: 'thirst', tap: 'thirst', sink: 'thirst', soup: 'hunger', leftovers: 'hunger', bread: 'hunger', snack: 'hunger', trays: 'hunger', bed: 'energy' };
+const FILLS: Partial<Record<SpotVerb, 'thirst' | 'hunger' | 'energy'>> = { drink: 'thirst', tap: 'thirst', sink: 'thirst', soup: 'hunger', leftovers: 'hunger', bread: 'hunger', snack: 'hunger', trays: 'hunger', bed: 'energy', sleep: 'energy' };
 /** The wait on a tip goes in steps of this many minutes, so its words don't change every moment. */
 const WAIT_STEP = 5;
 /** A place with no step to take because you used it, or have no use for it yet: why, and when it works again. Null while it has
  *  a step, in a chase, and where there is nothing to explain. It never counts as something you can choose. */
 export function spentStep(s: SimState, x: Thing): Step | null {
   if (x.kind !== 'spot' || bare(s) || inChase(s) || s.result || s.travel || s.escort || markOf(s, x)) return null;
-  const mine = spotsNear(s, ROOM_SPOTS.has(x.spot) ? x.ref?.p ?? x.p : x.p).filter((o) => o.spot === x.spot && SPENT_ICON[o.verb] && (!x.ref || belongs(x.ref, o)) && (o.verb !== 'jack' || (!!s.rpg && !quickPlay(s))));
-  const tell = (o: SpotOption, word: string, note = '', icon?: string) => step('spent', SPENT_ICON[o.verb]!, word, '', '', 'neutral', null, { tells: true, ...(note ? { notes: [{ icon, text: note }] } : {}) });
+  const mine = spotsNear(s, ROOM_SPOTS.has(x.spot) ? x.ref?.p ?? x.p : x.p).filter((o) => o.spot === x.spot && SPENT_ICON[o.verb] && (o.verb !== 'sleep' || o.spot === 'den') && (!x.ref || belongs(x.ref, o)) && (o.verb !== 'jack' || (!!s.rpg && hasLoot(rules(s)))));
+  const tell = (o: Pick<SpotOption, 'verb'>, word: string, note = '', icon?: string) => step('spent', SPENT_ICON[o.verb]!, word, '', '', 'neutral', null, { tells: true, ...(note ? { notes: [{ icon, text: note }] } : {}) });
+  // An empty line: by day, and once you took what hung there.
+  if (x.spot === 'line' && !mine.some((o) => !o.wait)) return tell({ verb: 'unpeg' }, t('Nothing on the line'), t('Washing hangs here at night'), 'moon');
   // Whatever is ready first is what you wait for.
   const next = mine.filter((o) => (o.wait ?? 0) > 0).sort((a, b) => a.wait! - b.wait!)[0];
   if (next) return tell(next, RESTS_ALL.has(next.verb) ? t('Not again yet') : t('Already used'), t('Again in {0}', fmtTrip(Math.ceil(next.wait! / WAIT_STEP) * WAIT_STEP)), 'hourglass');
@@ -406,7 +437,7 @@ export function spentStep(s: SimState, x: Thing): Step | null {
     const need = FILLS[o.verb];
     if (need && s.runner.needs[need] >= NEED_OK) return tell(o, need === 'thirst' ? t('Not thirsty') : need === 'hunger' ? t('Not hungry') : t('Not tired'));
     if ((o.verb === 'read' || o.verb === 'news') && !noticesLeft(s, o.verb === 'news', x.p)) return leadsLeft(s) ? tell(o, t('Already read'), t('Other boards may know more')) : tell(o, t('Nothing new'), t('You know every lead'));
-    if ((o.verb === 'swap' || o.verb === 'take' || o.verb === 'dryer') && outfitGood(s)) return tell(o, t('Your outfit still works'));
+    if ((o.verb === 'swap' || o.verb === 'take' || o.verb === 'dryer' || o.verb === 'shoplift' || o.verb === 'unpeg') && outfitGood(s)) return tell(o, t('Your outfit still works'));
     if (o.verb === 'ticket' && s.ticket) return tell(o, t('You have a ticket'));
   }
   return null;

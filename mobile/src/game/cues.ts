@@ -98,6 +98,23 @@ const RULES: Rule[] = localize([
   [/Lost you\. The drone circles|drone loses its signal/u, good('DRONE LOST YOU')],
   [/They really like you now/u, good('NEW CONTACT', true)],
   [/keycard is yours/u, good('KEYCARD')],
+  // Bag swap (decision 337).
+  [/^👕 Clothes the corp has no file on|^👁 The corp finds no file/u, good('NOT ON FILE', true)],
+  // The drone after a friend (decision 340).
+  [/^🛸 The drone filmed you/u, warn('FILMED')],
+  [/^🛸 You lost them/u, no('TOO FAR OFF')],
+  [/^🛸 The drone follows (.+)\. You see/u, (m) => good(t('YOUR DRONE IS ON {0}', m[1].toUpperCase()), true)],
+  [/^🚁 The drone is on your deck/u, good('YOUR DRONE', true)],
+  [/^🎒 They saw the swap/u, warn('THEY SAW IT')],
+  [/^🎒 (The bag has to wait|Too late)/u, no('THE BAG HAS TO WAIT')],
+  // The hunters' HQ and car (decision 338).
+  [/^🚘 They take .* to the cells/u, warn('OFF TO THEIR HQ')],
+  [/^🚘 Their car has seen you/u, warn('THEIR CAR SEES YOU')],
+  [/^🚘 .*pulls up/u, warn('HUNTERS DROPPED OFF')],
+  [/^🏢 .*needs a break/u, good('HUNTER ON A BREAK')],
+  [/^🚨 They found the empty shelf/u, warn('THEFT NOTICED')],
+  [/^📼 You have the tapes/u, good('TAPES! GET OUT', true)],
+  [/^📼 Out with the tapes/u, good('CAMERAS FORGET YOU', true)],
   [/grab the back of the van/u, good('HITCHED')],
   [/twist out of the grip/u, hack('BROKE FREE', true)],
   [/Lazarus loop/u, hack('LAZARUS', true)],
@@ -114,7 +131,8 @@ const RULES: Rule[] = localize([
   [/You are in\. The good stuff/u, hack('YOU ARE IN')],
   [/In and out\. No trace/u, good('NO TRACE')],
 
-  [/^🚧 Speedhunt over/u, good('ROADS OPEN', true)],
+  [/^🚧 Speedhunt over.*roads are open/u, good('ROADS OPEN', true)],
+  [/^🚧 Speedhunt over/u, good('SPEEDHUNT OVER', true)],
   [/^🎯 It was after you/u, hack('BLAMED SOMEONE ELSE', true)],
   [/^🎯 It was never after you/u, good('NOT AFTER YOU', true)],
   [/^🛂 gatecrash/u, hack('ROADS OPEN FOR YOU', true)],

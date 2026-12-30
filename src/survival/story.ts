@@ -1,13 +1,13 @@
 // The opening (intro and hideout, played in the 3D world) and the end-of-run debrief (decision 66).
 import { CITY } from './city';
 import * as sfx from './audio';
-import { CLUES, CatchScene, exitAt, LogEntry, runDays, SimState, clock, dayOf, hour } from './sim';
+import { CLUES, CatchScene, exitAt, LogEntry, runDays, shardsNeeded, SimState, clock, dayOf, hour } from './sim';
 import { doingText, foundYou, isOdd, sawYou } from './casefile';
 import { COMB_LEAD } from './comb';
 import { t, localize } from './i18n';
 import { fmtTrip } from './timeLeft';
 import { runSummary } from './rpg';
-import { quickPlay } from './meta';
+import { rules } from './custom';
 import { lineAt, type Beat, type Line, type Script } from './cinescript';
 
 const HACKER = '#d42bb8';
@@ -530,14 +530,14 @@ export function debriefData(s: SimState): Debrief {
     return { day: d, spotted: es.filter((e) => e.kind === 'spotted').length, clues: es.filter((e) => e.kind === 'clue').length, entries: es.map((e) => ({ time: time(e.t), icon: ICON[e.kind], text: plain(e.text), where: where(e) })) };
   });
   const rt = runTally(s), sum = runSummary(s);
-  const daysOf = `${rt.days}/${runDays(s)}`, shardsOf = `${rt.shards}/${CLUES}`;
+  const daysOf = `${rt.days}/${runDays(s)}`, shardsOf = `${rt.shards}/${shardsNeeded(s)}`;
   const stats = [
     { value: String(spots.length), label: t('Times spotted'), icon: 'eye' },
     { value: fmtTrip(Math.round(chaseMin)), label: t('Time on the run'), icon: 'hourglass' },
     { value: String(sum.close), label: t('Close calls'), icon: 'alert' },
     ...(sum.best ? [{ value: sum.best, label: t('Best chase'), icon: 'steps' }] : []),
-    // Quick play has no levels.
-    ...(quickPlay(s) ? [] : [{ value: String(sum.level), label: t('Level'), icon: 'star' }]),
+    // No XP, no level.
+    ...(!rules(s).xp ? [] : [{ value: String(sum.level), label: t('Level'), icon: 'star' }]),
   ];
   return { kind: res.kind, heading: endWord(res.kind), card, days: daysOf, shards: shardsOf, stats, more, log: days };
 }

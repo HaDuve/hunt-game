@@ -455,6 +455,9 @@ describe('a chat keeps its mark (decision 218)', () => {
     n.affinity = 1; s.talk!.patience = 1;
     expect(chatNow(s, x)).toMatchObject({ stage: 'Warm', last: true, risk: 'About to walk off' });
     n.affinity = 2;
+    // A friend may ask for something first (decision 337); once somebody did today, it is about loyalty.
+    expect(chatNow(s, x)!.next).toBe('May need a favour');
+    s.favourDay = 1;
     expect(chatNow(s, x)!.next).toBe('Lies to hunters for you');
   });
 

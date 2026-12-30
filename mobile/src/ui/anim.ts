@@ -115,5 +115,9 @@ export const neonPulse = (color: string, ms = 1100) => run({
 }, ms, { ease: 'ease-in-out', count: 'infinite', dir: 'alternate', fill: 'none' });
 /** The neon switches on when the epic reel lands: two quick flickers, then lit for good. */
 export const neonOn = (delay: number) => run({ '0%': { opacity: 0 }, '12%': { opacity: 1 }, '20%': { opacity: 0.2 }, '30%': { opacity: 1 }, '40%': { opacity: 0.45 }, '100%': { opacity: 1 } }, 420, { delay, ease: 'linear' });
+/** A search area a note just gave you: its circle closes in from `from` times its size. */
+export const closeIn = (from: number) => run({ '0%': { opacity: 0, transform: [{ scale: from }] }, '35%': { opacity: 1, transform: [{ scale: from }] }, '100%': { opacity: 1, transform: [{ scale: 1 }] } }, 900, { delay: 200, ease: EASE_SNAP });
+/** The note itself: it drops onto the map once the circle has closed in. */
+export const pinDown = run({ '0%': { opacity: 0, transform: [{ translateY: -14 }, { scale: 1.7 }] }, '65%': { opacity: 1, transform: [{ translateY: 0 }, { scale: 0.94 }] }, '100%': { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } }, 420, { delay: 950, ease: 'ease-out' });
 /** You on the city map: a ring that spreads from your spot and fades, over and over. */
 export const youRing = (delay = 0) => run({ '0%': { opacity: 0.95, transform: [{ scale: 0.15 }] }, '100%': { opacity: 0, transform: [{ scale: 1.15 }] } }, 2000, { delay, ease: 'ease-out', count: 'infinite' });

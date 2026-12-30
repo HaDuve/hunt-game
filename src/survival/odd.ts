@@ -5,7 +5,7 @@ import type { Pos } from './world';
 /** A value for each part of a hunter's cone of view: near, middle, far. */
 export type Zones = readonly [near: number, middle: number, far: number];
 export type Zone = 0 | 1 | 2;
-export type Act = 'stand' | 'walk' | 'sprint' | 'rummage' | 'rough' | 'fence' | 'climb' | 'gear' | 'steal' | 'breakIn' | 'change' | 'alarm' | 'honk';
+export type Act = 'stand' | 'walk' | 'sprint' | 'rummage' | 'rough' | 'fence' | 'climb' | 'gear' | 'steal' | 'breakIn' | 'change' | 'alarm' | 'honk' | 'trespass';
 /** `rate`: how much a hunter's suspicion grows per game minute while you do it or still stand out from it (0: it calms down).
  *  `jump`: it goes to at least this the moment you do it. `proof`: nobody innocent does this, so it can start a chase from
  *  any distance. The rest stops at `ODD_CAP`. `loud`: heads turn, so it counts behind their back too. */
@@ -24,6 +24,7 @@ export const ODD: Record<Act, Odd> = {
   climb: { rate: [45, 30, 10], jump: [50, 30, 10], proof: true },
   gear: { rate: [48, 35, 14], proof: true },
   steal: { rate: [50, 35, 15], jump: [60, 45, 25], proof: true },
+  trespass: { rate: [60, 45, 25], proof: true },
   breakIn: { rate: [50, 35, 15], jump: [60, 40, 20], proof: true },
 };
 /** How sure a hunter gets at most, per zone, of something that is only odd: from the middle they come to look, close by they chase. */
@@ -62,8 +63,8 @@ export const heatOf = (odds: Zones): Zones => odds.map((o) => Math.min(1, o / 45
 export const ACT_OF: Record<string, Act> = {
   'digging through a bin': 'rummage', 'rummaging in a clothes bin': 'rummage', 'climbing into a dumpster': 'rummage', 'eating off a tray': 'rummage',
   'hopping a fence': 'fence', 'crashing over a fence': 'fence', 'sleeping rough': 'rough', 'climbing a building': 'climb', 'riding a cable': 'climb',
-  'taking somebody\'s laundry': 'steal', 'pocketing a snack': 'steal', 'stealing a jacket': 'steal', 'picking a hunter\'s pocket': 'steal',
-  'jumping the metro barrier': 'breakIn', 'sneaking into a van': 'breakIn', 'picking a lock': 'breakIn', 'jacked into a corp box': 'breakIn', 'going through the court files': 'breakIn',
+  'taking somebody\'s laundry': 'steal', 'pocketing a snack': 'steal', 'stealing a jacket': 'steal', 'stealing clothes in a shop': 'steal', 'picking a hunter\'s pocket': 'steal',
+  'jumping the metro barrier': 'breakIn', 'sneaking into a van': 'breakIn', 'picking a lock': 'breakIn', 'jacked into a corp box': 'breakIn', 'going through the court files': 'breakIn', 'stealing the camera tapes': 'steal',
 };
 /** Something you just did, for the hunters' next look. */
 export type Deed = { k: Act; t: number; at: Pos };

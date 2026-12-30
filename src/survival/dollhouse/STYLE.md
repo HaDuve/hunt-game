@@ -75,6 +75,7 @@ House walls keep their district's colour, pulled 42 % toward dusty plaster, so n
 - A sign is one icon in one colour plus a thin frame in a second. No letters, no bars of random glow.
 - Glow never covers a face, a door or a hunter.
 - Danger red never appears on scenery bigger than an antenna light. Every hunter wears it: visor, chest chevron, shoulder slash, ring on the ground.
+- Two things that are the hunters' own wear it too, so you read them from a roof away: their HQ (one line round the crown, the eye over the door and on the car's parking spot, thin lines inside) and their car (the bar on the roof, the line along the sides). Nothing else in the city does.
 - Violet and cyan clothes are the hero's. Citizens' scarves, caps and bags are warm, and their clothes are toned down, so you and the hunters stay the brightest people in the street.
 - Doors you can use are clay red in a lit amber frame. Doors you can't are dark and unlit.
 
@@ -99,6 +100,9 @@ Pure black or grey. Unbevelled boxes. Danger red as decoration. Glow on everythi
 | Citizens, twelve trades | `crowd.ts` `CROWD` | 4,300 to 7,000 (phone set 4,100 to 6,000) | A woman and a man each. Skin, hair, clothes, height and build vary per person |
 | Staff, twelve uniforms | `staff.ts` `STAFF` | 4,700 to 6,900 (phone set 4,400 to 5,900) | A woman and a man each, a lit name badge, the tool of the trade in hand |
 | Delivery van | `van.ts` | 3,334 | Driving and parked |
+| Hunters' car | `corpCar.ts` | 2,706 (phone set 1,761) | Black, square and higher than the rest; bars on the back window, where a prisoner sits. The driver is never drawn |
+| Hunters' HQ | `hq.ts` (`town.ts` `hq`) | in the district mesh; the tapes one small mesh | One a run. Dark fins and glass, helipad, mast; inside a hall, the operator's screens, archive, cells, canteen. All of it opens when you go in |
+| Operator | `../cast.ts` `desk` | as a corp hunter | Black plates, no helmet, at the screens or on a round |
 | Café outside and inside | `town.ts` `front`, `interior` | in the district mesh | Works for doors facing south or east |
 | Houses, other shop fronts, roofs | `town.ts` `building` | in the district mesh | Neighbours, so the corner holds together |
 | Dumpster and lid, bench, lamp, clothes bank, parasol table, fountain, planter, crates | `props.ts` | in the district mesh | Same footprint as before; what people sit on is in `../props.ts` and `../places.ts`, so a seat and whoever is on it can't drift apart (`../seat.ts`) |
@@ -241,7 +245,7 @@ The bars, dock, choice sheet, thumb controls, log, hack hand, tips and hover car
 | One console, not three strips | Clock and place, needs, and level share one plum plate; the city never shows between rows. From 900 points wide it is two corner plates, tools bottom right, and the top middle is city |
 | Three depths, one meaning each | Raised key: press it. Sunk well: read it, or it is locked. Flat plate: neither |
 | Warm for hands, neon for the corp | The parts you hold (speed switch, stick cap) are cream. Stars, shards and ping sit on a dark sign board and light up only when something is on |
-| One thing leads | A need that is fine is an icon in a mint ring; its glass tube opens at 55 or less. Empty: steady danger red with the time left in ink, only the glow pulses. Stars show once there is one |
+| One thing leads | The ring round a need's icon is how much is left, in its colour (mint, amber, red); its glass tube opens at 55 or less. Empty: steady danger red with the time left in ink, only the glow pulses. Stars show once there is one |
 | Your outfit badge says whether you are hidden | The ring: red known, cream nothing to act, amber you could act here, mint while you do. The largest mark on the console |
 | Mint is safe, cream is yours | Level and XP are cream. Text on danger red is ink, never white |
 | A tap on the console names every sign | One card, fed by `readouts.ts`; the log opens the same one |
@@ -353,6 +357,7 @@ One bag model for the hand and for the laundromat's floor (`toys.ts` `laundry`, 
 | Cream for the cord, the patch and the sock, with clay stripes | One small story: a sock that did not make it in |
 | 0.5 in the hand, 0.62 on the floor; the ink line is 0.0045 of a cell, as round people | Owner: "a bit too big and definitely have too much black border". The fat line (0.0125) is for marks and effects that float over the city |
 | One bag per laundromat, none in the street | Owner. A thing you can use stands alone, where you look for it |
+| A washing line (`washing.ts`) hangs on a bare wall: two wooden brackets, a cream line, at night a shirt in one of the bags' colours, a towel, trousers and socks | The line is there by day too, empty, so you know where to come back at night. The pieces have clear outlines: at phone size a row of shirts reads as bunting |
 
 The room: a wire cart with shirts on its rail, a folded stack and a box of powder on the bench, a neon washer in amber and cyan on the wall. The cart stands in the front corner, out of the way people walk. The clothes container lost the sack beside it and the sleeve in its hatch (owner: "remove this tube hanging out of the container"): nothing is left in the street, and at play size the sleeve read as a pipe. The icon (`iconArt.ts` `laundry`) is the same sack in clay with a cream cord and patch.
 

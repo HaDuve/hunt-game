@@ -9,12 +9,14 @@ import type { Pos } from './world';
 import { SCALE, cellOf } from './world';
 import type { District } from './city';
 import { type Facing, PIECES, PLACES, ROOM_SPOTS, type PieceId, type PlaceKind, boxOf } from './places';
-import { type Roofs, cableAt } from './roofs';
+import { DEN, type Roofs, cableAt } from './roofs';
 import { type View, propBoxes, toScreen, wallStands } from './render';
 import type { Backdoor } from './door';
+import { LINES, type WashLine } from './washline';
 import { DOOR } from './endfilm';
+import { INTERIOR } from './props';
 import { dollhouse } from './dollhouse/look';
-import { type Badge, type Loops, backdoorOutline, ladderOutline, mastOutline, pieceOutline, propOutline } from './dollhouse/outline';
+import { type Badge, type Loops, backdoorOutline, denOutline, ladderOutline, mastOutline, pieceOutline, propOutline, washlineOutline } from './dollhouse/outline';
 
 /** A box in cell units on the ground, `b` and `h` its base and height in stories (the same as render.ts `box`). */
 export type HitBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number };
@@ -39,7 +41,7 @@ export const PROP_SPOT: Record<string, string> = { F: 'fountain', b: 'bin', T: '
 /** Spots that are an object with a shape: pointing at the ground they stand on does nothing. The rest (park grass, rooms,
  *  the sidewalk) are the floor itself, so the tile is the thing. */
 const PROP_SPOTS = new Set(Object.values(PROP_SPOT));
-export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'clue', 'bags', 'exit']);
+export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'den', 'clue', 'bags', 'line', 'exit', 'tapes']);
 
 const corners = (b: HitBox): P3[] => {
   const out: P3[] = [];
@@ -109,6 +111,11 @@ export function staticObjects(d: District, R: Roofs): HitObj[] {
     }
     out.push({ spot: 'cable', dest: c.id, p: c.from, level: 'roof', island: c.island, parts, depth: c.fromCell.x + c.fromCell.y + 1.6, art: once(() => ({ at: { ...fc, z: c.fromH }, loops: [...mastOutline((a.h - c.fromH) * SH), lineLoop(c)] })) });
   }
+  const bed = once(denOutline);
+  for (const n of R.dens) {
+    const { x, y } = n.cell, b = st(n.cell);
+    out.push({ spot: 'den', dest: n.id, p: n.at, level: 'roof', island: n.island, parts: [corners({ x0: x + DEN.x0, y0: y + DEN.y0, x1: x + DEN.x1, y1: y + DEN.y1, b, h: 1.15 })], depth: x + y + 1.5, whole: true, art: () => ({ at: { x, y, z: b }, loops: bed() }) });
+  }
   cache.set(d, out);
   return out;
 }
@@ -143,6 +150,24 @@ export function roomObjects(spot: string, kind: PlaceKind, x: number, y: number,
 export function bagObject(at: Pos): HitObj {
   const c = { x: (at.x + 0.5) / SCALE, y: (at.y + 0.5) / SCALE }, r = 0.12;
   return { spot: 'bags', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.24 })], depth: c.x + c.y };
+}
+
+/** The shelf with the camera tapes in the hunters' HQ (dollhouse/hq.ts), used from tile `at`. */
+export function shelfObject(at: Pos): HitObj {
+  const c = cellOf(at), [x0, y0, x1, y1] = INTERIOR.a[0];
+  return { spot: 'tapes', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x + x0, x1: c.x + x1, y0: c.y + y0, y1: c.y + y1, b: 0, h: 1.6 })], depth: c.x + c.y + (x0 + y0 + x1 + y1) / 2 };
+}
+
+const hung = new Map<string, HitObj>();
+/** A washing line on its wall, `full` or empty (dollhouse/washing.ts). */
+export function lineObject(q: WashLine, full: boolean): HitObj {
+  const key = `${q.x},${q.y},${q.face},${q.at.x},${full}`, had = hung.get(key);
+  if (had) return had;
+  const [a, b] = LINES.span, d = LINES.out + 0.03, low = (LINES.high - (full ? 0.25 : 0.13)) / SH, h = (LINES.high + 0.03) / SH - low;
+  const box = q.face === 'S' ? { x0: q.x + a, x1: q.x + b, y0: q.y + 1, y1: q.y + 1 + d } : { x0: q.x + 1, x1: q.x + 1 + d, y0: q.y + a, y1: q.y + b }, at = q.face === 'S' ? { x: q.x + 0.5, y: q.y + 1, z: 0 } : { x: q.x + 1, y: q.y + 0.5, z: 0 };
+  const o: HitObj = { spot: 'line', p: q.at, level: 'street', island: -1, parts: [corners({ ...box, b: low, h })], depth: at.x + at.y + 0.1, whole: true, art: once(() => ({ at, loops: washlineOutline(q.face, full) })) };
+  hung.set(key, o);
+  return o;
 }
 
 /** The objects you can use from where you stand: street ones from the street, your own roof's gear up there. */

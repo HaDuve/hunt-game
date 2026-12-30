@@ -6,7 +6,7 @@
 // Runs played before are reused (simPool.ts); FRESH=1 plays them again.
 // SPEED='{"chase":0.95}' and the like (KNOBS in simTasks.ts) change the sim's tables for this measurement only.
 // MIX=1: random four of all the districts, random start and wiring (decision 79). PERKS=a,b to bring perks.
-// QUICK=1: quick play runs.
+// QUICK=1: Custom Mode runs with its default settings (what was Quick play).
 import { parseArgs } from 'node:util';
 import { DAY, START, SURVIVE_DAYS } from '../src/survival/sim';
 import { inOrder, SimPool, type Run } from './simPool';
