@@ -104,7 +104,7 @@ export const SKILLS: Record<SkillKey, SkillDef> = localize({
   shadow: uniq('🌑', 'shadow', 'ghost', 1, `At night, hunters notice you from ${pct(IMPLANT_FX.shadow.notice)} less far`),
   cortex: uniq('🧮', 'cortex', 'tech', 1, '+1 hack slot, and a fresh hack loads on your deck every dawn'),
   synthgut: uniq('🥫', 'synthgut', 'runner', 1, `Thirst and hunger never drop below ${IMPLANT_FX.synthgut.floor}%`),
-  mirrorn: uniq('🪞', 'mirrorn', 'talker', 1, 'Every chat you land warms them twice as much: friends in one, loyal in two'),
+  mirrorn: uniq('🪞', 'mirrorn', 'talker', 1, 'Every chat you land warms them twice as much: friends in one'),
   policeband: uniq('📻', 'policeband', 'tech', 1, 'You always hear the hunters\' radio'),
   secondheart: uniq('🫀', 'secondheart', 'runner', 1, 'During a speedhunt, sprinting costs no breath'),
   // ----- Epic: a rule of theirs, broken -----

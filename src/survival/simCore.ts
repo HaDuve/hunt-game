@@ -175,7 +175,7 @@ export function walk(s: SimState, m: Mover, speed: number, dt: number, solid: (p
 export const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.nearestWalkable(to)); if (!m.path.length) m.progress = 0; };
 /** Behind the locked door of a restroom (decision 223). */
 export const inRestroom = (s: SimState) => s.runner.idle?.verb === 'restroom';
-export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || inRestroom(s) || !!s.travel || s.onboard?.phase === 'drive';
+export const runnerHidden = (s: SimState) => !!s.stay || s.runner.sleep?.quality === 'couch' || s.runner.hiding || inRestroom(s) || !!s.travel || s.onboard?.phase === 'drive';
 export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d && h.mode === 'chase');
 /** The one answer to "are they still after me?": a hunter has you in sight, one hunts you but can't see you, one is getting
  *  suspicious, or nobody is after you. While any hunter here chases it is never `safe`, whatever their suspicion says. */

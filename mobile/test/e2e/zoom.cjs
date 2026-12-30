@@ -1,7 +1,8 @@
-// The three zoom levels (decision 344) by real input: the wheel, a trackpad pinch, two fingers, and a fake controller's right
+// The three zoom levels (decision 345) by real input: the wheel, a trackpad pinch, two fingers, and a fake controller's right
 // stick. One shot per level, and the level and camera width after each input.
-// node zoom.cjs <webDir> <outDir> [rooms]     rooms: only the pictures inside
+// node zoom.cjs <webDir> <outDir> [rooms|film]     rooms: only the pictures inside; film: an mp4 of the wheel on a desktop (about three minutes)
 const { chromium } = require('playwright');
+const fs = require('fs'), cp = require('child_process');
 const serve = require('./serve.cjs'), R = require('./rooms.cjs');
 const [dir, out] = process.argv.slice(2);
 
@@ -38,6 +39,32 @@ const PAD = () => {
       await p.screenshot({ path: `${out}/${name}-room${n}.png` });
     }
   };
+  // A film of the levels, frame by frame on a held clock, so it plays at the speed a real screen has: the wheel on a
+  // desktop. A caption says what the hand does. Saves <name>.mp4 (needs ffmpeg) and prints the camera's width per frame.
+  const FPS = 30;
+  const film = async (name, w, h) => {
+    const { p, G, wait } = await R.open(b, srv.url, { w, h });
+    await G(() => {
+      const g = window.__game, s = g.s; g.closeControls(); g.skipTips(); g.tip = null; s.ping.next = 1e9; s.leads = []; s.hunters.forEach((q) => { q.pos = { x: 2, y: 2 }; q.path = []; q.blindUntil = 1e9; q.district = (s.d + 1) % 12; });
+      for (const k of ['dayPending', 'dayCard', 'loccard']) Object.defineProperty(g.cues, k, { get: () => null, set() {}, configurable: true });
+      const c = document.createElement('div'); c.id = 'cap'; c.style.cssText = 'position:fixed;left:50%;top:17%;transform:translateX(-50%);padding:8px 16px;border-radius:12px;background:#000b;color:#fff;font:700 18px sans-serif;white-space:nowrap;z-index:99;pointer-events:none'; document.body.append(c);
+      g.setSpeed(1);
+    });
+    await G(() => window.__hold()); await wait(500); await G(() => window.__step(100, 40));
+    const say = (t) => G((t) => { document.getElementById('cap').textContent = t; }, t);
+    const step = async (up) => { await wait(140); await p.mouse.wheel(0, up ? -100 : 100); await wait(60); };
+    const up = 'Scroll up', down = 'Scroll down', tws = []; let n = 0;
+    await p.mouse.move(w / 2, h * 0.4);
+    const roll = async (sec) => { for (let i = 0; i < sec * FPS; i++) { await G((ms) => window.__step(ms, 2), 500 / FPS); tws.push(await G(() => Math.round(window.__game.view.tw))); await p.screenshot({ path: `${out}/film-${name}/${String(n++).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 92 }); } };
+    fs.rmSync(`${out}/film-${name}`, { recursive: true, force: true }); fs.mkdirSync(`${out}/film-${name}`, { recursive: true });
+    await say('Normal'); await roll(0.6);
+    await say(`${up}: +50%`); await step(true); await roll(1.1);
+    await say(`${down}: normal`); await step(false); await roll(1.1);
+    await say(`${down}: −50%`); await step(false); await roll(1.1);
+    await say(`${up} twice: −50% to +50%`); await step(true); await roll(0.2); await step(true); await roll(1.3);
+    console.log(name, 'film', n, 'frames', tws.join(' '));
+    cp.execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', `${out}/film-${name}/%04d.jpg`, '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${out}/${name}.mp4`]);
+  };
   const desk = async () => {
     const { p, G, wait, now, shot, errs } = await open('desk', { width: 1280, height: 800 }, false);
     await p.mouse.move(640, 300); await now('start'); await shot('0');
@@ -45,7 +72,8 @@ const PAD = () => {
     await p.mouse.wheel(0, -100); await now('wheel up again');
     await p.mouse.wheel(0, 100); await now('wheel down');
     await p.mouse.wheel(0, 100); await now('wheel down again'); await shot('-1');
-    await p.keyboard.down('Control'); for (let i = 0; i < 8; i++) await p.mouse.wheel(0, -5); await p.keyboard.up('Control'); await now('trackpad pinch apart');
+    await G(() => { for (let i = 0; i < 8; i++) window.dispatchEvent(new WheelEvent('wheel', { deltaY: -5, ctrlKey: true, cancelable: true })); }); // in one go: a slow software frame between two would end the gesture
+    await now('trackpad pinch apart');
     const stick = async (y, what) => { await G((y) => { window.__pad.on = true; window.__pad.pad.axes[3] = y; }, y); await wait(250); await G(() => { window.__pad.pad.axes[3] = 0; }); await now(what); };
     await stick(-1, 'right stick up'); await stick(1, 'right stick down'); await stick(1, 'right stick down again');
     await G(() => window.__game.openSettings()); await wait(700); await p.mouse.wheel(0, -100); await now('wheel over settings');
@@ -69,6 +97,6 @@ const PAD = () => {
     console.log('phone errors', errs.length, errs.slice(0, 3));
   };
   const only = process.argv[4];
-  await Promise.all(only === 'rooms' ? [room('phone', 390, 844), room('desk', 1280, 800)] : [desk(), phone()]);
+  await Promise.all(only === 'film' ? [film('desk', 1280, 720)] : only === 'rooms' ? [room('phone', 390, 844), room('desk', 1280, 800)] : [desk(), phone()]);
   await b.close(); srv.close?.(); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

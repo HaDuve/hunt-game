@@ -1,11 +1,26 @@
-// Zooming by hand (decision 344): three levels, stepped by the mouse wheel, a trackpad, two fingers or the right stick. These
+// Zooming by hand (decision 345): three levels, stepped by the mouse wheel, a trackpad, two fingers or the right stick. These
 // readers turn raw movement into whole steps (+1 closer, -1 further away, 0 nothing yet); the Game holds the level.
 
 /** The three levels: 50% further away, normal, 50% closer. */
 export type ZoomLevel = -1 | 0 | 1;
 export const HAND_ZOOM: Record<ZoomLevel, number> = { [-1]: 0.5, 0: 1, 1: 1.5 };
-/** How fast the camera follows a step (time constant, ms). */
-export const HAND_ZOOM_MS = 130;
+/** How long the camera takes from one level to the next. */
+export const HAND_ZOOM_MS = 550;
+/** Eases in and out of every step (owner, Dec 2026). A new step halfway through goes on from the speed it has, so two quick
+ *  notches are one smooth move without a stop between them. */
+export class Glide {
+  private from: number; private goal: number; private v0 = 0; private k = 1;
+  constructor(private x: number) { this.from = this.goal = x; }
+  /** `dt` ms further on the way to `goal`. */
+  to(goal: number, dt: number): number {
+    if (goal !== this.goal) { this.v0 = this.speed(); this.from = this.x; this.goal = goal; this.k = 0; }
+    this.k = Math.min(1, this.k + dt / HAND_ZOOM_MS);
+    const k = this.k, s = k * k * (3 - 2 * k);
+    return this.x = k >= 1 ? goal : this.from + (goal - this.from) * s + this.v0 * k * (1 - k) * (1 - k);
+  }
+  /** Per whole step's time. */
+  private speed() { const k = this.k; return k >= 1 ? 0 : (this.goal - this.from) * 6 * k * (1 - k) + this.v0 * (1 - k) * (1 - 3 * k); }
+}
 export const isZoomLevel = (v: unknown): v is ZoomLevel => v === -1 || v === 0 || v === 1;
 
 /** Fingers this much further apart (or closer together) than at the last step make the next one. */
