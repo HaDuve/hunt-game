@@ -5071,6 +5071,7 @@ function uselessNow(s: SimState, j: Joker): string | null {
   if (j === 'blackout' && !blackoutWorks(s)) return t('🌑 The sun is up: no lights to kill. You keep it.');
   if (j === 'gift' && !giftable(s).length) return t('🎁 Nobody nearby to send a song to. You keep it.');
   if (SPEED_JOKERS.includes(j) && !huntOn(s)) return t('🚧 Only works in a speedhunt. You keep it.');
+  if (j === 'gatecrash' && !roadsShut(s)) return t('🚧 The roads are open. You keep it.');
   if (j === 'scapegoat' && s.speed!.hunt!.target === 'you' && !blameable(s).length) return t('🎯 No other hacker is left to blame. You keep it.');
   if (j === 'jacket' && gear) return t('🧥 In any colour it\'s still hacker gear. Swap clothes first.');
   if (j === 'ticket' && s.perks.includes('transit')) return t('🚇 Your Cloned pass opens every barrier already. You keep it.');

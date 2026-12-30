@@ -562,10 +562,10 @@ export class Presenter {
     // A ping that hit your decoy is good news: no red (hacking audit, 5).
     if (p.ping !== o.ping && p.ping && s.ping.last?.decoy) { this.pulseFx('good'); this.snd.radar(); this.snd.chime([784, 1175]); this.snd.buzz([15, 30, 15]); }
     else if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
-    // A speedhunt: everybody hears it start, and hears each of its pings, whoever it is after.
+    // A speedhunt: everybody hears it start, which is its first ping, and hears each one after that, whoever it is after.
     if (p.hunt !== null && o.hunt === null) {
       this.beatCard('speedhunt', '', t('SPEEDHUNT'), roadsShut(s) ? t('Every way out is shut till {0}', hhmm(s.speed!.hunt!.until)) : t('Ping after ping till {0}', hhmm(s.speed!.hunt!.until)));
-      this.pulseFx('spot'); this.snd.alarm(); this.snd.boom(0.6); this.snd.buzz([60, 40, 60, 40, 60]);
+      this.pulseFx('ping'); this.snd.alarm(); this.snd.radar(); this.snd.boom(0.6); this.snd.buzz([60, 40, 60, 40, 60]);
     } else if (p.hunt !== null && p.hunt > o.hunt!) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
     for (const e of s.log.slice(o.log)) {
       if (e.kind === 'escaped') { const gr = e.grade === undefined ? '' : ['C', 'B', 'A', 'S'][e.grade]; const xp = s.rpg?.fx.filter((x) => x.n > this.fxSeen && x.kind === 'grade').pop()?.v; this.beatCard('lost', gr ? (xp ? t('Grade {0} +{1}', gr, xp) : t('Grade {0}', gr)) : t('Out of sight'), t('LOST THEM'), e.mins ? t('{0} min on the run', e.mins) : ''); this.lostUntil = now + HEAD_MS.lost; this.snd.chase(false); this.snd.relief(); if ((e.grade ?? 0) >= 2) this.snd.chime([659, 784, 988, 1319]); }

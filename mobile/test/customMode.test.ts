@@ -112,10 +112,10 @@ describe('a plain run explains only the step on the mark, your outfit and your n
     const { SpeedRow } = await import('../src/ui/Hud'), s = g.s, at = { ...s.runner.pos }, row = () => text(h(SpeedRow));
     clk.advance(50, g); expect(g.fx).toBeNull(); expect(row()).not.toContain('Speedhunt');
     s.ping.last = { d: s.d, at, r: 8, t: s.t } as never; clk.advance(50, g); expect(g.fx?.kind).toBe('ping');
-    const was = g.fx!.id;
+    let was = g.fx!.id;
     const hunt = { target: 'you', d: s.d, since: s.t, until: s.t + 400, used: 1, hits: 1, next: 1e9 } as const, on = (used: number) => { s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: used ? { ...hunt, used } : null }; };
     on(1);
-    clk.advance(50, g); expect([g.fx!.id, g.beat]).toEqual([was, null]); expect(row()).toMatch(/ping 1\/4.*till \d\d:\d\d/);
+    clk.advance(50, g); expect(g.fx!.id).not.toBe(was); expect(g.beat).toBeNull(); was = g.fx!.id; expect(row()).toMatch(/ping 1\/4.*till \d\d:\d\d/);
     on(2); clk.advance(50, g); expect(g.fx!.id).not.toBe(was); expect(row()).toContain('ping 2/4');
     on(0); clk.advance(50, g); expect(row()).not.toContain('/4');
   });

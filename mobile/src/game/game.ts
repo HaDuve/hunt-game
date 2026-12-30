@@ -2618,7 +2618,7 @@ export class Game {
     const m = this.meta;
     return { you, crew, ...runScene(this.runSeed, { runs: m.runs, last: m.last, copies: m.crew.length, old: crew.some((x) => x.crew), nemesis: m.nemesis?.name }) };
   }
-  /** Onto the street (decision 154): the four of you stand where the run starts (decision 348: nobody walks out of a door
+  /** Onto the street (decision 154): the four of you stand where the run starts (decision 349: nobody walks out of a door
    *  first), one of them counts you in, the count runs down, and on GO everyone scatters. The clock holds till then.
    *  `placed` (a plain Custom Mode run): at the normal zoom, and the count starts at once. */
   breakoutStreet(placed = false, played = false) {

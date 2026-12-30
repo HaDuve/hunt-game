@@ -47,7 +47,7 @@ export function CorpBoard({ slim }: { slim?: boolean }) {
     </View>
   );
 }
-/** A speedhunt is on: which ping, and how long the roads stay shut, or who it is after once you know. Red until you know that
+/** A speedhunt is on: which ping, and till when, or who it is after once you know. Red until you know that
  *  it is after somebody else. Nothing while none is on. */
 export function SpeedRow() {
   const g = useGameObj(), h = useGame((x) => speedhunt(x.s));

@@ -22,8 +22,9 @@ export type Custom = {
   needs: boolean; needsRate: number;
   /** Pings on you, and the hours between them. */
   pings: boolean; pingHours: number;
-  /** Speedhunts, how many a day at most, and whether they shut every way out. */
-  speed: boolean; speedPerDay: number; speedBlocks: boolean;
+  /** Speedhunts, how many a day at most, and whether they shut every way out. (Saves up to Dec 2026 have
+   *  `speedBlocks`, on unless you touched it. It is not read any more, so there too the roads are open until you say so.) */
+  speed: boolean; speedPerDay: number; speedShuts: boolean;
   /** From how far hunters notice you, and how fast they run in a chase (percent). */
   sight: number; pace: number;
 };
@@ -32,7 +33,7 @@ type Bool = Exclude<keyof Custom, Num>;
 /** Quick play's rules: what Custom Mode starts from. */
 export const DEFAULT_CUSTOM: Readonly<Custom> = {
   days: 2, shards: 3, story: false, hacks: false, mods: false, xp: false, xpRate: 100, quests: true, needs: true, needsRate: 100,
-  pings: true, pingHours: 8, speed: true, speedPerDay: 2, speedBlocks: true, sight: 100, pace: 100,
+  pings: true, pingHours: 8, speed: true, speedPerDay: 2, speedShuts: false, sight: 100, pace: 100,
 };
 /** Story-Mode: all of it, as designed. Its days and shards are the usual ones (sim.ts `runDays`, `shardsNeeded`). */
 export const STORY_RULES: Readonly<Custom> = { ...DEFAULT_CUSTOM, days: 4, story: true, hacks: true, mods: true, xp: true };
@@ -71,7 +72,7 @@ const needs = (c: Readonly<Custom>) => c.needs, hacks = (c: Readonly<Custom>) =>
 const pings = (c: Readonly<Custom>) => c.pings, speed = (c: Readonly<Custom>) => c.speed, anyPing = (c: Readonly<Custom>) => c.pings || c.speed;
 const HACK_FITS: Fits<Joker> = {
   rations: needs, pills: needs, datatape: xp, focus: xp, implant: xp, decoy: anyPing, regen: (c) => anyPing(c) || c.needs,
-  gatecrash: (c) => c.speed && c.speedBlocks, scapegoat: speed,
+  gatecrash: (c) => c.speed && c.speedShuts, scapegoat: speed,
 };
 const SKILL_FITS: Fits<SkillKey> = {
   camel: needs, nap: needs, grit: needs, synthgut: needs, noise: pings, echo: anyPing, smear: anyPing, nullsig: anyPing, faraday: speed, secondheart: speed,

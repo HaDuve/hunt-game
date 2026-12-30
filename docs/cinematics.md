@@ -24,7 +24,7 @@ The script designer has three parts: the craft below, the script format in `src/
 | `hunt` | The corp wants its forecast to come true | Four hunters come in from every side; the crew waits for daylight and a crowd | therefore |
 | `plan` | You want out | Three shards, four days | therefore |
 
-Nobody walks in the intro (decision 348). A beat where the four ran out, saw camera 7 and ran back in was cut: it undid itself, and four people turning round in one doorway got in each other's way.
+Nobody walks in the intro (decision 349). A beat where the four ran out, saw camera 7 and ran back in was cut: it undid itself, and four people turning round in one doorway got in each other's way.
 
 ## A run's opening, by how the last run ended
 
@@ -36,7 +36,7 @@ Nobody walks in the intro (decision 348). A beat where the four ran out, saw cam
 
 The crew's money is gone (decision 224), and nobody explains it: it is a dead card in the intro, an empty fridge in the hideout, a guard who finds no coin on you. In the city nobody tries a card: they know, so they ask. Keep it that way in new lines.
 
-Every opening ends on the same frame: the four of you on the street where the run starts, then 3 2 1 GO. Nobody walks in or out of the hideout to get there (decision 348): after a catch the run starts where the car left you, and after a collapse the picture goes dark in the room and comes back on the street. After a catch the crew used to run out of the door, back in and out again. The first cut played all of them in front of the server-room screen with a headline and a joke ("You're out already?" "The van door was loose."). Nobody could tell why they stood there again, so what happened is now the picture, not a remark about it.
+Every opening ends on the same frame: the four of you on the street where the run starts, then 3 2 1 GO. Nobody walks in or out of the hideout to get there (decision 349): after a catch the run starts where the car left you, and after a collapse the picture goes dark in the room and comes back on the street. After a catch the crew used to run out of the door, back in and out again. The first cut played all of them in front of the server-room screen with a headline and a joke ("You're out already?" "The van door was loose."). Nobody could tell why they stood there again, so what happened is now the picture, not a remark about it.
 
 ## How every scene is staged
 
