@@ -24,7 +24,7 @@ import type { SimState } from './sim';
 // and when things began to be used from the side you come to (343, every seed but 2 and 7),
 // and when a speedhunt began to start with its first ping and to leave the roads open (348, every seed that lives to see one),
 // and when a chase began to go on in the next district, for you and for the other hackers (349, every seed but 2 and 7),
-// and when running and climbing in good clothes began to take hunters a moment (350, seeds 3 and 5):
+// and when running and climbing in good clothes began to take hunters a moment (351, seeds 3 and 5):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
