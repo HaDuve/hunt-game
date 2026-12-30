@@ -28,11 +28,13 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
     { by: 'Hold left button', icons: ['walk'], does: 'Keep walking to the cursor' },
     { by: 'Double-click', icons: ['shoe', 'hand'], does: 'Sprint there, or act on people and things' },
     { by: 'Right-click', icons: ['hand'], does: 'Do what the mark says' },
+    { by: 'Scroll', icons: ['plus', 'minus'], does: 'Zoom' },
   ] },
   tap: { icon: 'tap', name: 'Touch', binds: [
     { by: 'Tap the ground', icons: ['walk'], does: 'Walk there' },
     { by: 'Double-tap', icons: ['shoe'], does: 'Sprint there' },
     { by: 'Tap a person or thing', icons: ['hand'], does: 'Go there, then do what its mark says' },
+    { by: 'Pinch', icons: ['plus', 'minus'], does: 'Zoom' },
   ] },
   thumbs: { icon: 'stick', name: 'Thumb sticks', binds: [
     { by: 'Drag left thumb', icons: ['walk'], does: 'Move' },
@@ -42,6 +44,7 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
     { by: 'Swipe right', icons: ['map'], does: 'City map' },
     { by: 'Swipe down', icons: ['chevL'], does: 'Back or stop' },
     { by: 'Tap the city', icons: ['tap'], does: 'Walk there' },
+    { by: 'Pinch the city', icons: ['plus', 'minus'], does: 'Zoom' },
   ] },
   keyboard: { icon: 'keys', name: 'Keyboard', binds: [
     { by: 'WASD · ←↑↓→', icons: ['walk'], does: 'Move' }, { by: 'Shift', icons: ['shoe'], does: 'Sprint', lit: ['run'] },
@@ -53,7 +56,7 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
   ] },
   // One button for the mark, one for the next thing (decision 209); the tools are on the bumpers and the d-pad.
   controller: { icon: 'pad', name: 'Controller', binds: [
-    { by: 'L stick', icons: ['walk'], does: 'Move' }, { by: 'R stick', icons: ['log'], does: 'Scroll menus' }, { by: '', glyphs: ['run'], icons: ['shoe'], does: 'Sprint', lit: ['run'] },
+    { by: 'L stick', icons: ['walk'], does: 'Move' }, { by: 'R stick', icons: ['plus', 'minus'], does: 'Zoom, scroll menus' }, { by: '', glyphs: ['run'], icons: ['shoe'], does: 'Sprint', lit: ['run'] },
     { by: '', glyphs: ['a'], icons: ['hand'], does: 'Do what the mark says', lit: ['a'] }, { by: '', glyphs: ['y'], icons: ['more'], does: 'Next thing', lit: ['y'] },
     { by: '', glyphs: ['b'], icons: ['chevL'], does: 'Back or stop', lit: ['b', 'lb'] },
     { by: '', glyphs: ['x', 'rb'], icons: [CAT.joker.glyph], does: CAT.joker.Many, lit: ['x', 'rb'] },

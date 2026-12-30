@@ -11,7 +11,7 @@ export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'se
 export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null;
   /** The device behind this frame's input (readPad sets it); absent, a named controller is assumed, else the keyboard. */
   from?: 'pad' | 'keys' | null;
-  /** The right stick, up (-1) to down (1): scrolls the open menu. */
+  /** The right stick, up (-1) to down (1): scrolls the open menu; on the street it zooms. */
   scroll?: number;
   /** A key went down this frame (any key, not only the mapped ones). */
   keyHit?: boolean };
@@ -71,6 +71,8 @@ export type Command =
   | { t: 'back' }
   /** Scroll the open menu: how far the right stick is pushed, down positive. */
   | { t: 'scroll'; y: number }
+  /** One zoom level closer (1) or further away (-1). */
+  | { t: 'zoom'; step: -1 | 1 }
   | { t: 'openSettings' }
   | { t: 'closeSettings' }
   | { t: 'openJokers' }
@@ -173,6 +175,8 @@ export class InputRouter {
       return;
     }
     if (uiUp && scroll) yield { t: 'scroll', y: scroll };
+    // One push, one level: up is closer. Still held from a menu that closed, it does nothing.
+    if (!uiUp && c.inRun && scrollFresh) yield { t: 'zoom', step: scroll < 0 ? 1 : -1 };
     if (c.pad && c.inRun && !uiUp) yield* this.street(f, stick, hit);
     else if (uiUp && c.ringActive) {
       yield { t: 'ringSync' };

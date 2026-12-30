@@ -49,6 +49,7 @@ import { glide } from '../../../src/survival/simCore';
 import { jackedIn } from '../../../src/survival/booth';
 import { PILL_BESIDE, PILL_STILL_MS, pillFull } from './pill';
 import { radarFrame, radarLabels } from './radar';
+import { Glide, HAND_ZOOM, type ZoomLevel } from './zoom';
 import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, duckMark, fleeMark, helloMark, leaveMark, loopStep, spentStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
@@ -97,7 +98,7 @@ export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakou
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown; seed?: () => number };
 
-/** Zoom steps: each one 1.3× closer, then back out (decision 72). */
+/** The street's base zoom is the first; the closer two are only for the test scripts' close-ups (`zoom`). What the player picks is `zoomLevel`. */
 export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
 /** How much closer the camera sits during a chase. */
 export const CHASE_ZOOM = 1.25;
@@ -597,6 +598,25 @@ export class Game {
     const c = tileToCell(r.pos);
     return roomBox(grid(s).rows, Math.floor(c.x), Math.floor(c.y));
   }
+  /** The zoom you picked (decision 346), gliding; it lies on top of all the others. Shots that play by themselves (the opening, being caught) keep their own frame,
+   *  and so does the flat you search for bugs, which has to show whole. */
+  private handZ = 1; private handAt = 0; private handGlide = new Glide(0);
+  get zoomLevel(): ZoomLevel { return this.settings.zoom ?? 0; }
+  /** Only in play: under a menu a scroll or the right stick moves that menu, and a shot frames itself. */
+  canZoom() { return this.started && this.screen === 'none' && !this.s.result && !this.s.travel && !this.breakout && !this.overview && !this.tip && !this.paused(); }
+  /** A step closer (+1) or further away (-1); the last level is the end. */
+  zoomBy(step: number) {
+    const to = Math.max(-1, Math.min(1, this.zoomLevel + step)) as ZoomLevel;
+    if (!this.canZoom() || this.s.stay?.flat || to === this.zoomLevel) return;
+    this.profile.patchSettings({ zoom: to }); this.emit();
+  }
+  private handZoom(now: number) {
+    const dt = Math.min(100, Math.max(0, now - this.handAt)); this.handAt = now;
+    if (this.view.film?.kind === 'win') return this.handZ;
+    const want = this.started && !this.s.result && !this.breakout ? HAND_ZOOM[this.zoomLevel] : 1;
+    // On a log scale, so closer and further away feel the same.
+    return this.handZ = Math.exp(this.handGlide.to(Math.log(want), this.reducedMotion ? Infinity : dt));
+  }
   private closeCam(now: number) {
     const dt = Math.min(100, Math.max(0, now - this.closeAt)); this.closeAt = now;
     const s = this.s, play = this.started && !s.result && !this.breakout, up = play && (runnerLevel(s).h > 0 || !!s.scout), shot = !!this.departFx || !!this.arriveFx || !!s.travel, wide = this.overview?.phase === 'out';
@@ -625,9 +645,9 @@ export class Game {
   answersBottom() { return this.s.stay?.flat ? this.huntSpace().bottom : this.view.bottom; }
   private tw(now: number) {
     this.closeCam(now);
-    const v = this.view, e = this.engageZoom(now), c = this.chaseZoom(now), street = baseTw(v.w, v.h) * ZOOMS[this.zoom % ZOOMS.length] * Math.exp(this.near) * this.cineZoom(now) * Math.max(e, c);
+    const v = this.view, e = this.engageZoom(now), c = this.chaseZoom(now), hand = this.handZoom(now), street = hand * baseTw(v.w, v.h) * ZOOMS[this.zoom % ZOOMS.length] * Math.exp(this.near) * this.cineZoom(now) * Math.max(e, c);
     if (!this.roomK) return street;
-    const free = this.layout.bottom - this.layout.top, room = Math.min(v.w * CLOSE.room, free * CLOSE.roomTall), sp = this.huntSpace(), hunt = Math.min(v.w * HUNT_ROOM.wide, (sp.bottom - sp.top - this.huntUnder()) / HUNT_ROOM.tall), fit = room + (hunt - room) * this.huntK;
+    const free = this.layout.bottom - this.layout.top, room = hand * Math.min(v.w * CLOSE.room, free * CLOSE.roomTall), sp = this.huntSpace(), hunt = Math.min(v.w * HUNT_ROOM.wide, (sp.bottom - sp.top - this.huntUnder()) / HUNT_ROOM.tall), fit = room + (hunt - room) * this.huntK;
     return Math.exp(Math.log(street) + (Math.log(fit) - Math.log(street)) * this.roomK);
   }
   /** The mouse over the city (web): what's under it, and whether it can be acted on from here. */
@@ -2155,6 +2175,7 @@ export class Game {
       case 'edge': this.setEdge(c.dir, now); return;
       case 'closeAtEdge': this.closeAtEdge(); return;
       case 'scroll': fn?.scroll?.(c.y * Math.abs(c.y) * SCROLL_PX_S * Math.min(0.05, Math.max(0, now - this.last) / 1000)); return;
+      case 'zoom': this.zoomBy(c.step); return;
       case 'aimMove': this.moveAim(c.x, c.y, Math.min(0.05, Math.max(0, now - this.last) / 1000)); return;
       case 'aimSet': this.setAim(); return;
       case 'back': this.back(); return;
@@ -3308,14 +3329,14 @@ export class Game {
         for (const p of [s.runner.pos, goal.at, ...(goal.npc !== null ? [s.npcs[goal.npc].pos] : [])]) pts.push({ ...tileToCell(p), r: 3 });
         for (const cl of s.clues) if (cl.d === s.d && cl.known) pts.push({ ...tileToCell(cl.hint), r: cl.r / SCALE + 1 });
       }
-      const radar = o!.kind === 'radio' && radarFrame(tileToCell(s.runner.pos), huntersHere(s).map((h) => tileToCell(h.pos)), { w: view.w * 0.86, h: (bottom - top) * 0.86 }, b.tw);
+      const radar = o!.kind === 'radio' && radarFrame(tileToCell(s.runner.pos), huntersHere(s).map((h) => tileToCell(h.pos)), { w: view.w * 0.86, h: (bottom - top) * 0.86 }, b.tw / this.handZ);
       // As wide and as tall as it lies on the screen, where the map stands on its corner: across is x - y, down is x + y.
       if (!pts.length) pts.push({ x: 0, y: 0, r: 0 }, { x: g.CW, y: 0, r: 0 }, { x: 0, y: g.CH, r: 0 }, { x: g.CW, y: g.CH, r: 0 });
       const lo = (f: (p: { x: number; y: number }) => number) => Math.min(...pts.map((p) => f(p) - p.r * Math.SQRT2)), hi = (f: (p: { x: number; y: number }) => number) => Math.max(...pts.map((p) => f(p) + p.r * Math.SQRT2));
       const across = (p: { x: number; y: number }) => p.x - p.y, down = (p: { x: number; y: number }) => p.x + p.y;
       const a0 = lo(across), a1 = hi(across), d0 = lo(down), d1 = hi(down);
       const fitTw = Math.min(b.tw, (view.w * 0.86) / ((a1 - a0) / 2), ((bottom - top) * 0.94) / ((d1 - d0) / 4 + 0.6));
-      const fit = { cam: radar ? radar.cam : { x: (d0 + d1 + a0 + a1) / 4, y: (d0 + d1 - a0 - a1) / 4 }, cy: (top + bottom) / 2, tw: radar ? radar.tw : fitTw };
+      const fit = { cam: radar ? radar.cam : { x: (d0 + d1 + a0 + a1) / 4, y: (d0 + d1 - a0 - a1) / 4 }, cy: (top + bottom) / 2, tw: radar ? Math.min(b.tw, radar.tw) : fitTw };
       const lerp = (a: number, c: number) => a + (c - a) * f;
       // Zoom on a log scale so the pull-back feels even all the way.
       view.tw = Math.exp(lerp(Math.log(b.tw), Math.log(fit.tw)));

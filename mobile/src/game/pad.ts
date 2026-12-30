@@ -63,7 +63,7 @@ export function readPad(): PadFrame | null {
     const s = deadzone(p.axes[0] ?? 0, p.axes[1] ?? 0);
     if (Math.hypot(s.x, s.y) > 0.5) fromPad = true;
     if (Math.hypot(s.x, s.y) > Math.hypot(x, y)) { x = s.x; y = s.y; }
-    // The right stick only scrolls menus, up and down.
+    // The right stick, up and down: scrolls menus, zooms on the street.
     const c = deadzone(p.axes[2] ?? 0, p.axes[3] ?? 0);
     if (Math.abs(c.y) > 0.5) fromPad = true;
     if (Math.abs(c.y) > Math.abs(scroll)) scroll = c.y;
