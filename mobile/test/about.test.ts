@@ -43,6 +43,7 @@ describe('Made by Hannes', () => {
     g.tipLinks = LINKS;
     const page = html(g, AboutSheet);
     for (const [cents, name] of [['0.99', 'Water'], ['3.99', 'Food'], ['9.99', 'Sleep']]) expect(page).toContain(`aria-label="Tip €${cents}: ${name}"`);
+    expect(page).toContain('aria-label="Imprint"'); // whoever takes money says who they are
   });
   it('never in the store apps, and never with a link missing', () => {
     expect(jarOpen(LINKS, 'web')).toBe(true);

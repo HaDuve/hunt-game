@@ -3242,6 +3242,7 @@ export const DE: Record<string, string> = {
   "Now it’s a whole city. My favourite moment: a hunter walks right past you, because you look like you belong.": "Heute ist es eine ganze Stadt. Mein Lieblingsmoment: Ein Jäger läuft direkt an dir vorbei, weil du aussiehst, als würdest du dazugehören.",
   "I work on it almost every day. If a street looks different tomorrow, that was me.": "Ich baue fast jeden Tag daran. Wenn eine Straße morgen anders aussieht, war ich das.",
   "Thanks for playing!": "Danke, dass du spielst!",
+  "Imprint": "Impressum",
   "Leave me a tip?": "Trinkgeld für mich?",
   "In the game you ask strangers for water, food and a bed. Here I’m the one asking.": "Im Spiel fragst du Fremde nach Wasser, Essen und einem Bett. Hier frage ich mal dich.",
   "Tip {0}: {1}": "{0} Trinkgeld: {1}",

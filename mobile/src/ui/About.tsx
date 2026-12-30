@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 import { Badge, CloseBtn, MicroGrid, SheetHead } from './kit';
 import { StreetWindow, WindowSill } from './DollScene';
 import { fadeIn, pop, rise, tin } from './anim';
-import { jarOpen, price, story, tips, type Tip } from '../game/about';
+import { IMPRINT, jarOpen, price, story, tips, type Tip } from '../game/about';
 import { openLink } from '../platform/openLink';
 import { t } from '../../../src/survival/i18n';
 
@@ -104,6 +104,9 @@ function Jar({ links }: { links: readonly string[] }) {
       </View>
       <View style={{ flexDirection: 'row', gap: u(8) }}>{tips().map((x, i) => <TipKey key={x.icon} x={x} onPress={() => openLink(links[i])} />)}</View>
       <Text style={type.meta('sm')}>{t('Only if you feel like it. A tip unlocks nothing, the whole game is already yours. Opens a payment page.')}</Text>
+      <Press accessibilityRole="link" accessibilityLabel={t('Imprint')} hitSlop={10} onPress={() => openLink(IMPRINT)} style={{ alignSelf: 'flex-start', cursor: 'pointer' } as never}>
+        <Text style={[type.meta('sm'), { textDecorationLine: 'underline' }]}>{t('Imprint')}</Text>
+      </Press>
     </View>
   );
 }

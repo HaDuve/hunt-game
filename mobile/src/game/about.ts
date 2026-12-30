@@ -23,6 +23,9 @@ export const TIP_LINKS: readonly string[] = [
   'https://buy.stripe.com/aFa5kD56qatMdaq7ra9IQ05',
 ];
 
+/** Who runs this, with an address: a German site that takes money has to say so. Same person, same address as on his website. */
+export const IMPRINT = 'https://nahtlos.ai/de/impressum/';
+
 /** All of them work (a sandbox link takes no money), or there is no jar: a button must never lead nowhere. */
 export const jarOpen = (links: readonly string[], os: string) => os === 'web' && links.length === tips().length && links.every((x) => /^https:\/\/(?!\S*\/test_)\S+$/.test(x));
 

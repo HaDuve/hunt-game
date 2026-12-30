@@ -25,7 +25,7 @@ const LINKS = ['small', 'medium', 'large'].map((x) => `https://pay.example/${x}`
     p.on('pageerror', (e) => errs.push(`${name}: ${e.message}`));
     await p.goto(srv.url); await p.waitForFunction(() => window.__game); await p.waitForTimeout(1500);
     const shot = async (n) => { await p.waitForTimeout(1200); await p.screenshot({ path: `${out}/${name}-${n}.png` }); };
-    const key = p.getByRole('button', { name: lang === 'de' ? 'Von Hannes' : 'Made by Hannes', exact: true }), tips = p.getByRole('link');
+    const key = p.getByRole('button', { name: lang === 'de' ? 'Von Hannes' : 'Made by Hannes', exact: true }), tips = p.getByRole('link', { name: '€' });
     await p.evaluate(() => window.__game.away()); // the city stands still from here: the CPU is for the shots
     await shot('1-title');
     // As it ships: the jar is there only when the links are.
