@@ -15,13 +15,13 @@ const VERBS: Record<NpcVerb | SpotVerb, string> = localize({
   take: 'taking a laundry bag', unpeg: 'taking washing off a line', alarm: 'hacking a car alarm', act: 'blending in',
   snack: 'pocketing a snack', watch: 'watching the street', restroom: 'locking yourself in the restroom', ticket: 'taking a lost ticket', play: 'playing at an arcade machine', bread: 'taking a loaf', trays: 'eating off a tray',
   shoplift: 'stealing clothes in a shop', jacket: 'stealing a jacket', crowd: 'slipping into the crowd', records: 'going through the court files', picklock: 'picking a lock',
-  trade: 'trading with the fixer',
+  trade: 'trading with the fixer', tapes: 'stealing the camera tapes',
 });
 /** The steps nobody does by accident: seen at one of these, you were caught red-handed. */
-const ODD: ReadonlySet<string> = new Set<NpcVerb | SpotVerb>(['search', 'pickup', 'hop', 'hide', 'tip', 'swap', 'dryer', 'jack', 'pick', 'climb', 'descend', 'ride', 'take', 'unpeg', 'alarm', 'snack', 'trays', 'shoplift', 'jacket', 'records', 'picklock']);
+const ODD: ReadonlySet<string> = new Set<NpcVerb | SpotVerb>(['search', 'pickup', 'hop', 'hide', 'tip', 'swap', 'dryer', 'jack', 'pick', 'climb', 'descend', 'ride', 'take', 'unpeg', 'alarm', 'snack', 'trays', 'shoplift', 'jacket', 'records', 'picklock', 'tapes']);
 /** The odd thing (sim.ts `oocWhat`) each step already is while you do it: no need to say it twice. */
 const SELF: Partial<Record<string, string>> = {
-  climb: N_('climbing a building'), descend: N_('climbing a building'), ride: N_('riding a cable'), jack: N_('jacked into a corp box'), records: N_('going through the court files'), picklock: N_('picking a lock'), pick: N_('picking a hunter\'s pocket'),
+  climb: N_('climbing a building'), descend: N_('climbing a building'), ride: N_('riding a cable'), jack: N_('jacked into a corp box'), records: N_('going through the court files'), picklock: N_('picking a lock'), pick: N_('picking a hunter\'s pocket'), tapes: N_('stealing the camera tapes'),
 };
 /** `after.<oocWhat>`: what you had just done. */
 const AFTER: Record<string, string> = localize({
@@ -44,6 +44,7 @@ const AFTER: Record<string, string> = localize({
   'jacked into a corp box': 'right after jacking into a corp box',
   'going through the court files': 'right after going through the court files',
   'picking a hunter\'s pocket': 'right after picking a hunter\'s pocket',
+  'stealing the camera tapes': 'right after stealing the camera tapes',
   'taking somebody\'s laundry': 'right after taking somebody\'s laundry',
 });
 

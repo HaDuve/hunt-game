@@ -93,13 +93,13 @@ export function parksOf(d: District): Park[] {
 }
 
 /** Nobody is after you, you lack nothing, and it is the time of day for it. */
-function calm(s: SimState): boolean {
+export function calm(s: SimState): boolean {
   const r = s.runner, h = hour(s.t);
   return h >= SWAP.hours[0] && h < SWAP.hours[1] && !s.wanted && !s.callWarn && !s.escort && !s.travel && !runnerHidden(s) && !onRoof(s) && !inChase(s)
     && huntersHere(s).every((x) => !x.check && (x.mode === 'patrol' || dist(x.pos, r.pos) > SWAP.hush)) && Math.min(r.needs.hunger, r.needs.thirst, r.needs.energy) >= NOSY.needs;
 }
 /** Would they ask you for something now? One favour at a time, and once a day. */
-export const mayAsk = (s: SimState, n: Npc): boolean => !bare(s) && !s.errand && !n.loyal && !n.contact && !n.fixer && !n.informant
+export const mayAsk = (s: SimState, n: Npc): boolean => !bare(s) && !s.errand && s.heist?.phase !== 'brief' && !n.loyal && !n.contact && !n.fixer && !n.informant
   && (n.asked === undefined ? (s.errandDay ?? 0) < dayOf(s.t) : s.t >= n.asked) && calm(s) && parksOf(CITY[s.d]).some((p) => farPark(s, p));
 const groundOf = (e: Errand) => parksOf(CITY[e.d]).find((p) => eq(p.mid, e.park))?.ground ?? [];
 const farPark = (s: SimState, p: Park) => dist(p.mid, s.runner.pos) >= SWAP.far[0] && dist(p.mid, s.runner.pos) <= SWAP.far[1];

@@ -14,6 +14,8 @@ import { nightK } from '../../../src/survival/night';
 import { besideThem, carrier } from '../../../src/survival/bagSwap';
 import { asker } from '../../../src/survival/cover';
 import { sayNow, talkNow } from '../../../src/survival/talkNow';
+import { inHq, spotsOf } from '../../../src/survival/corp';
+import { shelfAt } from '../../../src/survival/tapes';
 import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS, onStreetLine } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
@@ -31,7 +33,7 @@ import { SCOUT_H, scoutCell } from '../../../src/survival/hackFx';
 import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
 import { linesOut, washLines } from '../../../src/survival/washline';
-import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, lineObject, belongs, clueObject, doorObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
+import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, lineObject, belongs, clueObject, doorObject, findObject, groundGap, shelfObject, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
   CLUES, JACK, freshNotice, type Notice, traversal, checksOn, shardsNeeded, FAST_FF, safeAsleep, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
@@ -79,13 +81,13 @@ export const VERB_ICON: Record<string, string> = {
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
   browse: '🛒', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳',
   alarm: '📡', act: '🎭',
-  snack: '🍔', watch: '👁️', restroom: '🚻', ticket: '🎫', play: '🎮', bread: '🥐', trays: '🍔', shoplift: '👕', unpeg: '👕', jacket: '🧥', crowd: '🎵', records: '📁', picklock: '🔒',
+  snack: '🍔', watch: '👁️', restroom: '🚻', ticket: '🎫', play: '🎮', bread: '🥐', trays: '🍔', shoplift: '👕', unpeg: '👕', jacket: '🧥', crowd: '🎵', records: '📁', picklock: '🔒', tapes: '📼',
 };
 export const SPOT_TITLE: Record<string, string> = localize({
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Metro', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
-  ladder: '🪜 Ladder', cable: '🧗 Cable', den: '🛏️ Mattress', traffic: '🚗 Parked car', bags: '🧺 Laundry bag', line: '👕 Washing line', part: '🎭 Your part',
+  ladder: '🪜 Ladder', cable: '🧗 Cable', den: '🛏️ Mattress', traffic: '🚗 Parked car', bags: '🧺 Laundry bag', line: '👕 Washing line', tapes: '📼 Camera tapes', part: '🎭 Your part',
 });
 
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
@@ -244,7 +246,7 @@ export const STEP_GUARD_MS = 400;
 /** Something you can choose, and how far it is from the point that chooses. */
 export type ActTarget = Thing & { d: number };
 /** The mark's words for the walk to a goal waiting on your GPS (decision 138). */
-const goalStep = (bag?: boolean): Step => ({ id: 'goal', icon: bag ? 'bag' : 'pin', word: t('Walk on'), gain: bag ? t('To the bag') : t('They are waiting'), loss: '', seen: 'neutral', action: null });
+const goalStep = (to?: { bag?: true; tapes?: true } | null): Step => ({ id: 'goal', icon: to?.bag ? 'bag' : to?.tapes ? 'tape' : 'pin', word: t('Walk on'), gain: to?.bag ? t('To the bag') : to?.tapes ? t('To the tapes') : t('They are waiting'), loss: '', seen: 'neutral', action: null });
 export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null; /** There because the mouse points at it. */ hover?: boolean; /** Not under the mouse, but the nearest thing to it. */ near?: boolean; /** The conversation you are in with them. */ chat?: ChatNow };
 
 /** Where your outfit fits right now, for the dock's hint line (acting in the normal game). */
@@ -387,7 +389,7 @@ export class Game {
   overview: { phase: 'out' | 'hold' | 'in'; t0: number; kind?: 'radio' | 'bed' } | null = null;
   private escortShown: unknown = null;
   /** The favour whose park you have been shown. */
-  private errandShown: unknown = null;
+  private errandShown: unknown = null; private heistShown: unknown = null;
   /** When that look begins; 0 for none due. */
   private errandLook = 0;
   /** The departure shot: from where, which way (cells per unit), the zoom it started at, and the label. */
@@ -731,7 +733,7 @@ export class Game {
   /** The street's objects, or your roof's: also what stands beside a doorway while you are in it. */
   private outdoorObjects(): HitObj[] {
     const s = this.s, R = roofs(s), up = onRoof(s), list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
-    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); for (const q of washLines(district(s))) if (dist(q.at, s.runner.pos) < 60 && wallStands(district(s), q.x, q.y) > 0.9 && g.lineOfSight(s.runner.pos, q.at)) list.push(lineObject(q, linesOut(s.t) && !spotWait(s, 'unpeg', q.at).wait)); const door = this.doorHere(); if (door) list.push(door); }
+    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); const shelf = shelfAt(s); if (shelf && inHq(s, s.runner.pos) && g.lineOfSight(s.runner.pos, shelf)) list.push(shelfObject(shelf)); for (const q of washLines(district(s))) if (dist(q.at, s.runner.pos) < 60 && wallStands(district(s), q.x, q.y) > 0.9 && g.lineOfSight(s.runner.pos, q.at)) list.push(lineObject(q, linesOut(s.t) && !spotWait(s, 'unpeg', q.at).wait)); const door = this.doorHere(); if (door) list.push(door); }
     return list;
   }
   /** The backdoor, as soon as it is drawn: you have seen it, and it is in this district. */
@@ -1218,6 +1220,12 @@ export class Game {
   }
   /** You read a note (decision 328): the map opens by itself and shows where it points. */
   private openNotice() { this.jOpen = false; this.logOpen = false; this.mapOpen = true; this.takeNotice(); sfx.sfx('data'); this.emit(); }
+  /** Your friend's tapes are in another district: the map opens with the waypoint on the hunters' HQ, unless you have one already. */
+  private showHq() {
+    const at = spotsOf(this.s)!.steps[0], d = this.s.corp!.d;
+    this.gpsPin ??= { d, at: { x: at.x + 0.5, y: at.y + 0.5 }, walk: CITY[d].grid.nearestWalkable(at) };
+    this.jOpen = false; this.logOpen = false; this.mapOpen = true; sfx.sfx('data'); this.emit();
+  }
   /** The map came up by itself a moment ago: a press meant for the street must not close it or set a waypoint. */
   mapSettling() { return !!this.mapNews && this.frameNow - this.mapNews.at < NOTICE_SETTLE_MS; }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
@@ -1294,7 +1302,7 @@ export class Game {
         : r.hiding && !a ? (r.sleep ? t('Asleep in a dumpster') : r.peek != null ? t('Peeking out of a dumpster') : t('Hiding in a dumpster'))
           : r.idle && !a ? VERB_LABEL[r.idle.verb] ?? t('Resting')
           : r.sleep ? (r.sleep.quality === 'couch' ? t('Sleeping on a couch') : t('Sleeping rough'))
-            : !a && gl && !gl.live ? (gl.bag ? t('Fetching a bag') : gl.npc === null ? t('Safehouse on your GPS') : (gl.lift !== undefined ? t('{0}\'s car is waiting', s.npcs[gl.npc].name) : t('{0} is waiting', s.npcs[gl.npc].name)))
+            : !a && gl && !gl.live ? (gl.bag ? t('Fetching a bag') : gl.tapes ? t('After the camera tapes') : gl.npc === null ? t('Safehouse on your GPS') : (gl.lift !== undefined ? t('{0}\'s car is waiting', s.npcs[gl.npc].name) : t('{0} is waiting', s.npcs[gl.npc].name)))
             : !a ? this.hint()
               : a.kind === 'walk' ? t('Walking') : a.kind === 'lift' ? VERB_LABEL.pick : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc] ? LOOK[s.npcs[a.npc].role][1].replace(/ \(.*\)/, '') : ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
     const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? (r.sleep ? '💤' : '🫣') : r.idle && !a ? VERB_ICON[r.idle.verb] : r.sleep ? '💤' : !a && gl && !gl.live ? '📍' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
@@ -1759,7 +1767,7 @@ export class Game {
   /** The mark on the goal waiting on your GPS: tapped, it spins while you walk there. */
   private goalMark(at: Pos): GameMark {
     const a = this.s.runner.queue[0], going = a?.kind === 'walk' && dist(a.to, at) < 1;
-    return { step: goalStep(gpsGoal(this.s)?.bag), left: 0, progress: going ? 0 : null, ...(going ? { going } : {}), on: { kind: 'goal', at } };
+    return { step: goalStep(gpsGoal(this.s)), left: 0, progress: going ? 0 : null, ...(going ? { going } : {}), on: { kind: 'goal', at } };
   }
   /** You are in the middle of something that is no plain walk: it keeps the mark. */
   private underWay(): boolean {
@@ -2087,7 +2095,7 @@ export class Game {
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '', word: false };
     this.view.film = null; this.filmAt = 0;
     this.cues.reset();
-    this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort; this.errandShown = this.s.errand?.phase === 'brief' ? null : this.s.errand; this.errandLook = 0; this.droneWas = this.droneHome = this.pushSpent = false;
+    this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort; this.errandShown = this.s.errand?.phase === 'brief' ? null : this.s.errand; this.heistShown = this.s.heist?.phase === 'brief' ? null : this.s.heist; this.errandLook = 0; this.droneWas = this.droneHome = this.pushSpent = false;
   }
   // ---------- leaving a run and coming back (menu audit, 1) ----------
   /** The question before a run is left. */
@@ -3000,14 +3008,15 @@ export class Game {
       this.escortShown = s.escort;
       if (!again && !this.quick && !this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; sfx.whoosh(1.2); this.emit(); }
     }
-    // A friend's bag: the same look, at the park it is in. In Quick play too, for nothing else says which park.
-    if (s.errand?.phase === 'find' && s.errand !== this.errandShown) {
-      this.errandShown = s.errand; this.errandLook = now + BUBBLE.show;
-    }
+    // A friend's bag: the same look, at the park it is in. In Quick play too, for nothing else says which park. The tapes: at the
+    // hunters' HQ, or on the city map if that is in another district.
+    if (s.errand?.phase === 'find' && s.errand !== this.errandShown) { this.errandShown = s.errand; this.errandLook = now + BUBBLE.show; }
+    if (s.heist?.phase === 'go' && s.heist !== this.heistShown) { this.heistShown = s.heist; this.errandLook = now + BUBBLE.show; }
     // Their last line first, then the look.
     if (this.errandLook && now >= this.errandLook) {
       this.errandLook = 0;
-      if (s.errand && !this.overview && this.started && !s.result) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; sfx.whoosh(1.2); this.emit(); }
+      if (this.started && !s.result && !s.errand && s.heist && s.corp!.d !== s.d) { if (!s.travel) this.showHq(); }
+      else if ((s.errand || s.heist) && !this.overview && this.started && !s.result) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; sfx.whoosh(1.2); this.emit(); }
     }
     // Setting off for another district: hold the clock while the camera pulls back and drifts that way.
     if (s.travel && s.travel !== this.departSeen) {
@@ -3225,7 +3234,7 @@ export class Game {
     const e = gpsGoal(s);
     if (e) {
       const ec = tileToCell(e.at), host = e.npc !== null ? s.npcs[e.npc] : null;
-      ring(toScreen(view, ec.x, ec.y), GPS, `${goalIcon(e)} ${e.lift !== undefined ? `→ ${CITY[e.lift].name}` : e.bag ? t('THE BAG') : e.npc === null ? t('SAFEHOUSE') : (host ? t('{0}\'s place', host.name) : t('Their place'))}`.toUpperCase());
+      ring(toScreen(view, ec.x, ec.y), GPS, `${goalIcon(e)} ${e.lift !== undefined ? `→ ${CITY[e.lift].name}` : e.bag ? t('THE BAG') : e.tapes ? t('THEIR HQ') : e.npc === null ? t('SAFEHOUSE') : (host ? t('{0}\'s place', host.name) : t('Their place'))}`.toUpperCase());
       if (host && dist(host.pos, s.runner.pos) > 12) { const hc = tileToCell(host.pos); ring(toScreen(view, hc.x, hc.y), GPS, (host.name ?? '').toUpperCase(), 0.7); }
     }
     if (o.kind === 'radio') {

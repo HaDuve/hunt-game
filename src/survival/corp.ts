@@ -79,8 +79,8 @@ export type Corp = {
   breakAt: number;
   /** The operator's next round, the room they are in on it, and until when they look round there. */
   round: number; room?: number; lookUntil?: number;
-  /** You took the camera tapes, and when they noticed. */
-  tapes?: number; alarm?: number;
+  /** You took the camera tapes (tapes.ts), got out with them, and when they noticed. */
+  tapes?: number; out?: number; alarm?: number;
 };
 /** What sim.ts does for it. */
 export type CorpHooks = {
@@ -468,16 +468,15 @@ function rollOut(s: SimState, k: CorpHooks) {
 /** The boss and the operator look at who is running on empty, and send them home: never somebody busy, only so many at a time, and
  *  the last one in a district only when they can't go on. */
 function breaks(s: SimState, k: CorpHooks) {
-  const c = s.corp!;
+  const c = s.corp!, waits = (h: Hunter) => c.jobs.some((j) => j.ids.includes(h.id)) || !!c.car.job?.ids.includes(h.id);
   if (s.t < c.breakAt) return;
   c.breakAt = s.t + BREAK.every;
   const boss = bossOf(s), by = deskOn(s) ?? boss;
   if (!by || s.speed?.hunt || c.brief !== undefined) return;
-  const crew = s.hunters.filter((h) => !h.op), away = crew.filter((h) => h.base || h.road || h.holds !== undefined).length;
+  const crew = s.hunters.filter((h) => !h.op), away = crew.filter((h) => h.base || h.road || h.holds !== undefined || waits(h)).length;
   let room = Math.max(1, Math.round(crew.length * BREAK.away)) - away;
   const low = (h: Hunter) => (h.needs ? Math.min(h.needs.hunger, h.needs.energy) : 100);
-  const free = (h: Hunter) => onDuty(h) && !h.road && h.mode === 'patrol' && !h.climb && !hz(h) && !h.card && !(s.mob?.members.includes(h.id) && low(h) > BREAK.alone)
-    && !c.jobs.some((j) => j.ids.includes(h.id)) && !c.car.job?.ids.includes(h.id);
+  const free = (h: Hunter) => onDuty(h) && !h.road && h.mode === 'patrol' && !h.climb && !hz(h) && !h.card && !(s.mob?.members.includes(h.id) && low(h) > BREAK.alone) && !waits(h);
   // The boss goes last.
   for (const h of crew.filter((q) => free(q) && low(q) < BREAK.low).sort((a, b) => (rankOf(a) === BOSS ? 1 : 0) - (rankOf(b) === BOSS ? 1 : 0) || low(a) - low(b))) {
     if (room <= 0) break;

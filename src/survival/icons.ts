@@ -29,6 +29,9 @@ export const GLYPHS: Record<string, Glyph> = {
   door: { d: 'M6 21V3h12v18M3 21h18', f: sq(13.8, 11, 1.8) },
   walk: WALK,
   car: { d: 'M3 17v-5l2.2-5h13.6L21 12v5zM3 12h18M6.5 20v-3M17.5 20v-3', f: 'M5.5 13.8h2.5v1.6H5.5zM16 13.8h2.5v1.6H16z' },
+  /** The hunters' HQ and their car (corp.ts). */
+  hq: { d: 'M5 21V5h14v16M3 21h18M12 5V2M8 9h8M8 13h8M10 21v-4h4v4', f: 'M12 1.2h3v2h-3z' },
+  corpcar: { d: 'M2.5 17v-5.5L5 6.5h14l2.5 5V17zM2.5 11.5h19M6.5 20v-3M17.5 20v-3', f: 'M9 4h6v2H9zM5 13.4h3v1.4H5zM16 13.4h3v1.4h-3z' },
   metro: { d: 'M6 3h12v13H6zM6 10h12M8 21l2-5M16 21l-2-5', f: 'M8 12.3h2v1.6H8zM14 12.3h2v1.6h-2z' },
   van: { d: `M2 6h12v11H2zM14 9h4.5L22 12.5V17h-8${circ(6, 18, 2)}${circ(18, 18, 2)}` },
   oldtown: { d: 'M3 21V11l5-4.5l5 4.5v10M13 21v-7l4-3.5l4 3.5v7M2 21h20M7 21v-4h2v4' },
@@ -191,7 +194,7 @@ export const GLYPHS: Record<string, Glyph> = {
 
 /** Emoji (and a few symbols) the game data uses → glyph names. Keys have no variation selector. */
 const EMOJI: Record<string, string> = {
-  '☀': 'sun', '🌙': 'moon', '🌆': 'dusk', '🌅': 'dawn', '🚪': 'door', '🚶': 'walk', '🏃': 'walk', '🚗': 'car', '🚕': 'car', '🚇': 'metro', '🚚': 'van',
+  '☀': 'sun', '🌙': 'moon', '🌆': 'dusk', '🌅': 'dawn', '🚪': 'door', '🚶': 'walk', '🏃': 'walk', '🚗': 'car', '🚕': 'car', '🚘': 'corpcar', '🏢': 'hq', '🚇': 'metro', '🚚': 'van',
   '🏘': 'oldtown', '🏙': 'downtown', '⚓': 'harbor', '🌳': 'tree', '🏮': 'market', '🎓': 'campus', '🚉': 'station', '🚂': 'yards', '🏡': 'suburbs', '🎰': 'strip', '🏛': 'civic', '🌉': 'underpass', '🛣': 'road', '🚧': 'fence', '🛂': 'opengate', '🏪': 'shop',
   '📚': 'library', '📖': 'library', '🏠': 'house', '📍': 'pin', '★': 'star', '⭐': 'star', '💾': 'shard', '📡': 'ping', '👣': 'steps', '🚨': 'alert', '☠': 'skull',
   '🛡': 'shield', '👁': 'eye', '👀': 'eye', '🫣': 'hide', '🔒': 'lock', '🔋': 'battery', '⏳': 'hourglass', '⏱': 'hourglass', '🗓': 'calendar', '📁': 'folder', '❗': 'bang', '⚠': 'bang',
