@@ -75,6 +75,7 @@ House walls keep their district's colour, pulled 42 % toward dusty plaster, so n
 - A sign is one icon in one colour plus a thin frame in a second. No letters, no bars of random glow.
 - Glow never covers a face, a door or a hunter.
 - Danger red never appears on scenery bigger than an antenna light. Every hunter wears it: visor, chest chevron, shoulder slash, ring on the ground.
+- Two things that are the hunters' own wear it too, so you read them from a roof away: their HQ (one line round the crown, the eye over the door, thin lines inside) and their car (the bar on the roof, the line along the sides). Nothing else in the city does.
 - Violet and cyan clothes are the hero's. Citizens' scarves, caps and bags are warm, and their clothes are toned down, so you and the hunters stay the brightest people in the street.
 - Doors you can use are clay red in a lit amber frame. Doors you can't are dark and unlit.
 
@@ -99,6 +100,9 @@ Pure black or grey. Unbevelled boxes. Danger red as decoration. Glow on everythi
 | Citizens, twelve trades | `crowd.ts` `CROWD` | 4,300 to 7,000 (phone set 4,100 to 6,000) | A woman and a man each. Skin, hair, clothes, height and build vary per person |
 | Staff, twelve uniforms | `staff.ts` `STAFF` | 4,700 to 6,900 (phone set 4,400 to 5,900) | A woman and a man each, a lit name badge, the tool of the trade in hand |
 | Delivery van | `van.ts` | 3,334 | Driving and parked |
+| Hunters' car | `corpCar.ts` | 2,706 (phone set 1,761) | Black, square and higher than the rest; bars on the back window, where a prisoner sits. The driver is never drawn |
+| Hunters' HQ | `hq.ts` (`town.ts` `hq`) | in the district mesh; the tapes one small mesh | One a run. Dark fins and glass, helipad, mast; inside a hall, the operator's screens, archive, cells, canteen. All of it opens when you go in |
+| Operator | `../cast.ts` `desk` | as a corp hunter | Black plates, no helmet, at the screens or on a round |
 | Café outside and inside | `town.ts` `front`, `interior` | in the district mesh | Works for doors facing south or east |
 | Houses, other shop fronts, roofs | `town.ts` `building` | in the district mesh | Neighbours, so the corner holds together |
 | Dumpster and lid, bench, lamp, clothes bank, parasol table, fountain, planter, crates | `props.ts` | in the district mesh | Same footprint as before; what people sit on is in `../props.ts` and `../places.ts`, so a seat and whoever is on it can't drift apart (`../seat.ts`) |

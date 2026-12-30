@@ -482,7 +482,7 @@ function breaks(s: SimState, k: CorpHooks) {
     if (room <= 0) break;
     if (low(h) > BREAK.alone && !crew.some((q) => q !== h && q.district === h.district && onDuty(q))) continue;
     room--;
-    if (seenIn(s, h.district)) toast(s, t('☕ {0} needs a break and heads for the HQ. One less on your streets.', h.name));
+    if (seenIn(s, h.district)) toast(s, t('🏢 {0} needs a break and heads for the HQ. One less on your streets.', h.name));
     // Whoever is in charge of the others tells them.
     say(s, by === h ? null : by, RADIO.eat, h.name); say(s, h, RADIO.eatAnswer);
     sendTo(s, h, c.d, 'rest', k);

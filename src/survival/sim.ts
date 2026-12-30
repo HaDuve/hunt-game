@@ -4826,7 +4826,6 @@ function locate(s: SimState, radius: number) {
   }
   return { d, at, r: R, truth: { ...truth }, covered, jammed, decoyed };
 }
-/** What the speedhunt needs from here (speedHunt.ts). */
 /** What corp.ts needs of the sim: hunters walking off and turning up, and what they make of you from their car. */
 const CORP_HOOKS: CorpHooks = {
   leave: seeOff,
@@ -4846,6 +4845,7 @@ const CORP_HOOKS: CorpHooks = {
     return z !== null && !smokedOut(s, v.pos, r.pos) && eyesOn(s, v.pos, 0, d + 1) ? oddRate(acts, z, 'regular') : 0;
   },
 };
+/** What the speedhunt needs from here (speedHunt.ts). */
 const SPEED_HOOKS: SpeedHooks = {
   locate: (s, radius): Fix | null => {
     if (offGridAt(s, s.t)) return null;
