@@ -193,8 +193,12 @@ const FINGER = 22;
 /** What the action button is about (owner, Dec 2026: one rule for each way to play, and no other). With a mouse: the thing
  *  nearest the cursor. With anything else: the thing nearest to a point `ahead` tiles (metres) before your face. `front` and
  *  `around`: how far from that point, or from the cursor, it may be. The ground itself (a lawn, your part) is under you all
- *  the time, so it counts only where no thing stands within `front`. */
-export const PICK = { ahead: 0.5, front: 1.5, around: 8 };
+ *  the time, so it counts only where no thing stands within `front`.
+ *  Nothing right before you: the nearest thing you look at, no further than `look` tiles and `wide` degrees to either side of
+ *  where you face (owner, Dec 2026). */
+export const PICK = { ahead: 0.5, front: 1.5, around: 8, look: 20, wide: 30 };
+/** How far beside the line you look along a thing may be, for each tile it is away. */
+const LOOK_ASIDE = 2 * Math.sin((PICK.wide * Math.PI) / 360);
 /** The second click of a double one may land this far (px) from the first. */
 const CLICK_SLIP = 8;
 /** Tiles of walking that settle which way you face: a tapped walk zigzags from tile to tile. */
@@ -238,7 +242,7 @@ export const STEP_GUARD_MS = 400;
 export type ActTarget = Thing & { d: number };
 /** The mark's words for the walk to a goal waiting on your GPS (decision 138). */
 const goalStep = (): Step => ({ id: 'goal', icon: 'pin', word: t('Walk on'), gain: t('They are waiting'), loss: '', seen: 'neutral', action: null });
-export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null; /** There because the mouse points at it. */ hover?: boolean; /** Not under the mouse, but the nearest thing to it. */ near?: boolean; /** The conversation you are in with them. */ chat?: ChatNow };
+export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null; /** There because the mouse points at it. */ hover?: boolean; /** Not under the mouse, but the nearest thing to it. */ near?: boolean; /** You look at it from further off than your hand reaches. */ far?: boolean; /** The conversation you are in with them. */ chat?: ChatNow };
 
 /** Where your outfit fits right now, for the dock's hint line (acting in the normal game). */
 const PART_WHERE: Record<PartPlace, string> = localize({
@@ -533,7 +537,7 @@ export class Game {
     const cur = r.current?.action;
     if ((cur && cur.kind !== 'walk') || s.talk || r.idle) return Z.busy;
     const m = this.shown(now);
-    if (m && !m.step.tells) return Z.glow;
+    if (m && !m.far && !m.step.tells) return Z.glow;
     if (cur || r.queue.length || this.steering) return Z.walk;
     return Z.stand;
   }
@@ -642,10 +646,11 @@ export class Game {
     return out.sort((a, b) => a.d - b.d || b.depth - a.depth);
   }
   /** Everything within `near` tiles of point `c` (in tiles), nearest first: how far its edge, or a person's feet, is from it.
-   *  `me`: you stand there and look at `c`, so nothing behind you, and no room you are not at the door of. */
-  private thingsBy(c: Pos, near: number, people: Npc[], me?: Pos): { x: Thing; d: number }[] {
+   *  `me`: you stand there and look at `c`, so nothing behind you, and no room you are not at the door of. `face`: only what
+   *  lies roughly that way from `c`. */
+  private thingsBy(c: Pos, near: number, people: Npc[], me?: Pos, face?: Pos): { x: Thing; d: number }[] {
     const s = this.s, r = s.runner, g = grid(s), up = onRoof(s), room = this.roomHere(), out: { x: Thing; d: number }[] = [];
-    const add = (x: Thing, gap: (q: Pos) => number) => { const d = gap(c); if (d <= near && (!me || d <= gap(me) + PICK.ahead / 2)) out.push({ x, d }); };
+    const add = (x: Thing, gap: (q: Pos) => number) => { const d = gap(c); if (d <= near && (!me || d <= gap(me) + PICK.ahead / 2) && (!face || gap({ x: c.x + face.x * d, y: c.y + face.y * d }) <= d * LOOK_ASIDE)) out.push({ x, d }); };
     const point = (p: Pos) => (q: Pos) => Math.hypot(p.x + 0.5 - q.x, p.y + 0.5 - q.y);
     const cells = (cs: Pos[]) => (q: Pos) => Math.min(...cs.map((k) => Math.hypot(Math.max(k.x * SCALE - q.x, 0, q.x - (k.x + 1) * SCALE), Math.max(k.y * SCALE - q.y, 0, q.y - (k.y + 1) * SCALE))));
     for (const o of [...this.objectsHere(), ...(room && !INDOOR.has(g.cellAt(r.pos) as Cell) ? this.outdoorObjects() : [])]) {
@@ -857,8 +862,9 @@ export class Game {
   }
   /** A click on your own hero does what the mark says. */
   private heroUnder(pt: { x: number; y: number }) {
-    const ms = this.bodyOnScreen(), scale = this.view.tw / 64;
-    return !!ms && offBody(ms, pt, scale) === 0 && !!this.mark() && !this.mark()!.step.tells && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
+    const ms = this.bodyOnScreen(), scale = this.view.tw / 64, m = this.mark();
+    // A tap on yourself is about what is by you, not about what you look at down the street.
+    return !!ms && offBody(ms, pt, scale) === 0 && !!m && !m.far && !m.step.tells && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
   }
   /** The goal waiting on your GPS (decision 138), if its pin or the friend waiting there is under this point. */
   private goalUnder(pt: { x: number; y: number }, npc: number | null) {
@@ -1647,6 +1653,15 @@ export class Game {
     const floor = this.ground({ x: Math.floor(c.x), y: Math.floor(c.y) }) ?? this.ground(r.pos);
     return floor ? [...out, { ...floor, d: 0 }] : out;
   }
+  /** What you look at from further off, nearest first: things within PICK.look, roughly where you face, never through a wall.
+   *  Not with the mouse on the city, which chooses by itself, and not the ground, which is only ever under you. */
+  lookTargets(): ActTarget[] {
+    const s = this.s, r = s.runner, g = grid(s), f = this.face;
+    if (!f || this.hoverPt || !this.started || s.result || s.travel || s.scout || s.escort || inputLocked(s) || this.underWay()) return [];
+    const { me } = this.before(), sees = (p: Pos | null) => !!p && (onRoof(s) || g.lineOfSight(r.pos, p));
+    const people = onRoof(s) || bare(s) ? [] : s.npcs.filter((n) => n && dist(n.pos, r.pos) <= PICK.look + 1 && !npcInBed(s, n) && this.tappable(n));
+    return this.thingsBy(me, PICK.look, people, undefined, f).filter((q) => markOf(s, q.x) && sees(thingPos(s, q.x))).map((q) => ({ ...q.x, d: q.d }));
+  }
   /** Where you stand, and the point before your face that chooses. */
   private before(): { me: Pos; c: Pos } {
     const p = glide(this.s.runner), f = this.face, me = { x: p.x + 0.5, y: p.y + 0.5 };
@@ -1762,12 +1777,14 @@ export class Game {
     const pk = this.picked;
     if (pk) {
       const at = thingPos(s, pk), walking = r.queue[0]?.kind === 'walk' || r.current?.action.kind === 'walk';
-      if (at && (walking || dist(at, r.pos) <= SCALE)) { const m = on(pk) ?? this.toldOn(pk); if (m) return m; }
+      if (at && (walking || dist(at, r.pos) <= PICK.look)) { const m = on(pk) ?? this.toldOn(pk); if (m) return !walking && dist(at, r.pos) > SCALE ? { ...m, far: true } : m; }
       this.picked = null;
     }
     if (r.queue.length && r.queue[0].kind !== 'walk') return null;
     const near = this.actTargets()[0];
-    return near ? on(near) : this.walkOn() ?? this.toldBefore();
+    if (near) return on(near);
+    const told = this.toldBefore(), far = told ? null : this.lookTargets()[0], m = far && on(far);
+    return m ? { ...m, far: true } : this.walkOn() ?? told;
   }
   /** Where the mark points on screen this frame: the top of the thing it is on. */
   markAt(m: GameMark): { x: number; y: number; below?: boolean; tail?: number } | null {
@@ -1831,11 +1848,11 @@ export class Game {
     this.hoverCache.at = -1e9; this.look(); this.emit();
     return true;
   }
-  /** F, or a controller's second button: the mark moves on to the next thing in reach. */
+  /** F, or a controller's second button: the mark moves on to the next thing in reach, then to what you look at further off. */
   next() {
     const s = this.s;
     if (!this.started || s.result || s.travel || this.screen !== 'none' || inputLocked(s) || this.paused()) return;
-    const ts = this.actTargets(), on = this.mark()?.on, i = on && on.kind !== 'goal' ? ts.findIndex((x) => thingKey(x) === thingKey(on)) : -1;
+    const by = this.actTargets(), keys = new Set(by.map(thingKey)), ts = [...by, ...this.lookTargets().filter((x) => !keys.has(thingKey(x)))], on = this.mark()?.on, i = on && on.kind !== 'goal' ? ts.findIndex((x) => thingKey(x) === thingKey(on)) : -1;
     const x = ts[(i + 1) % Math.max(1, ts.length)];
     if (!x || (i === 0 && ts.length === 1)) { sfx.sfx('locked'); return; }
     this.flowThing = null; this.picked = x;
@@ -1894,7 +1911,9 @@ export class Game {
     if (this.jOpen) { this.confirmJoker(); return; }
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     if (s.scout) { this.callDrone(); return; }
-    const m = this.look();
+    const was = this.markSig, m = this.look();
+    // You only just looked at it: the first press never sends you off to a thing you had not seen chosen.
+    if (m?.far && this.markSig !== was) { sfx.tick(0.8); this.emit(); return; }
     if (m?.step.id === 'flee' && !m.going) { this.leaveRoom(m.step); return; }
     if (m?.step.id === 'up' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.getUp(); return; }
     if (m?.step.id === 'duck' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.duck(); return; }

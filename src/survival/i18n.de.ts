@@ -617,6 +617,7 @@ export const DE: Record<string, string> = {
   "The door says when. With the whole key, you just walk through.": "Die Tür sagt, wann. Mit dem ganzen Schlüssel gehst du einfach hindurch.",
   "They only have to get close enough.": "Er muss nur nah genug herankommen.",
   "Find a clothes bin. Hunters know your gear from far away.": "Such einen Altkleidercontainer. Jäger erkennen deine Kluft von Weitem.",
+  "Without a mouse: face something further off and act. You walk to it.": "Ohne Maus: Schau zu etwas weiter weg und handle. Du gehst dann hin.",
   "The sign over them says what you can do.": "Das Schild darüber sagt, was du tun kannst.",
   "Thirst ends a run fastest.": "Durst beendet einen Run am schnellsten.",
   "A grey sign: nothing to do there for now.": "Graues Schild: Hier gibt es gerade nichts zu tun.",
