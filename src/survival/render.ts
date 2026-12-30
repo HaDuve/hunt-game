@@ -2167,7 +2167,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!bl.h && underRoof(d, b.pos)) { RS.fades.delete(`x${x.id}`); continue; }
     // On the way to the cells they walk behind whoever has them.
     const cuffed = heldBy(s, x.id), held = cuffed || b.caughtAt === undefined ? 1 : Math.max(0, 1 - (s.t - b.caughtAt) / BODY.held);
-    const fa = fadeOf(`x${x.id}`, levelSeen(bl), now, dtMs) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
+    // Waiting for GO they are there from the first frame: the opening has just shown them on the same spot.
+    const fa = Math.max(b.hold ? 1 : 0, fadeOf(`x${x.id}`, levelSeen(bl), now, dtMs)) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
     if (fa <= 0) continue;
     const a = animate(`x${x.id}`, bl.pos === b.pos ? glide(b) : bl.pos, dtMs, (b.speed > BODY.walk || !!b.roof) && b.caughtAt === undefined && !b.hold);
     // Held: face the hunter who has them; waiting at the door: face the street like you.
