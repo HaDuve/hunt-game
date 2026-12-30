@@ -130,7 +130,7 @@ export type Frame3D = {
   /** The phone booth you use (booth.ts): its cell, how far its door is open (0..1), and where you hold its receiver (cells, world height), if you do. */
   booth?: { x: number; y: number; door: number; held: { x: number; y: number; h: number } | null } | null;
   /** The close camera's dark (sight.ts): the light map (a new `rev` = it changed), you in cells, how dark out of sight, and the room lit alone. */
-  sight?: { map: Uint8Array; rev: number; x: number; y: number; /** Cells at which the last light goes. */ far: number; dark: number; room: RoomBox | null; roomK: number } | null;
+  sight?: { map: Uint8Array; rev: number; x: number; y: number; /** Cells at which the last light goes. */ far: number; dark: number; room: RoomBox | null; roomK: number; /** The room is a model of its own (a friend's flat): nothing of the city that stands on its floor is drawn. */ own?: boolean } | null;
   /** You are behind a building that turns to glass (glass.ts). */
   glass?: Glass | null;
   /** Smoke bomb clouds (decision 175, smoke.ts smokeFx) and whether reduced motion is on. */
@@ -354,7 +354,7 @@ export class Renderer3D {
     uSky: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() }, uSkyRefl: { value: new THREE.Color() },
     /** The comic ink (dollhouse look): the middle of the view, and 1 when post3d.ts draws the lines. */ uInk: { value: new THREE.Vector3(0, 0, 0) },
     /** The close camera's dark (sight.ts): the light map; you (cells) and how dark; the room and how much it is lit alone. */
-    uSight: { value: null as THREE.DataTexture | null }, uEye: { value: new THREE.Vector4() }, uRoom: { value: new THREE.Vector4() }, uRoomK: { value: 0 },
+    uSight: { value: null as THREE.DataTexture | null }, uEye: { value: new THREE.Vector4() }, uRoom: { value: new THREE.Vector4() }, uRoomK: { value: 0 }, uOwn: { value: 0 },
     uGlass: { value: null as THREE.DataTexture | null }, uGlassAt: { value: new THREE.Vector4() }, uGlassK: { value: 0 },
     uTime: { value: 0 }, uRoomGlow: { value: 0 }, uRoomAt: { value: new THREE.Vector4(-9, -9, -9, -9) }, uPieces: { value: new THREE.Vector4(1, 1, 1, 0) }, uGlow: { value: 0 }, uHour: { value: 12 }, uSignGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
     uDetail: { value: null as THREE.DataTexture | null }, uRefl: { value: null as THREE.Texture | null },
@@ -600,7 +600,7 @@ export class Renderer3D {
         }`,
       fragmentShader: `
         #include <packing>
-        varying float vInk; uniform vec3 uInk; varying vec3 vAt; uniform vec2 uGrid; ${SIGHT_GLSL} ${cut || pane ? GLASS_GLSL : ''}
+        varying float vInk; uniform vec3 uInk; varying vec3 vAt; uniform vec2 uGrid; uniform float uOwn; ${SIGHT_GLSL} ${cut || pane ? GLASS_GLSL : ''}
         ${S ? 'varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : `uniform sampler2D map; uniform sampler2D uFog; uniform sampler2D uLightMap; uniform sampler2D uRefl; uniform sampler2D uMask; uniform vec3 uSky; uniform vec3 uSkyRefl; uniform float uCity; uniform float uWet; varying vec2 vUv; ${WATER_GLSL}`}
         uniform sampler2D uShadowMap; uniform float uSMSize; uniform vec3 uSun;
         varying vec4 vSC; varying float vNL;
@@ -615,7 +615,7 @@ export class Renderer3D {
           return mix(mix(lit1(b, z), lit1(b + vec2(t, 0.0), z), f.x), mix(lit1(b + vec2(0.0, t), z), lit1(b + vec2(t, t), z), f.x), f.y);
         }
         void main() {
-          ${cut ? `if (overRoom(vAt) > 0.5 ) discard; vec2 glass = glassAt(vAt); if (glass.x > ${GLASS.edge.toFixed(2)}) discard;` : ''}
+          ${cut ? `if (overRoom(vAt) > 0.5 || (uOwn > 0.5 && uRoomK > 0.5 && vAt.y > 0.003 && all(greaterThan(vAt.xz, uRoom.xy - 0.012)) && all(lessThan(vAt.xz, uRoom.zw + 0.012)))) discard; vec2 glass = glassAt(vAt); if (glass.x > ${GLASS.edge.toFixed(2)}) discard;` : ''}
           ${pane ? `vec2 glass = glassAt(vAt); if (glass.x <= ${GLASS.edge.toFixed(2)}) discard;` : ''}
           ${fade && !cover ? 'if (vFade <= bayer4(gl_FragCoord.xy)) discard;' : ''}
           // A face turned from the sun takes none of it, shadow or not: no reads.
@@ -1243,7 +1243,7 @@ export class Renderer3D {
   /** This frame's dark (sight.ts) for every shader that draws the street. */
   private sight(f: Frame3D, sc: Scene3D) {
     const q = f.sight, U = this.U, tx = U.uSight.value!, k = f.stage ? 0 : 1;
-    U.uEye.value.set(q?.x ?? 0, q?.y ?? 0, (q?.dark ?? 0) * k, q?.far ?? SIGHT.far); U.uRoomK.value = q?.room ? q.roomK * k : 0;
+    U.uEye.value.set(q?.x ?? 0, q?.y ?? 0, (q?.dark ?? 0) * k, q?.far ?? SIGHT.far); U.uRoomK.value = q?.room ? q.roomK * k : 0; U.uOwn.value = q?.own ? 1 : 0;
     if (q?.room) U.uRoom.value.set(q.room.x0, q.room.y0, q.room.x1, q.room.y1);
     if (q && q.rev !== this.sightRev && q.map.length === sc.CW * sc.CH * 4) { this.sightRev = q.rev; (tx.image.data as Uint8Array).set(q.map); tx.needsUpdate = true; }
   }

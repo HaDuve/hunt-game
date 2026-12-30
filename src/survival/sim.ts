@@ -13,8 +13,9 @@ import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, c
 import { BENCH, TERRACE, hash as hash3, terraceAt } from './props';
 import { lineAt, linesOut } from './washline';
 import { askCode, carrier, errandGoal, runErrand, tickErrand } from './bagSwap';
-import { type Errand, type Favour, type Tail, askFavour, later, mayAsk, waits } from './favours';
+import { type Errand, type Favour, type Tail, askAtHome, askFavour, later, mayAsk, talkWins, waits } from './favours';
 import { type Bye, runTail, tickTail } from './tail';
+import { FLAT, type Sweep, enterSweep, sweeping, tickSweep } from './bugHunt';
 import { type Heist, TAPES, heistGoal, shelfAt, takeTapes, tickHeist } from './tapes';
 import { attends, runHelp, type Cover, type Vouch, comingOver, startCover, tickCover } from './cover';
 import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry, emptyBag, laundryGoal, runLaundry, settleLaundry, startLaundry, takeBag } from './laundry';
@@ -648,7 +649,7 @@ export type SimState = {
   /** The last time a hunter spotted you (starts a chase): the UI flashes an alert. */
   spotted: { hunter: number; t: number } | null;
   /** A night at a host's place: their door (tile) and the house cell you sleep in. */
-  stay: { npc: number | null; door: Pos; house: Pos; since: number } | null;
+  stay: { npc: number | null; door: Pos; house: Pos; since: number; /** Where you stood in there before you turned in, and the way to the sofa from there (bugHunt.ts). */ from?: Pos; way?: Pos[]; /** All of their flat, two cells each way from `house`. */ flat?: boolean } | null;
   /** The outfit every hunter has a description of (a hunter saw it, or a local called it in); null if none. Hacker clothes always count as known. */
   knownLook?: Look | null;
   /** Walking home with someone who offered their couch. */
@@ -685,7 +686,7 @@ export type SimState = {
   /** The one time somebody helps you at a check is used up; and who is on their way to do it (cover.ts). */
   helped?: true; coming?: { npc: number; until: number } | null;
   /** The favour a friend asked of you (bagSwap.ts), the last day somebody asked, and the clothes from it the corp has no file on. */
-  errand?: Errand | null; tail?: Tail | null; bye?: Bye | null; favourDay?: number; lastFavour?: Favour; unfiled?: Look | null;
+  errand?: Errand | null; tail?: Tail | null; bye?: Bye | null; /** The bug in a friend's home (bugHunt.ts). */ sweep?: Sweep | null; favourDay?: number; lastFavour?: Favour; unfiled?: Look | null;
   /** Or the camera tapes from the hunters' HQ (tapes.ts). */
   heist?: Heist | null;
   /** The last day somebody wondered who you are, by district. */
@@ -2036,6 +2037,7 @@ function spottedWhy(s: SimState): string[] {
 function doingNow(s: SimState): string {
   const r = s.runner, a = r.current?.action ?? r.queue[0];
   if (s.escort) return s.escort.lift !== undefined ? 'toCar' : 'toCouch';
+  if (s.stay) return 'indoors';
   if (r.sleep && !r.hiding) return r.sleep.quality === 'couch' ? 'indoors' : 'rough';
   if (r.hiding) return 'dumpster';
   if (r.idle) return `idle.${r.idle.spot}`;
@@ -2514,9 +2516,9 @@ export function radioCall(s: SimState, spotter: Hunter) {
 }
 /** Up to `n` calm hunters from other districts, next door first, drive over to `at` in district `d` and stay until `until`.
  *  'all': every one of them, whatever they were doing, in by every road at once and round the spot. */
-function callOver(s: SimState, d: number, at: Pos, n: number | 'all', until: number): Hunter[] {
+function callOver(s: SimState, d: number, at: Pos, n: number | 'all', until: number, from?: number): Hunter[] {
   const gates = Object.entries(CITY[d].gates) as [Side, number][], count = headcount(s), all = n === 'all';
-  const joiners = s.hunters.filter((h) => h.district !== d && onDuty(h) && (all ? !h.road?.car : h.mode === 'patrol' && !h.road))
+  const joiners = s.hunters.filter((h) => h.district !== d && (from === undefined || h.district === from) && onDuty(h) && (all ? !h.road?.car : h.mode === 'patrol' && !h.road))
     .sort((a, b) => (gates.some(([, to]) => to === a.district) ? 0 : 1) - (gates.some(([, to]) => to === b.district) ? 0 : 1) || count[beatOf(b)] - count[beatOf(a)])
     .slice(0, all ? undefined : n);
   if (!joiners.length) return joiners;
@@ -2540,6 +2542,8 @@ function callOver(s: SimState, d: number, at: Pos, n: number | 'all', until: num
   }
   return joiners;
 }
+/** Up to `n` hunters from here fall for a lie and look for you in district `d` until `until`. */
+export const lure = (s: SimState, d: number, n: number, until: number) => callOver(s, d, pick(s, CITY[d].streets), n, until, s.d);
 /** The district a hunter is in, or on the way from. */
 const whence = (h: Hunter) => CITY[h.road?.from ?? h.district].name;
 const gateCell = (side: Side): Pos => centre(gateStreet(side, 1));
@@ -3265,18 +3269,9 @@ function finishInner(s: SimState, a: Action) {
   favour(n, a.verb);
   s.talk = null;
   if (a.verb === 'couch') {
-    // Walk home together: you look like their guest, so hunters pay you less attention.
-    const g = grid(s);
-    // Their place is 3–5 blocks away: pick a home front in that ring (nearest to 4 blocks).
-    const here = cellOf(r.pos), blocks = (p: Pos) => { const c = cellOf(p); return (Math.abs(c.x - here.x) + Math.abs(c.y - here.y)) / 3; };
-    const homes = g.spots('H');
-    const ring = homes.filter((h) => blocks(h) >= HOME_BLOCKS[0] && blocks(h) <= HOME_BLOCKS[1]);
-    const pool = ring.length ? ring : homes.slice().sort((a2, b2) => Math.abs(blocks(a2) - 4) - Math.abs(blocks(b2) - 4)).slice(0, 3);
-    if (pool.length) n.home = pick(s, pool);
-    s.escort = { npc: n.id, at: g.nearestWalkable(n.home), since: s.t }; s.goal = null;
-    goTo(g, n, s.escort.at);
-    goTo(g, r, s.escort.at);
-    toast(s, t('{0} "Come on, it\'s this way."', icon), n.pos, { kind: 'npc', id: n.id }, t('Come on, it\'s this way.'));
+    // They may have something to ask of you first (bugHunt.ts).
+    if (askAtHome(s, n)) return;
+    guestAt(s, n);
   }
   if (a.verb === 'lift' && s.pin != null) {
     // Their car is parked a block or two away: walk there together, then drive off from it (playtest feedback). You meet
@@ -3367,7 +3362,8 @@ function chatBubble(s: SimState) {
     if (!askFavour(s, n)) toast(s, '', n.pos, who, later(s, n));
     return;
   }
-  n.affinity += heartsWon(s);
+  // Loyal is who you did something for (owner, Dec 2026): small talk makes friends, no more.
+  n.affinity = talkWins(s) ? n.affinity + heartsWon(s) : Math.min(FRIEND, n.affinity + heartsWon(s));
   // The person pays, not the bubble.
   if (n.xpDay !== dayOf(s.t)) { n.xpDay = dayOf(s.t); earn(s, 'chat', n.pos); bump(s, 'chat'); }
   if (was < 2 && n.affinity >= 2) { earn(s, 'friend', n.pos); bump(s, 'friend'); countFeat(s, 'friends'); }
@@ -3389,6 +3385,20 @@ function chatBubble(s: SimState) {
 export const shareable = (s: SimState, n: Npc): ('food' | 'water')[] => (['food', 'water'] as const).filter((k) => n.stock[k] > 0 && (!n.staff || n.staff.job === 'clerk' || !onShift(n, s.t)) && s.runner.needs[k === 'food' ? 'hunger' : 'thirst'] < NEED_OK);
 /** Are they ready to do something for you (again)? */
 export const givesAgain = (s: SimState, n: Npc) => (n.favourAt ?? 0) <= s.t;
+/** Walk home with them for the night: you look like their guest, so hunters pay you less attention. */
+export function guestAt(s: SimState, n: Npc) {
+  const r = s.runner, g = grid(s);
+  // Their place is 3–5 blocks away: pick a home front in that ring (nearest to 4 blocks).
+  const here = cellOf(r.pos), blocks = (p: Pos) => { const c = cellOf(p); return (Math.abs(c.x - here.x) + Math.abs(c.y - here.y)) / 3; };
+  const homes = g.spots('H');
+  const ring = homes.filter((h) => blocks(h) >= HOME_BLOCKS[0] && blocks(h) <= HOME_BLOCKS[1]);
+  const pool = ring.length ? ring : homes.slice().sort((a2, b2) => Math.abs(blocks(a2) - 4) - Math.abs(blocks(b2) - 4)).slice(0, 3);
+  if (pool.length) n.home = pick(s, pool);
+  s.escort = { npc: n.id, at: g.nearestWalkable(n.home), since: s.t }; s.goal = null;
+  goTo(g, n, s.escort.at);
+  goTo(g, r, s.escort.at);
+  toast(s, t('{0} "Come on, it\'s this way."', '🙂'), n.pos, { kind: 'npc', id: n.id }, t('Come on, it\'s this way.'));
+}
 /** Would they host you (at night) or drive you (by day, where your pin is)? Two hearts, and one favour per chat. */
 export function canAskBig(s: SimState, n: Npc, verb: 'couch' | 'lift'): boolean {
   const h = hour(s.t), night = h >= 20 || h < 6;
@@ -3650,7 +3660,7 @@ function runRunner(s: SimState, dt: number) {
   const r = s.runner, g = rgrid(s);
   if (r.drift && r.queue.length) r.drift = undefined;
   if (s.onboard) { runOnboard(s); return; }
-  if (r.sleep || r.stun) return;
+  if (r.sleep || r.stun || s.stay) return;
   if (r.idle && !r.queue.length) { if (bare(s)) { if (inChase(s)) r.idle = null; } else runIdle(s); return; }
   if (s.escort && !r.current) {
     const e = s.escort;
@@ -3677,6 +3687,14 @@ function runRunner(s: SimState, dt: number) {
       r.path = [];
       r.queue = [];
       r.pos = { ...e.at };
+      // Not to bed yet: first you look for the bug.
+      if (e.npc !== null && s.sweep?.npc === e.npc) {
+        // Their flat is two cells each way: the house and three more, where the front door stays outside and the city's edge isn't near.
+        const all = [0, -1].flatMap((x) => [0, -1].map((y) => ({ x: house.x + x, y: house.y + y }))), at = (o: Pos) => ({ x: (e.at.x + 0.5) / SCALE - o.x, y: (e.at.y + 0.5) / SCALE - o.y });
+        const fits = all.filter((o) => o.x >= 0 && o.y >= 0 && rows[o.y + 1]?.[o.x + 1] !== undefined), door = (o: Pos) => { const q = at(o); return q.x < 0 || q.y < 0 || q.x > FLAT || q.y > FLAT; };
+        const flat = fits.find(door) ?? fits[0]; Object.assign(s.stay, { house: flat, flat: true });
+        enterSweep(s, at(flat)); return;
+      }
       r.sleep = { quality: 'couch', since: s.t };
       toast(s, e.npc === null ? t('🏠 You slip into the safehouse. Safe till morning.') : t('🛋️ You crash on their couch. Safe till morning.'));
       return;
@@ -3978,7 +3996,7 @@ function runNeeds(s: SimState, dt: number) {
   const r = s.runner;
   // Asleep you burn less; on a host's couch they keep you fed and watered.
   const fed = s.t < s.fedUntil;
-  const slow = fed || (r.sleep?.quality === 'couch' && r.sleep.since !== undefined) ? 0 : r.sleep ? 0.5 : r.idle ? IDLE.drain : 1;
+  const slow = fed || s.stay || (r.sleep?.quality === 'couch' && r.sleep.since !== undefined) ? 0 : r.sleep ? 0.5 : r.idle ? IDLE.drain : 1;
   const camel = 1 - skill(s, 'camel'), pace = needsPace(s);
   // Custom Mode without needs: always full, whatever just took something off them.
   if (!pace) for (const k of Object.keys(r.needs) as Need[]) r.needs[k] = 100;
@@ -3999,7 +4017,7 @@ function runNeeds(s: SimState, dt: number) {
       if (long && (!night || (h >= COUCH_WAKE && h < 19))) wake(s, t('☀️ Morning.'));
     }
     else if (r.needs.energy >= 99) wake(s, t('☀️ You woke up rested.'));
-  } else if (!fed && !buffOn(s, 'pills')) r.needs.energy -= (100 / DRAIN.energy) * dt * pace;
+  } else if (!fed && !s.stay && !buffOn(s, 'pills')) r.needs.energy -= (100 / DRAIN.energy) * dt * pace;
   for (const k of Object.keys(r.needs) as Need[]) {
     if (r.needs[k] > 0) { r.emptySince[k] = null; continue; }
     r.needs[k] = 0;
@@ -4039,6 +4057,7 @@ function runNpcs(s: SimState, dt: number) {
     if (s.callWarn?.npc === n.id) { n.path = []; continue; } // stops and stares, phone in hand
     if (gawking(s, n)) { n.path = []; continue; } // staring at the car alarm you set off
     if (runTail(s, n, dt)) continue; // on the way home with a drone after them
+    if (s.sweep?.phase === 'ask' && s.sweep.npc === n.id) { n.path = []; continue; } // telling you about their home
     if (runErrand(s, n, dt)) continue; // in the park with the bag, or telling you about it
     // Walking you to their place or car, or waiting there for you (a goal on your GPS).
     const e = s.escort?.npc === n.id ? s.escort : s.goal?.npc === n.id ? s.goal : null;
@@ -4081,7 +4100,7 @@ function runNpcs(s: SimState, dt: number) {
     }
   }
   runCallWarn(s, dt);
-  tickCover(s); tickErrand(s, dt); tickHeist(s); tickTail(s, dt);
+  tickCover(s); tickErrand(s, dt); tickHeist(s); tickTail(s, dt); tickSweep(s, dt);
   runTold(s);
 }
 /** Locals calling the corp (decision 103): a warning first, then the call unless you broke line of sight or got away. */
@@ -4873,7 +4892,7 @@ function locate(s: SimState, radius: number) {
   const r = s.runner, p = s.ping;
   // On a trip the ping hits where you left from; under a roof or in a dumpster it's vaguer.
   const d = s.travel ? s.travel.from : s.d;
-  const covered = r.sleep?.quality === 'couch' || r.hiding || (!s.travel && (inDen(s) || (!onRoof(s) && inside(grid(s).cellAt(r.pos)))));
+  const covered = !!s.stay || r.sleep?.quality === 'couch' || r.hiding || (!s.travel && (inDen(s) || (!onRoof(s) && inside(grid(s).cellAt(r.pos)))));
   const R = Math.max(PING.minRadius, radius * (1 - PING.shrinkPerStar * s.wanted)) * (covered ? PING.coveredMul : 1) * (corpHas(s, 'uplink') ? SKILL_K.uplink : 1) * (1 + skill(s, 'smear'));
   // 🎭 Ghost echo: every other ping locks onto a copy of you somewhere else in the district.
   if (s.rpg && implant(s, 'echo') && !(p.decoy && p.decoy.d === d) && (s.rpg.pings = (s.rpg.pings ?? 0) + 1) % 2 === 0) p.decoy = { d, at: echoSpot(s, d, r.pos) };
@@ -4986,7 +5005,7 @@ function runPing(s: SimState, dt: number) {
   }
   note(s, 'ping', jammed ? t('Your jammer sent the ping to the wrong street') : decoyed ? t('Ping hit your decoy') : t('Ping{0}: {1} hunter{2} sent', covered ? t(' (under cover, vague)') : '', hs.length, hs.length === 1 ? '' : 's'), { d });
   toast(s, jammed ? t('📡 PING! Your jammer sends it to the wrong street.') : decoyed ? t('📡 PING! It hits your 🎭 decoy.')
-    : r.sleep?.quality === 'couch' ? t('📡 PING! The walls blur it. {0} hunter{1} search outside; you\'re safe in here.', hs.length, hs.length === 1 ? '' : 's')
+    : s.stay || r.sleep?.quality === 'couch' ? t('📡 PING! The walls blur it. {0} hunter{1} search outside; you\'re safe in here.', hs.length, hs.length === 1 ? '' : 's')
     : comb ? t('📡 PING! Same block as the last one. They check every dumpster, roof, shop and park here.')
     : t('📡 PING! {0} hunter{1} closing in on where you were.', hs.length, hs.length === 1 ? '' : 's'));
 }

@@ -151,3 +151,45 @@ export function home(k: Clay) {
   // A stool with tea and a phone charging.
   k.lathe(0.93, 0.6, [[0.05, 0.09], [0.055, 0.1], [0, 0.1]], lit(PAL.woodLight, 0.55), 10); for (let i = 0; i < 3; i++) k.tube([[0.93 + Math.cos(i * 2.1) * 0.04, 0.012, 0.6 + Math.sin(i * 2.1) * 0.04], [0.93, 0.092, 0.6]], 0.008, lit(PAL.woodDark, 0.6), 4); k.lathe(0.92, 0.59, [[0.013, 0.1], [0.018, 0.13], [0, 0.126]], lit(PAL.cream, 0.45), 8); k.box(0.94, 0.1, 0.615, 0.965, 0.105, 0.65, { c: PAL.cyan, glow: PAL.cyan, r: 0.001 });
 }
+/** All of a friend's home (two cells each way), where you look for a bug: the corner above, then the TV, the wardrobe, a beanbag, the
+ *  bed behind a shelf, and the kitchen. Where it all stands is in bugHunt.ts (PLACE, SOLID, TALL, WINDOWS). */
+export function flat(k: Clay) {
+  home(k);
+  const R = ROOMS.home, lit: Lit = (c, q = 0.6, o = {}) => ({ c, glow: blend(blend(c, PAL.room, 0.35), '#000000', q), r: 0.008, hi: 0.22, foot: 0.78, ...o }), dark = lit(PAL.woodDark, 0.6), pale = lit(PAL.woodLight, 0.55), cream = lit(PAL.cream, 0.5);
+  // Boards on, tiles in the kitchen, and the two back walls to the end.
+  for (let i = 0; i < 14; i++) k.box(i < 7 ? 1 : 0.98, 0.001, i / 7, 2, 0.012, (i + 1) / 7, lit(blend(R.floor[0], i % 2 ? PAL.woodLight : R.floor[1], 0.2), 0.62, { r: 0.003, hi: 0.12 }));
+  for (let i = 0; i < 6; i++) for (let l = 0; l < 6; l++) k.box((i * 0.98) / 6, 0.001, 1 + l / 6, ((i + 1) * 0.98) / 6, 0.012, 1 + (l + 1) / 6, lit((i + l) % 2 ? '#e9dcc3' : '#a9c7c4', 0.62, { r: 0.003, hi: 0.12 }));
+  k.box(1, 0, 0, 2, 0.42, 0.06, lit(R.wall, 0.6, { top: R.top })); k.box(0, 0, 1, 0.06, 0.42, 2, lit(R.wall, 0.6, { top: R.top })); k.box(1, 0, 0.06, 2, 0.045, 0.072, lit(PAL.cream, 0.55));
+  // The TV on its cabinet, a plant beside it, a picture over the lot.
+  k.box(1.12, 0.03, 0.075, 1.54, 0.11, 0.2, lit(PAL.wood, 0.58, { r: 0.012 })); for (const u of [1.15, 1.49]) k.box(u, 0, 0.09, u + 0.02, 0.03, 0.19, dark); for (const u of [1.14, 1.34]) k.box(u, 0.045, 0.198, u + 0.18, 0.095, 0.206, pale);
+  k.box(1.28, 0.11, 0.115, 1.38, 0.13, 0.155, lit(PAL.plumMid)); k.box(1.17, 0.13, 0.12, 1.49, 0.31, 0.145, { c: PAL.ink, r: 0.01 }); k.box(1.185, 0.145, 0.143, 1.475, 0.297, 0.148, { c: '#1d2a3c', glow: '#0c1420', r: 0.003, foot: 1 }); k.box(1.14, 0.11, 0.15, 1.24, 0.128, 0.19, lit(PAL.plum, 0.5));
+  // The wardrobe, one door ajar on somebody's clothes, a suitcase on top.
+  k.box(1.66, 0.015, 0.07, 1.96, 0.35, 0.25, lit(PAL.wood, 0.58, { r: 0.012 })); k.box(1.672, 0.03, 0.245, 1.805, 0.335, 0.26, pale); k.box(1.82, 0.03, 0.245, 1.948, 0.335, 0.25, lit(PAL.plum, 0.7)); [PAL.teal, PAL.clay, PAL.amber, '#8a5a9c'].forEach((c, i) => k.box(1.83 + i * 0.027, 0.1, 0.246, 1.852 + i * 0.027, 0.3, 0.256, lit(c, 0.5)));
+  k.at([1.948, 0.03, 0.25], () => k.box(-0.008, 0, 0, 0.008, 0.305, 0.12, pale)); k.ball(1.79, 0.18, 0.265, 0.009, 0.009, 0.009, lit(PAL.amber, 0.35), 6, 4); k.box(1.7, 0.35, 0.09, 1.88, 0.4, 0.21, lit(PAL.clay, 0.5, { r: 0.014 }));
+  // A beanbag with a dent in it.
+  k.ball(1.45, 0.06, 0.7, 0.14, 0.075, 0.135, lit(PAL.amber, 0.5, { hi: 0.35 }), 14, 9); k.ball(1.42, 0.11, 0.665, 0.105, 0.06, 0.1, lit(blend(PAL.amber, PAL.clay, 0.25), 0.5, { hi: 0.35 }), 12, 8);
+  // The shelf that hides the bed from the kitchen: books and a box on it.
+  k.box(1.0, 0, 1.13, 1.09, 0.012, 1.72, dark); for (const v of [0.012, 0.105, 0.2]) k.box(1.0, v, 1.13, 1.09, v + 0.012, 1.72, pale); for (const z of [1.13, 1.42, 1.708]) k.box(1.0, 0, z, 1.09, 0.212, z + 0.012, pale);
+  books(k, lit, 1.01, 0.024, 1.15, 1.41, 0.075, 3); books(k, lit, 1.01, 0.117, 1.44, 1.69, 0.075, 8); books(k, lit, 1.01, 0.117, 1.15, 1.3, 0.075, 6); k.box(1.012, 0.024, 1.46, 1.082, 0.085, 1.66, lit(PAL.teal, 0.5)); k.box(1.0, 0.212, 1.43, 1.085, 0.275, 1.57, lit('#c99a62', 0.5, { r: 0.004 })); k.box(1.002, 0.274, 1.49, 1.083, 0.278, 1.51, cream);
+  k.lathe(1.045, 1.22, [[0.026, 0.212], [0.034, 0.25], [0, 0.246]], cream, 8); for (let i = 0; i < 6; i++) k.at([1.045, 0.25, 1.22], () => k.box(-0.005, 0, -0.012, 0.005, 0.085, 0.012, lit(i % 2 ? PAL.leafLight : PAL.leaf, 0.5)), [0.5 * Math.cos(i * 1.05), i, 0.5 * Math.sin(i * 1.05)]);
+  // The bed, unmade, on a rug of its own.
+  k.box(1.14, 0.012, 1.08, 1.9, 0.018, 1.8, lit('#5d7f9c', 0.6, { r: 0.004 })); k.box(1.17, 0.013, 1.11, 1.87, 0.02, 1.77, lit('#7fa3bd', 0.6, { r: 0.004 }));
+  k.box(1.1, 0.03, 1.22, 1.78, 0.075, 1.64, lit(PAL.wood, 0.58, { r: 0.012 })); for (const u of [1.72, 1.13]) for (const z of [1.24, 1.59]) k.box(u, 0.012, z, u + 0.035, 0.035, z + 0.035, dark); k.box(1.11, 0.07, 1.23, 1.77, 0.12, 1.63, lit(PAL.cream, 0.5, { r: 0.02 }));
+  for (const z of [1.25, 1.45]) k.box(1.13, 0.115, z, 1.25, 0.155, z + 0.16, lit('#fff6e6', 0.42, { r: 0.022 })); k.box(1.3, 0.1, 1.215, 1.785, 0.142, 1.645, lit('#8a5a9c', 0.52, { r: 0.022, hi: 0.35 })); k.box(1.29, 0.12, 1.212, 1.37, 0.152, 1.648, lit('#b58ac0', 0.5, { r: 0.018 }));
+  // A sports bag, open.
+  k.box(1.69, 0.012, 1.8, 1.89, 0.085, 1.91, lit(PAL.clay, 0.52, { r: 0.028, hi: 0.35 })); k.box(1.72, 0.08, 1.835, 1.86, 0.089, 1.875, lit(PAL.plum, 0.7)); k.bend([[1.74, 0.07, 1.915], [1.79, 0.14, 1.93], [1.84, 0.07, 1.915]], 0.006, cream, 8, 5);
+  // The kitchen along the wall: fridge, counter with a sink under the window, the oven with a pot on it.
+  k.box(0.065, 0.01, 1.0, 0.22, 0.35, 1.18, lit('#eef0ea', 0.5, { r: 0.018, hi: 0.4 })); k.box(0.218, 0.225, 1.01, 0.226, 0.232, 1.17, lit(PAL.steel, 0.6)); for (const [v, h] of [[0.12, 0.08], [0.25, 0.06]]) k.box(0.224, v, 1.025, 0.236, v + h, 1.035, lit(PAL.steel, 0.5)); for (const [v, z, c] of [[0.29, 1.09, PAL.magenta], [0.27, 1.13, PAL.amber], [0.18, 1.11, PAL.cyan]] as const) k.box(0.221, v, z, 0.228, v + 0.022, z + 0.02, { c, glow: blend(c, '#000000', 0.5), r: 0.002 });
+  k.box(0.065, 0.02, 1.22, 0.2, 0.155, 1.6, lit(PAL.teal, 0.56, { r: 0.006 })); for (const z of [1.235, 1.36, 1.485]) { k.box(0.198, 0.035, z, 0.207, 0.14, z + 0.105, lit(PAL.tealLight, 0.55)); k.box(0.206, 0.115, z + 0.035, 0.212, 0.122, z + 0.07, cream); }
+  k.box(0.065, 0.02, 1.6, 0.2, 0.155, 1.93, lit('#eef0ea', 0.5, { r: 0.008 })); k.box(0.06, 0.155, 1.21, 0.215, 0.17, 1.94, pale); k.box(0.198, 0.035, 1.64, 0.207, 0.11, 1.88, { c: '#3a2a24', glow: '#7a3a18', r: 0.004 }); k.box(0.206, 0.12, 1.65, 0.214, 0.128, 1.87, lit(PAL.steel, 0.5));
+  k.box(0.09, 0.166, 1.35, 0.19, 0.172, 1.51, lit(PAL.steelLight, 0.45)); k.box(0.1, 0.17, 1.36, 0.18, 0.1735, 1.5, lit(PAL.steel, 0.65)); k.bend([[0.085, 0.17, 1.43], [0.085, 0.225, 1.43], [0.125, 0.225, 1.43], [0.125, 0.2, 1.43]], 0.007, lit(PAL.steelLight, 0.4), 10, 6);
+  for (const z of [1.69, 1.83]) k.lathe(0.135, z, [[0.045, 0.17], [0.045, 0.175], [0, 0.175]], { c: PAL.ink, r: 0.002 }, 12); k.lathe(0.135, 1.69, [[0.04, 0.175], [0.044, 0.225], [0.036, 0.225], [0.034, 0.2], [0, 0.2]], lit(PAL.clay, 0.5), 12);
+  for (const [z, c] of [[1.25, PAL.amber], [1.29, PAL.clay]] as const) k.lathe(0.1, z, [[0.016, 0.17], [0.018, 0.21], [0, 0.212]], lit(c, 0.5), 8);
+  // The kitchen window, the night in it. No curtain.
+  k.box(0.055, 0.2, 1.27, 0.072, 0.39, 1.63, cream); k.panel([0.074, 0.215, 1.61], [0.074, 0.215, 1.29], [0.074, 0.375, 1.29], [0.074, 0.375, 1.61], { c: '#3a4a86', glow: '#26346a' }, [1.2, 1.2, 0.8, 0.8]);
+  for (const [z, h, c] of [[1.31, 0.09, PAL.amber], [1.39, 0.05, PAL.cyan], [1.47, 0.12, PAL.magenta], [1.55, 0.07, PAL.amber]] as const) { k.panel([0.076, 0.215, z + 0.055], [0.076, 0.215, z], [0.076, 0.215 + h, z], [0.076, 0.215 + h, z + 0.055], { c: '#241c40', glow: '#120d24' }); k.box(0.074, 0.225 + h * 0.4, z + 0.015, 0.079, 0.237 + h * 0.4, z + 0.035, { c, glow: c, r: 0.001 }); }
+  k.box(0.07, 0.21, 1.444, 0.084, 0.38, 1.456, cream);
+  // The table with breakfast still on it, two chairs, the bin.
+  k.box(0.5, 0.13, 1.28, 0.78, 0.15, 1.56, lit(PAL.woodLight, 0.52, { r: 0.012 })); for (const u of [0.52, 0.74]) for (const z of [1.3, 1.52]) k.box(u, 0.012, z, u + 0.02, 0.132, z + 0.02, dark); k.lathe(0.59, 1.37, [[0.036, 0.15], [0.042, 0.158], [0, 0.156]], lit('#fff6e6', 0.42), 12); k.lathe(0.69, 1.47, [[0.014, 0.15], [0.019, 0.185], [0, 0.18]], lit(PAL.clay, 0.45), 8); k.box(0.61, 0.15, 1.45, 0.66, 0.2, 1.485, lit(PAL.amber, 0.45, { r: 0.004 }));
+  k.lathe(0.9, 1.93, [[0.04, 0.012], [0.052, 0.13], [0.046, 0.13], [0.04, 0.1], [0, 0.1]], lit(PAL.steel, 0.55), 12); k.ball(0.9, 0.115, 1.93, 0.034, 0.025, 0.034, lit(PAL.cream, 0.5), 8, 5);
+}

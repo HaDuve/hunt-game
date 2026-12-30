@@ -405,7 +405,7 @@ const PUFF_V = /* glsl */ `
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
     float a = smoothstep(0.0, 0.12, ph) * pow(1.0 - ph, 1.4);
     a = mix(a * mix(uSteam * 0.34, 0.15, smoke), 0.86 * step(0.012, size), uDoll);
-    if (up < 0.97 || a < 0.004) { ${OFF} }
+    if (up < 0.97 || a < 0.004 || overRoom(p) > 0.5) { ${OFF} } // nor over the room you are in
     vec3 lit = litAt(c.xz) * (c.y < 0.05 ? 1.0 : 0.25);
     vec3 base = mix(vec3(0.82, 0.86, 0.92), vec3(0.5, 0.49, 0.49), smoke) * mix(1.0, 0.3, uNight) * mix(vec3(1.0), vec3(0.8, 0.86, 1.25), uNight);
     vCol = vec4(base + lit * 0.5 * (1.0 - ph), a);
