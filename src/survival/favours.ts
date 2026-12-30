@@ -1,11 +1,13 @@
-// Favours: what a friend may ask of you, and when. Each one is its own small game: a bag to fetch (bagSwap.ts, decision 337) or a drone
-// to shake off (tail.ts, decision 338). One at a time, one a day, and never the same one twice in a row.
+// Favours: what a friend may ask of you, and when. Each one is its own small game: a bag to fetch (bagSwap.ts, decision 337), the
+// camera tapes in the hunters' HQ (tapes.ts, decision 338) or a drone to shake off (tail.ts, decision 339). One at a time, one a day,
+// and never the same one twice in a row.
 import { type Errand, bagNow, clue, startErrand } from './bagSwap';
 import { NOSY } from './cover';
 import type { Npc, SimState } from './sim';
 import { dayOf, hour, huntersHere, inChase, onRoof, runnerHidden } from './simCore';
 import { bare } from './street';
 import { type Tail, startTail, tailNow } from './tail';
+import { startHeist, tapesFirst, tapesNow } from './tapes';
 import { t } from './i18n';
 import { dist } from './world';
 
@@ -13,10 +15,10 @@ export const FAVOUR = {
   /** They ask between these hours, and no hunter who looks for somebody is this near (tiles). */
   hours: [8, 17], hush: 40,
 } as const;
-export type Favour = 'bag' | 'tail';
+export type Favour = 'bag' | 'tail' | 'tapes';
 export type { Errand, Tail };
-const possible = (s: SimState, k: Favour) => (k === 'bag' ? bagNow(s) : tailNow(s));
-const start = (s: SimState, n: Npc, k: Favour) => (k === 'bag' ? startErrand(s, n) : startTail(s, n));
+const possible = (s: SimState, k: Favour) => (k === 'bag' ? bagNow(s) : k === 'tapes' ? tapesNow(s) : tailNow(s));
+const start = (s: SimState, n: Npc, k: Favour) => (k === 'bag' ? startErrand(s, n) : k === 'tapes' ? startHeist(s, n) : startTail(s, n));
 
 /** Nobody is after you, you lack nothing, and it is the time of day for it. */
 export function calm(s: SimState): boolean {
@@ -27,8 +29,10 @@ export function calm(s: SimState): boolean {
 /** What they could ask you for now, first choice first: what they asked before, else anything but the last favour of this run. The drone
  *  comes first: only somebody who lives near enough has one behind them (`startTail`), and whoever doesn't has a bag. */
 function choices(s: SimState, n: Npc): Favour[] {
-  if (bare(s) || s.errand || s.tail || n.loyal || n.contact || n.fixer || n.informant || !(n.asked === undefined ? (s.favourDay ?? 0) < dayOf(s.t) : s.t >= n.asked) || !calm(s)) return [];
-  const all: Favour[] = n.favour ? [n.favour] : (['tail', 'bag'] as const).filter((k) => k !== s.lastFavour);
+  if (bare(s) || s.errand || s.tail || s.heist?.phase === 'brief' || n.loyal || n.contact || n.fixer || n.informant || !(n.asked === undefined ? (s.favourDay ?? 0) < dayOf(s.t) : s.t >= n.asked) || !calm(s)) return [];
+  // Somebody else's tapes are gone for good: they think of something new.
+  const kept = n.favour && !(n.favour === 'tapes' && !tapesNow(s)) ? n.favour : null;
+  const all: Favour[] = kept ? [kept] : (tapesFirst(s, n) ? ['tapes' as const, 'tail' as const, 'bag' as const] : ['tail' as const, 'bag' as const, 'tapes' as const]).filter((k) => k !== s.lastFavour);
   return all.filter((k) => possible(s, k));
 }
 /** Would they ask you for something now? */
@@ -44,4 +48,4 @@ export function askFavour(s: SimState, n: Npc): boolean {
 /** Somebody asked them for a favour and still waits for it: small talk makes no loyal friend of them. */
 export const waits = (s: SimState, n: Npc) => n.asked !== undefined && !n.loyal;
 /** What whoever still waits says when they can't ask you now. */
-export const later = (s: SimState, n: Npc) => (s.errand?.npc === n.id ? clue(s.errand) : t('Later. Too much going on.'));
+export const later = (s: SimState, n: Npc) => (s.errand?.npc === n.id ? clue(s.errand) : s.heist?.npc === n.id ? t('It’s about the tapes in their HQ.') : t('Later. Too much going on.'));

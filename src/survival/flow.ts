@@ -379,6 +379,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', changeLoss(s, oddLoss(s)), 'odd', a), !outfitGood(s)); break;
     case 'bags': add(o('take'), stealStep(s), !outfitGood(s)); break;
     case 'line': add(o('unpeg'), (a) => step('unpeg', 'shirt', t('Steal the washing'), t('Get a new outfit'), changeLoss(s, crimeLoss(s)), 'crime', a), !outfitGood(s)); break;
+    case 'tapes': add(o('tapes'), (a) => step('tapes', 'tape', t('Steal the tapes'), t('Cameras forget your face'), t('They will search for you'), 'crime', a, { big: true })); break;
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) || quickPlay(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
     case 'subway': { const cost = rideCost(s, 'subway', x.p); add(o('go'), (a) => step('board', 'metro', t('Get on'), cost.grabbed ? '' : t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), cost.loss, barrierOpen(s) ? 'neutral' : 'crime', a, { runs: true, big: true, notes: cost.notes })); break; }
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Escape the district'), rideCost(s, 'van').loss, free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;

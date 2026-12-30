@@ -56,7 +56,7 @@ describe('the guide follows the rules', () => {
     const names = () => Object.fromEntries(guide().topics.find((x) => x.id === 'sight')!.groups!.map((x) => [x.tone, x.items.map((d) => d.name)]));
     expect(names().fine).toEqual(['Just walking']);
     expect(names().odd).toContain('Sprinting');
-    expect(names().giveaway).toEqual(['Climbing and roofs', 'Wearing hacker gear', 'Stealing', 'Breaking in']);
+    expect(names().giveaway).toEqual(['Climbing and roofs', 'Wearing hacker gear', 'Stealing', 'Breaking in', 'Walking into their HQ']);
     const was = ODD.sprint;
     ODD.sprint = { ...was, proof: true };
     try { expect(names().giveaway).toContain('Sprinting'); } finally { ODD.sprint = was; }

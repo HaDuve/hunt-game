@@ -49,9 +49,9 @@ export function ownHead(look: string, o: { app?: Appearance; hood?: string }): H
   return look !== 'hacker' && look !== 'hunter' && !o.app && o.hood ? hackerFor(o.hood) : null;
 }
 
-/** One of the eight corp hunter kits. Palette: black, gold, red and amber; eyes and visors glow red or amber. */
+/** One of the corp hunter kits: eight for the street, and the operator's for the desk (corp.ts). Palette: black, gold, red and amber; eyes and visors glow red or amber. */
 export type HunterKit = {
-  key: 'rifle' | 'heavy' | 'runner' | 'trench' | 'handler' | 'flamer' | 'sniper' | 'blade'; role: string;
+  key: 'rifle' | 'heavy' | 'runner' | 'trench' | 'handler' | 'flamer' | 'sniper' | 'blade' | 'desk'; role: string;
   armor: string; plate: string; accent: string; legs: string; glow: string; helmet: boolean;
 };
 export const HUNTER_KITS: readonly HunterKit[] = localize([
@@ -63,6 +63,7 @@ export const HUNTER_KITS: readonly HunterKit[] = localize([
   { key: 'flamer', role: 'Flamer', armor: '#24252a', plate: '#7a1d26', accent: '#e0a028', legs: '#2a2226', glow: '#ffa526', helmet: true },
   { key: 'sniper', role: 'Sniper', armor: '#3a3a2e', plate: '#7e1f28', accent: '#c79a3a', legs: '#3b3a2c', glow: '#ff2d3d', helmet: true },
   { key: 'blade', role: 'Blade', armor: '#17181c', plate: '#c9a03c', accent: '#b01e30', legs: '#17181c', glow: '#ff3b2a', helmet: true },
+  { key: 'desk', role: 'Operator', armor: '#23242b', plate: '#34363f', accent: '#ff3b5c', legs: '#1b1c22', glow: '#ff2d3d', helmet: false },
 ]);
 /** A gas mask worn on the face (QA, Dec 2026): Riot's in acid green, every corp hunter's in danger red. One shared piece drawn the
  *  same way by the 3D models (castGL.ts), the street heads and the 2D sprite (figure.ts). `lenses`: a full mask with glowing eye
@@ -80,6 +81,7 @@ const HUNTER_MASKS: Record<HunterKit['key'], Omit<GasMask, 'glow'>> = {
   flamer: { shell: '#3a3d44', lenses: false, filters: 'both' },
   sniper: { shell: '#1f2025', lenses: false, filters: 'twin' },
   blade: { shell: '#8a929c', lenses: false, filters: 'both' },
+  desk: { shell: '#2e3138', lenses: false, filters: 'twin' },
 };
 /** A hunter kit's mask: always two or three filters (owner: "2-3 nozzles, never just 1"), never the lone snout. `trim` marks a rank (left to the hunter hierarchy), the rest is the kit's. Pure. */
 export function hunterMask(k: HunterKit, trim?: string): GasMask {

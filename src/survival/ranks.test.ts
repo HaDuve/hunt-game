@@ -26,9 +26,11 @@ describe('the chain of command: who holds which rank (owner QA, Dec 2026)', () =
       expect(elites.length).toBe(ELITES);
       expect(boss[0].app.kit).toBe(KIT_BOSS);
       expect(elites.every((e) => e.app.kit === KIT_ELITE && e.squad === e.id)).toBe(true);
-      expect(huntersHere(s).some((h) => rankOf(h) === ELITE_RANK)).toBe(true);
-      expect(boss[0].district).not.toBe(s.d);
-      const rookies = s.hunters.filter((h) => rankOf(h) === ROOKIE);
+      // They all start at the HQ (corp.ts); `post` is the district they patrol.
+      const post = (h: (typeof s.hunters)[number]) => h.post ?? h.district;
+      expect(s.hunters.some((h) => post(h) === s.d && rankOf(h) === ELITE_RANK)).toBe(true);
+      expect(post(boss[0])).not.toBe(s.d);
+      const rookies = s.hunters.filter((h) => rankOf(h) === ROOKIE && !h.op);
       expect(rookies.every((h) => ROOKIE_KITS.includes(h.app.kit!) && elites.some((e) => e.id === h.squad))).toBe(true);
       // No rookie shares a name with an officer.
       expect(new Set(s.hunters.map((h) => h.name)).size).toBe(s.hunters.length);
@@ -134,7 +136,7 @@ describe('what your nemesis remembers', () => {
     const m = newMeta();
     m.corps = corps();
     m.nemesis = { name: 'Kane', app: m.corps.elites[0].app, rank: ELITE_RANK, traits: ['eagle'], caught: 1, since: 0, reads: { hiding: 5 } };
-    const setup = { ...planRun(m, 6), nemesisAt: 0 };
+    const setup = { ...planRun(m, 6), nemesisAt: 0, hq: undefined };
     setup.start = 0;
     const s = newSim(6, setup);
     const nem = s.hunters.find((h) => h.nemesis)!;

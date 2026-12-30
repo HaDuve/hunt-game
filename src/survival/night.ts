@@ -97,7 +97,7 @@ export function looksAt(s: SimState, h: Hunter, p: Pos): boolean {
 }
 /** Where a hunter is looking right now: their heading plus a look-around sweep, wide while searching or standing still, none
  *  while they keep their eyes on you. */
-export const sweepWant = (h: Hunter) => h.eyes ? 0 : (h.mode !== 'patrol' || !h.path.length ? NIGHT.sweep.wide : NIGHT.sweep.narrow);
+export const sweepWant = (h: Hunter) => h.eyes || h.still ? 0 : (h.mode !== 'patrol' || !h.path.length ? NIGHT.sweep.wide : NIGHT.sweep.narrow);
 export function faceOf(s: SimState, h: Hunter) {
   const amp = h.sweepAmp ?? sweepWant(h);
   return (h.heading ?? 0) + amp * Math.sin((2 * Math.PI * s.t) / NIGHT.sweep.period + h.id * 1.7);

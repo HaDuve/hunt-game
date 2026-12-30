@@ -1,6 +1,7 @@
 // What the close camera shows (decision 216): the street you can see is lit, the rest falls into the dark, and indoors only
 // your room is lit. Pure data, two samples per cell each way; render3d.ts smooths it over the world.
-import { INDOOR, openSides, roomAt, type Cell } from './world';
+import { HQ, INDOOR, openSides, roomAt, type Cell } from './world';
+import { HQ_SIZE, hqAt } from './hq';
 
 /** `far`: cells from you at which the last light goes. `street`, `room`: how much light is left out of sight (0..1), on the street
  *  and round a room you are in (owner: outside darkens, it doesn't disappear). `dim`: light (0..255) in a room whose window you look out of. `ms`: how fast light follows you.
@@ -11,6 +12,8 @@ export type RoomBox = { x0: number; y0: number; x1: number; y1: number };
 
 /** The room at cell (x, y) with its door cell, or null outdoors. */
 export function roomBox(rows: string[], x: number, y: number): RoomBox | null {
+  // The hunters' HQ is one building: all of its rooms open up at once.
+  if (HQ.has(rows[y]?.[x] as Cell)) { const c = hqAt(rows)!; return { x0: c.x, y0: c.y, x1: c.x + HQ_SIZE, y1: c.y + HQ_SIZE }; }
   if (roomAt(rows, x, y) === '') return null;
   // A door stands on the open side of its room (world.ts openSides: N 1, E 2, S 4, W 8), and the room on the open side of its door.
   const door = rows[y][x] === 'd';
@@ -23,7 +26,7 @@ export function roomBox(rows: string[], x: number, y: number): RoomBox | null {
   return { x0: Math.min(x, ox), y0: Math.min(y, oy), x1: Math.max(x, ox) + 1, y1: Math.max(y, oy) + 1 };
 }
 
-const SOLID = new Set(['#', 'f', 'd', ...INDOOR]);
+const SOLID = new Set(['#', 'f', 'd', ...INDOOR, ...HQ]);
 /** Samples a wall looks toward you for ground you can see: enough to cross one building cell, so the front row is lit and what is behind it isn't. */
 const WALL_STEPS = 3;
 /** Light per half cell (255 seen, 0 not). `seen(i, j)` says if ground sample (i, j) is in your sight, `blocks(i, j)` if something

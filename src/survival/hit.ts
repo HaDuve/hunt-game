@@ -14,6 +14,7 @@ import { type View, propBoxes, toScreen, wallStands } from './render';
 import type { Backdoor } from './door';
 import { LINES, type WashLine } from './washline';
 import { DOOR } from './endfilm';
+import { INTERIOR } from './props';
 import { dollhouse } from './dollhouse/look';
 import { type Badge, type Loops, backdoorOutline, denOutline, ladderOutline, mastOutline, pieceOutline, propOutline, washlineOutline } from './dollhouse/outline';
 
@@ -40,7 +41,7 @@ export const PROP_SPOT: Record<string, string> = { F: 'fountain', b: 'bin', T: '
 /** Spots that are an object with a shape: pointing at the ground they stand on does nothing. The rest (park grass, rooms,
  *  the sidewalk) are the floor itself, so the tile is the thing. */
 const PROP_SPOTS = new Set(Object.values(PROP_SPOT));
-export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'den', 'clue', 'bags', 'line', 'exit']);
+export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'den', 'clue', 'bags', 'line', 'exit', 'tapes']);
 
 const corners = (b: HitBox): P3[] => {
   const out: P3[] = [];
@@ -149,6 +150,12 @@ export function roomObjects(spot: string, kind: PlaceKind, x: number, y: number,
 export function bagObject(at: Pos): HitObj {
   const c = { x: (at.x + 0.5) / SCALE, y: (at.y + 0.5) / SCALE }, r = 0.12;
   return { spot: 'bags', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.24 })], depth: c.x + c.y };
+}
+
+/** The shelf with the camera tapes in the hunters' HQ (dollhouse/hq.ts), used from tile `at`. */
+export function shelfObject(at: Pos): HitObj {
+  const c = cellOf(at), [x0, y0, x1, y1] = INTERIOR.a[0];
+  return { spot: 'tapes', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x + x0, x1: c.x + x1, y0: c.y + y0, y1: c.y + y1, b: 0, h: 1.6 })], depth: c.x + c.y + (x0 + y0 + x1 + y1) / 2 };
 }
 
 const hung = new Map<string, HitObj>();

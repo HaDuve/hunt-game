@@ -49,6 +49,10 @@ export const toast = (s: SimState, text: string, at?: Pos, who?: Toast['who'], s
 export const district = (s: SimState): District => CITY[s.d];
 export const grid = (s: SimState): Grid => CITY[s.d].grid;
 export const huntersHere = (s: SimState) => s.hunters.filter((h) => h.district === s.d);
+/** Free to follow orders: not the operator, not on a break or at the desk in the HQ, nobody in their grip (corp.ts). */
+export const onDuty = (h: Hunter) => !h.op && !h.base && h.holds === undefined;
+/** The hunters here who follow orders. */
+export const crewHere = (s: SimState) => huntersHere(s).filter(onDuty);
 /** This district's roofs (decision 174). */
 export const roofs = (s: SimState): Roofs => roofsOf(district(s));
 /** Up on a roof. */
