@@ -180,7 +180,7 @@ function Pinned({ width, hud, plates }: Plates) {
     let raf = 0, was = '';
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const k = g.shown(), p = k && g.markAt(k), c = g.slotBox, me = g.meBox(), by = !!k && !p?.below && (running(k) || (beside && !k.hover)), hunters = p ? g.hunterBoxes() : [], sign = g.signUp(), spot = (b: Box) => `${Math.round(b.x / 4)},${Math.round(b.y / 4)}`, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''},${Math.round(me.x)},${Math.round(me.y)},${by ? 1 : 0},${hunters.map(spot).join(';')},${sign ? 1 : 0}` : '';
+      const k = g.shown(), p = k && g.markAt(k), c = g.slotBox, me = g.meBox(), by = !!k && !p?.below && (running(k) || (beside && !k.hover && !k.far)), hunters = p ? g.hunterBoxes() : [], sign = g.signUp(), spot = (b: Box) => `${Math.round(b.x / 4)},${Math.round(b.y / 4)}`, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''},${Math.round(me.x)},${Math.round(me.y)},${by ? 1 : 0},${hunters.map(spot).join(';')},${sign ? 1 : 0}` : '';
       if (key !== was) { was = key; setAt(p && { ...p, me, beside: by, hunters, sign }); }
     };
     raf = requestAnimationFrame(tick);

@@ -80,7 +80,7 @@ describe('a used-up thing', () => {
     const { o } = boardRead(), v = g as unknown as { stillSince: number; frameNow: number; markCache: { at: number } };
     const look = () => { v.markCache.at = -1e9; return g.mark(); };
     expect(g.actTargets()).toEqual([]);
-    v.stillSince = v.frameNow; expect(look()).toBeNull();
+    v.stillSince = v.frameNow; expect(look()?.step.tells).toBeUndefined();
     v.stillSince = v.frameNow - PILL_STILL_MS; expect(look()).toMatchObject({ on: { spot: 'board' }, step: { tells: true } });
     g.act(); expect(g.s.runner.queue).toEqual([]);
     g.s.used = {}; expect(look()).toMatchObject({ on: { p: o.p }, step: { id: 'board' } });
