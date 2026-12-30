@@ -35,11 +35,11 @@ export function markOnPlan(m: MapMark, W: number, H: number) {
   return { x: Math.max(0, Math.min(1, (m.x - o.x) / b.w)), y: Math.max(0, Math.min(1, (m.y - o.y) / b.h)) };
 }
 
-function Mark({ m, rect, W, H, onPick, level }: { m: MapMark; rect: ReturnType<typeof markRect>; W: number; H: number; onPick?: (id: number, fx: number, fy: number) => void; level?: number }) {
+function Mark({ m, rect, W, H, onPick, onAim, level }: { m: MapMark; rect: ReturnType<typeof markRect>; W: number; H: number; onPick?: (id: number, fx: number, fy: number) => void; onAim?: (id: number) => void; level?: number }) {
   const hint = useHint(m.card);
   const spot = onPick ? markOnPlan(m, W, H) : null;
   const pick = () => { if (!spot || m.d === undefined || !onPick) return false; feel.press('confirm'); onPick(m.d, spot.x, spot.y); return true; };
-  const f = useFocusable({ press: () => { pick(); }, disabled: !m.pad, level, tip: m.card, info: !spot });
+  const f = useFocusable({ press: () => { if (m.key === 'pin' && m.d !== undefined && onAim) { feel.press('confirm'); onAim(m.d); } else pick(); }, disabled: !m.pad, level, tip: m.card, info: !spot });
   const setRef = (n: unknown) => { hint.ref.current = n; f.ref.current = n; };
   const tone = typeof m.card === 'string' ? T.cyan : m.card.tone ?? T.cyan;
   return (
@@ -55,11 +55,11 @@ function Mark({ m, rect, W, H, onPick, level }: { m: MapMark; rect: ReturnType<t
 }
 
 /** The marks over a W×H map. Put it after MapHotspots so an icon wins over the district under it. */
-export function MapMarks({ W, H, marks, onPick, level }: { W: number; H: number; marks: MapMark[]; onPick?: (id: number, fx: number, fy: number) => void; level?: number }) {
+export function MapMarks({ W, H, marks, onPick, onAim, level }: { W: number; H: number; marks: MapMark[]; onPick?: (id: number, fx: number, fy: number) => void; /** Ⓐ on your waypoint: the cursor to move it with. */ onAim?: (id: number) => void; level?: number }) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      {box ? marks.map((m) => <Mark key={m.key} m={m} rect={markRect(m, W, H, box.w, box.h)} W={W} H={H} onPick={onPick} level={level} />) : null}
+      {box ? marks.map((m) => <Mark key={m.key} m={m} rect={markRect(m, W, H, box.w, box.h)} W={W} H={H} onPick={onPick} onAim={onAim} level={level} />) : null}
     </View>
   );
 }

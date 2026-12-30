@@ -14,10 +14,8 @@ import { hash } from './props';
 import { type Pos, SCALE, cellOf, dist, eq } from './world';
 
 export const SWAP = {
-  /** They ask between these hours, and whoever has the bag goes home at this one. */
-  hours: [8, 17], leave: 20,
-  /** No hunter who looks for somebody is this near (tiles). */
-  hush: 40,
+  /** Whoever has the bag goes home at this hour. */
+  leave: 20,
   /** How far off the park may be, and how near its middle you count as being there (tiles). */
   far: [40, 170], there: 16,
   /** How many people are in on it, how far apart they stand (tiles), and how long at a time (game minutes). */
@@ -92,15 +90,8 @@ export function parksOf(d: District): Park[] {
   return out;
 }
 
-/** Nobody is after you, you lack nothing, and it is the time of day for it. */
-export function calm(s: SimState): boolean {
-  const r = s.runner, h = hour(s.t);
-  return h >= SWAP.hours[0] && h < SWAP.hours[1] && !s.wanted && !s.callWarn && !s.escort && !s.travel && !runnerHidden(s) && !onRoof(s) && !inChase(s)
-    && huntersHere(s).every((x) => !x.check && (x.mode === 'patrol' || dist(x.pos, r.pos) > SWAP.hush)) && Math.min(r.needs.hunger, r.needs.thirst, r.needs.energy) >= NOSY.needs;
-}
-/** Would they ask you for something now? One favour at a time, and once a day. */
-export const mayAsk = (s: SimState, n: Npc): boolean => !bare(s) && !s.errand && s.heist?.phase !== 'brief' && !n.loyal && !n.contact && !n.fixer && !n.informant
-  && (n.asked === undefined ? (s.errandDay ?? 0) < dayOf(s.t) : s.t >= n.asked) && calm(s) && parksOf(CITY[s.d]).some((p) => farPark(s, p));
+/** Is there a park to send you to? */
+export const bagNow = (s: SimState): boolean => parksOf(CITY[s.d]).some((p) => farPark(s, p));
 const groundOf = (e: Errand) => parksOf(CITY[e.d]).find((p) => eq(p.mid, e.park))?.ground ?? [];
 const farPark = (s: SimState, p: Park) => dist(p.mid, s.runner.pos) >= SWAP.far[0] && dist(p.mid, s.runner.pos) <= SWAP.far[1];
 const plain = (n: Npc) => !n.staff && !n.fixer && !n.contact && !n.informant && !n.loyal && n.affinity < 1;
@@ -136,12 +127,11 @@ function castFor(s: SimState, asker: Npc, park: Park): Pick<Errand, 'garb' | 'ha
 }
 const stand = (s: SimState, n: Npc) => SWAP.stands[0] + (SWAP.stands[1] - SWAP.stands[0]) * hash(n.id, Math.floor(s.t), 336);
 
-/** Your friend asks you. False when they have nothing to ask for now. */
+/** Your friend asks you (favours.ts says when). False if no park has the people for it. */
 export function startErrand(s: SimState, n: Npc): boolean {
-  if (!mayAsk(s, n)) return false;
+  if (!bagNow(s)) return false;
   const park = CITY[s.d] && parksOf(CITY[s.d]).filter((p) => farPark(s, p)).sort((a, b) => dist(a.mid, s.runner.pos) - dist(b.mid, s.runner.pos))[0], cast = castFor(s, n, park);
   if (!cast) return false;
-  s.talk = null; s.flow = null; s.errandDay = dayOf(s.t); n.asked = s.t;
   s.errand = { d: s.d, npc: n.id, phase: 'brief', line: 0, with: n.id, say: '', code: Math.floor(rand(s) * CODES.length), park: { ...park.mid }, bench: { ...park.bench }, odd: 0, since: 0, seen: 0, ...cast };
   s.errand.say = brief(s.errand)[0][0];
   return true;
@@ -301,5 +291,3 @@ export function tickErrand(s: SimState, dt: number) {
   them.idleUntil = s.t;
   says(s, them, t('Looks better on you.'), t('👕 Clothes the corp has no file on. Your friend is loyal now.'));
 }
-/** Somebody asked them for a favour and still waits for it: small talk makes no loyal friend of them. */
-export const waits = (s: SimState, n: Npc) => n.asked !== undefined && !n.loyal;

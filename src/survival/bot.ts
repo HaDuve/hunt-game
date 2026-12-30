@@ -1,6 +1,7 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import { askable, besideThem, carrier, errandGoal, errandTalk, reply, swapping } from './bagSwap';
+import { tailReply, tailTalk } from './tail';
 import { heistTalk } from './tapes';
 import { sayNow } from './talkNow';
 import { COVER, answer, canExplain, comingOver, listener } from './cover';
@@ -140,6 +141,14 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (s.cover) { if (s.cover.phase === 'ask' && s.t > s.cover.until - COVER.answer + 10) { const right = r01(m) < 0.85, i = s.cover.answers.findIndex((x) => x.fits === right); answer(s, Math.max(0, i)); } return; }
   // A friend with a favour, or somebody in the park (bagSwap.ts): yes to the friend, and most times they notice the wrong answer.
   if (errandTalk(s)) { if (r01(m) < 0.15) reply(s, s.errand!.phase === 'brief' || (s.errand!.cast.find((x) => x.npc === s.errand!.with)!.role === 'bag') !== (r01(m) < 0.1) ? 0 : 1); return; }
+  // A friend with a drone after them (tail.ts): they stand still and say yes, and then stay close behind it, on the side it doesn't look at.
+  if (s.tail?.phase === 'come' || s.tail?.phase === 'brief') { if (r.queue.length || r.path.length) queue(s, { kind: 'walk', to: { ...r.pos } }); if (tailTalk(s) && r01(m) < 0.15) tailReply(s, 0); return; }
+  if (s.tail && tailTalk(s)) { if (r01(m) < 0.15) tailReply(s, 0); return; }
+  if (s.tail) {
+    const { drone, back, blink } = s.tail, f = s.npcs[s.tail.npc].pos, a = Math.atan2(f.y - drone.y, f.x - drone.x) + (back === blink ? Math.PI : 0), own = s.tail.phase === 'free', to = own ? { ...f } : grid(s).nearestWalkable({ x: drone.x + Math.cos(a) * 4, y: drone.y + Math.sin(a) * 4 });
+    if (dist(to, r.pos) > (own ? 3 : 1)) { m.goal = 'tail'; queue(s, { kind: 'walk', to }); }
+    return;
+  }
   if (heistTalk(s)) { if (r01(m) < 0.15) sayNow(s, 0); return; }
   if (swapping(s) !== null) return;
   const hears = listener(s);

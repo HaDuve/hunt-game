@@ -19,7 +19,8 @@ import type { SimState } from './sim';
 // and when you could explain yourself to a local, which the bot does (335, seeds 3, 4, 5 and 7),
 // and when a friend could send you for a bag, which the bot fetches (337, seeds 1, 2, 3 and 6),
 // and when hunters began to take turns on ladders and to reach you on them (336, seeds 1 and 3),
-// and when the hunters got an HQ to start from, a car, prisoners to bring in and breaks to take (338, every seed):
+// and when the hunters got an HQ to start from, a car, prisoners to bring in and breaks to take (338, every seed),
+// and when a friend could have a drone after them instead of a bag, which the bot shakes off (340):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
