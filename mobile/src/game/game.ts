@@ -49,6 +49,7 @@ import { glide } from '../../../src/survival/simCore';
 import { jackedIn } from '../../../src/survival/booth';
 import { PILL_BESIDE, PILL_STILL_MS, pillFull } from './pill';
 import { radarFrame, radarLabels } from './radar';
+import { Glide, HAND_ZOOM, type ZoomLevel } from './zoom';
 import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, duckMark, fleeMark, helloMark, leaveMark, loopStep, spentStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
@@ -58,6 +59,7 @@ import * as shots from '../../../src/survival/dollhouse/shots';
 import { type RunPlace, ROOM_SIZE, CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, IntroFrame, debriefData, endWord, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, vanSpots, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, streetTip, urgentTip } from './tips';
+import { TIP_LINKS } from './about';
 import { rumble } from './pad';
 import { type Command, type Dir, type InputCtx, InputRouter, STEER, type PadBtn, type PadFrame } from './inputRouter';
 import { BusyQueue } from './busy';
@@ -98,7 +100,7 @@ export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakou
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown; seed?: () => number };
 
-/** Zoom steps: each one 1.3× closer, then back out (decision 72). */
+/** The street's base zoom is the first; the closer two are only for the test scripts' close-ups (`zoom`). What the player picks is `zoomLevel`. */
 export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
 /** How much closer the camera sits during a chase. */
 export const CHASE_ZOOM = 1.25;
@@ -212,8 +214,12 @@ const FINGER = 22;
 /** What the action button is about (owner, Dec 2026: one rule for each way to play, and no other). With a mouse: the thing
  *  nearest the cursor. With anything else: the thing nearest to a point `ahead` tiles (metres) before your face. `front` and
  *  `around`: how far from that point, or from the cursor, it may be. The ground itself (a lawn, your part) is under you all
- *  the time, so it counts only where no thing stands within `front`. */
-export const PICK = { ahead: 0.5, front: 1.5, around: 8 };
+ *  the time, so it counts only where no thing stands within `front`.
+ *  Nothing right before you: the nearest thing you look at, no further than `look` tiles and `wide` degrees to either side of
+ *  where you face (owner, Dec 2026). */
+export const PICK = { ahead: 0.5, front: 1.5, around: 8, look: 20, wide: 30 };
+/** How far beside the line you look along a thing may be, for each tile it is away. */
+const LOOK_ASIDE = 2 * Math.sin((PICK.wide * Math.PI) / 360);
 /** The second click of a double one may land this far (px) from the first. */
 const CLICK_SLIP = 8;
 /** Tiles of walking that settle which way you face: a tapped walk zigzags from tile to tile. */
@@ -259,7 +265,7 @@ export const STEP_GUARD_MS = 400;
 export type ActTarget = Thing & { d: number };
 /** The mark's words for the walk to a goal waiting on your GPS (decision 138). */
 const goalStep = (to?: { bag?: true; tapes?: true } | null): Step => ({ id: 'goal', icon: to?.bag ? 'bag' : to?.tapes ? 'tape' : 'pin', word: t('Walk on'), gain: to?.bag ? t('To the bag') : to?.tapes ? t('To the tapes') : t('They are waiting'), loss: '', seen: 'neutral', action: null });
-export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null; /** There because the mouse points at it. */ hover?: boolean; /** Not under the mouse, but the nearest thing to it. */ near?: boolean; /** The conversation you are in with them. */ chat?: ChatNow };
+export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null; /** There because the mouse points at it. */ hover?: boolean; /** Not under the mouse, but the nearest thing to it. */ near?: boolean; /** You look at it from further off than your hand reaches. */ far?: boolean; /** The conversation you are in with them. */ chat?: ChatNow };
 
 /** Where your outfit fits right now, for the dock's hint line (acting in the normal game). */
 const PART_WHERE: Record<PartPlace, string> = localize({
@@ -326,6 +332,9 @@ export class Game {
   settingsOpen = false;
   /** The how-to-play sheet over the title (guide.ts). */
   guideOpen = false;
+  /** Who made this, over the title (about.ts), and the payment pages behind its tip buttons. */
+  aboutOpen = false;
+  tipLinks = TIP_LINKS;
   /** Custom Mode's settings are open (Custom.tsx). */
   customOpen = false;
   /** The controls card (decision 203): the first run holds just before GO until Continue, or until the tips question on it is answered. */
@@ -573,7 +582,7 @@ export class Game {
     const cur = r.current?.action;
     if ((cur && cur.kind !== 'walk') || s.talk || talkNow(s) || r.idle) return Z.busy;
     const m = this.shown(now);
-    if (m && !m.step.tells) return Z.glow;
+    if (m && !m.far && !m.step.tells) return Z.glow;
     if (cur || r.queue.length || this.steering) return Z.walk;
     return Z.stand;
   }
@@ -598,6 +607,25 @@ export class Game {
     if (s.stay) { const h = s.stay.house, n = s.stay.flat ? FLAT : 1; return { x0: h.x, y0: h.y, x1: h.x + n, y1: h.y + n }; }
     const c = tileToCell(r.pos);
     return roomBox(grid(s).rows, Math.floor(c.x), Math.floor(c.y));
+  }
+  /** The zoom you picked (decision 346), gliding; it lies on top of all the others. Shots that play by themselves (the opening, being caught) keep their own frame,
+   *  and so does the flat you search for bugs, which has to show whole. */
+  private handZ = 1; private handAt = 0; private handGlide = new Glide(0);
+  get zoomLevel(): ZoomLevel { return this.settings.zoom ?? 0; }
+  /** Only in play: under a menu a scroll or the right stick moves that menu, and a shot frames itself. */
+  canZoom() { return this.started && this.screen === 'none' && !this.s.result && !this.s.travel && !this.breakout && !this.overview && !this.tip && !this.paused(); }
+  /** A step closer (+1) or further away (-1); the last level is the end. */
+  zoomBy(step: number) {
+    const to = Math.max(-1, Math.min(1, this.zoomLevel + step)) as ZoomLevel;
+    if (!this.canZoom() || this.s.stay?.flat || to === this.zoomLevel) return;
+    this.profile.patchSettings({ zoom: to }); this.emit();
+  }
+  private handZoom(now: number) {
+    const dt = Math.min(100, Math.max(0, now - this.handAt)); this.handAt = now;
+    if (this.view.film?.kind === 'win') return this.handZ;
+    const want = this.started && !this.s.result && !this.breakout ? HAND_ZOOM[this.zoomLevel] : 1;
+    // On a log scale, so closer and further away feel the same.
+    return this.handZ = Math.exp(this.handGlide.to(Math.log(want), this.reducedMotion ? Infinity : dt));
   }
   private closeCam(now: number) {
     const dt = Math.min(100, Math.max(0, now - this.closeAt)); this.closeAt = now;
@@ -627,9 +655,9 @@ export class Game {
   answersBottom() { return this.s.stay?.flat ? this.huntSpace().bottom : this.view.bottom; }
   private tw(now: number) {
     this.closeCam(now);
-    const v = this.view, e = this.engageZoom(now), c = this.chaseZoom(now), street = baseTw(v.w, v.h) * ZOOMS[this.zoom % ZOOMS.length] * Math.exp(this.near) * this.cineZoom(now) * Math.max(e, c);
+    const v = this.view, e = this.engageZoom(now), c = this.chaseZoom(now), hand = this.handZoom(now), street = hand * baseTw(v.w, v.h) * ZOOMS[this.zoom % ZOOMS.length] * Math.exp(this.near) * this.cineZoom(now) * Math.max(e, c);
     if (!this.roomK) return street;
-    const free = this.layout.bottom - this.layout.top, room = Math.min(v.w * CLOSE.room, free * CLOSE.roomTall), sp = this.huntSpace(), hunt = Math.min(v.w * HUNT_ROOM.wide, (sp.bottom - sp.top - this.huntUnder()) / HUNT_ROOM.tall), fit = room + (hunt - room) * this.huntK;
+    const free = this.layout.bottom - this.layout.top, room = hand * Math.min(v.w * CLOSE.room, free * CLOSE.roomTall), sp = this.huntSpace(), hunt = Math.min(v.w * HUNT_ROOM.wide, (sp.bottom - sp.top - this.huntUnder()) / HUNT_ROOM.tall), fit = room + (hunt - room) * this.huntK;
     return Math.exp(Math.log(street) + (Math.log(fit) - Math.log(street)) * this.roomK);
   }
   /** The mouse over the city (web): what's under it, and whether it can be acted on from here. */
@@ -693,10 +721,11 @@ export class Game {
     return out.sort((a, b) => a.d - b.d || b.depth - a.depth);
   }
   /** Everything within `near` tiles of point `c` (in tiles), nearest first: how far its edge, or a person's feet, is from it.
-   *  `me`: you stand there and look at `c`, so nothing behind you, and no room you are not at the door of. */
-  private thingsBy(c: Pos, near: number, people: Npc[], me?: Pos): { x: Thing; d: number }[] {
+   *  `me`: you stand there and look at `c`, so nothing behind you, and no room you are not at the door of. `face`: only what
+   *  lies roughly that way from `c`. */
+  private thingsBy(c: Pos, near: number, people: Npc[], me?: Pos, face?: Pos): { x: Thing; d: number }[] {
     const s = this.s, r = s.runner, g = grid(s), up = onRoof(s), room = this.roomHere(), out: { x: Thing; d: number }[] = [];
-    const add = (x: Thing, gap: (q: Pos) => number) => { const d = gap(c); if (d <= near && (!me || d <= gap(me) + PICK.ahead / 2)) out.push({ x, d }); };
+    const add = (x: Thing, gap: (q: Pos) => number) => { const d = gap(c); if (d <= near && (!me || d <= gap(me) + PICK.ahead / 2) && (!face || gap({ x: c.x + face.x * d, y: c.y + face.y * d }) <= d * LOOK_ASIDE)) out.push({ x, d }); };
     const point = (p: Pos) => (q: Pos) => Math.hypot(p.x + 0.5 - q.x, p.y + 0.5 - q.y);
     const cells = (cs: Pos[]) => (q: Pos) => Math.min(...cs.map((k) => Math.hypot(Math.max(k.x * SCALE - q.x, 0, q.x - (k.x + 1) * SCALE), Math.max(k.y * SCALE - q.y, 0, q.y - (k.y + 1) * SCALE))));
     for (const o of [...this.objectsHere(), ...(room && !INDOOR.has(g.cellAt(r.pos) as Cell) ? this.outdoorObjects() : [])]) {
@@ -910,8 +939,9 @@ export class Game {
   }
   /** A click on your own hero does what the mark says. */
   private heroUnder(pt: { x: number; y: number }) {
-    const ms = this.bodyOnScreen(), scale = this.view.tw / 64;
-    return !!ms && offBody(ms, pt, scale) === 0 && !!this.mark() && !this.mark()!.step.tells && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
+    const ms = this.bodyOnScreen(), scale = this.view.tw / 64, m = this.mark();
+    // A tap on yourself is about what is by you, not about what you look at down the street.
+    return !!ms && offBody(ms, pt, scale) === 0 && !!m && !m.far && !m.step.tells && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
   }
   /** The goal waiting on your GPS (decision 138), if its pin or the friend waiting there is under this point. */
   private goalUnder(pt: { x: number; y: number }, npc: number | null) {
@@ -1294,6 +1324,7 @@ export class Game {
     if (this.giveUpAsk) { this.askGiveUp(false); return true; }
     if (this.boardOpen) { this.closeBoard(); return true; }
     if (this.guideOpen) { this.closeGuide(); return true; }
+    if (this.aboutOpen) { this.closeAbout(); return true; }
     if (this.customOpen) { this.closeCustom(); return true; }
     if (this.breakout || this.screen === 'breakout') { this.breakoutSkip(); return true; }
     switch (this.screen) {
@@ -1586,6 +1617,8 @@ export class Game {
 
   openGuide() { if (this.guideOpen || this.screen !== 'title') return; this.giveUpAsk = false; sfx.sfx('open'); this.guideOpen = true; this.emit(); }
   closeGuide() { if (!this.guideOpen) return; sfx.sfx('close'); this.guideOpen = false; this.emit(); }
+  openAbout() { if (this.aboutOpen || this.screen !== 'title') return; this.giveUpAsk = false; sfx.sfx('open'); this.aboutOpen = true; this.emit(); }
+  closeAbout() { if (!this.aboutOpen) return; sfx.sfx('close'); this.aboutOpen = false; this.emit(); }
 
   // ---------- Custom Mode (custom.ts) ----------
   /** The settings for the next run, as saved. */
@@ -1766,6 +1799,15 @@ export class Game {
     const floor = this.ground({ x: Math.floor(c.x), y: Math.floor(c.y) }) ?? this.ground(r.pos);
     return floor ? [...out, { ...floor, d: 0 }] : out;
   }
+  /** What you look at from further off, nearest first: things within PICK.look, roughly where you face, never through a wall.
+   *  Not with the mouse on the city, which chooses by itself, and not the ground, which is only ever under you. */
+  lookTargets(): ActTarget[] {
+    const s = this.s, r = s.runner, g = grid(s), f = this.face;
+    if (!f || this.hoverPt || !this.started || s.result || s.travel || s.scout || s.escort || inputLocked(s) || this.underWay()) return [];
+    const { me } = this.before(), sees = (p: Pos | null) => !!p && (onRoof(s) || g.lineOfSight(r.pos, p));
+    const people = onRoof(s) || bare(s) ? [] : s.npcs.filter((n) => n && dist(n.pos, r.pos) <= PICK.look + 1 && !npcInBed(s, n) && this.tappable(n));
+    return this.thingsBy(me, PICK.look, people, undefined, f).filter((q) => markOf(s, q.x) && sees(thingPos(s, q.x))).map((q) => ({ ...q.x, d: q.d }));
+  }
   /** Where you stand, and the point before your face that chooses. */
   private before(): { me: Pos; c: Pos } {
     const p = glide(this.s.runner), f = this.face, me = { x: p.x + 0.5, y: p.y + 0.5 };
@@ -1786,8 +1828,10 @@ export class Game {
     else if (r.drive) this.face = unit(r.drive.x, r.drive.y);
     else if (was && d > 1e-3) {
       // The last bit of the way counts, not the last step.
-      const k = Math.min(1, d / FACE_TURN), f = this.face ?? { x: 0, y: 0 };
-      this.face = unit(f.x * (1 - k) + ((at.x - was.x) / d) * k, f.y * (1 - k) + ((at.y - was.y) / d) * k);
+      const to = { x: (at.x - was.x) / d, y: (at.y - was.y) / d }, k = Math.min(1, d / FACE_TURN);
+      // Straight back the two would cancel out and he would never turn: round at once.
+      const f = !this.face || this.face.x * to.x + this.face.y * to.y < -0.5 ? to : this.face;
+      this.face = unit(f.x * (1 - k) + to.x * k, f.y * (1 - k) + to.y * k);
     } else if (x && this.underWay() && !(x.kind === 'spot' && (x.spot === 'park' || x.spot === 'part'))) {
       // Busy with a thing you turn to it, so its next step is still the one before you.
       const p = this.middleOf(x);
@@ -1887,12 +1931,14 @@ export class Game {
     const pk = this.picked;
     if (pk) {
       const at = thingPos(s, pk), walking = r.queue[0]?.kind === 'walk' || r.current?.action.kind === 'walk';
-      if (at && (walking || dist(at, r.pos) <= SCALE)) { const m = on(pk) ?? this.toldOn(pk); if (m) return m; }
+      if (at && (walking || dist(at, r.pos) <= PICK.look)) { const m = on(pk) ?? this.toldOn(pk); if (m) return !walking && dist(at, r.pos) > SCALE ? { ...m, far: true } : m; }
       this.picked = null;
     }
     if (r.queue.length && r.queue[0].kind !== 'walk') return null;
     const near = this.actTargets()[0];
-    return near ? on(near) : this.walkOn() ?? this.toldBefore();
+    if (near) return on(near);
+    const told = this.toldBefore(), far = told ? null : this.lookTargets()[0], m = far && on(far);
+    return m ? { ...m, far: true } : this.walkOn() ?? told;
   }
   /** Where the mark points on screen this frame: the top of the thing it is on. */
   markAt(m: GameMark): { x: number; y: number; below?: boolean; tail?: number } | null {
@@ -1972,13 +2018,13 @@ export class Game {
     this.answerSel = 0; if (this.speed === 0) this.speed = 1;
     sfx.sfx('tap'); sfx.buzz(12); this.emit();
   }
-  /** F, or a controller's second button: the mark moves on to the next thing in reach. */
+  /** F, or a controller's second button: the mark moves on to the next thing in reach, then to what you look at further off. */
   next() {
     const s = this.s;
     if (!this.started || s.result || s.travel || this.screen !== 'none' || inputLocked(s) || this.paused()) return;
     const talk = talkNow(s);
     if (talk) { if (talk.answers.length) { this.answerSel = (this.answerSel + 1) % talk.answers.length; sfx.tick(0.8); this.emit(); } return; }
-    const ts = this.actTargets(), on = this.mark()?.on, i = on && on.kind !== 'goal' ? ts.findIndex((x) => thingKey(x) === thingKey(on)) : -1;
+    const by = this.actTargets(), keys = new Set(by.map(thingKey)), ts = [...by, ...this.lookTargets().filter((x) => !keys.has(thingKey(x)))], on = this.mark()?.on, i = on && on.kind !== 'goal' ? ts.findIndex((x) => thingKey(x) === thingKey(on)) : -1;
     const x = ts[(i + 1) % Math.max(1, ts.length)];
     if (!x || (i === 0 && ts.length === 1)) { sfx.sfx('locked'); return; }
     this.flowThing = null; this.picked = x;
@@ -2040,7 +2086,9 @@ export class Game {
     // In a friend's home there is only ever one thing to look into: the same key, or thumb, as for anything else.
     if (talkNow(s)) { if (this.padUsed || s.sweep?.phase === 'hunt') this.answer(this.answerSel); return; }
     if (sweeping(s)) return;
-    const m = this.look();
+    const was = this.markSig, m = this.look();
+    // You only just looked at it: the first press never sends you off to a thing you had not seen chosen.
+    if (m?.far && this.markSig !== was) { sfx.tick(0.8); this.emit(); return; }
     if (m?.step.id === 'flee' && !m.going) { this.leaveRoom(m.step); return; }
     if (m?.step.id === 'up' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.getUp(); return; }
     if (m?.step.id === 'duck' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.duck(); return; }
@@ -2154,6 +2202,7 @@ export class Game {
       case 'edge': this.setEdge(c.dir, now); return;
       case 'closeAtEdge': this.closeAtEdge(); return;
       case 'scroll': fn?.scroll?.(c.y * Math.abs(c.y) * SCROLL_PX_S * Math.min(0.05, Math.max(0, now - this.last) / 1000)); return;
+      case 'zoom': this.zoomBy(c.step); return;
       case 'aimMove': this.moveAim(c.x, c.y, Math.min(0.05, Math.max(0, now - this.last) / 1000)); return;
       case 'aimSet': this.setAim(); return;
       case 'back': this.back(); return;
@@ -2564,7 +2613,7 @@ export class Game {
     const m = this.meta;
     return { you, crew, ...runScene(this.runSeed, { runs: m.runs, last: m.last, copies: m.crew.length, old: crew.some((x) => x.crew), nemesis: m.nemesis?.name }) };
   }
-  /** Onto the street (decision 154): the four of you stand where the run starts (decision 345: nobody walks out of a door
+  /** Onto the street (decision 154): the four of you stand where the run starts (decision 348: nobody walks out of a door
    *  first), one of them counts you in, the count runs down, and on GO everyone scatters. The clock holds till then.
    *  `placed` (a plain Custom Mode run): at the normal zoom, and the count starts at once. */
   breakoutStreet(placed = false, played = false) {
@@ -3273,14 +3322,14 @@ export class Game {
         for (const p of [s.runner.pos, goal.at, ...(goal.npc !== null ? [s.npcs[goal.npc].pos] : [])]) pts.push({ ...tileToCell(p), r: 3 });
         for (const cl of s.clues) if (cl.d === s.d && cl.known) pts.push({ ...tileToCell(cl.hint), r: cl.r / SCALE + 1 });
       }
-      const radar = o!.kind === 'radio' && radarFrame(tileToCell(s.runner.pos), huntersHere(s).map((h) => tileToCell(h.pos)), { w: view.w * 0.86, h: (bottom - top) * 0.86 }, b.tw);
+      const radar = o!.kind === 'radio' && radarFrame(tileToCell(s.runner.pos), huntersHere(s).map((h) => tileToCell(h.pos)), { w: view.w * 0.86, h: (bottom - top) * 0.86 }, b.tw / this.handZ);
       // As wide and as tall as it lies on the screen, where the map stands on its corner: across is x - y, down is x + y.
       if (!pts.length) pts.push({ x: 0, y: 0, r: 0 }, { x: g.CW, y: 0, r: 0 }, { x: 0, y: g.CH, r: 0 }, { x: g.CW, y: g.CH, r: 0 });
       const lo = (f: (p: { x: number; y: number }) => number) => Math.min(...pts.map((p) => f(p) - p.r * Math.SQRT2)), hi = (f: (p: { x: number; y: number }) => number) => Math.max(...pts.map((p) => f(p) + p.r * Math.SQRT2));
       const across = (p: { x: number; y: number }) => p.x - p.y, down = (p: { x: number; y: number }) => p.x + p.y;
       const a0 = lo(across), a1 = hi(across), d0 = lo(down), d1 = hi(down);
       const fitTw = Math.min(b.tw, (view.w * 0.86) / ((a1 - a0) / 2), ((bottom - top) * 0.94) / ((d1 - d0) / 4 + 0.6));
-      const fit = { cam: radar ? radar.cam : { x: (d0 + d1 + a0 + a1) / 4, y: (d0 + d1 - a0 - a1) / 4 }, cy: (top + bottom) / 2, tw: radar ? radar.tw : fitTw };
+      const fit = { cam: radar ? radar.cam : { x: (d0 + d1 + a0 + a1) / 4, y: (d0 + d1 - a0 - a1) / 4 }, cy: (top + bottom) / 2, tw: radar ? Math.min(b.tw, radar.tw) : fitTw };
       const lerp = (a: number, c: number) => a + (c - a) * f;
       // Zoom on a log scale so the pull-back feels even all the way.
       view.tw = Math.exp(lerp(Math.log(b.tw), Math.log(fit.tw)));

@@ -268,7 +268,7 @@ export const INTRO_BROKE = 2400;
  *  wrong, but they have just found out why: the corp rigs it. They want to fly out with the evidence, but their money is gone
  *  and the city is locked, so they stay inside; the corp sends its hunters in from every side to make the forecast true; so
  *  they wait for daylight and a crowd, which is the game. Nobody walks in it: out of the door and back in again read as a
- *  mistake (decision 345). Why each beat is there: docs/cinematics.md. Pure data of the ms since the intro began; tests step
+ *  mistake (decision 348). Why each beat is there: docs/cinematics.md. Pure data of the ms since the intro began; tests step
  *  through it. Local units are map cells around the spot just inside the hideout's door. */
 export type IntroBeat = Beat & { id: 'forecast' | 'doubt' | 'lockdown' | 'hunt' | 'plan' };
 export const INTRO_SHOTS: IntroBeat[] = localize([

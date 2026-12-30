@@ -98,7 +98,7 @@ describe('a run opens on what happened last time', () => {
     expect(up.sink).toBe(0);
     expect([runFrame('couch', 0).dark, lie.dark]).toEqual([1, 0]);
   });
-  it('nobody runs about (decision 345): a few steps at the car, no more than a walk, and otherwise places change only in the dark', () => {
+  it('nobody runs about (decision 348): a few steps at the car, no more than a walk, and otherwise places change only in the dark', () => {
     for (const set of SETS) {
       let prev = runFrame(set, 0, placeOf(set)); const gone = [0, 0, 0, 0];
       for (let ms = 10; ms <= RUN_TAKES[set].ms; ms += 10) {

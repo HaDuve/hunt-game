@@ -98,7 +98,7 @@ export function guide(): Guide {
     ],
     topics: [
       { id: 'controls', icon: 'pad', title: t('Controls'), gist: t('How you move, act and open the map.'),
-        facts: [t('A grey sign: nothing to do there for now.')] },
+        facts: [t('Without a mouse: face something further off and act. You walk to it.'), t('A grey sign: nothing to do there for now.')] },
       {
         id: 'blend', icon: 'mask', title: t('Blend in'), gist: t('Dress and act like the people here, and hunters walk past.'),
         facts: [

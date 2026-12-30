@@ -6,6 +6,7 @@ import { type Meta, type NemesisRec, newAlias, newMeta, parseMeta } from '../../
 import { type RunHead, type SavedRun, readHead, readRun, writeRun } from '../../../src/survival/runSave';
 import { LANGS, type Lang, deviceLang } from '../../../src/survival/i18n';
 import { defaultMode, isControlMode, type ControlMode } from './controlMode';
+import { isZoomLevel, type ZoomLevel } from './zoom';
 
 /** Where the profile lives: localStorage in the browser, AsyncStorage-backed in the app, a Map in tests. */
 export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
@@ -41,14 +42,15 @@ const parseUi = (v: unknown, start: number): number => v === undefined ? start :
 /** `ui`: the interface scale (1 = Default). `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it.
  *  `lang`: German or English (i18n.ts), the device's language until the player picks one.
  *  `tips`: the tutorial hints (`tips` in the code), which pause the game (decision 287). Off until the player says yes; missing until they have answered.
- *  `watch`: the street shows what each hunter in sight watches (decision 319); missing is off. */
-export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang; tips?: boolean; watch?: boolean };
+ *  `watch`: the street shows what each hunter in sight watches (decision 319); missing is off.
+ *  `zoom`: how close the player likes the city (zoom.ts); missing is normal. */
+export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang; tips?: boolean; watch?: boolean; zoom?: ZoomLevel };
 /** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. `start`: its interface size (`startUi`). */
 export const parseSettings = (raw: string | null, finePointer = false, start = 1): Settings => {
   let o: Partial<Settings> = {};
   try { o = (JSON.parse(raw ?? '{}') ?? {}) as Partial<Settings>; } catch { /* a broken save: defaults */ }
   const controls: Controls = o.controls === 'thumbs' ? 'thumbs' : 'tap';
-  return { controls, ui: parseUi(o.ui, start), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang(), ...(typeof o.tips === 'boolean' ? { tips: o.tips } : null), ...(o.watch === true ? { watch: true } : null) };
+  return { controls, ui: parseUi(o.ui, start), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang(), ...(typeof o.tips === 'boolean' ? { tips: o.tips } : null), ...(o.watch === true ? { watch: true } : null), ...(isZoomLevel(o.zoom) ? { zoom: o.zoom } : null) };
 };
 const parseTips = (raw: string | null): Set<string> => {
   try { return new Set<string>(JSON.parse(raw ?? '[]') as string[]); } catch { return new Set<string>(); }

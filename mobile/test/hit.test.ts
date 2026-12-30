@@ -553,6 +553,81 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
     g.next(); expect(g.mark()?.on).toMatchObject({ kind: 'npc', id: 1 });
   });
 
+  describe('without a mouse, what you look at from further off (owner, Dec 2026)', () => {
+    /** On a street tile with 24 clear tiles to the east, facing east, with `at` (tiles east, tiles south) for each person. */
+    const facing = (...at: [number, number][]) => {
+      atLadder(); g.s.walkers = []; g.s.rivals = []; if (g.s.traffic) g.s.traffic.cars = []; drawnNpcs.length = drawnWalkers.length = drawnRivals.length = 0;
+      const gr = grid(g.s), u = g as unknown as Inner;
+      const me = gr.FLOOR.find((p) => gr.cellAt(p) === '.' && Array.from({ length: 25 }, (_, i) => i).every((i) => [-6, 0, 6].every((j) => Math.abs(j) > i || gr.walkable({ x: p.x + i, y: p.y + j }))))!;
+      const ns = newPeople(at.length); g.s.npcs = ns; g.hover(null);
+      const put = () => { Object.assign(g.s.runner, { pos: { ...me }, path: [], queue: [], current: null }); ns.forEach((n, i) => { n.pos = { x: me.x + at[i][0], y: me.y + at[i][1] }; }); u.face = { x: 1, y: 0 }; };
+      put(); clk.advance(200, g); put(); clk.advance(120, g);
+      const ids = () => g.lookTargets().filter((x) => x.kind === 'npc').map((x) => (x as { id: number }).id);
+      return { me, u, ns, ids };
+    };
+
+    it('has the button up to 20 tiles away, not further, and not behind you', () => {
+      const { me, u, ns, ids } = facing([PICK.look - 1, 0]);
+      expect(ids()).toEqual([0]);
+      ns[0].pos = { x: me.x + PICK.look + 1, y: me.y }; expect(ids()).toEqual([]);
+      ns[0].pos = { x: me.x + 6, y: me.y }; expect(ids()).toEqual([0]);
+      u.face = { x: -1, y: 0 }; expect(ids()).toEqual([]);
+    });
+
+    it('of what lies roughly that way the closest has it; what is closer but off to the side has not', () => {
+      const { ids } = facing([12, 2], [7, -3], [2, 5]);
+      expect(ids()).toEqual([1, 0]);
+      expect(g.mark()).toMatchObject({ far: true, on: { kind: 'npc', id: 1 } });
+      g.next(); expect(g.mark()).toMatchObject({ far: true, on: { kind: 'npc', id: 0 } });
+    });
+
+    it('what stands right before you still comes first', () => {
+      facing([1, 0], [5, 0]);
+      expect(g.mark()?.on).toMatchObject({ kind: 'npc', id: 0 }); expect(g.mark()?.far).toBeUndefined();
+    });
+
+    it('Act walks up to it and does it; a tap on yourself does not', () => {
+      const { me } = facing([9, 0]), at = g.meOnScreen();
+      g.tap(at.x, at.y - 10 * g.view.tw / 64); expect(g.s.runner.queue.some((a) => a.kind === 'npc')).toBe(false);
+      g.s.runner.queue = []; g.s.runner.path = []; g.s.runner.pos = { ...me }; (g as unknown as Inner).face = { x: 1, y: 0 }; clk.advance(STEP_GUARD_MS + 200, g);
+      expect(g.mark()?.far).toBe(true);
+      g.act(); expect(g.s.runner.queue[0]).toMatchObject({ kind: 'npc', npc: 0 }); expect(g.mark()?.going).toBe(true);
+    });
+
+    it('a press never takes a thing that was not shown yet', () => {
+      const { ns, me } = facing([9, 0]);
+      ns.push({ ...ns[0], id: 1, pos: { x: me.x + 5, y: me.y } }); g.act();
+      expect(g.s.runner.queue).toEqual([]); expect(g.mark()?.on).toMatchObject({ kind: 'npc', id: 1 });
+    });
+
+    it('with the mouse on the city, where you look chooses nothing', () => {
+      const { ids } = facing([9, 0]); expect(ids()).toEqual([0]);
+      g.hover({ x: 5, y: 200 }); expect(ids()).toEqual([]);
+    });
+
+    it('a tapped walk straight back turns you round, so you look where you walk', () => {
+      const { me, u, ns } = facing([14, 0]); u.face = { x: -1, y: 0 }; clk.advance(120, g);
+      expect(g.mark()).toBeNull();
+      queue(g.s, { kind: 'walk', to: { x: me.x + 4, y: me.y } }); g.setSpeed(1); clk.advance(2500, g);
+      expect(g.s.runner.pos.x).toBeGreaterThan(me.x + 2); expect(u.face!.x).toBeGreaterThan(0.9);
+      ns[0].pos = { x: me.x + 14, y: me.y }; clk.advance(120, g);
+      expect(g.mark()).toMatchObject({ far: true, on: { kind: 'npc', id: 0 } });
+    });
+
+    it('never through a wall, in every district', () => {
+      const u = g as unknown as Inner; let seen = 0;
+      for (let d = 0; d < CITY.length; d++) {
+        Object.assign(g.s, { d, npcs: [], hunters: [], clues: [], flow: null, walkers: [] }); g.hover(null);
+        const gr = grid(g.s), open = gr.FLOOR.filter((p) => gr.cellAt(p) === '.');
+        for (let i = 0; i < open.length; i += Math.ceil(open.length / 60)) for (const f of [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }]) {
+          Object.assign(g.s.runner, { pos: { ...open[i] }, path: [], queue: [], current: null, z: 0 }); u.face = f;
+          for (const x of g.lookTargets()) if (x.kind === 'spot') { seen++; expect(gr.lineOfSight(open[i], x.p)).toBe(true); expect(x.d).toBeLessThanOrEqual(PICK.look); }
+        }
+      }
+      expect(seen).toBeGreaterThan(50);
+    });
+  });
+
   it('everything you can use can be reached by standing by it and facing it, in every district', () => {
     const u = g as unknown as Inner, dirs = Array.from({ length: 8 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 4), y: Math.sin((i * Math.PI) / 4) })), miss: string[] = [], kinds = new Set<string>();
     for (let d = 0; d < CITY.length; d++) {
