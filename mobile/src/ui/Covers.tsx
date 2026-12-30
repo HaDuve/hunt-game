@@ -62,7 +62,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
       <Animated.View pointerEvents="none" style={[fill, grad(`linear-gradient(180deg, transparent 62%, ${A.amber(0.06)})`), flicker]} />
       <View style={{ flex: 1, width: '100%', maxWidth: u(400), alignSelf: 'center', justifyContent: 'flex-end', gap: u(10), paddingHorizontal: u(22), paddingBottom: u(30 + insets.bottom) }}>
         {/* The game's name, the same in every language (QA: "Überlebe die Stadt" read oddly in German). */}
-        <View ref={logo as never} collapsable={false} onLayout={frame}><GlitchLogo text="MANHUNT" size={logoSize(vw)} color={T.ink} glow={tint(T.magenta, 0.4)} spacing={-1} delay={0} /></View>
+        <View ref={logo as never} collapsable={false} onLayout={frame} accessible accessibilityRole="header" accessibilityLabel="Survive the City"><GlitchLogo lines={logoLines(vh)} size={logoSize(vw, vh)} color={T.ink} glow={tint(T.magenta, 0.4)} spacing={1} delay={0} /></View>
         {/* The long-term goal (decision 182): three copies out and the story breaks. Shown from the first run on, so the
             player knows where this ends; New Game+ only wears its crown once the twist has happened. */}
         <Animated.View style={[{ gap: u(6), marginTop: u(10) }, tin(500)]}>
@@ -128,8 +128,10 @@ export const STAT_HINT = {
 };
 /** "day 2, 14:05": where a run was left, for the title's ▶ and the save cards. */
 export const runClock = (tm: number) => t('day {0}, {1}', dayOf(tm), clock(tm).split(' · ')[1]);
-/** The logo on one line whatever the screen: its letters run 4.9 times their size wide, inside the title's column. */
-export const logoSize = (width: number) => Math.min(66, (Math.min(width, 400) - 44) / 4.9);
+/** The name in two lines, or in one where the screen is too low for two (a phone held sideways). */
+export const logoLines = (height: number) => (height < 480 ? ['SURVIVE THE CITY'] : ['SURVIVE', 'THE CITY']);
+/** The logo fills the title's column whatever the screen: how many times their size wide its letters run, in one line and in two. */
+export const logoSize = (width: number, height: number) => Math.min(66, (Math.min(width, 400) - 44) / (logoLines(height).length === 1 ? 9 : 4.6));
 /** Title's small buttons: a key with its word under it. `label` is what a screen reader hears. */
 const TBtn = ({ onPress, icon, word: caption, label }: { onPress: () => void; icon: string; word: string; label: string }) => (
   <View style={{ width: u(76), alignItems: 'center', gap: u(5) }}>
@@ -156,7 +158,7 @@ function Scanlines() {
 /** Never two lines, and never `numberOfLines`: that clips the glow to a box. */
 const NOWRAP = Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as object) : null;
 /** The logo with an RGB split that glitches every few seconds (decision 87). */
-function GlitchLogo({ text, size, color, glow, spacing, delay }: { text: string; size: number; color: string; glow: string; spacing: number; delay: number }) {
+function GlitchLogo({ lines, size, color, glow, spacing, delay }: { lines: string[]; size: number; color: string; glow: string; spacing: number; delay: number }) {
   const [gl, setGl] = useState<{ x: number; top: boolean } | null>(null), still = useReducedMotion();
   useEffect(() => {
     if (still) { setGl(null); return; }
@@ -172,15 +174,17 @@ function GlitchLogo({ text, size, color, glow, spacing, delay }: { text: string;
   // text room there and pull the box back in with negative margins, so the layout stays 0.92 × size.
   const pad = Platform.OS === 'ios' ? size * 0.1 : 0;
   const st = font(size, '700', { ...displayFace('700'), color, letterSpacing: u(spacing), textTransform: 'uppercase', ...NOWRAP, lineHeight: u(size * 0.92 + pad * 2), marginVertical: u(-pad), textShadowColor: glow, textShadowRadius: u(40), textShadowOffset: { width: 0, height: 6 } });
+  // A Text for each line: the margins above close the gap between two lines on iOS as well.
+  const text = (style: object) => lines.map((l) => <Text key={l} style={[st, style]}>{l}</Text>), tall = size * (0.92 * (lines.length - 1) + 1);
   return (
     <Animated.View style={tin(delay, 900)}>
       {/* Dollhouse: the letters are cut from thick board, a magenta edge on a plum one, so they stand off the city. */}
-      {DOLL ? [[7, DP.ink], [4, T.magentaDeep], [2, T.magenta]].map(([dy, c]) => <Text key={dy} aria-hidden style={[st, { position: 'absolute', left: 0, top: u(dy as number), color: c as string }]}>{text}</Text>) : null}
-      <Text style={DOLL ? [st, { textShadowRadius: 0, textShadowOffset: { width: 0, height: 0 } }] : st}>{text}</Text>
+      {DOLL ? [[7, DP.ink], [4, T.magentaDeep], [2, T.magenta]].map(([dy, c]) => <View key={dy} aria-hidden style={{ position: 'absolute', left: 0, top: u(dy as number) }}>{text({ color: c as string })}</View>) : null}
+      {text(DOLL ? { textShadowRadius: 0, textShadowOffset: { width: 0, height: 0 } } : {})}
       {gl ? (
         <>
-          <View pointerEvents="none" style={{ position: 'absolute', left: u(gl.x), top: 0, right: 0, height: u(gl.top ? size * 0.45 : size), overflow: 'hidden', opacity: 0.8 }}><Text style={[st, { color: T.magenta, textShadowRadius: 0 }]}>{text}</Text></View>
-          <View pointerEvents="none" style={{ position: 'absolute', left: u(-gl.x), top: u(size * 0.5), right: 0, height: u(size * 0.5), overflow: 'hidden', opacity: 0.8 }}><Text style={[st, { color: T.cyan, textShadowRadius: 0, marginTop: u(-size * 0.5 - pad) }]}>{text}</Text></View>
+          <View pointerEvents="none" style={{ position: 'absolute', left: u(gl.x), top: 0, right: 0, height: u(gl.top ? tall * 0.45 : tall), overflow: 'hidden', opacity: 0.8 }}>{text({ color: T.magenta, textShadowRadius: 0 })}</View>
+          <View pointerEvents="none" style={{ position: 'absolute', left: u(-gl.x), top: u(tall * 0.5), right: 0, height: u(tall * 0.5), overflow: 'hidden', opacity: 0.8 }}><View style={{ marginTop: u(-tall * 0.5) }}>{text({ color: T.cyan, textShadowRadius: 0 })}</View></View>
         </>
       ) : null}
     </Animated.View>
