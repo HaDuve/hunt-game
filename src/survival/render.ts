@@ -2080,7 +2080,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!inLid(h.pos)) continue;
     // Coming in from next door: fading in as they walk up the road-out pocket (owner, Dec 2026).
     const hl = hunterLevel(s, h);
-    const staged = filmFolk(film, `h${h.id}`);
+    const staged = filmFolk(film, `h${h.id}`, h.climb ? hl : undefined);
     const hfa = staged ? 1 : fadeOf(`h${h.id}`, levelSeen(hl) || (!h.climb && hunterSeen(h)), now, dtMs) * edgeFade(s.d, h.pos);
     if (!hunterSeen(h) && (rev || followed(h))) {
       // Reveal joker: hunters out of sight show as red ghosts.
@@ -2107,7 +2107,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       draw: () => {
         const p = lifted(v, cc, hl.h);
         const gl = glowFor('hunter', h.id);
-        people.push({ x: cc.x, y: cc.y, z: hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, climb: staged ? undefined : hl.climb, yaw: hl.climb && !staged ? Math.atan2(hl.climb.dy, hl.climb.dx) : still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged ? staged.yaw : a.moving <= 0.3 && h.heading !== undefined ? faceOf(s, h) : undefined, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
+        people.push({ x: cc.x, y: cc.y, z: staged && h.climb ? staged.h : hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa, pose, climb: staged ? undefined : hl.climb, yaw: hl.climb && !staged ? Math.atan2(hl.climb.dy, hl.climb.dx) : still ? Math.atan2(r.pos.y - h.pos.y, r.pos.x - h.pos.x) : staged ? staged.yaw : a.moving <= 0.3 && h.heading !== undefined ? faceOf(s, h) : undefined, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis }, { ...gl, k: gl.k * hfa }, now));
         // In the dollhouse look a hunter's sign sits between head and plates, so the stack starts above it.
         const barUp = h.suspicion > 5 && h.mode === 'patrol', street = s.street ? streetSign(h, s.t) : null, signUp = !!L && (!!street || barUp || h.mode !== 'patrol' || h.prey !== undefined);

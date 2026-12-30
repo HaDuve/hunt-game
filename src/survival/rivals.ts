@@ -9,6 +9,7 @@ import { CITY, GATES, SUBWAY, Side, gateArrival, gateAt } from './city';
 import { pocketEnd, wayIn } from './transit';
 import { Pos, SCALE, centre, dist, eq } from './world';
 import { ROOF, climbTime } from './roofs';
+import { rivalHeldUp, rivalRoom } from './onLadder';
 import { t, N_, localize } from './i18n';
 import { looksAt } from './night';
 
@@ -245,6 +246,7 @@ export function runBodies(s: SimState, dt: number) {
     }
     const was = { ...b.pos };
     if (b.move) {
+      if (rivalHeldUp(s, x.id, b)) { b.move.t0 += dt; b.move.until += dt; }
       if (s.t >= b.move.until) { b.pos = { ...b.move.to }; b.z = b.move.h1 > 0 ? 1 : 0; b.move = undefined; b.path = []; b.progress = 0; nextLeg(s, b); }
       x.at = { ...b.pos };
       continue;
@@ -281,6 +283,9 @@ export function runBodies(s: SimState, dt: number) {
 }
 /** The next leg of a hacker's rooftop route; with none left, back to the road out. */
 function nextLeg(s: SimState, b: RivalBody) {
+  // Somebody on the ladder: they wait for room, like everyone.
+  const next = b.roof?.[0];
+  if (next && !('walk' in next) && !rivalRoom(s, next)) return;
   const leg = b.roof?.shift();
   if (b.roof && !b.roof.length) b.roof = undefined;
   if (!leg) { b.z = 0; b.path = grid(s).path(b.pos, b.exit); return; }

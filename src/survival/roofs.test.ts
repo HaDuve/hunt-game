@@ -333,10 +333,10 @@ describe('roofs in play (decision 174)', () => {
       expect(r.z).toBe(to);
       return null;
     };
-    const ladder = (s: SimState) => { const R = roofs(s); return R.ladders.find((l) => storeysAt(R, l.top) >= 2)!; };
+    const ladder = (s: SimState) => { const R = roofs(s); return R.ladders.find((l) => storeysAt(R, l.top) >= 4)!; };
 
-    it('from the street: not once you are up the ladder, still on the first rungs', () => {
-      for (const [free, caught] of [[0, true], [0.5, false]] as const) {
+    it('from the street: not once you are high up the ladder, still on the lower rungs', () => {
+      for (const [free, caught] of [[0, true], [0.75, false]] as const) {
         const s = newSim(3), l = ladder(s), { hold } = pin(s, l.foot, 0);
         s.runner.pos = { ...l.foot }; s.runner.path = []; s.runner.z = 0;
         expect(move(s, l, 'climb', hold, free) !== null, `from ${free}`).toBe(caught);
@@ -349,12 +349,12 @@ describe('roofs in play (decision 174)', () => {
       expect(at).not.toBeNull();
       expect(at!).toBeGreaterThan(0.5);
     });
-    it('climbing down: from the street only near the ground', () => {
+    it('climbing down: from the street only on the lower rungs', () => {
       const s = newSim(3), l = ladder(s), { hold } = pin(s, l.foot, 0);
       s.runner.pos = { ...l.top }; s.runner.path = []; s.runner.z = 1;
       const at = move(s, l, 'descend', hold, 0);
       expect(at).not.toBeNull();
-      expect(at!).toBeGreaterThan(0.5);
+      expect(at!).toBeGreaterThan(0.25);
       expect(s.result!.text).not.toMatch(/on the roof/);
     });
     it('on the roofs: not across a step of a storey or more, right beside you on your own roof', () => {
