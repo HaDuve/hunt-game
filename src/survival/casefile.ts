@@ -68,6 +68,7 @@ export const LEADS: Record<string, { who: string; how: string }> = localize({
   'a speedhunt ping': { who: 'A hunter sent by a speedhunt ping', how: 'A speedhunt ping led them to you' },
   'two pings close together': { who: 'A hunter searching the block of your last two pings', how: 'Two pings on the same block told them you were hiding there' },
   'another hacker\'s ping': { who: 'A hunter sent by another hacker\'s ping', how: 'Another hacker\'s ping led them to you' },
+  'a chase that went cold': { who: 'A hunter you had just shaken off', how: 'They had just lost you and still looked round' },
   'a hacker on the run': { who: 'A hunter after another hacker', how: 'They were after another hacker and ran into you' },
   'a radio call': { who: 'A hunter called in by radio', how: 'A radio call sent them to you' },
   'the hunters\' car': { who: 'A hunter sent by their car', how: 'Somebody in their car saw you' },

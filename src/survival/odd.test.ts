@@ -97,7 +97,7 @@ describe('the cone', () => {
   });
 });
 
-describe('running and climbing in clothes no hunter knows (decision 349)', () => {
+describe('running and climbing in clothes no hunter knows (decision 350)', () => {
   /** Real seconds until they are sure, while you keep at it on the spot in full view (Infinity: not within 5). */
   function sureAfter(x: ReturnType<typeof scene>, act: 'sprint' | 'climb' | 'fence') {
     const { s, h, r } = x, at = { ...h.pos }, me = { ...r.pos }, a = h.heading;

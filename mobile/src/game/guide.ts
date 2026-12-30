@@ -176,7 +176,11 @@ export function guide(): Guide {
       {
         id: 'travel', icon: 'map', title: t('Changing districts'), gist: t('Leave when it gets hot, and don’t let hunters see you go.'),
         rows: (['walk', 'subway', 'van', 'lift'] satisfies TravelMode[]).map(wayRow),
-        more: [t('With several stars, metro cameras know you too.')],
+        more: [
+          t('Hunters on your heels follow you into the next district.'),
+          t('A hunter on your train? Get off at the next station.'),
+          t('With several stars, metro cameras know you too.'),
+        ],
       },
       {
         id: 'night', icon: 'moon', title: t('Night'), gist: t('The dark hides you. Empty streets don’t.'),

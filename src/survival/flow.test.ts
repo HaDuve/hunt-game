@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { setLang } from './i18n';
 import { caughtStep, chatNow, flowOf, leaveMark, loopStep, markOf, takeStep, talkMark, type Thing } from './flow';
 import { CITY } from './city';
-import { boardStage, checkStage, hacksOnOffer, useJoker, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
+import { RIDE } from './traffic';
+import { DURATION, onYourHeels, boardStage, checkStage, hacksOnOffer, useJoker, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
 import { BOSS } from './ranks';
 import { type Pos, dist } from './world';
 
@@ -346,8 +347,11 @@ describe('the metro mark is honest about who follows (metro audit, 2)', () => {
     expect(board(s, x).loss).toBe('Boss Holt may see you get on');
     h.pos = hid[hid.length - 1];
     expect(board(s, x).loss).toBe('');
+    // A chase goes on in the next district (follow.ts): the closer they are, the surer they get on too.
     h.mode = 'chase';
-    expect(board(s, x).loss).toBe('Boss Holt may see you get on');
+    expect(board(s, x).loss).toBe('They may take the next train');
+    h.pos = hid.find((p) => { h.pos = p; const late = onYourHeels(s, me)[0].lag - DURATION.go - RIDE.board; return late > 5 && late < 8; })!;
+    expect(board(s, x).loss).toBe('Boss Holt may get on too');
   });
   it('whenever leaving would leave a trace, the pill has a loss', () => {
     const { s, x } = entrance(9);

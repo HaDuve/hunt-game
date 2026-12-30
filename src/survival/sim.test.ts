@@ -906,7 +906,8 @@ describe('night: flashlights and sweeps (decisions 100, 101)', () => {
     for (let i = 0; i < 4 * 90 && !s.result; i++) {
       tick(s, 0.25);
       for (const h of s.hunters) {
-        if (h.district !== s.d) continue;
+        // Off to another district and back (follow.ts): seen anew.
+        if (h.district !== s.d) { last.delete(h.id); continue; }
         const f = faceOf(s, h), p = last.get(h.id);
         if (p !== undefined) worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(f - p), Math.cos(f - p))));
         last.set(h.id, f);

@@ -20,6 +20,9 @@ const SILL = 0.3, PANE = 0.58, WALL = 0.8, RAIL = 0.72, CUT = 0.13;
 const ROCK = -0.15, BED = -0.34, LAMPS = 2.4;
 /** A station is a lit wall this long, its middle in front of what the picture shows. */
 const STOP = { half: 4.4, mid: -1.1 } as const;
+/** The station hunters just missed you at (follow.ts) has a deep platform, so you see them over the train's roof: where its wall stands,
+ *  and where they come running from and stop. */
+const HALL = { wall: -2.3, from: -1.75, edge: -0.8 } as const;
 const glow = (c: string, o: Partial<Paint> = {}): Paint => ({ c, glow: c, r: 0.008, hi: 0, foot: 1, ...o });
 const white = '#ffffff';
 
@@ -89,12 +92,16 @@ function leaves(side: -1 | 1): Clay {
   });
   return k;
 }
-/** The tunnel: dark ribs, cables and a lamp every LAMPS cells, over the track. It repeats, so it can run past for ever. */
-function tunnel(): Clay {
+/** The tunnel's wall: dark ribs, cables and a lamp every LAMPS cells. It repeats, so it can run past for ever, as the track does. */
+function rocks(): Clay {
   const k = new Clay(), X0 = -9.6, X1 = 7.2, rock = blend(PAL.plum, PAL.ink, 0.45);
   for (let x = X0; x < X1; x += LAMPS / 2) { k.box(x, BED, ROCK - 0.1, x + LAMPS / 2 - 0.01, 2.2, ROCK, { c: rock, r: 0.02, hi: 0.1, foot: 0.7 }); k.box(x - 0.05, BED, ROCK - 0.02, x + 0.05, 2.2, ROCK + 0.035, { c: blend(PAL.plumMid, PAL.ink, 0.35), r: 0.015, hi: 0.2 }); }
   for (const [y, c] of [[0.5, PAL.clayDark], [0.24, PAL.tealDark], [1.02, PAL.plumLight], [1.08, PAL.clayDark]] as const) k.tube([[X0, y, ROCK + 0.03], [X1, y, ROCK + 0.03]], 0.012, { c: blend(c, PAL.ink, 0.3) }, 5);
   for (let x = X0 + LAMPS * 0.25; x < X1; x += LAMPS) for (const y of [0.37, 1.24]) { k.box(x - 0.11, y - 0.035, ROCK, x + 0.11, y + 0.035, ROCK + 0.03, { c: PAL.ink, r: 0.01 }); k.box(x - 0.09, y - 0.018, ROCK + 0.025, x + 0.09, y + 0.018, ROCK + 0.045, glow(PAL.bulb, { power: 1.6 })); }
+  return k;
+}
+function track(): Clay {
+  const k = new Clay(), X0 = -9.6, X1 = 7.2;
   // The bed the train runs on, and the near rail with its sleepers.
   k.box(X0, BED - 0.1, ROCK, X1, BED, 3.4, { c: blend(PAL.asphaltDark, PAL.ink, 0.4), r: 0.01 });
   for (let x = X0; x < X1; x += 0.3) k.box(x, BED, WIDE - 0.3, x + 0.12, BED + 0.02, WIDE + 0.24, { c: blend(PAL.woodDark, PAL.ink, 0.35), r: 0.006 });
@@ -106,13 +113,19 @@ function tunnel(): Clay {
   for (let x = X0 + LAMPS * 0.5; x < X1; x += LAMPS) { k.box(x - 0.05, BED + 0.07, 1.4, x + 0.05, BED + 0.13, 1.48, { c: PAL.ink, r: 0.01 }); k.box(x - 0.035, BED + 0.085, 1.475, x + 0.035, BED + 0.115, 1.486, glow(PAL.amber, { power: 1.1 })); }
   return k;
 }
-/** A station's wall: cream tiles, a band in the colour of its district (the `slot` paint), M discs above the train (none behind the windows, where they'd sit on people's heads) and a lit ceiling edge. */
-function station(): Clay {
-  const k = new Clay(), X0 = -STOP.half, X1 = STOP.half, z = ROCK + 0.05, tone: Partial<Paint> = { slot: 1 };
-  k.box(X0, BED, ROCK - 0.02, X1, 1.5, z - 0.012, { c: PAL.creamShade, r: 0.01, foot: 0.8 });
+/** A station's wall: cream tiles, a band in the colour of its district (the `slot` paint), M discs above the train (none behind the windows, where they'd sit on people's heads) and a lit ceiling edge. `z`: where it stands. */
+function station(z = ROCK + 0.05): Clay {
+  const k = new Clay(), X0 = -STOP.half, X1 = STOP.half, tone: Partial<Paint> = { slot: 1 };
+  k.box(X0, BED, z - 0.07, X1, 1.5, z - 0.012, { c: PAL.creamShade, r: 0.01, foot: 0.8 });
   for (let r = 0; r < 14; r++) for (let x = X0 + (r % 2) * 0.09, i = 0; x < X1 - 0.17; x += 0.18, i++) { const y = -0.02 + r * 0.1; if (r === 4 || r === 5) continue; k.box(x + 0.004, y + 0.004, z - 0.014, x + 0.176, y + 0.096, z, { c: blend(PAL.cream, PAL.creamShade, ((i * 7 + r * 3) % 5) * 0.12), r: 0.006, hi: 0.3, gloss: 0.3 }); }
   k.box(X0, 0.385, z - 0.014, X1, 0.575, z + 0.004, glow(white, { ...tone, power: 0.35, r: 0.006 }));
-  k.box(X0, 1.0, z, X1, 1.03, z + 0.03, glow('#fff0cf', { power: 1.3 })); k.box(X0, -0.05, ROCK, X1, -0.005, -0.055, { c: PAL.paverWarm, r: 0.006 });
+  k.box(X0, 1.0, z, X1, 1.03, z + 0.03, glow('#fff0cf', { power: 1.3 })); k.box(X0, -0.05, z - 0.05, X1, -0.005, -0.055, { c: PAL.paverWarm, r: 0.006 });
+  if (z < ROCK) {
+    // Down the platform: slabs, the yellow line, and the wall it ends at.
+    for (let i = 0, x = X0; x < X1 - 0.1; x += 0.44, i++) for (let j = 0; j < 4; j++) k.box(x + 0.01, -0.005, z + 0.06 + j * 0.44, x + 0.43, 0, z + 0.48 + j * 0.44, { c: blend(PAL.paverWarm, PAL.cream, ((i * 5 + j * 3) % 4) * 0.08), r: 0.004 });
+    k.box(X0, -0.005, -0.36, X1, 0.001, -0.3, { c: PAL.amber, r: 0.002 });
+    k.box(X0 - 0.06, -0.05, z, X0, 1.5, -0.1, { c: PAL.creamShade, r: 0.01, foot: 0.8 });
+  }
   for (let x = X0 + 0.7; x < X1; x += 1.6) k.at([x, 1.22, z + 0.004], () => {
     k.lathe(0, 0, [[0.115, 0], [0.12, 0.012], [0.105, 0.02], [0, 0.02]], { c: PAL.plum, hi: 0.2 }, 22); k.lathe(0, 0, [[0.095, 0.018], [0.095, 0.024], [0, 0.024]], glow(PAL.cream, { power: 0.5 }), 22);
     k.at([0, 0.03, 0], () => k.tube([[-0.045, 0, 0.045], [-0.045, 0, -0.045], [0, 0, 0.018], [0.045, 0, -0.045], [0.045, 0, 0.045]], 0.012, { c: PAL.plum }, 5));
@@ -122,12 +135,15 @@ function station(): Clay {
 
 /** Light in the carriage: warm lamps along the ceiling, the tunnel's lamps sweeping in through the panes, the station's glow, and the
  *  red of the inspector's reader on whatever is near it. Shared by the set and the people (actors.ts `cityLight`). */
-const LIGHT = `uniform float uNight; uniform float uStop; uniform float uSweep; uniform float uFast; uniform vec4 uRed;
+const LIGHT = `uniform float uNight; uniform float uStop; uniform float uSweep; uniform float uFast; uniform vec4 uRed; uniform vec4 uTorch; uniform vec3 uAim;
   vec3 cityLight(vec3 p, vec3 n) {
     float x = mod(p.x, ${(PITCH / 2).toFixed(3)}) - ${(PITCH / 4).toFixed(3)}; vec3 L = vec3(-x, 0.98 - p.y, 0.4 - p.z); float d = length(L), a = 1.0 - smoothstep(0.15, 1.7, d);
     vec3 c = vec3(1.0, 0.76, 0.46) * a * (0.3 + 0.7 * max(dot(n, L / d), 0.0)) * 0.62;
     float in_ = exp(-max(p.z, 0.0) * 2.2), q = mod(p.x - uSweep + ${(LAMPS / 2).toFixed(2)}, ${LAMPS.toFixed(2)}) - ${(LAMPS / 2).toFixed(2)};
     c += vec3(1.0, 0.72, 0.4) * exp(-q * q * 9.0) * in_ * 0.32 * uFast * (0.5 + 0.5 * n.y) + vec3(0.62, 0.66, 0.72) * uStop * in_ * 0.3 * (0.6 + 0.4 * n.y);
+    // A hunter's flashlight: the lamps seem dimmer beside it, and whatever is in its cone stands out white.
+    vec3 q3 = p - uTorch.xyz; float far = length(q3), cone = smoothstep(0.86, 0.95, dot(q3 / max(far, 0.001), uAim));
+    c = c * (1.0 - 0.6 * min(uTorch.w, 1.0)) + vec3(0.95, 0.98, 1.0) * uTorch.w * cone * (1.0 - smoothstep(0.3, 3.4, far)) * (0.45 + 0.75 * max(dot(n, -q3 / max(far, 0.001)), 0.0));
     vec3 r = uRed.xyz - p; float e = length(r);
     return c + vec3(1.0, 0.1, 0.16) * uRed.w * pow(1.0 - smoothstep(0.05, 0.85, e), 1.5) * (0.35 + 0.65 * max(dot(n, r / e), 0.0));
   }`;
@@ -139,10 +155,11 @@ const SET_V = `attribute vec3 aGlow; attribute vec2 aMat; attribute float aSlot;
     if (aMat.y > 0.0) { float s = (sin(uTime * 2.1 + position.x * 1.7) * 0.02 + sin(uTime * 5.3 + position.x * 3.1) * 0.006) * uSwing * aMat.y; p.x += s; p.y += abs(s) * 0.2; }
     vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p;
   }`;
-const SET_F = `${LIGHT} uniform float uOut; varying vec3 vC; varying vec3 vG; varying vec3 vN; varying vec3 vP; varying float vS;
+const SET_F = `${LIGHT} uniform float uOut; uniform vec2 uGap; varying vec3 vC; varying vec3 vG; varying vec3 vN; varying vec3 vP; varying float vS;
   void main() {
+    if (vP.x > uGap.x && vP.x < uGap.y) discard;
     vec3 n = normalize(vN), E = vec3(0.61237, 0.5, 0.61237), L = normalize(vec3(0.15, 0.85, 0.5));
-    vec3 amb = mix(vec3(0.24, 0.19, 0.33), vec3(0.42, 0.37, 0.44), n.y * 0.5 + 0.5) * (1.0 - 0.42 * uOut);
+    vec3 amb = mix(vec3(0.24, 0.19, 0.33), vec3(0.42, 0.37, 0.44), n.y * 0.5 + 0.5) * (1.0 - 0.42 * uOut) * (1.0 - 0.4 * min(uTorch.w, 1.0));
     vec3 c = vC * (amb + vec3(0.34, 0.3, 0.27) * max(dot(n, L), 0.0) * (1.0 - 0.6 * uOut) + vec3(0.42, 0.37, 0.3) * uOut * uStop * max(0.0, 1.0 - max(vP.z, 0.0) * 0.55) + cityLight(vP, n) * (1.0 - 0.55 * uOut));
     c += vec3(0.9, 0.78, 0.62) * pow(max(dot(reflect(-L, n), E), 0.0), 14.0) * vS * 0.35 + vG;
     gl_FragColor = vec4(c, 1.0);
@@ -156,6 +173,19 @@ function youRing() {
   k.lathe(0, 0, [[0.185, 0], [0.185, 0.008], [0.155, 0.008], [0.155, 0]], { c: '#ffffff', glow: '#ffffff', power: 0.5, slot: 1 }, 32);
   return k;
 }
+/** The flashlight's light in the air: a cone along +x from its tip, brightest there. */
+const BEAM = { long: 1.25, wide: 0.27 } as const;
+function lightCone(): THREE.Mesh {
+  const g = new THREE.ConeGeometry(BEAM.wide, BEAM.long, 20, 1, true);
+  g.rotateZ(Math.PI / 2); g.translate(BEAM.long / 2, 0, 0);
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying float vX; void main() { vX = position.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying float vX; void main() { gl_FragColor = vec4(vec3(1.0, 0.97, 0.84) * 0.42 * pow(1.0 - vX / ${BEAM.long.toFixed(2)}, 1.3), 1.0); }`,
+  });
+  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 5; o.visible = false;
+  return o;
+}
 const TURN = Math.PI / 2;
 export class CarriageScene {
   readonly scene = new THREE.Scene();
@@ -163,12 +193,14 @@ export class CarriageScene {
   private U: Record<string, THREE.IUniform> = {
     uNight: { value: 0.35 }, uTime: { value: 0 }, uGrid: { value: new THREE.Vector2(1, 1) }, uMask: { value: null as THREE.Texture | null }, uSight: { value: null as THREE.Texture | null }, uEye: { value: new THREE.Vector4() }, uRoom: { value: new THREE.Vector4() }, uRoomK: { value: 0 },
     uSky: { value: new THREE.Color(0.5, 0.45, 0.54) }, uGnd: { value: new THREE.Color(0.24, 0.19, 0.3) }, uBounce: { value: new THREE.Color(0.1, 0.08, 0.08) }, uSun: { value: new THREE.Color(0.62, 0.55, 0.46) }, uSunDir: { value: new THREE.Vector3(0.12, 0.8, 0.58).normalize() },
-    uStop: { value: 0 }, uSweep: { value: 0 }, uFast: { value: 0 }, uRed: { value: new THREE.Vector4() }, uSwing: { value: 0 },
+    uStop: { value: 0 }, uSweep: { value: 0 }, uFast: { value: 0 }, uRed: { value: new THREE.Vector4() }, uTorch: { value: new THREE.Vector4() }, uAim: { value: new THREE.Vector3(1, 0, 0) }, uSwing: { value: 0 },
   };
   private actors: Actors;
   private mats: THREE.ShaderMaterial[] = []; private blank: THREE.DataTexture;
   private tone = { value: new THREE.Color() };
-  private walls!: THREE.Mesh; private stop!: THREE.Mesh; private doors!: [THREE.Mesh, THREE.Mesh]; private ring!: THREE.Mesh;
+  private walls!: THREE.Mesh; private bed!: THREE.Mesh; private stop!: THREE.Mesh; private hall: THREE.Mesh | null = null;
+  /** The tunnel's wall is open from here to here, where the deep platform is. */
+  private gap = new THREE.Vector2(1, 0); private doors!: [THREE.Mesh, THREE.Mesh]; private ring!: THREE.Mesh; private beam!: THREE.Mesh;
   private folk = new Map<string, Fellow>();
   /** The stretch of train in the picture, eased. */
   private view: { x0: number; x1: number } | null = null; private last = 0;
@@ -177,14 +209,15 @@ export class CarriageScene {
     this.scene.background = new THREE.Color(PAL.ink);
     withDetail(detail, () => {
       const inside = this.mat(0), outside = this.mat(1);
-      this.mesh(train(), inside); this.walls = this.mesh(tunnel(), outside); this.stop = this.mesh(station(), outside); this.doors = [this.mesh(leaves(-1), inside), this.mesh(leaves(1), inside)];
+      this.mesh(train(), inside); this.bed = this.mesh(track(), outside); this.walls = this.mesh(rocks(), this.mat(1, undefined, this.gap)); this.stop = this.mesh(station(), outside); this.doors = [this.mesh(leaves(-1), inside), this.mesh(leaves(1), inside)];
       this.ring = this.mesh(youRing(), this.mat(0, new THREE.Color(PAL.mint)));
     });
+    this.beam = lightCone(); this.scene.add(this.beam);
     this.actors = new Actors(this.U, LIGHT, detail); this.scene.add(this.actors.group);
     void gather();
   }
-  private mat(out: number, tone?: THREE.Color) {
-    const m = new THREE.ShaderMaterial({ uniforms: { ...this.U, uOut: { value: out }, uTone: tone ? { value: tone } : this.tone }, vertexColors: true, vertexShader: SET_V, fragmentShader: SET_F });
+  private mat(out: number, tone?: THREE.Color, gap = new THREE.Vector2(1, 0)) {
+    const m = new THREE.ShaderMaterial({ uniforms: { ...this.U, uOut: { value: out }, uGap: { value: gap }, uTone: tone ? { value: tone } : this.tone }, vertexColors: true, vertexShader: SET_V, fragmentShader: SET_F });
     this.mats.push(m); return m;
   }
   private mesh(k: Clay, m: THREE.Material) {
@@ -207,7 +240,12 @@ export class CarriageScene {
     const ms = Math.min(100, Math.max(0, now - this.last)), U = this.U; this.last = now;
     // Outside: the wall runs by, and the nearer station with it.
     const past = r.cells < LEG.cells / 2, at = STOP.mid + (past ? -r.cells : LEG.cells - r.cells), roll = r.cells % LAMPS;
-    this.walls.position.x = -roll; this.stop.position.x = at; this.stop.visible = Math.abs(at - STOP.mid) < STOP.half + 5; this.tone.value.set(tones[past ? 0 : 1]);
+    const close = Math.abs(at - STOP.mid) < STOP.half + 5, deep = close && r.missed.length > 0;
+    this.walls.position.x = this.bed.position.x = -roll; this.stop.position.x = at; this.stop.visible = close && !deep;
+    // Built the first time somebody misses your train.
+    if (deep) (this.hall ??= this.mesh(station(HALL.wall), this.mat(1))).position.x = at;
+    if (this.hall) this.hall.visible = deep;
+    if (deep) this.gap.set(at - STOP.half, at + STOP.half); else this.gap.set(1, 0); this.tone.value.set(tones[past ? 0 : 1]);
     U.uStop.value = 1 - THREE.MathUtils.smoothstep(Math.abs(at - STOP.mid), 1.5, STOP.half + 1.5); U.uFast.value = calm ? 0 : r.speed * (1 - (U.uStop.value as number)); U.uSweep.value = LAMPS * 0.25 - roll;
     U.uTime.value = now / 1000; U.uSwing.value = calm ? 0 : 0.35 + r.speed;
     const slide = ((DOOR[1] - DOOR[0]) / 2) * 0.86 * r.doors; this.doors[0].position.x = -slide; this.doors[1].position.x = slide;
@@ -215,12 +253,30 @@ export class CarriageScene {
     const people: Person[] = r.riders.filter((q) => q.alpha > 0.02).map((q) => this.person(q.key, q.x, ROWS[q.side], q.look, q.seed, now + q.seed * 9000, ms, { app: q.app, alpha: q.alpha }, { act: q.act, yaw: q.side ? -TURN : TURN }));
     const i = r.inspector, near = i.stage / 5, y = r.you, facing = i.x < y.x ? 0 : Math.PI;
     people.push(this.person('you', y.x, y.z, me.look, 0.31, now, ms, { me: true, big: true, hood: me.hood, pick: { c: NEON.mint, k: 0.35 } }, { act: y.sit ? 'act:sit' : undefined, yaw: y.sit ? TURN : -TURN * 0.98, going: !y.sit }));
-    people.push(this.person('inspector', i.x, i.z, 'worker', 0.42, now, ms, { app: i.app, big: true, pick: { c: NEON.danger, k: i.caught ? 1 : 0.8 + 0.2 * near } }, { yaw: i.caught && !i.going ? facing - 0.9 : facing + (i.going ? 0 : 0.5), going: i.going, run: i.run }));
+    // Left behind on the platform: down they come, the doors shut before they are there, and they run along until the train is gone.
+    r.missed.forEach((m, n) => {
+      const k = THREE.MathUtils.clamp(r.u / 0.105 - n * 0.22, 0, 1), along = Math.min(1.2, r.cells * 0.7), going = k < 1 || (r.cells > 0 && along < 1.2);
+      const x = at - STOP.mid + m.x + 0.75 * k + along, z = HALL.from + (HALL.edge + n * 0.13 - HALL.from) * k;
+      people.push(this.person(`missed${m.seed}`, x, z, 'hunter', m.seed * 0.37 % 1, now, ms, { app: m.app, big: true, pick: { c: NEON.danger, k: 0.7 } }, { yaw: k < 1 ? 0.9 : going ? 0.15 : TURN, going, run: true }));
+    });
+    people.push(this.person('inspector', i.x, i.z, i.hunter ? 'hunter' : 'worker', 0.42, now, ms, { app: i.app, big: true, pick: { c: NEON.danger, k: i.caught ? 1 : 0.8 + 0.2 * near } }, { yaw: i.caught && !i.going ? facing - 0.9 : facing + (i.going ? 0 : 0.5), going: i.going, run: i.run }));
     const seen = new Set(people.map((p) => p.a)); for (const [k, f] of this.folk) if (!seen.has(f.a)) this.folk.delete(k);
     this.actors.update(people, [], now, calm);
-    (U.uRed.value as THREE.Vector4).set(i.x + 0.12, 0.3, i.z + 0.12, (i.caught ? 2.4 : 1.7) * (calm ? 1 : 0.86 + 0.14 * Math.sin(now / 260)));
+    (U.uRed.value as THREE.Vector4).set(i.x + 0.12, 0.3, i.z + 0.12, i.hunter ? 0 : (i.caught ? 2.4 : 1.7) * (calm ? 1 : 0.86 + 0.14 * Math.sin(now / 260)));
+    this.torch(i, y, now, calm);
     this.ring.position.set(y.x, 0.006, y.z + (y.sit ? 0.2 : 0)); this.ring.scale.setScalar(calm ? 1 : 1 + 0.045 * Math.sin(now / 350));
     this.frame(i.x, w / Math.max(1, h), ms, r.speed, now, calm);
+  }
+  /** The hunter's flashlight: it goes from seat to seat, and stays on your face once they have you. */
+  private torch(i: Ride['inspector'], you: Ride['you'], now: number, calm: boolean) {
+    const at = this.U.uTorch.value as THREE.Vector4, aim = this.U.uAim.value as THREE.Vector3;
+    this.beam.visible = i.hunter; at.set(i.x, 0.31, i.z + 0.03, i.hunter ? 2.1 : 0);
+    if (!i.hunter) return;
+    const to = you.x >= i.x ? 1 : -1, swing = calm || i.caught ? 0 : Math.sin(now / 620) * 0.55, a = i.caught ? Math.atan2(you.z - i.z, you.x - i.x) : (to > 0 ? 0 : Math.PI) + swing;
+    at.x += Math.cos(a) * 0.09; at.z += Math.sin(a) * 0.09;
+    aim.set(Math.cos(a), i.caught ? 0 : -0.13, Math.sin(a)).normalize();
+    this.beam.position.set(at.x, at.y, at.z); this.beam.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), aim);
+    this.beam.scale.setScalar(i.caught ? Math.max(0.2, Math.hypot(you.x - i.x, you.z - i.z) / BEAM.long) : 1);
   }
   /** The game's own angle on the world. The picture holds you and the inspector, and closes in as they come. */
   private frame(from: number, aspect: number, ms: number, speed: number, now: number, calm: boolean) {

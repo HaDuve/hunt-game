@@ -18,10 +18,12 @@ import { bare } from './street';
 import { fmtLeft, fmtTrip } from './timeLeft';
 import {
   type Action, type Hunter, type Trace, CALL, boardStage, checkStage, barrierOpen, forgedLeft, grabOnSteps, rankOf, tracesOf, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canHail, canTrade, chatChance, crimeWitness, cupComing,
-  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, hunterWatching, runnerHidden, idleLeft, huntersHere, inChase, inDanger, leadsLeft, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, canTrail, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, guestHere, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
+  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, hunterWatching, runnerHidden, idleLeft, huntersHere, inChase, onYourHeels, inDanger, leadsLeft, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, canTrail, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, guestHere, passerBy, placeAt, roomCell, roomIn, shareChance, whoIs,
   canEscape, doorIn, exitOpen, queue, shardsNeeded, shareable, shutIn, spotsNear, waiterAt,
 } from './sim';
 import { hhmm } from './simCore';
+import { RIDE } from './traffic';
+import { sameTrain } from './follow';
 import { type Pos, cellOf, dist } from './world';
 
 /** Something you can use. A place is named by a tile in its cell, and by its object where the cell holds several. */
@@ -90,12 +92,20 @@ const ticketHolds = (s: SimState): Note => ({ icon: 'ticket', text: forgedLeft(s
 const ticketTells = (s: SimState) => !!s.ticket && !forgedLeft(s);
 /** A hunter this close (tiles) may see you get on even if a wall is between you now. */
 const CLOSE_BY = 14;
+/** The same with hunters on your heels (follow.ts): whether they come along is what counts then. */
+function chaseCost(s: SimState, mode: 'subway' | 'van', at?: Pos): { loss: string; notes?: Note[] } {
+  if (mode === 'van') return { loss: t('Their car may follow the van') };
+  // They gain on you while you jump the barrier and go down.
+  const first = onYourHeels(s, at)[0], close = !!first && sameTrain(first.lag - DURATION.go - RIDE.board) > 0;
+  return { loss: close ? t('{0} may get on too', hunterLabel(first.h)) : t('They may take the next train') };
+}
 /** What getting on the metro or into a van gives away right here: the worst of it as the loss, read off the traces leaving
  *  really leaves (sim.ts `tracesOf`). Riding again soon after the last ride also means an inspector: beside a trace that is a plain note. */
 function rideCost(s: SimState, mode: 'subway' | 'van', at?: Pos): { loss: string; notes?: Note[]; grabbed?: boolean } {
   // Whoever gets to you first ends the run: nothing else counts then.
   const grab = at ? grabOnSteps(s, at) : null;
   if (grab) return { loss: t('{0} grabs you on the steps', hunterLabel(grab)), grabbed: true };
+  if (inChase(s)) return chaseCost(s, mode, at);
   const tr = tracesOf(s, mode), has = (k: Trace['kind']) => tr.find((x) => x.kind === k), by = has('seen')?.by;
   // Out of sight round a corner isn't safe yet: getting in takes a moment, and they walk.
   const near = huntersHere(s).filter((h) => s.t >= h.blindUntil && (h.mode === 'chase' || dist(h.pos, s.runner.pos) <= CLOSE_BY)).sort((a, b) => dist(a.pos, s.runner.pos) - dist(b.pos, s.runner.pos))[0];
@@ -482,12 +492,14 @@ const inspectorAt = (stage: number) => (stage < 2 ? t('Stay on: inspectors on th
 export function loopStep(s: SimState): Step | null {
   const tr = s.travel, k = loopRisk(s);
   if (!tr?.loop || tr.loop.off || tr.loop.caught || k === null) return null;
+  if (tr.loop.hunter !== undefined) return step('off', 'steps', t('Get off'), t('The hunter loses you'), tr.loop.passed ? t('Stay on: the hunter is almost at your seat') : t('Stay on: a hunter searches the train'), 'crime', null, {});
   return step('off', 'steps', t('Get off'), CITY[tr.to].edge, k ? inspectorAt(checkStage(s)) : ticketTells(s) ? t('Your ticket tells hunters where you get off') : '', 'neutral', null, k ? {} : { notes: [s.ticket || forgedLeft(s) ? ticketHolds(s) : { icon: 'ticket', text: t('Your pass holds for every check') }] });
 }
 /** An inspector got you: what happens at the next station. It stands where "Get off" stood and can't be pressed. */
 export function caughtStep(s: SimState): Step | null {
   const tr = s.travel;
   if (!tr?.loop?.caught) return null;
+  if (tr.loop.hunter !== undefined) return step('caught', 'torch', t('Caught'), '', t('{0} has you', hunterLabel(s.hunters[tr.loop.hunter])), 'crime', null);
   const name = CITY[tr.to].name, waits = s.hunters.some((h) => h.district === tr.to);
   return step('caught', 'ticket', t('Ticket check'), '', waits ? t('Out at {0}, hunter waiting', name) : t('Out at {0}', name), 'crime', null);
 }
