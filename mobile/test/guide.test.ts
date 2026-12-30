@@ -18,8 +18,8 @@ import { STREET_TIPS, TIPS } from '../src/game/tips';
 import { GuideSheet } from '../src/ui/Guide';
 import { Title } from '../src/ui/Covers';
 import { GameContext } from '../src/ui/useGame';
-import { LEFTOVERS, LETHAL, PING, SPRINT, SURVIVE_DAYS } from '../../src/survival/sim';
-import { QUICK_DAYS } from '../../src/survival/meta';
+import { LEFTOVERS, LETHAL, PING, SPRINT } from '../../src/survival/sim';
+import { DEFAULT_CUSTOM, STORY_RULES } from '../../src/survival/custom';
 import { ODD } from '../../src/survival/odd';
 import { PARTS } from '../../src/survival/street';
 import { ROOF } from '../../src/survival/roofs';
@@ -82,7 +82,8 @@ describe('the guide follows the rules', () => {
     expect(PING.coveredMul).toBeGreaterThan(1); // "under a roof they search a wider area"
     expect(SPRINT.dry).toBeLessThan(1); // "before you run out of breath"
     expect(LEFTOVERS.from).toBeGreaterThanOrEqual(18); // "in the evening"
-    expect(QUICK_DAYS).toBeLessThan(SURVIVE_DAYS); // "quick play is short"
+    expect(Object.values(STORY_RULES).every((v) => v !== false)).toBe(true); // "Story-Mode has it all"
+    expect([DEFAULT_CUSTOM.hacks, DEFAULT_CUSTOM.mods, DEFAULT_CUSTOM.xp]).toEqual([false, false, false]); // "in Custom Mode you switch them on"
     expect(PARTS.every((p) => [9, 14, 18].some((h) => p.hours.some(([a, b]) => h >= a && h < b)))).toBe(true); // every part has its time of day
   });
 });

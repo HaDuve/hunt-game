@@ -9,6 +9,7 @@ import { BOSS, ROOKIE, type Rank } from './ranks';
 import { ROOF, roofsOf, seesAcross, type Roofs } from './roofs';
 import { vehicleAt, vehicleHides } from './traffic';
 import { within } from './places';
+import { rules } from './custom';
 import { t } from './i18n';
 
 // ---------- tuning the kernel and rivals.ts share ----------
@@ -67,8 +68,10 @@ export const rankOf = (h: Hunter): Rank => h.rank ?? ROOKIE;
 export const bossOf = (s: SimState) => s.hunters.find((h) => rankOf(h) === BOSS) ?? null;
 /** The ping whose circle is on the street: the newest, regular or a speedhunt's. */
 export const streetPing = (s: SimState) => { const a = s.ping.last, b = s.ping.speed; return b && b.t > (a?.t ?? -1) ? b : a; };
-/** A speedhunt is on (speedHunt.ts): no road, metro or van leaves any district. Hunters still pass. */
-export const roadsShut = (s: SimState) => !!s.speed?.hunt;
+/** A speedhunt is on (speedHunt.ts). */
+export const huntOn = (s: SimState) => !!s.speed?.hunt;
+/** A speedhunt has shut every way out: no road, metro or van leaves any district. Hunters still pass. */
+export const roadsShut = (s: SimState) => huntOn(s) && rules(s).speedBlocks;
 /** Whether someone at `p` (on level `pz`) has you in sight within `range` (from a roof a little further). */
 export function eyesOn(s: SimState, p: Pos, pz: 0 | 1 = 0, range = Infinity, at: Pos = s.runner.pos): boolean {
   const r = s.runner, rz = r.z ?? 0;

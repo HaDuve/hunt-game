@@ -38,7 +38,7 @@ Without that variable the game never calls the network: the leaderboard says it 
 
 ## Limits
 
-Scores are checked for plausibility (a score cannot exceed what its level, days and shards allow), not replayed, so a determined cheater can still post a high but possible score. Replaying the seed on the server is the next step if that ever matters. `v` is the rules version (`BOARD_V` in `mobile/src/game/board.ts`): raise it after a balance change and the boards start fresh. Quick play posts under a version of its own (`QUICK_BOARD_V`), which gives it boards of its own; its wins are posted with 4 days, because a win with fewer is refused.
+Scores are checked for plausibility (a score cannot exceed what its level, days and shards allow), not replayed, so a determined cheater can still post a high but possible score. Replaying the seed on the server is the next step if that ever matters. `v` is the rules version (`BOARD_V` in `mobile/src/game/board.ts`): raise it after a balance change and the boards start fresh. Only Story-Mode runs are posted; the boards of version 1001 are what Quick play left behind.
 
 After a change here: `npm run deploy` again (no schema step unless `schema.sql` gained a column), before the game that needs it is released.
 

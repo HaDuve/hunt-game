@@ -1,8 +1,9 @@
-// Find the bug (decision 342): who asks, the room, the beat of your phone, the light from outside, and what comes of it.
+// Find the bug (decision 343): who asks, the room, the beat of your phone, the light from outside, and what comes of it.
 import { describe, expect, it } from 'vitest';
 import { type Hide, HIDES, PLACE, SWEEP, atHand, beam, free, lit, pushSweep, shaded, sweepReply, sweepTalk, tapSweep, wayTo } from './bugHunt';
 import { CITY } from './city';
-import { askAtHome } from './favours';
+import { STORY_RULES } from './custom';
+import { askAtHome, talkWins } from './favours';
 import { runnerHidden } from './simCore';
 import { type SimState, FRIEND, newSim, queue, tick } from './sim';
 import { dist } from './world';
@@ -124,6 +125,7 @@ describe('you have it', () => {
   });
 });
 describe('loyal', () => {
+  it('without side quests nobody asks, and talk is enough again', () => { const { s, n } = scene(); s.setup = { ...s.setup, custom: { ...STORY_RULES, quests: false } } as SimState['setup']; expect(askAtHome(s, n)).toBe(false); expect(talkWins(s)).toBe(true); });
   it('nobody gets loyal by small talk, however long you stay', () => {
     const { s, n } = scene(); s.favourDay = 1; n.affinity = 0; n.asked = 1e9; let most = 0;
     for (let i = 0; i < 12; i++) { n.snubUntil = 0; queue(s, { kind: 'npc', npc: n.id, verb: 'chat' }); for (let k = 0; k < 160; k++) { step(s); if (s.talk) s.talk.patience = 9; } most = Math.max(most, n.affinity); }

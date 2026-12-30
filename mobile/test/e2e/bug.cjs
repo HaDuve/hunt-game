@@ -1,4 +1,4 @@
-// The bugs in a friend's home (decision 342), played on a clock of its own so every picture is taken in time: the question, the house on the map, the
+// The bugs in a friend's home (decision 343), played on a clock of its own so every picture is taken in time: the question, the house on the map, the
 // beat of your phone, the light from the window, the first bug, the second (KIND=robot, router or still), what to do with it, and sleep.
 // PLAY=loud stands in the light until they come in. PICK=1 keeps the bug instead of telling it a lie. FILM=<n> also saves every n-th frame (50 ms each).
 // node bug.cjs <webDir> <outDir> [lang=en|de] [w=390] [h=844] [seed=7]

@@ -1,9 +1,10 @@
-// Find the bug (decision 342): a friend you ask for a couch is being listened to at home. You go there together, and before you sleep
+// Find the bug (decision 343): a friend you ask for a couch is being listened to at home. You go there together, and before you sleep
 // you look for the bug: the closer your phone is to it, the faster it beats. Somebody outside shines a light through the window now
 // and then, and a wrong grip makes a noise. There are two: the first sits in the furniture, the second may
 // ride about on the robot, or hide beside a router that beats as well. Once you have both, one still hears you: tell it a lie, or take it along. Your friend is loyal after that, and you sleep.
 // Pure rules, in cells of the one room (0..1): ui/Answers.tsx draws what you can do, dollhouse/signals.ts the light and the beat.
 import { CITY } from './city';
+import { rules } from './custom';
 import { t } from './i18n';
 import { earn } from './rpg';
 import { type Npc, type SimState, deckFull, guestAt, lure } from './sim';
@@ -140,6 +141,8 @@ const WORDS: Record<Hide, () => string> = {
   lamp: () => t('Look in the lamp'), curtain: () => t('Look behind the curtain'), books: () => t('Look behind the books'), plant: () => t('Look in the plant pot'),
   sofa: () => t('Look under the cushions'), stool: () => t('Look under the stool'), rug: () => t('Look under the rug'), robot: () => t('Grab the robot'), router: () => t('Open the router'),
 };
+/** Nowhere to keep it: your deck is full, or this run has no hacks. */
+const noRoom = (s: SimState) => deckFull(s) || !rules(s).hacks;
 /** Where the lie sends them: next door. */
 const decoy = (s: SimState) => { const to = Object.values(CITY[s.d].gates) as number[]; return to[s.sweep!.npc % to.length]; };
 export function sweepTalk(s: SimState): { npc: number; key: string; say: string; answers: string[] } | null {
@@ -147,7 +150,7 @@ export function sweepTalk(s: SimState): { npc: number; key: string; say: string;
   if (!e || e.phase === 'walk' || e.phase === 'out') return null;
   if (e.phase === 'ask') return { npc: e.npc, key: 'sweepask', say: e.say, answers: [t('I’ll find it.'), t('I just need sleep.')] };
   if (!s.stay) return null;
-  if (e.phase === 'found') return { npc: e.npc, key: 'sweepfound', say: e.say, answers: [t('“I sleep in {0} tonight.”', CITY[decoy(s)].name), deckFull(s) ? t('Switch it off.') : t('Keep it. Now we listen.')] };
+  if (e.phase === 'found') return { npc: e.npc, key: 'sweepfound', say: e.say, answers: [t('“I sleep in {0} tonight.”', CITY[decoy(s)].name), noRoom(s) ? t('Switch it off.') : t('Keep it. Now we listen.')] };
   const k = e.look ? null : atHand(e);
   return k ? { npc: e.npc, key: `sweep${k}`, say: '', answers: [WORDS[k]()] } : null;
 }
@@ -162,7 +165,7 @@ export function sweepReply(s: SimState, i: number): boolean {
   }
   if (e.phase === 'hunt') { e.look = { at: atHand(e)!, since: s.t }; e.push = null; e.way = []; return true; }
   // It is yours. Your friend is loyal, and you both turn in.
-  if (i) { if (!deckFull(s)) s.jokers.push('reveal'); says(s, t('Good. Let them talk for a change.'), t('📻 The bug is on your deck: a radio tap.')); }
+  if (i) { const keep = !noRoom(s); if (keep) s.jokers.push('reveal'); says(s, keep ? t('Good. Let them talk for a change.') : t('Finally. Good night.'), keep ? t('📻 The bug is on your deck: a radio tap.') : ''); }
   else { const d = decoy(s); lure(s, d, SWEEP.gone, dayOf(s.t) * DAY + SWEEP.till * 60); says(s, t('Ha. I can hear them leave.'), t('🐞 They look for you in {0} now, till noon.', CITY[d].name)); }
   s.sweep = null; delete n.asked; delete n.favour;
   n.affinity = Math.max(3, n.affinity);

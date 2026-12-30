@@ -10,6 +10,7 @@ import { type Tail, startTail, tailNow } from './tail';
 import { startSweep } from './bugHunt';
 import { startHeist, tapesFirst, tapesNow } from './tapes';
 import { t } from './i18n';
+import { rules } from './custom';
 import { dist } from './world';
 
 export const FAVOUR = {
@@ -30,15 +31,17 @@ export function calm(s: SimState): boolean {
 /** Would you find the bug in their home (bugHunt.ts)? Asked when they have a couch for you. It is the night's own: a favour by day does
  *  not use it up, or it would hardly ever come. */
 export function askAtHome(s: SimState, n: Npc): boolean {
-  if (bare(s) || busy(s) || n.loyal || n.contact || n.fixer || n.informant || n.favour || s.lastFavour === 'bug' || s.t < (n.asked ?? 0) || !startSweep(s, n)) return false;
+  if (bare(s) || !rules(s).quests || busy(s) || n.loyal || n.contact || n.fixer || n.informant || n.favour || s.lastFavour === 'bug' || s.t < (n.asked ?? 0) || !startSweep(s, n)) return false;
   s.talk = null; s.flow = null; s.lastFavour = 'bug'; n.asked = s.t;
   return true;
 }
+/** Small talk alone can make somebody loyal: only where nobody ever asks for a favour. */
+export const talkWins = (s: SimState) => bare(s) || !rules(s).quests;
 const busy = (s: SimState) => !!s.errand || !!s.tail || !!s.sweep || s.heist?.phase === 'brief';
 /** What they could ask you for now, first choice first: what they asked before, else anything but the last favour of this run. The drone
  *  comes first: only somebody who lives near enough has one behind them (`startTail`), and whoever doesn't has a bag. */
 function choices(s: SimState, n: Npc): Favour[] {
-  if (bare(s) || busy(s) || n.loyal || n.contact || n.fixer || n.informant || !(n.asked === undefined ? (s.favourDay ?? 0) < dayOf(s.t) : s.t >= n.asked) || !calm(s)) return [];
+  if (bare(s) || !rules(s).quests || busy(s) || n.loyal || n.contact || n.fixer || n.informant || !(n.asked === undefined ? (s.favourDay ?? 0) < dayOf(s.t) : s.t >= n.asked) || !calm(s)) return [];
   // Somebody else's tapes are gone for good: they think of something new.
   const kept = n.favour && !(n.favour === 'tapes' && !tapesNow(s)) ? n.favour : null;
   const all: Favour[] = kept ? [kept] : (tapesFirst(s, n) ? ['tapes' as const, 'tail' as const, 'bag' as const] : ['tail' as const, 'bag' as const, 'tapes' as const]).filter((k) => k !== s.lastFavour);

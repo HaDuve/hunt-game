@@ -49,15 +49,16 @@ export function Pops() {
  *  join in only while they run: the two hacks that end first, then how many more. */
 export function RewardStrip() {
   const g = useGameObj(), x = useGame(foot), tap = () => g.openSigns();
-  if (!x || g.quick) return null;
+  // Nothing to say about a level in a run without XP, only about running hacks and your breath.
+  if (!x || g.silent || (!x.xpOn && !x.hacks.length)) return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(14) }}>
-      <Info hint={x.level} label={x.level.label} onTap={tap} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>
+      {x.xpOn ? <Info hint={x.level} label={x.level.label} onTap={tap} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>
         <Animated.View key={x.level.title} style={[{ flexShrink: 0 }, popChip]}><Text style={[type.num('xs', '800'), { color: x.picks ? T.amber : T.ink2 }]}>{t('LV {0}', Number(x.level.title.replace(/\D+/g, '')))}</Text></Animated.View>
         <View style={{ flex: 1, height: u(3), borderRadius: u(2), backgroundColor: T.well, overflow: 'hidden' }}>
           <View style={{ width: `${Math.round(x.xp * 100)}%`, height: '100%', backgroundColor: T.ink2, borderRadius: u(2), transitionProperty: 'width', transitionDuration: 260 } as never} />
         </View>
-      </Info>
+      </Info> : <View style={{ flex: 1 }} />}
       {x.breath !== null ? (
         <Info hint={x.breathCard} label={x.breathCard.label} onTap={tap} style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
           <Icon e="hop" size="xs" color={x.breathCard.tone} />
@@ -71,9 +72,9 @@ export function RewardStrip() {
         </Info>
       ))}
       {x.hacks.length > 2 ? <Text accessibilityLabel={t('{0} more hacks running', x.hacks.length - 2)} onPress={tap} style={[type.num('xs', '800'), { color: T.amber }]}>{`+${x.hacks.length - 2}`}</Text> : null}
-      <Info hint={x.coverCard} label={x.coverCard.label} onTap={tap} style={[well(6), { flexDirection: 'row', gap: u(2), padding: u(2.5) }]}>
+      {x.xpOn ? <Info hint={x.coverCard} label={x.coverCard.label} onTap={tap} style={[well(6), { flexDirection: 'row', gap: u(2), padding: u(2.5) }]}>
         {[1, 2, 3, 4, 5].map((i) => <View key={i} style={{ width: u(7), height: u(6), borderRadius: u(2), backgroundColor: i <= x.cover ? (x.cover >= 5 ? T.amber : T.mint) : T.line }} />)}
-      </Info>
+      </Info> : null}
     </View>
   );
 }
@@ -407,7 +408,7 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
       <Press noFocus accessibilityLabel={t('Close leaderboard')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeBoard()} />
       <FocusLevel.Provider value={3}>
         <View style={[panel, { width: '100%', maxWidth: u(maxWidth), maxHeight: u(maxHeight * 0.8), padding: u(14), gap: u(10), overflow: 'hidden' }]}>
-          <SheetHead title={t('Leaderboard')} icon="crown" note={modeName(b.quick)} right={<CloseBtn onPress={() => g.closeBoard()} />} />
+          <SheetHead title={t('Leaderboard')} icon="crown" note={modeName(false)} right={<CloseBtn onPress={() => g.closeBoard()} />} />
           <View style={{ flexDirection: 'row', gap: u(6) }}>
             {tabs.map((tm) => (
               <Press key={tm.k} accessibilityRole="tab" accessibilityState={{ selected: b.kind === tm.k }} accessibilityLabel={tm.label} onPress={() => g.openBoard(tm.k)} autoFocus={b.kind === tm.k}
@@ -439,7 +440,7 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
                   <Text numberOfLines={1} style={[type.label('md'), { flex: 1, color: row.you ? T.amber : T.ink }]}>{row.name}</Text>
                   {row.won ? <Icon e="door" size="sm" color={T.mint} /> : null}
                   {row.grade ? <Text style={[type.num('sm', '800'), { color: GRADE_TONE[row.grade] ?? T.ink2, width: u(12), textAlign: 'center' }]}>{row.grade}</Text> : <View style={{ width: u(12) }} />}
-                  {b.quick ? null : <Text style={[type.num('sm', '600'), tabular, { color: T.ink2, width: u(38), textAlign: 'right' }]}>{t('LV {0}', row.level)}</Text>}
+                  <Text style={[type.num('sm', '600'), tabular, { color: T.ink2, width: u(38), textAlign: 'right' }]}>{t('LV {0}', row.level)}</Text>
                   <Text style={[type.num('md', '800'), tabular, { width: u(62), textAlign: 'right' }]}>{num(row.score)}</Text>
                 </View>
               ))}
