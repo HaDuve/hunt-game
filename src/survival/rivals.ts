@@ -230,7 +230,8 @@ function catchRival(s: SimState, x: Rival, by?: Hunter) {
 }
 const rline = (s: SimState, xs: string[]) => xs[Math.floor(rrand(s) * xs.length)];
 /** Bodies on your streets (decision 154): they run their route, hunters who see one give chase, the doomed get grabbed. */
-export function runBodies(s: SimState, dt: number) {
+/** `after`: a hunter on their heels goes with them into the next district (follow.ts). */
+export function runBodies(s: SimState, dt: number, after?: (h: Hunter, prey: number, to: number) => void) {
   const g = grid(s), hs = huntersHere(s);
   for (const x of s.rivals ?? []) {
     const b = x.body;
@@ -279,6 +280,7 @@ export function runBodies(s: SimState, dt: number) {
       if (ch) { ch.prey = undefined; ch.target = { ...b.pos }; }
       if (b.to === s.d) x.at = { ...b.pos }; else {
         landRival(s, x, b.to);
+        if (ch && gateAt(s.d, b.exit)) after?.(ch, x.id, b.to);
         // Just faded out down a road: not straight back in by the same one (owner, Dec 2026).
         x.moveAt = Math.max(x.moveAt, s.t + RIVALS.move * 0.5);
       }

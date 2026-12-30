@@ -59,6 +59,7 @@ import * as shots from '../../../src/survival/dollhouse/shots';
 import { CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, INTRO_TURN, IntroFrame, IntroPlace, debriefData, endWord, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, streetTip, urgentTip } from './tips';
+import { carNow } from '../../../src/survival/follow';
 import { TIP_LINKS } from './about';
 import { rumble } from './pad';
 import { type Command, type Dir, type InputCtx, InputRouter, STEER, type PadBtn, type PadFrame } from './inputRouter';
@@ -115,6 +116,8 @@ const HUNT_ROOM = { wide: 0.5, tall: 1.3, up: 0.8, under: 116, one: 72, tight: 3
 const WATCH_LEAD = 0.6;
 /** On a friend's way home with a drone the camera moves at most this far off you, toward the two of them (cells). */
 const TAIL_LEAD = 0.9;
+/** With the hunters' car behind your van the camera moves at most this far toward it (cells). */
+const CHASE_CAR_LEAD = 1.6;
 /** How long the case file ignores the button that leaves it. */
 export const RESULT_GUARD_MS = 1000;
 /** A picture that stands still (paused, or another window in front): drawn this long after the last change in it, then once
@@ -3234,6 +3237,7 @@ export class Game {
   private base = { cam: { x: 0, y: 0 }, cy: 0, tw: 64 };
   /** Where the title's logo stands (screen points), while the title is up. */
   titleLogo: { x: number; y: number; w: number; h: number } | null = null;
+  private carScene = false;
   private camera(now: number, dtMs: number) {
     const view = this.view, s = this.s, b = this.base;
     b.tw = this.tw(now);
@@ -3264,6 +3268,11 @@ export class Game {
       const f = tileToCell(glide(s.npcs[s.tail.npc])), q = tileToCell(s.tail.drone), dx = (f.x + q.x - 2 * target.x) / 3 - 0.18, dy = (f.y + q.y - 2 * target.y) / 3 - 0.18, k = Math.min(1, TAIL_LEAD / (Math.hypot(dx, dy) || 1)) * (s.tail.phase === 'come' ? 0.5 : 1);
       target.x += dx * k; target.y += dy * k;
     }
+    // Their car after your van (follow.ts): both in the picture, bars over it, until you are out and can run.
+    const after = !this.view.film && s.onboard?.mode === 'van' && !s.travel ? carNow(s) : undefined;
+    if (after) { const c = tileToCell(after.pos), dx = c.x - target.x, dy = c.y - target.y, k = Math.min(0.5, CHASE_CAR_LEAD / (Math.hypot(dx, dy) || 1)); target.x += dx * k; target.y += dy * k; }
+    const scene = !!after && !this.plain;
+    if (scene !== this.carScene) { this.carScene = scene; if (!s.result) { this.flags.cinebars = scene; this.emit(); } }
     // From the window seat it frames what you watch: halfway between you and the far pavement, with you still in the picture.
     const out = !this.view.film && s.runner.idle?.verb === 'watch' ? acrossStreet(s) : null;
     if (out) { const c = tileToCell(out), dx = c.x - target.x, dy = c.y - target.y, k = Math.min(0.5, WATCH_LEAD / (Math.hypot(dx, dy) || 1)); target.x += dx * k; target.y += dy * k; }

@@ -42,6 +42,10 @@ _Avoid_: Reward window, cooldown
 Up to eight hours in which the hunters may ping one hacker four times. It starts with the first ping. Only the boss calls one. The roads stay open; Custom Mode can shut every way out of every district for as long as it lasts. It goes on when the hacker gets out of the district: every hunter follows the next ping. The German game says Speedhunt too.
 _Avoid_: Raid, lockdown (that is the night the backdoor opens), manhunt
 
+**Followers**:
+Hunters who chased a hacker out of a district and are on their way into the next one, on foot, in their car or on the metro. The chase goes on while there are any.
+_Avoid_: Pursuers, tail (that is a calm hunter who walks behind you)
+
 **Ping trail**:
 Your last three pings, as the hunters remember them. They expect you to go straight on along it. Nothing on your screen draws it.
 _Avoid_: Trace, history
