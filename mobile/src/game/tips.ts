@@ -3,7 +3,7 @@
 // "seen" set, and asks here which tip fits right now. No React Native, unit-tested through Game (test/game.test.ts).
 import { CAT } from '../../../src/survival/names';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
-import { placeAt, roomCell, CLUES, doorLead, exitAt, PING, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
+import { placeAt, roomCell, doorLead, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
 import { bagSpots } from '../../../src/survival/laundry';
 import { linesOut, washLines } from '../../../src/survival/washline';
 import { View, tileToCell, toScreen } from '../../../src/survival/render';
@@ -17,9 +17,9 @@ export type TipPick = { key: string; at: () => Pos };
 export type TipMemory = { seen: Set<string>; used: Set<string>; lastAt: number };
 
 export const TIPS: Record<string, Tip> = localize({
-  you: { icon: '🕶️', title: 'This is you', text: "The city is the corp's search grid now. Tap to move. Stand by people and places: the mark says what the next tap does." },
+  you: { icon: '🕶️', title: 'This is you', text: "Tap to move. Stand by people and things: the sign says what a tap does." },
   hunter: { icon: '🛡️', title: 'Corp hunter', text: 'The longer one watches, the surer they get. Break line of sight, or dress like a local.' },
-  npc: { icon: '🙂', title: 'Locals', text: 'Your only allies. Chat first; they share water or food, and friends a couch at night or a ride by day.' },
+  npc: { icon: '🙂', title: 'Locals', text: 'Your only allies. Chat first, then they share water, food or a couch.' },
   park: { icon: '🌳', title: 'Park', text: 'A last-resort bed. Sleeping rough draws looks, and every sound wakes you.' },
   bench: { icon: '🪑', title: 'Bench', text: "A hard bed. Behind a garden fence, the street can't see you." },
   bin: { icon: '🗑️', title: 'Dumpster', text: 'Scraps, or a place to vanish. Both look odd.' },
@@ -27,7 +27,7 @@ export const TIPS: Record<string, Tip> = localize({
   cafe: { icon: '☕', title: 'Café', text: 'Leftovers go out the back, mostly after dark.' },
   cafeIn: { icon: '☕', title: 'Café', text: 'Take a table: just another customer.' },
   laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers. A corner to nap in, out of sight.' },
-  bags: { icon: '🧺', title: 'Laundry bag', text: "Somebody's washing, waiting on the floor. A sure new outfit, but its owner may come back for it." },
+  bags: { icon: '🧺', title: 'Laundry bag', text: "A new outfit, unless its owner comes back first." },
   library: { icon: '📚', title: 'Library', text: 'Papers and whispers point to shard signals.' },
   shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup at mealtimes. At night, a bed hunters can't reach." },
   shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Browse a while and nothing about you looks odd.' },
@@ -36,29 +36,29 @@ export const TIPS: Record<string, Tip> = localize({
   door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door.' },
   fence: { icon: '🚧', title: 'Fence', text: 'Run into it to hop over. Anyone who sees you climb remembers your face.' },
   phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads across town.' },
-  board: { icon: '📌', title: 'Notice board', text: 'Your crew hides tags in the gossip. Each board holds a lead to a shard or the backdoor.' },
+  board: { icon: '📌', title: 'Notice board', text: 'Your crew hides tags in here: a lead to a shard or the backdoor.' },
   clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit, no questions. Rummaging looks odd.' },
   gate: { icon: '🛣️', title: 'Road out', text: 'Walk past the sign to go on. Nobody follows unless a hunter sees you go.' },
-  subway: { icon: '🚇', title: 'Metro', text: 'The trains run in a circle. Tap to get off; every station you stay on, a ticket check gets likelier.' },
+  subway: { icon: '🚇', title: 'Metro', text: 'The trains run in a circle. Tap to get off, before a ticket check.' },
   van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels. Get off wherever it stops.' },
   rumour: { icon: '📶', title: 'Shard signal', text: 'A shard is broadcasting from in here. Sweep the area on foot.' },
-  ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h the corp traces you. Get under a roof or change direction: hunters wait where your last pings point. Never be alone on the street.` },
+  ping: { icon: '📡', title: "You've been pinged", text: 'Hunters know where you were. Change direction and stay near people.' },
   pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: "They're on their way. Wake up and move, or only sleep behind a door." },
-  speedhunt: { icon: '🚧', title: 'Speedhunt', text: 'The boss hunts one hacker and shuts every way out. Up to 4 pings, and nobody says on whom. Move after each one, not in a straight line.' },
+  speedhunt: { icon: '🚧', title: 'Speedhunt', text: 'Every way out is shut, and one hacker gets ping after ping. Is it you? Keep moving.' },
   known: { icon: '👁', title: 'They know your outfit', text: 'Every hunter now spots those clothes from further off. Change them.' },
   joker: { icon: CAT.joker.emoji, title: CAT.joker.Many, text: CAT.joker.blurb },
-  clue: { icon: '💾', title: 'Dead drop', text: `All ${CLUES} together are the key to the backdoor.` },
-  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${exitAt()}: be here with the whole key, then just walk through.` },
-  area: { icon: '🚪', title: 'Backdoor area', text: 'The way out is in here somewhere. Walk these streets until you see a steel door.' },
+  clue: { icon: '💾', title: 'Dead drop', text: 'All shards together are the key to the backdoor.' },
+  exit: { icon: '🚪', title: 'The backdoor', text: 'Your way out. The door says when it opens. Bring the whole key.' },
+  area: { icon: '🚪', title: 'Backdoor area', text: 'The way out is in here somewhere. Look for a steel door.' },
   dark: { icon: '🌑', title: 'The dark', text: 'Out of the light, a hunter has to get close to make you out.' },
   torch: { icon: '🔦', title: 'Flashlight', text: 'In the beam, the dark hides nothing. They sweep it where they lost you.' },
-  lid: { icon: '🗑️', title: 'Under the lid', text: "Lid down: you only hear footsteps. Nudge a way to peek over that edge; keep going to climb out. Act ducks back under the lid; with the lid down it searches for food." },
+  lid: { icon: '🗑️', title: 'Under the lid', text: "Listen for footsteps. Nudge a way to peek out, keep going to climb out." },
 });
 /** The acting tips (decision 207), in the street test and the normal game: three, each at its first time, remembered apart from the ones above. */
 export const STREET_TIPS: Record<string, Tip> = localize({
   part: { icon: '🎭', title: 'Act the part', text: 'Do what people dressed like you do here. Press once and hold still.' },
   check: { icon: '👁', title: 'You are being checked', text: 'In part until the ring is full: they walk on. Out of part: they grow sure.' },
-  opening: { icon: '💾', title: 'An opening', text: 'This one stops watching you for 8 seconds. Go now. This place will not fool them twice.' },
+  opening: { icon: '💾', title: 'An opening', text: 'This one looks away for a moment. Go now: this place won’t fool them twice.' },
 });
 /** What a tip on screen says, whichever game it came up in: an open tip stops the clock, so it always has words. */
 export const tipFor = (key: string): Tip | undefined => STREET_TIPS[key] ?? TIPS[key];
