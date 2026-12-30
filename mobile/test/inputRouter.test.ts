@@ -73,7 +73,17 @@ describe('input router', () => {
     expect(moves(frame([], 1, 0), 2048)).toBe(1);
   });
 
-  it('the right stick scrolls whatever menu is open, and nothing on the street', () => {
+  it('on the street the right stick zooms: one level a push, up is closer', () => {
+    const r = new InputRouter(), zooms = (scroll: number, c: Partial<InputCtx> = {}) => route(r, { ...frame(), scroll }, c).filter((x) => x.t === 'zoom');
+    expect(zooms(-0.8, { pad: true })).toEqual([{ t: 'zoom', step: 1 }]);
+    expect(zooms(-1, { pad: true })).toEqual([]);
+    zooms(0); expect(zooms(1)).toEqual([{ t: 'zoom', step: -1 }]);
+    // Held from a menu into the street: nothing.
+    zooms(0); expect(zooms(1, { logOpen: true })).toEqual([]); expect(zooms(1)).toEqual([]);
+    zooms(0); expect(zooms(1, { inRun: false, screen: 'title' })).toEqual([]);
+  });
+
+  it('the right stick scrolls whatever menu is open, and not on the street', () => {
     const push = (c: Partial<InputCtx>) => route(new InputRouter(), { ...frame(), scroll: 0.8 }, c).filter((x) => x.t === 'scroll');
     const want = [{ t: 'scroll', y: 0.8 }];
     expect(push({})).toEqual([]);

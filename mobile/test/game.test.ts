@@ -479,11 +479,6 @@ describe('loop', () => {
     expect(g.bubbles[0].who).toEqual({ kind: 'hunter', id: h.id });
   });
 
-  it('no hand zoom: no zoom button, no pinch', () => {
-    expect('cycleZoom' in g).toBe(false);
-    expect('pinch' in g).toBe(false);
-    expect(g.zoom).toBe(0);
-  });
 });
 
 describe('tips', () => {
