@@ -2,6 +2,8 @@
 //
 // THE TIP JAR. Paste the three payment links below and the buttons appear, on the web only. Until all three are there, nobody
 // sees a tip button anywhere. The links are public, so they belong in the code.
+//   - Stripe Payment Links (owner, Dec 2026): `https://buy.stripe.com/…`. The sandbox's own (`…/test_…`) take no money and never
+//     open the jar. The page says what each tip is in both languages, thanks the player, and nothing comes back to the game.
 //   - Each link asks for a fixed amount: 0.99, 3.99 and 9.99 euros (`cents`). Change an amount in both places.
 //   - Never in the iOS and Android apps: a tip there has to go through Apple's and Google's own purchases, which needs a native
 //     package, products in both stores and new store builds. A link to a payment page can get the app rejected.
@@ -17,8 +19,8 @@ export const tips = (): Tip[] => [
 /** The payment pages, in the order of `tips()`. */
 export const TIP_LINKS: readonly string[] = ['', '', ''];
 
-/** All of them work, or there is no jar: a button must never lead nowhere. */
-export const jarOpen = (links: readonly string[], os: string) => os === 'web' && links.length === tips().length && links.every((x) => /^https:\/\/\S+$/.test(x));
+/** All of them work (a sandbox link takes no money), or there is no jar: a button must never lead nowhere. */
+export const jarOpen = (links: readonly string[], os: string) => os === 'web' && links.length === tips().length && links.every((x) => /^https:\/\/(?!\S*\/test_)\S+$/.test(x));
 
 /** 399 → "€3.99", "3,99 €". */
 export const price = (cents: number) => (getLang() === 'de' ? `${(cents / 100).toFixed(2).replace('.', ',')} €` : `€${(cents / 100).toFixed(2)}`);

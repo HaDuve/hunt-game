@@ -49,6 +49,7 @@ describe('Made by Hannes', () => {
     for (const os of ['ios', 'android']) expect(jarOpen(LINKS, os)).toBe(false);
     expect(jarOpen([...LINKS.slice(0, 2), ''], 'web')).toBe(false);
     expect(jarOpen(LINKS.slice(0, 2), 'web')).toBe(false);
+    expect(jarOpen(LINKS.map((x) => x.replace('/a', '/test_a')), 'web')).toBe(false); // Stripe's sandbox
     expect(TIP_LINKS.length).toBe(tips().length);
     expect([0, tips().length]).toContain(TIP_LINKS.filter(Boolean).length); // all of them, or none yet
   });
