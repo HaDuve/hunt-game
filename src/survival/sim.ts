@@ -1,7 +1,7 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { HUNTER_KITS } from './cast';
-import { Appearance, type Favours, FEATS, type FeatStat, PERKS, PerkKey, RunSetup, Trait, quickPlay, hunterName, newCorps, newPerson, randomLook, rngOf, stranger } from './meta';
+import { Appearance, type Favours, FEATS, type FeatStat, PERKS, PerkKey, RunSetup, Trait, hunterName, newCorps, newPerson, randomLook, rngOf, stranger } from './meta';
 import { ALLOWED, BOSS, ELITE_RANK, HABITS, KIT_DESK, LINES, ROOKIE, SKILLS, SKILL_K, type CorpSkill, rankName, type Habit, type Rank, type Reads, bossOrder, fill, kitFor, topHabit } from './ranks';
 import { ACT_OF, ODD, ODD_LOOK, type Act, type Deed, type Mind, type Zone, type Zones, mindOf, oddCap, oddJump, oddRate, zoneAt } from './odd';
 import { NIGHT, faceOf, looksAt, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
@@ -34,8 +34,9 @@ import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } from './fixer';
 import { type Buffs, type Joker, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers, hackPool, SPEED_JOKERS } from './jokers';
 import { t, N_, localize, lower, num } from './i18n';
+import { hackFits, hasLoot, rules } from './custom';
 import { oddBefore, sawYou } from './casefile';
-import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, bossOf, eyesOn, goTo, grid, hhmm, hour, huntersHere, crewHere, onDuty, hz, inCell, inChase, inDen, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
+import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, bossOf, eyesOn, goTo, grid, hhmm, hour, huntersHere, crewHere, onDuty, hz, inCell, inChase, inDen, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, huntOn, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
 import { type PingMark, joinTrail, waitAhead } from './trail';
 import { COMB, COMB_LEAD, type Comb, type Stop, closePings, combStops, nextStop, stopCost } from './comb';
 import { ASSIST, type Open, lineAhead, wayRound } from './steer';
@@ -44,7 +45,7 @@ import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Riv
 import { CAR_EYE, BREAK, CORP, type Base, type Corp, type CorpHooks, type Road, corpGoal, crewByCar, deskOn, inHq, postOf as beatOf, release, runCorp, sendTo, spent as wornOut, startCorp } from './corp';
 import { blameSomeone, blameable, runSpeedHunt, speedCaught, type Fix, type Speed, type SpeedHooks } from './speedHunt';
 // The kernel and the other hackers live in their own modules (architecture review #4); everything that was public here still is.
-export { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, bedtime, bossOf, clock, dayOf, district, doorOf, eyesOn, grid, hour, huntersHere, inChase, inRestroom, note, npcInBed, onRoof, rankOf, rgrid, roadsShut, roofs, runnerHidden, solidAt } from './simCore';
+export { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, bedtime, bossOf, clock, dayOf, district, doorOf, eyesOn, grid, hour, huntersHere, inChase, inRestroom, note, npcInBed, onRoof, rankOf, rgrid, huntOn, roadsShut, roofs, runnerHidden, solidAt } from './simCore';
 export { BODY, CHATTER, RIVALS, RIVAL_HANDLES, colourRivals, inkOn, rivalColour, rivalsLeft, type Rival, type RivalBody, type RoofLeg, type RoofMove } from './rivals';
 
 // ---------- tuning ----------
@@ -62,6 +63,8 @@ export const CHASE_RUN = 1.25;
 /** Thirst and hunger last twice as long as in decision 148 (decision 149: they went red too fast in real time); energy
  *  stays tied to the day/night cycle, so you still need a bed every night. */
 export const DRAIN = { thirst: 30 * 60, hunger: 45 * 60, energy: 30 * 60 };
+/** How fast this run's needs run down (1: as usual, 0: not at all, custom.ts). */
+export const needsPace = (s: SimState) => { const c = rules(s); return c.needs ? c.needsRate / 100 : 0; };
 /** Energy per game hour asleep. */
 export const SLEEP_GAIN = { rough: 12, couch: 18 };
 /** What each person can spare per day (rolled once, restocked every morning at 06:00). */
@@ -872,8 +875,8 @@ function runBreath(s: SimState, dt: number) {
   const r = s.runner, max = breathMax(s), moving = !!r.path.length || !!r.drive;
   if (r.breath === undefined) r.breath = max;
   if (sprinting(s) && moving) {
-    const free = buffOn(s, 'adrenaline') || implant(s, 'overclock') || (roadsShut(s) && implant(s, 'secondheart'));
-    if (!bare(s)) r.needs.energy -= (100 / DRAIN.energy) * dt * (SPRINT.energy - 1);
+    const free = buffOn(s, 'adrenaline') || implant(s, 'overclock') || (huntOn(s) && implant(s, 'secondheart'));
+    if (!bare(s)) r.needs.energy -= (100 / DRAIN.energy) * dt * (SPRINT.energy - 1) * needsPace(s);
     if (spendBreath(r, free ? 0 : (100 / SPRINT.lasts / (s.perks.includes('lightfeet') ? PERK_TUNING.sprint : 1)) * dt)) toast(s, t('😮‍💨 Out of breath.'));
   } else catchBreath(r, max, dt, buffOn(s, 'springs') ? JOKER_FX.springs.recover : 1);
 }
@@ -1142,8 +1145,8 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   // The crew's hideout (decision 154): you start on the street outside the nearest room door that is as safe as your spot.
   s.hideout = hideoutNear(g, s.runner.pos, (p) => huntersHere(s).every((h) => dist(h.pos, p) > VIEW + 15 && !g.lineOfSight(h.pos, p)));
   if (s.hideout) s.runner.pos = { ...s.hideout.out };
-  // One clue in each of three different districts: you have to travel.
-  const ds = shuffled(s, CITY.map((c) => c.id)).slice(0, CLUES);
+  // One clue in each of three different districts: you have to travel. Custom Mode may ask for fewer.
+  const ds = shuffled(s, CITY.map((c) => c.id)).slice(0, s.setup.custom ? shardsNeeded(s) : CLUES);
   s.clues = ds.map((d) => {
     const gg = CITY[d].grid;
     // Never in a road-out pocket: walking in to pick it up would set you off for the next district.
@@ -1157,8 +1160,9 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.cooldown = { tip: 0, leftovers: 0, soup: 0 };
   s.used = {};
   s.talk = null;
-  s.ping = { next: s.t + PING.every, warned: false, last: null, decoy: null };
-  s.jokers = quickPlay(s) ? [] : [pick(s, START_JOKERS)];
+  if (!rules(s).needs) s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
+  s.ping = { next: s.t + PING.every * pingPace(s), warned: false, last: null, decoy: null };
+  s.jokers = rules(s).hacks ? [pick(s, startHacks(s))] : [];
   s.jokerReady = {};
   s.jokerLive = {};
   s.fedUntil = 0;
@@ -1241,13 +1245,15 @@ export function hideoutNear(g: Grid, near: Pos, safe: (p: Pos) => boolean): { do
   }
   return best;
 }
+/** The hacks a run can start with. */
+const startHacks = (s: SimState) => START_JOKERS.filter((j) => hackFits(rules(s), j));
 /** Perks you brought into the run (decision 81). */
 function applyPerks(s: SimState, perks: PerkKey[]) {
   s.perks = [...perks];
   const r = s.runner;
   if (perks.includes('bottle')) r.needs.hunger = 100;
   if (perks.includes('safehouse')) s.jokers.unshift('safehouse');
-  if (perks.includes('burner')) s.jokers.push(pick(s, START_JOKERS.filter((j) => !s.jokers.includes(j))));
+  if (perks.includes('burner')) s.jokers.push(pick(s, startHacks(s).filter((j) => !s.jokers.includes(j))));
   if (perks.includes('gobag')) r.look = pick(s, s.npcs).role;
 }
 
@@ -2539,7 +2545,7 @@ function cutCorner(s: SimState, h: Hunter, dt: number): Pos | null {
   return at;
 }
 // ---------- the hunt after they lose sight of you (decision 176; geometry in pursuit.ts) ----------
-const chaseSpeed = (s: SimState, h: Hunter) => SPEED.chase * CHASE_RUN * (h.nemesis?.traits.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (1 + WANTED_BOOST.speed * s.wanted);
+const chaseSpeed = (s: SimState, h: Hunter) => (rules(s).pace / 100) * SPEED.chase * CHASE_RUN * (h.nemesis?.traits.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (1 + WANTED_BOOST.speed * s.wanted);
 /** A nemesis who knows your habit is a little better at it (owner QA, Dec 2026): sprint +5% chase speed, crowd +20% notice in a crowd. */
 export const READ_BONUS = { sprint: 1.05, crowd: 1.2 };
 const readK = (h: Hunter, k: 'sprint' | 'crowd') => (h.nemesis?.read === k ? READ_BONUS[k] : 1);
@@ -3047,9 +3053,10 @@ function finishInner(s: SimState, a: Action) {
         if (bare(s)) { toast(s, t('💾 You have it. The exit is open: walk out.')); return; }
         earn(s, 'shard'); loot(s, 1);
         // The whole key always points at the door: you never end up with nowhere to look.
-        if (r.clues >= CLUES && doorLead(s) !== 'found') { if (doorLead(s) === 'signal') narrow(s.exit); s.exit.known = true; }
-        toast(s, r.clues >= CLUES ? doorLead(s) === 'found' ? t('💾 Key decrypted! The backdoor in {0} {1}.', CITY[s.exit.d].name, doorWhen(s)) : t('💾 Key decrypted! The backdoor is somewhere in {0}. It {1}.', CITY[s.exit.d].name, doorWhen(s)) : t('💾 Key shard {0}/{1} recovered. Decrypting… {2}%', r.clues, CLUES, Math.round((r.clues / CLUES) * 100)));
-        if (quickPlay(s)) return;
+        const all = shardsNeeded(s), whole = r.clues >= all;
+        if (whole && doorLead(s) !== 'found') { if (doorLead(s) === 'signal') narrow(s.exit); s.exit.known = true; }
+        toast(s, whole ? doorLead(s) === 'found' ? t('💾 Key decrypted! The backdoor in {0} {1}.', CITY[s.exit.d].name, doorWhen(s)) : t('💾 Key decrypted! The backdoor is somewhere in {0}. It {1}.', CITY[s.exit.d].name, doorWhen(s)) : t('💾 Key shard {0}/{1} recovered. Decrypting… {2}%', r.clues, all, Math.round((r.clues / all) * 100)));
+        if (!rules(s).hacks) return;
         // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 184).
         // A full deck gets the offer too: the new hack replaces an old one, or you skip it (decision 215).
         const k = Math.pow(LUCK_STEP, luck(s)), pool = hacksOnOffer(s), first = drawJokers(pool.filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
@@ -3924,12 +3931,14 @@ function runNeeds(s: SimState, dt: number) {
   // Asleep you burn less; on a host's couch they keep you fed and watered.
   const fed = s.t < s.fedUntil;
   const slow = fed || (r.sleep?.quality === 'couch' && r.sleep.since !== undefined) ? 0 : r.sleep ? 0.5 : r.idle ? IDLE.drain : 1;
-  const camel = 1 - skill(s, 'camel');
-  r.needs.thirst -= (100 / DRAIN.thirst) * dt * slow * camel;
-  if (!s.perks.includes('bottle')) r.needs.hunger -= (100 / DRAIN.hunger) * dt * slow * camel;
+  const camel = 1 - skill(s, 'camel'), pace = needsPace(s);
+  // Custom Mode without needs: always full, whatever just took something off them.
+  if (!pace) for (const k of Object.keys(r.needs) as Need[]) r.needs[k] = 100;
+  r.needs.thirst -= (100 / DRAIN.thirst) * dt * slow * camel * pace;
+  if (!s.perks.includes('bottle')) r.needs.hunger -= (100 / DRAIN.hunger) * dt * slow * camel * pace;
   if (implant(s, 'synthgut')) for (const k of ['thirst', 'hunger'] as const) r.needs[k] = Math.max(r.needs[k], IMPLANT_FX.synthgut.floor);
   const regen = (s.t < (s.offGridUntil ?? 0) ? 2 : 1) * (1 + skill(s, 'nap'));
-  if (r.idle) r.needs.energy = Math.min(100, r.needs.energy + (IDLE.gain * regen + 100 / DRAIN.energy * 60) * (dt / 60));
+  if (r.idle) r.needs.energy = Math.min(100, r.needs.energy + (IDLE.gain * regen + 100 / DRAIN.energy * 60 * pace) * (dt / 60));
   if (r.sleep) {
     r.needs.energy = Math.min(100, r.needs.energy + (r.sleep.quality === 'couch' ? SLEEP_GAIN.couch * (1 + skill(s, 'nap')) : SLEEP_GAIN.rough * regen) * (dt / 60));
     // A couch night lasts till morning; elsewhere you get up once rested.
@@ -3942,7 +3951,7 @@ function runNeeds(s: SimState, dt: number) {
       if (long && (!night || (h >= COUCH_WAKE && h < 19))) wake(s, t('☀️ Morning.'));
     }
     else if (r.needs.energy >= 99) wake(s, t('☀️ You woke up rested.'));
-  } else if (!fed && !buffOn(s, 'pills')) r.needs.energy -= (100 / DRAIN.energy) * dt;
+  } else if (!fed && !buffOn(s, 'pills')) r.needs.energy -= (100 / DRAIN.energy) * dt * pace;
   for (const k of Object.keys(r.needs) as Need[]) {
     if (r.needs[k] > 0) { r.emptySince[k] = null; continue; }
     r.needs[k] = 0;
@@ -4190,7 +4199,7 @@ export function crowdOutlined(s: SimState): Npc[] {
 /** 🫣 Optic camo: disguised, out of a chase and still for a moment, nobody can pick you out. */
 export const camoOn = (s: SimState) => implant(s, 'camo') && !inChase(s) && s.stillSince !== undefined && s.t - s.stillSince >= IMPLANT_FX.camo.still;
 /** What shrinks or stretches every zone hunters pick you out in, in any outfit: the crowd, a blackout, who you walk with, your stars, your gear. */
-const coverK = (s: SimState) => dark(s) * crowdCover(s) * (s.escort && s.escort.npc !== null ? ESCORT_NOTICE : 1) * (1 + WANTED_BOOST.sight * s.wanted)
+const coverK = (s: SimState) => (rules(s).sight / 100) * dark(s) * crowdCover(s) * (s.escort && s.escort.npc !== null ? ESCORT_NOTICE : 1) * (1 + WANTED_BOOST.sight * s.wanted)
   * (implant(s, 'shadow') ? 1 - IMPLANT_FX.shadow.notice * nightK(s.t) : 1) * (s.scout ? JOKER_FX.scout.notice : 1);
 /** What does so only to the near one, where they take a second look at an ordinary passer-by. */
 const guiseK = (s: SimState) => (outfitKnown(s) ? OUTFIT.known : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s)) * (1 - skill(s, 'face')) * (buffOn(s, 'mask') ? JOKER_FX.mask.notice : 1) * (hasSet(s, 'ghost', 4) ? 0.9 : 1) * (sprinting(s) ? SPRINT.notice : 1) * (implant(s, 'phantom') ? 1 - IMPLANT_FX.phantom.notice : 1) * (camoOn(s) ? 0 : 1);
@@ -4509,7 +4518,7 @@ function runHunters(s: SimState, dt: number) {
     }
     const was = { ...h.pos };
     runHunterBreath(s, h, sees, sight, dt);
-    const spd = (wornOut(h) ? BREAK.pace : 1) * (h.sprint ? SPRINT.hunter : 1) * (bare(s) && h.mode === 'chase' ? STREET.run : 1) * (h.tail ? TAIL.speed : atChasePace(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (h.mode === 'chase' && buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (h.mode === 'chase' && implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
+    const spd = (wornOut(h) ? BREAK.pace : 1) * (h.sprint ? SPRINT.hunter : 1) * (bare(s) && h.mode === 'chase' ? STREET.run : 1) * (h.tail ? TAIL.speed : atChasePace(s, h) ? (rules(s).pace / 100) * SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (h.mode === 'chase' && buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (h.mode === 'chase' && implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     if (!h.climb) {
       // Traffic: a hunter waits for a car crossing their way, then walks round it (CARS.hunterWait).
       const inWay = !hz(h) && h.path.length > 0 && !!s.traffic && !!vehicleAt(s.traffic, h.path[0], BODIES.car);
@@ -4665,7 +4674,7 @@ function runDoor(s: SimState) {
 }
 /** Could a jack-in here still lay a false trail (`exit.trail`)? You know the door, it is in another district, and the
  *  lockdown has not begun. */
-export const canTrail = (s: SimState) => !!s.rpg && !quickPlay(s) && !s.rpg.lockdown && doorLead(s) === 'found' && s.exit.d !== s.d && s.exit.trail !== s.d;
+export const canTrail = (s: SimState) => !!s.rpg && hasLoot(rules(s)) && !s.rpg.lockdown && doorLead(s) === 'found' && s.exit.d !== s.d && s.exit.trail !== s.d;
 /** Shut in: a speedhunt is on, and no gatecrash.exe opens the way. */
 export const shutIn = (s: SimState) => roadsShut(s) && !buffOn(s, 'gatecrash');
 /** Why you can't leave, at most every half hour. */
@@ -4734,7 +4743,7 @@ export function tick(s: SimState, dt: number) {
   runJokerLive(s);
   runTrade(s);
   runRivals(s);
-  runSpeedHunt(s, SPEED_HOOKS);
+  if (rules(s).speed) runSpeedHunt(s, SPEED_HOOKS);
   runCorp(s, dt, CORP_HOOKS);
   if (s.travel) {
     const l = s.travel.loop;
@@ -4765,8 +4774,10 @@ export function tick(s: SimState, dt: number) {
 }
 
 // ---------- pings and jokers ----------
+/** Custom Mode: how far apart pings on you are (1: as usual, Infinity: there are none). */
+const pingPace = (s: SimState) => { const c = rules(s); return c.pings ? c.pingHours * 60 / PING.every : Infinity; };
 /** The corp's scanners are split across every hacker still free: each one left delays your next ping by `RIVALS.split` min. */
-export const pingEvery = (s: SimState) => Math.max(PING.least, PING.every - PING.perDay * (dayOf(s.t) - 1) - PING.perStar * s.wanted + RIVALS.split * rivalsLeft(s).length + skill(s, 'noise') + (hasSet(s, 'tech', 4) ? 30 : 0) - (s.rpg?.lockdown ? LOCKDOWN.ping : 0));
+export const pingEvery = (s: SimState) => pingPace(s) * Math.max(PING.least, PING.every - PING.perDay * (dayOf(s.t) - 1) - PING.perStar * s.wanted + RIVALS.split * rivalsLeft(s).length + skill(s, 'noise') + (hasSet(s, 'tech', 4) ? 30 : 0) - (s.rpg?.lockdown ? LOCKDOWN.ping : 0));
 /** Regeneration joker: is a ping at time `t` blocked? */
 export const offGridAt = (s: SimState, tm: number) => tm < (s.offGridUntil ?? 0) || implant(s, 'nullsig');
 /** Your nemesis knows how you run (owner QA, Dec 2026) and says so on the radio, as far as their rank allows: a rookie
@@ -4874,8 +4885,9 @@ const SPEED_HOOKS: SpeedHooks = {
 const AHEAD = localize(['📻 They keep going one way. I\'ll wait ahead.', '📻 Same direction again. Cutting them off.']);
 function runPing(s: SimState, dt: number) {
   const p = s.ping;
+  if (!rules(s).pings) return;
   // The scanners are busy with the speedhunt: the sweep of the whole city waits, and goes on after it.
-  if (roadsShut(s)) { p.next += dt; p.held = (p.held ?? 0) + dt; return; }
+  if (huntOn(s)) { p.next += dt; p.held = (p.held ?? 0) + dt; return; }
   // A new wanted star brings the next ping closer.
   p.next = Math.min(p.next, Math.max(p.last?.t ?? s.setup.startAt ?? START, p.skipped ?? 0) + (p.held ?? 0) + pingEvery(s));
   const offGrid = offGridAt(s, p.next);
@@ -4991,7 +5003,7 @@ function uselessNow(s: SimState, j: Joker): string | null {
   if (j === 'flashbang' && !flashable(s).length) return t('💥 No hunter is close enough to blind. You keep it.');
   if (j === 'blackout' && !blackoutWorks(s)) return t('🌑 The sun is up: no lights to kill. You keep it.');
   if (j === 'gift' && !giftable(s).length) return t('🎁 Nobody nearby to send a song to. You keep it.');
-  if (SPEED_JOKERS.includes(j) && !roadsShut(s)) return t('🚧 Only works in a speedhunt. You keep it.');
+  if (SPEED_JOKERS.includes(j) && !huntOn(s)) return t('🚧 Only works in a speedhunt. You keep it.');
   if (j === 'scapegoat' && s.speed!.hunt!.target === 'you' && !blameable(s).length) return t('🎯 No other hacker is left to blame. You keep it.');
   if (j === 'jacket' && gear) return t('🧥 In any colour it\'s still hacker gear. Swap clothes first.');
   if (j === 'ticket' && s.perks.includes('transit')) return t('🚇 Your Cloned pass opens every barrier already. You keep it.');
@@ -5266,13 +5278,25 @@ export function sees(s: SimState): { has(k: number): boolean } {
 /** Chance a search turns up a find on top of what it always gives. */
 export const LOOT = { bin: 0.25, clothes: 0.3 };
 const LOOT_TEXT = ['🥤', '🧥', CAT.joker.emoji, '💎'];
+/** What a find rolls. Custom Mode: no hack in a run without hacks, no pick without XP, nothing to eat without needs; null when
+ *  there is nothing left to find. */
+function lootTier(s: SimState, min: Rarity): Rarity | null {
+  const c = rules(s), told = !!s.knownLook && s.knownLook === s.runner.look, small: Rarity | null = c.needs ? 0 : told ? 1 : null;
+  if (!hasLoot(c)) return small;
+  let k = rollRarity(s, implant(s, 'midas') ? (Math.max(1, min) as Rarity) : min);
+  if (k === 3 && !c.xp) k = 2;
+  if (k === 2 && !c.hacks) k = 1;
+  if (k === 0 && !c.needs) k = 1;
+  return k === 1 && !c.xp && !told ? small : k;
+}
 /** Roll a find and hand it over: common tops up your lowest need, rare wipes the hunters' description of you, epic is a
- *  joker, legendary a skill pick that offers epic or better. `min` is the lowest tier it can be. Quick play: only ever food,
- *  water or energy. */
+ *  joker, legendary a skill pick that offers epic or better. `min` is the lowest tier it can be. A tier this run is played
+ *  without comes down to the next one it has (`lootTier`). */
 export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
   const rp = s.rpg, r = s.runner;
   if (!rp) return 0;
-  const tier = quickPlay(s) ? 0 : rollRarity(s, implant(s, 'midas') ? (Math.max(1, min) as Rarity) : min);
+  const tier = lootTier(s, min);
+  if (tier === null) return 0;
   rp.stats.loot[tier]++;
   let text: string;
   if (tier === 0) {
@@ -5304,7 +5328,7 @@ function maybeLoot(s: SimState, chance: number) {
 export const JACK = { ping: 6, rumour: 0.5, steps: 3 };
 function jackIn(s: SimState, at: Pos, step: number) {
   const rp = s.rpg;
-  if (!rp || quickPlay(s)) return;
+  if (!rp || !hasLoot(rules(s))) return;
   if (step === 1) {
     const c = rpgRand(rp) < JACK.rumour && leadsLeft(s) ? hearRumour(s) : null;
     toast(s, c?.door ? t('📟 The box leaks a way out: the 🚪 backdoor is {0}.', whereRumour(s, c)) : c ? t('📟 The box leaks a 📶 shard signal {0}.', c.d === s.d ? t('right here') : t('in {0}', CITY[c.d].name)) : t('📟 You are in. The good stuff sits deeper.'));
@@ -5314,7 +5338,7 @@ function jackIn(s: SimState, at: Pos, step: number) {
   countFeat(s, 'jacks');
   earn(s, 'jack', at); bump(s, 'jack');
   if (canTrail(s)) { s.exit.trail = s.d; note(s, 'joker', t('Left a false trail in {0}', CITY[s.d].name)); toast(s, t('🎭 False trail laid. When the backdoor opens, the corp searches {0}.', CITY[s.d].name)); }
-  if (hasSet(s, 'tech', 4)) toast(s, t('📟 In and out. No trace on the line.'));
+  if (hasSet(s, 'tech', 4) || !rules(s).pings) toast(s, t('📟 In and out. No trace on the line.'));
   else { s.ping.next = Math.min(s.ping.next, s.t + JACK.ping); s.ping.warned = true; toast(s, t('📟 The box trips an alarm. The ping comes right away: move.')); }
 }
 
@@ -5324,7 +5348,7 @@ export const dealt = (s: SimState) => (s.rpg?.deals?.[s.d] ?? -1) >= dayOf(s.t);
 function pickFixers(s: SimState) {
   const rp = s.rpg!;
   rp.fixers = {};
-  if (quickPlay(s)) return;
+  if (!rules(s).hacks) return;
   for (const [d, ps] of s.people.entries()) {
     const pool = ps.filter((n) => n && n.role === 'local' && !n.staff && !n.contact && !n.informant);
     if (!pool.length) continue;
@@ -5355,7 +5379,7 @@ export const tradeShard = (s: SimState): Clue | undefined => s.clues.filter((c) 
 const useful = (s: SimState, gave: Joker) => (p: Prize): boolean => ({
   meal: Math.min(s.runner.needs.hunger, s.runner.needs.thirst) < NEED_OK || outfitKnown(s),
   slate: s.wanted > 0 || (s.knownLook === s.runner.look && s.runner.look !== 'hacker'),
-  up: betterHacks(gave, s.jokers, hacksOnOffer(s)).length > 0, shard: !!tradeShard(s), implant: true, dud: true,
+  up: betterHacks(gave, s.jokers, hacksOnOffer(s)).length > 0, shard: !!tradeShard(s), implant: rules(s).xp, dud: true,
 })[p];
 /** Hand over hack `i`: it's gone, and the dice say what it became and whether it was still live. Nothing is paid out yet:
  *  the reel shows it first, then `takeTrade`. */
@@ -5391,7 +5415,7 @@ export function takeTrade(s: SimState) {
   }
   if (tr.prize === 'implant') { const n = implantsFor(tr.gave); rp.picks += n; rp.boost = (rp.boost ?? 0) + n; rp.leveledAt = s.t; } // as a legendary find (loot)
   earn(s, 'deal', at);
-  if (tr.traced) { s.ping.next = Math.min(s.ping.next, s.t + TRACE.ping); s.ping.warned = true; toast(s, t('📡 They traced the hack. Ping in {0} min.', TRACE.ping)); }
+  if (tr.traced && rules(s).pings) { s.ping.next = Math.min(s.ping.next, s.t + TRACE.ping); s.ping.warned = true; toast(s, t('📡 They traced the hack. Ping in {0} min.', TRACE.ping)); }
 }
 /** Keep your hacks: the fixer still deals today. */
 export function leaveTrade(s: SimState) { if (s.trade && !s.trade.prize) s.trade = null; }
@@ -5401,7 +5425,7 @@ export function leaveTrade(s: SimState) { if (s.trade && !s.trade.prize) s.trade
 export const ELITE = { reach: 3, blind: 4.5, cone: 1.25, hold: 24, alarm: 20 };
 function pickElite(s: SimState) {
   const rp = s.rpg;
-  if (!rp || !s.hunters.length || quickPlay(s)) return;
+  if (!rp || !s.hunters.length || !hasLoot(rules(s))) return;
   for (const h of s.hunters) h.card = false;
   // An elite carries it (owner QA, Dec 2026): your nemesis if they hold the rank, else one of the elites.
   const elites = s.hunters.filter((h) => rankOf(h) === ELITE_RANK);
@@ -5455,7 +5479,7 @@ function runRewards(s: SimState, dt: number) {
   }
   if (!rp.lockdown && exitOpen(s)) {
     rp.lockdown = true;
-    if (!quickPlay(s)) rp.picks++;
+    if (rules(s).xp) rp.picks++;
     let moved = 0;
     const to = s.exit.trail ?? s.exit.d;
     for (let i = 0; i < LOCKDOWN.hunters; i++) {

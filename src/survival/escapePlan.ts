@@ -4,6 +4,7 @@ import { CITY } from './city';
 import { routeToward } from './gpsRoute';
 import { SPEED, DAY, TRAVEL_MIN, type SimState, doorIn, doorLead, exitOpen, shardsNeeded } from './sim';
 import { hhmm } from './simCore';
+import { hasLoot, rules } from './custom';
 import { t } from './i18n';
 import type { Pos } from './world';
 
@@ -30,7 +31,7 @@ export function escapePlan(s: SimState): EscapePlan {
   ];
   // Once you know the door you can send the lockdown somewhere else; after it has begun, only a trail you laid is worth a line.
   if (e.trail !== undefined) steps.push({ id: 'trail', icon: 'mask', done: true, extra: true, text: t('False trail laid in {0}', CITY[e.trail].name) });
-  else if (lead === 'found' && !s.rpg?.lockdown) steps.push({ id: 'trail', icon: 'mask', done: false, extra: true, text: t('Lay a false trail: finish a jack-in outside {0}', name) });
+  else if (lead === 'found' && hasLoot(rules(s)) && !s.rpg?.lockdown) steps.push({ id: 'trail', icon: 'mask', done: false, extra: true, text: t('Lay a false trail: finish a jack-in outside {0}', name) });
   return {
     open, left, steps, way,
     leave: way !== null && !open && left <= DAY && way < left ? hhmm(s.t + left - way) : null,

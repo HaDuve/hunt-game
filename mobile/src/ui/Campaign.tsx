@@ -43,7 +43,7 @@ export function SlotPicker({ insets }: Insets) {
         <Animated.View key={s.i} style={[{ gap: u(8) }, dealIn(i * 80)]}>
           <SlotCard s={s} erasing={erasing === s.i} onPick={() => { g.useSlot(s.i); g.openSlots(); }} onErase={() => g.askErase(s.i)} />
           {/* A new save's choice opens right under it, so there is no doubt which one it is for. */}
-          {s.active && pick && erasing === null ? <Animated.View style={fadeIn(160)}><ModePick onPick={(quick) => g.startAs(quick)} /></Animated.View> : null}
+          {s.active && pick && erasing === null ? <Animated.View style={fadeIn(160)}><ModePick onStory={() => g.startAs(false)} onCustom={() => g.openCustom()} /></Animated.View> : null}
           {erasing === s.i ? (
             <Animated.View style={[{ flexDirection: 'row', gap: u(8), alignItems: 'center' }, fadeIn(160)]}>
               <View style={{ flex: 1 }}><Btn tier="danger" size="lg" settle icon="trash" sound="none" label={t('Erase for good')} onPress={() => g.eraseSlot(s.i)} /></View>
@@ -74,7 +74,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
   const hood = hoodOf(s.hood);
   // Until its first run is under way the save can still change its mode, so it wears none.
   const picked = s.runs > 0 || s.run !== null;
-  const label = t('Slot {0}: {1}, {2} runs, {3} of {4} copies out{5}{6}', s.i + 1, s.alias, s.runs, s.leaks, LEAKS, s.ng ? t(', New Game+ {0}', s.ng) : '', s.nemesis ? t(', hunted by {0}', s.nemesis) : '') + (picked ? `. ${modeName(s.quick)}` : '') + (s.run !== null ? `. ${t('Continue: {0}', runClock(s.run))}` : '');
+  const label = t('Slot {0}: {1}, {2} runs, {3} of {4} copies out{5}{6}', s.i + 1, s.alias, s.runs, s.leaks, LEAKS, s.ng ? t(', New Game+ {0}', s.ng) : '', s.nemesis ? t(', hunted by {0}', s.nemesis) : '') + (picked ? `. ${modeName(s.custom)}` : '') + (s.run !== null ? `. ${t('Continue: {0}', runClock(s.run))}` : '');
   // A corp dossier (#62): the photo, the name, how far the leak is, and LEAKED once the story broke.
   return (
     <View>
@@ -90,7 +90,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
               <Text numberOfLines={1} style={[type.title('xl'), { flexShrink: 1 }, erasing ? { textDecorationLine: 'line-through' } : null]}>{s.alias || '—'}</Text>
               {s.ng ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}><Icon e="crown" size="xs" color={T.amber} /><Text style={type.num('sm', '800')}>{`+${s.ng}`}</Text></View> : null}
-              {picked ? <ModeBadge quick={s.quick} /> : null}
+              {picked ? <ModeBadge custom={s.custom} /> : null}
               {s.leaks >= LEAKS ? <Text style={type.tele('micro', T.mint)}>{t('Leaked')}</Text> : null}
             </View>
             {s.run !== null ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}><Icon e="play" size="xs" color={T.amber} /><Text numberOfLines={1} style={font('md', '700', { color: T.amber })}>{t('Continue: {0}', runClock(s.run))}</Text></View> : null}
