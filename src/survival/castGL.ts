@@ -843,6 +843,19 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
       gun(r.sub([1.35, 4.7, -0.2], [-0.3, Math.PI / 2, 0]), 3.6, '#202126', g, { scope: true });
       break;
     }
+    case 'desk': {
+      // No armour: a shirt with a red lanyard and the badge on it, a tablet in one hand, the other at the headset.
+      const near: Arm = { el: [0.6, 4.3, 1.45], hand: [1.35, 4.35, 0.75] }, far: Arm = { el: [0.35, 5.0, -1.75], hand: [0.35, 6.95, -1.35] };
+      body(r, { skin, top: k.armor, glove: skin, thigh: k.legs, boot: '#121317', near, far });
+      for (const z of [-1, 1]) r.box(k.accent, [0.74, 5.35, z * 0.24], [0.03, 1.0, 0.09], { rot: [z * -0.28, 0, 0], ink: false });
+      r.box('#e9e9ec', [0.8, 4.7, 0], [0.04, 0.42, 0.32]); r.box(k.accent, [0.83, 4.8, 0], [0.02, 0.1, 0.24], { ink: false });
+      r.box('#111216', [0, 3.75, 0], [1.15, 0.2, 1.8]);
+      r.box('#16171b', [1.55, 4.5, 0.55], [0.12, 0.75, 1.05], { rot: [0, 0, -0.5] }); r.box(g, [1.49, 4.53, 0.55], [0.04, 0.6, 0.9], { rot: [0, 0, -0.5], glow: true });
+      face(r, skin, hair, { mouth: 'none' }); hairShell(r, hair, 0.07);
+      r.ring(k.plate, 7.6, 1.02, 0.1, [0, 0, 0], 20); for (const z of [-1, 1]) { r.sph(k.plate, [0, 7.45, z * 1.02], [0.34, 0.4, 0.2]); r.sph(g, [0, 7.45, z * 1.2], [0.14, 0.14, 0.05], { glow: true }); }
+      gasMask(r, M);
+      break;
+    }
     case 'blade': {
       const near: Arm = { el: [0.55, 4.3, 1.6], hand: [1.15, 3.85, 1.65] }, far: Arm = { el: [0.15, 4.4, -1.5], hand: [0.6, 3.5, -1.55] };
       body(r, { skin, top: k.armor, glove: '#0d0e12', thigh: k.legs, boot: '#0d0e12', near, far, spread: 0.6, bend: 0.35 });

@@ -26,6 +26,8 @@ export const lampAt = (x: number, y: number, lamps = 1) => {
 
 const at = (rows: readonly string[], x: number, y: number) => rows[y]?.[x] ?? '';
 const INDOOR = 'iclyz';
+/** The rooms of the hunters' HQ (world.ts HQ). */
+const HQ = 'hoajue';
 /** A door that opens into a room (not a garden gate). */
 const roomDoor = (rows: readonly string[], x: number, y: number) =>
   at(rows, x, y) === 'd' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => INDOOR.includes(at(rows, x + dx, y + dy) || '_'));
@@ -140,7 +142,7 @@ const JUNK: Record<WallJunk, readonly (readonly [number, number, number, number]
 /** Cells that get wall junk: plain paving and streets, not grass, buildings, rooms or cells with props of their own. */
 export function junkCell(rows: readonly string[], x: number, y: number): boolean {
   const t = at(rows, x, y);
-  if (t === 'P' || t === 'F' || t === 'B' || t === '#' || INDOOR.includes(t)) return false;
+  if (t === 'P' || t === 'F' || t === 'B' || t === '#' || INDOOR.includes(t) || HQ.includes(t)) return false;
   if (t === 'd') return false; // a room door is a room; a garden gate is grass
   if (t === 'f' && isHedge(rows, x, y)) return false;
   return !'TNKSVWbBCFHO'.includes(t);
@@ -152,7 +154,16 @@ export const INTERIOR: Record<string, Box[]> = {
   l: [...[0, 1, 2, 3].map((i) => [0.1 + i * 0.2, 0.08, 0.27 + i * 0.2, 0.25] as const), [0.3, 0.6, 0.85, 0.7]],
   y: [...[0, 1, 2].map((i) => [0.1, 0.12 + i * 0.28, 0.22, 0.3 + i * 0.28] as const), [0.45, 0.4, 0.85, 0.62]],
   z: [...[0.12, 0.42, 0.72].map((w) => [0.1, w, 0.45, w + 0.18] as const), [0.6, 0.3, 0.9, 0.5]],
+  // The hunters' HQ (hq.ts, dollhouse/hq.ts): the operator's desk and the servers, the tape shelves, the bars, the canteen's table,
+  // bunk and machine, the lockers in the hall.
+  o: [[0.26, 0.13, 0.74, 0.34], [0.13, 0.13, 0.24, 0.5]],
+  a: [[0.13, 0.13, 0.86, 0.24]],
+  j: [[0.13, 0.13, 0.74, 0.48]],
+  u: [[0.13, 0.26, 0.36, 0.6], [0.13, 0.76, 0.48, 0.87], [0.76, 0.13, 0.87, 0.24]],
+  h: [],
 };
+/** The tall rack in the HQ's archive: the one piece of furniture in there you can hide behind. */
+export const HQ_RACK: Box = [0.13, 0.51, 0.4, 0.62];
 
 /** Every box a cell's drawn things stand on, in cell units from the cell's corner (a box may reach a little past the cell's
  *  edge, as fence posts do): `emit` is called once per drawn piece, with `screen` set for what also blocks sight (fences). Buildings and room walls are not
@@ -196,6 +207,7 @@ export function cellFootprint(rows: readonly string[], x: number, y: number, lam
       // What a place adds to its room, and the furniture of the front area before it (places.ts FITS).
       const kind = places?.get(y * rows[0].length + x), fit = kind && FITS[kind], door = [[1, 0], [0, 1], [-1, 0], [0, -1]].find(([dx, dy]) => at(rows, x + dx, y + dy) === 'd');
       for (const b of fit?.room ?? INTERIOR[t]) put(b);
+      if (t === 'a') emit(HQ_RACK[0], HQ_RACK[1], HQ_RACK[2], HQ_RACK[3], true);
       if (fit && door) for (const b of fit.turned) put(turnBox(b, door as [number, number]));
     }
   }

@@ -186,6 +186,12 @@ function castFront(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who
         ctx.fillStyle = '#2a2c31'; ctx.fillRect(0.6 * s, -17.6 * s - bob, 1.4 * s, 7 * s);
         ctx.strokeStyle = '#16171b'; line(ctx, s, bob, 0.9, 3.4, -10.4, 4.4, -6.8);
         break;
+      case 'desk':
+        // The lanyard with its badge, and a tablet.
+        ctx.strokeStyle = k.accent; line(ctx, s, bob, 0.5, -1.6, -17.6, 0.6, -12.6); line(ctx, s, bob, 0.5, 2.6, -17.6, 0.6, -12.6);
+        ctx.fillStyle = '#e9e9ec'; ctx.fillRect(-0.3 * s, -12.8 * s - bob, 1.8 * s, 2.2 * s);
+        glowOn(ctx, g, () => { ctx.fillRect(3 * s, -13 * s - bob, 2.4 * s, 3 * s); });
+        break;
       case 'handler':
         ctx.strokeStyle = k.plate; line(ctx, s, bob, 0.6, -2.6, -17.6, 2.4, -10); line(ctx, s, bob, 0.6, 2.4, -17.6, -2.6, -10);
         // The robo-dog at heel and its leash.
@@ -313,7 +319,7 @@ function castHead(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who,
       ctx.fillStyle = hair; if (len === 0) ctx.globalAlpha *= 0.55;
       ctx.beginPath(); ctx.arc(-0.4 * s, y - 1.1 * s, 3.5 * s, Math.PI * 0.92, Math.PI * 2.08); ctx.fill();
       if (len === 0) ctx.globalAlpha /= 0.55;
-      if (k.key === 'handler') { ctx.fillStyle = k.accent; ctx.beginPath(); ctx.arc(-1 * s, y, 1.2 * s, 0, 7); ctx.fill(); }
+      if (k.key === 'handler' || k.key === 'desk') { ctx.fillStyle = k.accent; ctx.beginPath(); ctx.arc(-1 * s, y, 1.2 * s, 0, 7); ctx.fill(); }
       mask2d(ctx, s, y, hunterMask(k));
       glowOn(ctx, g, () => { ctx.beginPath(); ctx.arc(2 * s, y - 0.5 * s, 0.6 * s, 0, 7); ctx.fill(); });
     }
@@ -777,7 +783,7 @@ export function headParts(app: Appearance | undefined, nemesis: boolean, look: L
       out.push(part('hair', 'sphere', [-0.1, 0.3, 0], [1.03, 0.8, 1.0], h.hair), ...maskParts(m), part('phones', 'sphere', [-0.05, 0, 0], [0.44, 0.44, 1.3], '#3a3f46'));
     }
   } else if (look === 'hunter') {
-    // The eight corp kits (cast.ts): helmets with glowing eyes or visors, or a bare head with a red cyber eye.
+    // The corp kits (cast.ts): helmets with glowing eyes or visors, or a bare head with a red cyber eye.
     const k = HUNTER_KITS[hunterKitOf(app)];
     if (k.helmet) {
       const shell = k.key === 'runner' ? k.armor : k.key === 'sniper' ? '#6a1a22' : k.key === 'heavy' ? '#2c2e33' : '#1a1b20';
@@ -792,6 +798,7 @@ export function headParts(app: Appearance | undefined, nemesis: boolean, look: L
       out.push(part('eye', 'sphere', [0.86, 0.1, 0.36], [0.2, 0.22, 0.24], k.glow, true), ...maskParts(hunterMask(k)));
       if (k.key === 'trench') out.push(part('shades', 'box', [0.7, 0.12, 0.62], [0.35, 0.5, 0.3], '#8a929c'));
       else out.push(part('phones', 'sphere', [-0.05, 0, 0], [0.4, 0.4, 1.2], k.accent));
+      if (k.key === 'desk') out.push(part('hat', 'box', [-0.05, 1.12, 0], [0.24, 0.16, 1.5], k.plate));
     }
     if (nemesis) out.push(part('nemesisEarpiece', 'sphere', [-0.1, -0.25, 1.1], [0.24, 0.24, 0.16], NEMESIS_RED, true));
     // Long hair behind gives way first (the nemesis' earpiece never does).

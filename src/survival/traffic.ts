@@ -7,11 +7,13 @@
 // (sim.ts runTraffic), the renderers draw `VEH_PARTS`. Only the district you're in has traffic, and it rolls its own dice
 // (hashed from the run's seed and the clock), so it never reshuffles the run's.
 import { CITY, EDGE, GATES, OUTWARD, Side, gateAt, gateDepth, onStreetLine, roadAxis } from './city';
+import { hqSpots } from './hq';
 import { hash } from './props';
 import { TRANSIT, nextHop, sideTo } from './transit';
 import { Pos, SCALE, dist } from './world';
 
-export type VehKind = 'car' | 'taxi' | 'van' | 'bike';
+/** `corp`: the hunters' own black car (corp.ts). There is one in the whole city; it never drives by at random. */
+export type VehKind = 'car' | 'taxi' | 'van' | 'bike' | 'corp';
 /** Size (tiles; a tile is about a metre), top speed (tiles per game minute: a walker does 0.8, you 1.2) and whether it
  *  stands tall enough to hide someone behind it. */
 export const VEH: Record<VehKind, { len: number; wid: number; speed: number; tall: boolean }> = {
@@ -19,10 +21,11 @@ export const VEH: Record<VehKind, { len: number; wid: number; speed: number; tal
   taxi: { len: 4.8, wid: 1.9, speed: 2.6, tall: false },
   van: { len: 6, wid: 2, speed: 2.1, tall: true },
   bike: { len: 1.9, wid: 0.7, speed: 1.9, tall: false },
+  corp: { len: 5.4, wid: 2.05, speed: 6, tall: false },
 };
 export const TRAFFIC = {
   /** How far right of the street's middle line each kind drives (tiles). Sidewalks start 2.5 out (world.ts ROAD). */
-  lane: { car: 1.25, taxi: 1.25, van: 1.25, bike: 1.75 } as Record<VehKind, number>,
+  lane: { car: 1.25, taxi: 1.25, van: 1.25, bike: 1.75, corp: 1.25 } as Record<VehKind, number>,
   /** Room kept round a vehicle when it looks ahead (tiles), and how far ahead it looks. */
   margin: 0.25, look: 7,
   /** Stopped this close to what's ahead (tiles, bumper to whatever it is). */
@@ -99,12 +102,13 @@ export const VEH_PAINT: Record<VehKind, [string, string][]> = {
   taxi: [['#f2c230', '#d9a91f']],
   van: [['#f2f2f2', '#e2574c'], ['#f2f2f2', '#2f8fce'], ['#f2f2f2', '#3aa76d'], ['#ece6d8', '#f0b429'], ['#2c3138', '#ff3fd0']],
   bike: [['#22e6ff', '#2a3340'], ['#ff8a3d', '#3b2f2a'], ['#3dff9a', '#2a3a33'], ['#e2574c', '#323a48']],
+  corp: [['#17181d', '#0e0f13']],
 };
 /** One box of a vehicle as drawn: along its length (+ forward) and across it (+ to its right), tiles from its middle;
  *  `b` and `h` in stories like every other box the renderers draw. `light`: lit at night (`head` white, `tail` red,
  *  `sign` a taxi's amber roof sign); hazards blink head and tail amber while an alarm goes off. */
 export type VehPart = { a0: number; a1: number; c0: number; c1: number; b: number; h: number; top: string; side: string; light?: 'head' | 'tail' | 'sign' };
-const GLASS = '#8fb6d6', TYRE = '#16181d', HEAD = '#fff3c4', TAIL = '#d23a3a';
+const GLASS = '#8fb6d6', TYRE = '#16181d', HEAD = '#fff3c4', TAIL = '#d23a3a', CORP_RED = '#ff3b5c';
 function fourWheels(len: number, wid: number, out: VehPart[]) {
   const ax = len / 2 - 1, half = wid / 2;
   for (const a of [-ax, ax]) for (const c of [-1, 1]) out.push({ a0: a - 0.38, a1: a + 0.38, c0: c > 0 ? half - 0.28 : -half - 0.04, c1: c > 0 ? half + 0.04 : -half + 0.28, b: 0, h: 0.15, top: TYRE, side: TYRE });
@@ -146,6 +150,11 @@ export function vehParts(kind: VehKind, paint: number, rider?: { jacket: string;
   }
   out.push({ a0: -f, a1: f, c0: -w, c1: w, b: 0.07, h: 0.3, top, side });
   out.push({ a0: -1.3, a1: 0.95, c0: -w + 0.12, c1: w - 0.12, b: 0.37, h: 0.25, top, side: GLASS });
+  // The hunters' car: a red bar across the roof and a red line down each side.
+  if (kind === 'corp') {
+    out.push({ a0: -0.35, a1: -0.05, c0: -0.7, c1: 0.7, b: 0.62, h: 0.06, top: CORP_RED, side: CORP_RED, light: 'tail' });
+    out.push({ a0: -f + 0.25, a1: f - 0.25, c0: -w - 0.01, c1: w + 0.01, b: 0.26, h: 0.03, top: CORP_RED, side: CORP_RED });
+  }
   if (kind === 'taxi') {
     out.push({ a0: -0.55, a1: 0.15, c0: -0.35, c1: 0.35, b: 0.62, h: 0.08, top: '#2b2b2b', side: '#ffcf40', light: 'sign' });
     out.push({ a0: -f + 0.2, a1: f - 0.2, c0: -w - 0.01, c1: w + 0.01, b: 0.2, h: 0.05, top: '#222222', side: '#222222' });
@@ -235,7 +244,7 @@ export function lanePoints(cells: Cell2[], lane: number, first?: Pos, last?: Pos
 
 // ---------- how busy ----------
 /** Per district kind: how busy its streets are (1 a usual district) and what drives there (weights). */
-const MIX: Record<string, { k: number; w: Record<VehKind, number>; night?: number }> = {
+const MIX: Record<string, { k: number; w: Record<Exclude<VehKind, 'corp'>, number>; night?: number }> = {
   oldtown: { k: 0.8, w: { car: 2, taxi: 1, van: 1, bike: 2 } },
   downtown: { k: 1.25, w: { car: 4, taxi: 3, van: 2, bike: 1 } },
   harbor: { k: 0.8, w: { car: 1, taxi: 0, van: 5, bike: 0.5 } },
@@ -277,7 +286,7 @@ function curbCell(d: number, k: (i: number) => number, i: number): Cell2 {
 export function newVehicle(d: number, tm: number, id: number, k: (i: number) => number): Vehicle | null {
   const D = CITY[d], sides = outSides(d);
   if (!sides.length) return null;
-  const mix = MIX[D.key] ?? MIX.oldtown, ks = Object.keys(mix.w) as VehKind[];
+  const mix = MIX[D.key] ?? MIX.oldtown, ks = Object.keys(mix.w) as (keyof typeof mix.w)[];
   let r = k(1) * ks.reduce((a, x) => a + mix.w[x], 0), kind: VehKind = 'car';
   for (const x of ks) { r -= mix.w[x]; if (r < 0) { kind = x; break; } }
   const fromCurb = k(2) < 0.3, toCurb = k(3) < 0.35;
@@ -420,10 +429,11 @@ export function fillTraffic(d: number, tm: number, seed: number): Traffic {
 /** Cars parked at the curb, on streets without a van bay: how many a district has. The same ones all run. */
 export const PARKED = 5;
 function parkCars(tr: Traffic, tm: number, seed: number) {
+  const hq = hqCurb(tr.d);
   for (let i = 0, n = 0; i < PARKED * 4 && n < PARKED; i++) {
     const k = (j: number) => hash(seed % 100003 + tr.d * 41, 3000 + i, j), c = curbCell(tr.d, k, 1), m = cellMid(c);
     const at = curbBeside(tr.d, { x: m.x + (k(4) < 0.5 ? -3 : 3), y: m.y + (k(5) < 0.5 ? -3 : 3) }, 'car');
-    if (tr.cars.some((o) => dist(o.pos, at.pos) < 9)) continue;
+    if (tr.cars.some((o) => dist(o.pos, at.pos) < 9) || (hq && dist(hq.pos, at.pos) < 9)) continue;
     tr.cars.push({ ...parkedAt(tr.d, 'car', at, tm, ++tr.seq, k), stopUntil: Infinity, parked: true }); n++;
   }
 }
@@ -460,7 +470,8 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
     if (!v.route.length) {
       if (v.to === null && v.then !== undefined) {
         const [s0, s1] = v.bay ? TRAFFIC.load : TRAFFIC.stop, k = trafficDice(seed, tm, v.id);
-        v.stopUntil = tm + s0 + k(3) * (s1 - s0); v.v = 0;
+        // The hunters' car stands there till they send it on (corp.ts).
+        v.stopUntil = v.kind === 'corp' ? Infinity : tm + s0 + k(3) * (s1 - s0); v.v = 0;
         const rt = { x: -u.y, y: u.x };
         ev.push({ kind: 'stop', car: v.id, at: { ...v.pos }, side: { x: v.pos.x + rt.x * (S.wid / 2 + 1.2), y: v.pos.y + rt.y * (S.wid / 2 + 1.2) } });
         continue;
@@ -469,7 +480,7 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
       ev.push({ kind: 'gone', car: v.id, to: v.to });
       continue;
     }
-    if (tr.shut && !v.mine && v.to !== null && v.route.length === 1 && dist(v.pos, v.route[0]) < SCALE + half + 1) turnRound(tr.d, v, trafficDice(seed, tm, v.id));
+    if (tr.shut && !v.mine && v.kind !== 'corp' && v.to !== null && v.route.length === 1 && dist(v.pos, v.route[0]) < SCALE + half + 1) turnRound(tr.d, v, trafficDice(seed, tm, v.id));
     // What's ahead in my lane: the nearest gap to a vehicle or a person.
     let gapCar = Infinity, gapPerson = Infinity, person: Person | null = null, passing = false;
     // Held up too long: squeeze through for a moment (a single step through would just stop it again, nose to nose).
@@ -482,7 +493,7 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
       if (o === v) continue;
       // One standing at the curb (a drop-off, a van loading, a car waiting for you) isn't in the way: pull out and pass it.
       // Yours overtakes anything going its way (a ride is a short scene, not a jam).
-      if ((o.stopUntil !== undefined || v.mine) && Math.abs(angDiff(v.dir, o.dir)) < 0.5) {
+      if ((o.stopUntil !== undefined || v.mine || v.kind === 'corp') && Math.abs(angDiff(v.dir, o.dir)) < 0.5) {
         const q = local(v, o.pos);
         if (q.a > -VEH[o.kind].len && q.a < TRAFFIC.look + VEH[o.kind].len && Math.abs(q.c) < 1.2) passing = true;
         if (Math.abs(q.c) < 1.2) continue;
@@ -514,7 +525,7 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
     let want = v.alarm && tm < v.alarm ? 0 : top;
     // Slow into a turn.
     const next = v.route[0], dNext = dist(v.pos, next);
-    if (v.route.length > 1 && dNext < 4) { const a2 = Math.atan2(v.route[1].y - next.y, v.route[1].x - next.x), a1 = Math.atan2(next.y - v.pos.y, next.x - v.pos.x); if (Math.abs(angDiff(a1, a2)) > 0.3) want = Math.min(want, TRAFFIC.turn * (v.mine ? 3 : 1)); }
+    if (v.route.length > 1 && dNext < 4) { const a2 = Math.atan2(v.route[1].y - next.y, v.route[1].x - next.x), a1 = Math.atan2(next.y - v.pos.y, next.x - v.pos.x); if (Math.abs(angDiff(a1, a2)) > 0.3) want = Math.min(want, TRAFFIC.turn * (v.mine ? 3 : v.kind === 'corp' ? 2 : 1)); }
     const gap = Math.min(gapCar, gapPerson);
     // Ease off toward what's ahead, but roll up to it (a crawl, not a slower and slower approach that never ends).
     if (gap < TRAFFIC.look) want = Math.min(want, Math.max(TRAFFIC.crawl, top * (gap - TRAFFIC.gap) / (TRAFFIC.look - TRAFFIC.gap)));
@@ -578,6 +589,11 @@ export function curbBeside(d: number, p: Pos, kind: VehKind = 'car'): Curb {
     if (dd < bd) { bd = dd; best = { pos, dir, cell: c }; }
   }
   return best ?? { pos: cellMid(pc), dir: 0, cell: pc };
+}
+/** Where the hunters' car stands in front of their HQ, in the one district that has it. */
+export function hqCurb(d: number): Curb | null {
+  const c = CITY[d]?.hq;
+  return c ? curbBeside(d, hqSpots(c).steps[0], 'corp') : null;
 }
 /** Where the courier van loading at van bay cell `c` stands: the street just below it (every bay opens south onto one). */
 export const bayCurb = (d: number, c: Cell2): Curb => curbBeside(d, { x: c.x * SCALE + SCALE / 2 - 0.5, y: (c.y + 1) * SCALE - 0.5 }, 'van');
@@ -646,3 +662,17 @@ export function drawnAt(v: Vehicle): Pos {
   const u = fwd(v), o = TRAFFIC.swerve * k;
   return { x: v.pos.x + u.y * o, y: v.pos.y - u.x * o };
 }
+/** From one curb to another in the same district: `v` pulls out and drives there by the shortest streets. False if it can't. */
+export function rideOver(d: number, v: Vehicle, at: Curb): boolean {
+  const u = { x: Math.round(Math.cos(at.dir)), y: Math.round(Math.sin(at.dir)) }, behind = { x: at.cell.x - u.x, y: at.cell.y - u.y };
+  const here = { x: Math.floor((v.pos.x + 0.5) / SCALE), y: Math.floor((v.pos.y + 0.5) / SCALE) };
+  const head = onStreetLine(here.x, here.y) ? here.x === behind.x && here.y === behind.y ? [here] : bfs(d, here, behind, at.cell) : null;
+  if (!head) return false;
+  const m = cellMid(at.cell), route = lanePoints([...head, at.cell], TRAFFIC.lane[v.kind], undefined, { x: u.x ? at.pos.x : m.x, y: u.y ? at.pos.y : m.y });
+  if (route.length > 1) route.shift();
+  route[route.length - 1] = { ...at.pos };
+  v.route = route; v.to = null; v.then = CITY[d].gates[outSides(d)[0]]; v.stopUntil = undefined;
+  return true;
+}
+/** Right where it is: it stops, for whoever is in it to get out. */
+export function pullUp(v: Vehicle) { v.route = []; v.v = 0; v.stopUntil = Infinity; }

@@ -2,7 +2,7 @@
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { HUNTER_KITS } from './cast';
 import { Appearance, type Favours, FEATS, type FeatStat, PERKS, PerkKey, RunSetup, Trait, quickPlay, hunterName, newCorps, newPerson, randomLook, rngOf, stranger } from './meta';
-import { ALLOWED, BOSS, ELITE_RANK, HABITS, LINES, ROOKIE, SKILLS, SKILL_K, type CorpSkill, rankName, type Habit, type Rank, type Reads, bossOrder, fill, kitFor, topHabit } from './ranks';
+import { ALLOWED, BOSS, ELITE_RANK, HABITS, KIT_DESK, LINES, ROOKIE, SKILLS, SKILL_K, type CorpSkill, rankName, type Habit, type Rank, type Reads, bossOrder, fill, kitFor, topHabit } from './ranks';
 import { ACT_OF, ODD, ODD_LOOK, type Act, type Deed, type Mind, type Zone, type Zones, mindOf, oddCap, oddJump, oddRate, zoneAt } from './odd';
 import { NIGHT, faceOf, looksAt, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { type District, STARTER, buildCity } from './city';
@@ -30,12 +30,13 @@ import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } fr
 import { type Buffs, type Joker, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers, hackPool, SPEED_JOKERS } from './jokers';
 import { t, N_, localize, lower, num } from './i18n';
 import { oddBefore, sawYou } from './casefile';
-import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, bossOf, eyesOn, goTo, grid, hhmm, hour, huntersHere, hz, inCell, inChase, inDen, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
+import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, bossOf, eyesOn, goTo, grid, hhmm, hour, huntersHere, crewHere, onDuty, hz, inCell, inChase, inDen, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
 import { type PingMark, joinTrail, waitAhead } from './trail';
 import { COMB, COMB_LEAD, type Comb, type Stop, closePings, combStops, nextStop, stopCost } from './comb';
 import { ASSIST, type Open, lineAhead, wayRound } from './steer';
 import { STREET, type PartAct, type Slip, type Street, bare, checkNext, checking, dressStreet, partNow, partOption, patrolGoal, runStreet, slipNow, startActing, streetGoal, unwatch, watch } from './street';
 import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Rival } from './rivals';
+import { CAR_EYE, BREAK, CORP, type Base, type Corp, type CorpHooks, type Road, corpGoal, crewByCar, deskOn, inHq, postOf as beatOf, release, runCorp, sendTo, spent as wornOut, startCorp } from './corp';
 import { blameSomeone, blameable, runSpeedHunt, speedCaught, type Fix, type Speed, type SpeedHooks } from './speedHunt';
 // The kernel and the other hackers live in their own modules (architecture review #4); everything that was public here still is.
 export { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, bedtime, bossOf, clock, dayOf, district, doorOf, eyesOn, grid, hour, huntersHere, inChase, inRestroom, note, npcInBed, onRoof, rankOf, rgrid, roadsShut, roofs, runnerHidden, solidAt } from './simCore';
@@ -440,6 +441,10 @@ export type Hunter = Mover & {
   z?: 0 | 1; tz?: 0 | 1;
   via?: { at: Pos; land: Pos; z: 0 | 1 } | null;
   climb?: { from: Pos; to: Pos; z: 0 | 1; t0: number; until: number } | null;
+  /** The HQ (corp.ts). `post`: the district they patrol, also while they are away from it. `op`: the operator. `base`: inside the HQ,
+   *  and why. `road`: between two districts (then `district` is -1). `holds`: another hacker in their grip (a Rival id). `needs`:
+   *  what they run on (0 to 100). `still`: sitting there, eyes on what is before them. */
+  post?: number; op?: boolean; base?: Base; road?: Road; holds?: number; needs?: { hunger: number; energy: number }; still?: boolean;
   /** Street test (street.ts). A check under way: since when, when they last had you in range, and the first thing that did
    *  not belong. When they check again after a slip, until when they do not watch you after a passed check (an opening),
    *  and what gave you away, for the sign over their head. */
@@ -682,6 +687,8 @@ export type SimState = {
   mob: { until: number; d: number; members: number[] } | null;
   /** Speedhunts (speedHunt.ts): the one on now, the one being prepared, and what the boss has left today. Absent in old saves. */
   speed?: Speed;
+  /** The hunters' HQ, their car and who is in the cells (corp.ts). Absent in old saves and in tests of one hunter. */
+  corp?: Corp;
   nextSpread: number;
   toasts: Toast[];
   result: null | { kind: 'win' | 'caught' | 'collapsed' | 'late'; text: string; by?: number };
@@ -1051,7 +1058,7 @@ const rankOfKitIsOfficer = (kit?: number) => kit === kitFor(BOSS, 0) || kit === 
 /** Who gives orders in district `d`: the highest-ranked hunter there, if they're an elite or the boss. */
 export function leaderIn(s: SimState, d = s.d): Hunter | null {
   let best: Hunter | null = null;
-  for (const h of s.hunters) if (h.district === d && ALLOWED[rankOf(h)].orders && (!best || rankOf(h) > rankOf(best))) best = h;
+  for (const h of s.hunters) if (h.district === d && onDuty(h) && ALLOWED[rankOf(h)].orders && (!best || rankOf(h) > rankOf(best))) best = h;
   return best;
 }
 /** A rookie's elite (by squad), for their radio lines. */
@@ -1079,7 +1086,7 @@ function unlockSkill(s: SimState, h: Hunter | null, k: CorpSkill) {
 export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
 
 export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()): SimState {
-  buildCity(setup.keys, setup.mirror, setup.layout);
+  buildCity(setup.keys, setup.mirror, setup.layout, setup.hq);
   const st = setup.start;
   const s = { t: setup.startAt ?? START, rng: seed >>> 0, rng0: seed >>> 0, d: st, setup, perks: [] as PerkKey[] } as SimState;
   s.people = CITY.map((_, d) => makeNpcs(s, d));
@@ -1171,7 +1178,15 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   pickFixers(s);
   pickElite(s);
   startLaundry(s);
+  if (setup.hq !== undefined) startCorp(s, setup.hq, newOperator(s));
   return s;
+}
+/** The operator: a name nobody else has, and the kit for the desk. */
+function newOperator(s: SimState): Hunter {
+  const h = newHunter(s, s.hunters.length, s.setup.hq!, { x: 0, y: 0 }), r = rngOf(s.rng0 * 23 + 5), taken = new Set(s.hunters.map((x) => x.name));
+  for (let k = 0; taken.has(h.name) && k < 40; k++) h.name = hunterName(r);
+  h.rank = ROOKIE; h.app = { ...h.app, kit: KIT_DESK };
+  return h;
 }
 /** The search area round the backdoor, on dice of its own. */
 function doorHint(s: SimState, at: Pos): { hint: Pos; r: number } {
@@ -2374,37 +2389,40 @@ function safeSpot(s: SimState, near: Pos): Pos {
 }
 
 /** Hunters per district right now. */
-const headcount = (s: SimState) => CITY.map((c) => s.hunters.filter((h) => h.district === c.id).length);
+const headcount = (s: SimState) => CITY.map((c) => s.hunters.filter((h) => beatOf(h) === c.id).length);
 /** A sighting goes out on the radio: the other hunters here fan out around where you were seen, to cut you off. */
 export function radioCall(s: SimState, spotter: Hunter) {
   const g = grid(s), at = { ...s.runner.pos };
   if (!s.track || s.track.d !== s.d || s.track.t < s.t) s.track = { d: s.d, at, t: s.t, vx: s.rVel?.x ?? 0, vy: s.rVel?.y ?? 0 };
-  const free = huntersHere(s).filter((h) => h !== spotter && h.mode !== 'chase');
+  const free = crewHere(s).filter((h) => h !== spotter && h.mode !== 'chase');
   // Chain of command (owner QA, Dec 2026): with an elite or the boss here, the radio carries orders and the others spread
   // out ahead of you. Rookies alone only pass the sighting on: each comes over to where you were seen, on their own.
-  const lead = leaderIn(s);
+  // The operator at the HQ does it from there when nobody of rank is around (corp.ts).
+  const lead = leaderIn(s), desk = lead ? null : deskOn(s);
   free.forEach((h, i) => {
-    h.mode = 'investigate'; h.target = (lead ? cutOff(s, h, i, free.length) : null) ?? at; h.role = undefined;
-    h.repathAt = 0; h.giveUpAt = s.t + RADIO.giveUp * (lead && corpHas(s, 'pincer', lead) ? SKILL_K.pincer : 1); h.lead = lead ? N_('a radio call') : N_('a sighting'); h.aimAt = s.t;
+    h.mode = 'investigate'; h.target = (lead || desk ? cutOff(s, h, i, free.length) : null) ?? at; h.role = undefined;
+    h.repathAt = 0; h.giveUpAt = s.t + RADIO.giveUp * (lead && corpHas(s, 'pincer', lead) ? SKILL_K.pincer : 1); h.lead = lead || desk ? N_('a radio call') : N_('a sighting'); h.aimAt = s.t;
   });
   const say = lead ? rankLine(s, spotter, LINES.spot[rankOf(spotter)], free.find((h) => rankOf(h) < rankOf(spotter)) ?? free[0]) : rankLine(s, spotter, LINES.info);
   toast(s, !free.length ? '' : lead ? t('📻 {0} {1} gives the order: {2} more hunter{3} moving to cut you off.', rankName(rankOf(lead)), lead.name, free.length, free.length === 1 ? '' : 's')
+    : desk ? t('📻 The operator at the HQ passes it on: {0} more hunter{1} moving to cut you off.', free.length, free.length === 1 ? '' : 's')
     : t('📻 A rookie calls it in. {0} more hunter{1} heading to where you were seen.', free.length, free.length === 1 ? '' : 's'), spotter.pos, { kind: 'hunter', id: spotter.id }, say);
-  if (free[0]) toast(s, '', free[0].pos, { kind: 'hunter', id: free[0].id }, lead ? rankLine(s, free[0], LINES.answer[rankOf(free[0])]) : rankLine(s, free[0], LINES.infoAnswer));
+  if (free[0]) toast(s, '', free[0].pos, { kind: 'hunter', id: free[0].id }, lead || desk ? rankLine(s, free[0], LINES.answer[rankOf(free[0])]) : rankLine(s, free[0], LINES.infoAnswer));
   // Sometimes the whole crew comes: hunters from next door drive over.
   if (s.mob && s.t < s.mob.until) return;
   if (rand(s) >= MOB.chance + MOB.perStar * s.wanted + (corpHas(s, 'reinforce') ? SKILL_K.reinforce : 0)) return;
-  const joiners = callOver(s, s.d, at, MOB.joiners, s.t + MOB.lasts);
+  const was = new Map(s.hunters.map((h) => [h, h.district])), joiners = callOver(s, s.d, at, MOB.joiners, s.t + MOB.lasts);
   if (!joiners.length) return;
-  note(s, 'called', t('Radio call: hunters from {0} are coming', [...new Set(joiners.map((h) => CITY[h.district].name))].join(t(' and '))));
-  toast(s, t('📻 The boss{0} calls "All units!" Hunters from {1} are on their way.', bossOf(s) ? `, ${bossOf(s)!.name},` : '', [...new Set(joiners.map((h) => CITY[h.district].name))].join(t(' and '))));
+  const from = joiners.map((h) => CITY[was.get(h)!].name);
+  note(s, 'called', t('Radio call: hunters from {0} are coming', [...new Set(from)].join(t(' and '))));
+  toast(s, t('📻 The boss{0} calls "All units!" Hunters from {1} are on their way.', bossOf(s) ? `, ${bossOf(s)!.name},` : '', [...new Set(from)].join(t(' and '))));
 }
 /** Up to `n` calm hunters from other districts, next door first, drive over to `at` in district `d` and stay until `until`.
  *  'all': every one of them, whatever they were doing, in by every road at once and round the spot. */
 function callOver(s: SimState, d: number, at: Pos, n: number | 'all', until: number): Hunter[] {
   const gates = Object.entries(CITY[d].gates) as [Side, number][], count = headcount(s), all = n === 'all';
-  const joiners = s.hunters.filter((h) => h.district !== d && (all || h.mode === 'patrol'))
-    .sort((a, b) => (gates.some(([, to]) => to === a.district) ? 0 : 1) - (gates.some(([, to]) => to === b.district) ? 0 : 1) || count[b.district] - count[a.district])
+  const joiners = s.hunters.filter((h) => h.district !== d && onDuty(h) && (all ? !h.road?.car : h.mode === 'patrol' && !h.road))
+    .sort((a, b) => (gates.some(([, to]) => to === a.district) ? 0 : 1) - (gates.some(([, to]) => to === b.district) ? 0 : 1) || count[beatOf(b)] - count[beatOf(a)])
     .slice(0, all ? undefined : n);
   if (!joiners.length) return joiners;
   // One call at a time: whoever was still on the way somewhere else stays home.
@@ -2414,16 +2432,21 @@ function callOver(s: SimState, d: number, at: Pos, n: number | 'all', until: num
     const g = CITY[d].grid, ring = backupSlots(g, { seen: at, at, eta: s.t, ux: 0, uy: 0, v: 0 }, []);
     joiners.forEach((h, i) => s.leads.push({
       d, at: g.nearestWalkable(gateCell(gates[i % gates.length][0])), knownAt: s.t + MOB.delay + Math.floor(i / gates.length) * MOB.behind,
-      why: t('a mob from {0}', CITY[h.district].name), mob: true, all: joiners.length, target: ring[i % ring.length].at,
+      why: t('a mob from {0}', whence(h)), mob: true, all: joiners.length, target: ring[i % ring.length].at,
     }));
     return joiners;
   }
+  // Two or more from one place come in their car, if it is free (corp.ts).
+  const ride = crewByCar(s, joiners, d, at, MOB.delay);
   for (const h of joiners) {
+    if (ride.includes(h)) continue;
     const side = gates.find(([, to]) => to === h.district)?.[0] ?? gates[0][0];
-    s.leads.push({ d, at: CITY[d].grid.nearestWalkable(gateCell(side)), knownAt: s.t + MOB.delay, why: t('a mob from {0}', CITY[h.district].name), mob: true, target: at });
+    s.leads.push({ d, at: CITY[d].grid.nearestWalkable(gateCell(side)), knownAt: s.t + MOB.delay, why: t('a mob from {0}', whence(h)), mob: true, target: at });
   }
   return joiners;
 }
+/** The district a hunter is in, or on the way from. */
+const whence = (h: Hunter) => CITY[h.road?.from ?? h.district].name;
 const gateCell = (side: Side): Pos => centre(gateStreet(side, 1));
 /** A hunter's radio line, picked without touching the game's dice (bubbles must not change how a run plays out). */
 const line = (s: SimState, h: Hunter, lines: string[]) => lines[(h.id + Math.floor(s.t)) % lines.length];
@@ -2440,7 +2463,7 @@ function cutOff(s: SimState, h: Hunter, i: number, n: number): Pos | null {
   // Into a corner of the map (decision 322): the nearest waits where you have to come out, the others further along that street.
   const way = cornered(s);
   if (way) {
-    const nearer = huntersHere(s).filter((o) => o !== h && o.mode !== 'chase' && dist(o.pos, way.exit) < dist(h.pos, way.exit)).length;
+    const nearer = crewHere(s).filter((o) => o !== h && o.mode !== 'chase' && dist(o.pos, way.exit) < dist(h.pos, way.exit)).length;
     h.waitUntil = s.t + way.spots[way.spots.length - 1].far / runSpeed(tk) + PURSUIT.slack;
     return nearer ? alongStreets(g, way.exit, way.ux, way.uy, nearer * PURSUIT.ring) : way.exit;
   }
@@ -2489,10 +2512,10 @@ export function startHunt(s: SimState, h: Hunter) {
   h.role = 'pursuer';
   // Everyone here not on your heels right now answers.
   const exits = exitsOf(s).filter((e) => e.rank < 2).map((e) => e.at);
-  const all = huntersHere(s).filter((o) => o !== h && o.mode !== 'chase' && o.prey === undefined && !hz(o) && !o.climb);
+  const all = crewHere(s).filter((o) => o !== h && o.mode !== 'chase' && o.prey === undefined && !hz(o) && !o.climb);
   // Only an elite or the boss boxes the spot in (owner QA, Dec 2026). Rookies on their own pass it on: the nearest comes over.
   const lead = leaderIn(s);
-  const backup = lead ? all : all.sort((a, b) => dist(a.pos, p.at) - dist(b.pos, p.at)).slice(0, 1);
+  const backup = lead ? all : all.sort((a, b) => dist(a.pos, p.at) - dist(b.pos, p.at)).slice(0, deskOn(s) ? 2 : 1);
   const roles = lead ? assignBackup(backupSlots(g, p, exits), backup) : new Map(backup.map((o) => [o.id, { role: 'flank' as HuntRole, at: p.at, side: undefined as string | undefined }]));
   if (lead && roles.size) {
     const [a, b] = backup.filter((o) => roles.has(o.id));
@@ -2520,7 +2543,7 @@ function startSearch(s: SimState, hunt: NonNullable<SimState['hunt']>, by: Hunte
   if (el) unlockSkill(s, el, 'sweep');
   const g = grid(s);
   hunt.cut = hunt.v ? cutoffPoint(g, hunt) : null;
-  const cut = hunt.cut && leaderIn(s) && huntersHere(s).filter((o) => o !== by && o.mode !== 'chase' && o.prey === undefined && !hz(o) && !o.climb).sort((a, b) => dist(a.pos, hunt.cut!) - dist(b.pos, hunt.cut!))[0];
+  const cut = hunt.cut && leaderIn(s) && crewHere(s).filter((o) => o !== by && o.mode !== 'chase' && o.prey === undefined && !hz(o) && !o.climb).sort((a, b) => dist(a.pos, hunt.cut!) - dist(b.pos, hunt.cut!))[0];
   if (cut) {
     cut.mode = 'investigate'; cut.role = 'cutoff'; cut.target = hunt.cut; cut.tz = 0; cut.repathAt = 0; cut.path = [];
     cut.giveUpAt = hunt.until; cut.lead = N_('a radio call');
@@ -2631,7 +2654,8 @@ function mobArrives(s: SimState, l: Lead) {
   const h = s.mob?.members.map((id) => s.hunters[id]).find((x) => x && x.district !== l.d);
   if (!h) return;
   seeOff(s, h, l.d);
-  h.district = l.d;
+  release(s, h);
+  h.district = l.d; if (s.corp) h.post = l.d;
   h.pos = (s.d === l.d && stepIn(s, h, pocketBehind(l.d, l.at))) || (s.d === l.d && !clearOf(s, l.at) ? safeSpot(s, l.at) : { ...l.at });
   h.path = []; h.mode = 'investigate'; h.target = CITY[l.d].grid.nearestWalkable(l.target ?? l.at);
   h.giveUpAt = s.t + 60; h.repathAt = 0; h.suspicion = 0; h.lead = N_('a radio call'); h.role = undefined; h.tail = undefined;
@@ -2689,7 +2713,7 @@ function bossMoves(s: SimState) {
   const o = bossOrder(headcount(s), bossIntel(s), BOSS_INTEL.cap + (corpHas(s, 'dragnet') ? 1 : 0));
   if (!o) return;
   const g = CITY[o.from].grid;
-  const h = s.hunters.find((x) => x.district === o.from && x.mode === 'patrol' && rankOf(x) === ROOKIE && !x.nemesis && !(o.from === s.d && !s.travel && g.lineOfSight(x.pos, s.runner.pos)));
+  const h = s.hunters.find((x) => x.district === o.from && beatOf(x) === o.from && onDuty(x) && x.mode === 'patrol' && rankOf(x) === ROOKIE && !x.nemesis && !(o.from === s.d && !s.travel && g.lineOfSight(x.pos, s.runner.pos)));
   if (!h) return;
   const was = h.district, here = !s.travel && (was === s.d || o.to === s.d);
   if (here) {
@@ -2699,14 +2723,17 @@ function bossMoves(s: SimState) {
   }
   s.bossAt = s.t;
   const into = splitOne(s, o.from, o.to, h);
-  if (into && o.to === s.d && !s.travel) toast(s, t('📻 Boss {0} sent {1} here. They think you\'re an easy mark.', boss.name, h.name), h.pos, { kind: 'hunter', id: h.id }, t('📻 Boss sent me. Where are they?'));
+  if (into && h.road) h.road.sent = true;
+  if (into && !h.road && h.district === o.to && o.to === s.d && !s.travel) toast(s, t('📻 Boss {0} sent {1} here. They think you\'re an easy mark.', boss.name, h.name), h.pos, { kind: 'hunter', id: h.id }, t('📻 Boss sent me. Where are they?'));
 }
 /** One calm hunter leaves `from` (out of your sight if you're there) and starts patrolling `to`. */
 function splitOne(s: SimState, from: number, to: number, who?: Hunter) {
   const r = s.runner, g = CITY[from].grid;
   // Officers hold their district; rookies are the ones who get moved.
-  const h = who ?? [...s.hunters.filter((x) => x.district === from && x.mode === 'patrol' && !(from === s.d && !s.travel && g.lineOfSight(x.pos, r.pos)))].sort((a, b) => rankOf(a) - rankOf(b))[0];
+  const h = who ?? [...s.hunters.filter((x) => x.district === from && beatOf(x) === from && onDuty(x) && x.mode === 'patrol' && !(from === s.d && !s.travel && g.lineOfSight(x.pos, r.pos)))].sort((a, b) => rankOf(a) - rankOf(b))[0];
   if (!h) return false;
+  // Off they go, in the car if it is free (corp.ts).
+  if (s.corp) { h.post = to; sendTo(s, h, to, 'post', CORP_HOOKS); return true; }
   seeOff(s, h, to);
   h.district = to;
   const out = CITY[to].streets.filter((p) => to !== s.d || !!s.travel || clearOf(s, p));
@@ -2915,10 +2942,11 @@ function runLeads(s: SimState) {
   for (const l of s.leads.filter((x) => s.t >= x.knownAt)) {
     s.leads.splice(s.leads.indexOf(l), 1);
     if (l.mob) { mobArrives(s, l); continue; }
-    const free = s.hunters.filter((h) => h.district !== l.d).sort((a, b) => (a.district === s.d ? 1 : 0) - (b.district === s.d ? 1 : 0))[0];
+    const free = s.hunters.filter((h) => h.district !== l.d && onDuty(h) && !h.road).sort((a, b) => (a.district === s.d ? 1 : 0) - (b.district === s.d ? 1 : 0))[0];
     if (!free) continue;
     seeOff(s, free, l.d);
-    free.district = l.d;
+    release(s, free);
+    free.district = l.d; if (s.corp) free.post = l.d;
     // They come in where you did (walking in from the pocket's far end), but never on top of you: if you're still close,
     // they show up out of view.
     free.pos = (s.d === l.d && !s.travel && stepIn(s, free, pocketBehind(l.d, l.at))) || (s.d === l.d && !clearOf(s, l.at) ? safeSpot(s, l.at) : { ...l.at });
@@ -3779,8 +3807,9 @@ function zap(s: SimState) {
   toast(s, t('⚡ Zapped! You can\'t move.'), r.pos);
   note(s, 'spotted', t('Zapped by a drone on the roof'), { why: [t('stayed on the roofs too long')], doing: 'roof' });
   s.chase = { since: s.t, near: 99, why: [t('stayed on the roofs too long')], doing: 'roof' };
-  const h = huntersHere(s).sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0] ?? s.hunters.find((x) => x.district !== s.d);
+  const h = crewHere(s).sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0] ?? s.hunters.find((x) => x.district !== s.d && onDuty(x));
   if (!h) return;
+  release(s, h);
   h.district = s.d;
   const isl = islandAt(R, r.pos), l = nearestLadder(R, r.pos, isl, 'top');
   let up: Pos | null = l?.top ?? null, from: Pos | null = l?.foot ?? null;
@@ -3961,7 +3990,7 @@ export function callCorp(s: SimState, n: Npc) {
   burnOutfit(s, t('described by a local'));
   toast(s, t('📞 😠 They called the corp on you!'), n.pos, { kind: 'npc', id: n.id }, t('Hello, security?!'));
 }
-const nearestHunter = (s: SimState, p: Pos) => huntersHere(s).sort((a, b) => dist(a.pos, p) - dist(b.pos, p))[0];
+const nearestHunter = (s: SimState, p: Pos) => crewHere(s).sort((a, b) => dist(a.pos, p) - dist(b.pos, p))[0];
 
 // ---------- night: light, flashlights, sweeps (decisions 99–102) ----------
 // The light itself lives in night.ts; the sim only ticks the flashlights.
@@ -4021,7 +4050,7 @@ function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos, dt: number
 
 // ---------- hunters ----------
 /** How far a hunter sees anything at all: further with every wanted star, and a night owl after dark. */
-export const hunterSight = (s: SimState, h?: Hunter) => HUNTER_VIEW * (h ? nightEye(s, h) : 1) * (1 + WANTED_BOOST.sight * s.wanted);
+export const hunterSight = (s: SimState, h?: Hunter) => HUNTER_VIEW * (h ? nightEye(s, h) * (wornOut(h) ? BREAK.sight : 1) : 1) * (1 + WANTED_BOOST.sight * s.wanted);
 const nightEye = (s: SimState, h: Hunter) => (h.nemesis?.traits?.includes('nightowl') && (hour(s.t) >= 22 || hour(s.t) < 6) ? 1.4 : 1);
 /** How far hunters see in a blackout (1 = as usual): only as much shorter as it is night, because the sun needs no grid (decision 268). */
 const dark = (s: SimState) => (blackout(s) ? 1 - (1 - BLACKOUT_SIGHT) * nightK(s.t) : 1);
@@ -4143,6 +4172,8 @@ export function actsNow(s: SimState): Act[] {
   if (onRoof(s)) out.push('climb');
   if (r.sleep && !r.hiding && r.sleep.quality === 'rough') out.push('rough');
   if (s.t < r.oocUntil) out.push(ACT_OF[r.oocWhat ?? ''] ?? 'rummage');
+  // Nobody but hunters has any business in there (corp.ts).
+  if (s.corp && inHq(s, r.pos)) out.push('trespass');
   return out;
 }
 /** What anybody in the street might be doing: no hunter walks over for it. */
@@ -4336,7 +4367,7 @@ function runHunters(s: SimState, dt: number) {
     }
 
     // Questioning: people who met you tell hunters where (unless they like you).
-    if (h.mode !== 'chase')
+    if (h.mode !== 'chase' && onDuty(h))
       for (const n of s.npcs) {
         if (!n.memory || dist(n.pos, h.pos) > 8 || npcInBed(s, n)) continue;
         const m = mood(s, n);
@@ -4366,7 +4397,13 @@ function runHunters(s: SimState, dt: number) {
       h.path = [];
     } else if (h.mode === 'patrol') {
       if (hz(h)) { if (!h.path.length || !h.via) hunterGo(s, h, pick(s, patrol), 0); }
-      else if (!h.path.length) goTo(g, h, s.street ? patrolGoal(s, h) : pick(s, patrol));
+      else {
+        // Something to do at the HQ or in the car comes before the streets (corp.ts).
+        const own = corpGoal(s, h), end = h.path[h.path.length - 1];
+        if (own === null) h.path = [];
+        else if (own) { if (!end || dist(end, own) > 2) goTo(g, h, own); }
+        else if (!h.path.length) goTo(g, h, s.street ? patrolGoal(s, h) : pick(s, patrol));
+      }
     } else if (h.target && (s.t >= h.repathAt || !h.path.length)) {
       const cut = cutCorner(s, h, dt);
       hunterGo(s, h, cut ?? h.target, cut ? 0 : h.tz ?? 0);
@@ -4374,7 +4411,7 @@ function runHunters(s: SimState, dt: number) {
     }
     const was = { ...h.pos };
     runHunterBreath(s, h, sees, sight, dt);
-    const spd = (h.sprint ? SPRINT.hunter : 1) * (bare(s) && h.mode === 'chase' ? STREET.run : 1) * (h.tail ? TAIL.speed : atChasePace(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (h.mode === 'chase' && buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (h.mode === 'chase' && implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
+    const spd = (wornOut(h) ? BREAK.pace : 1) * (h.sprint ? SPRINT.hunter : 1) * (bare(s) && h.mode === 'chase' ? STREET.run : 1) * (h.tail ? TAIL.speed : atChasePace(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (h.mode === 'chase' && buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (h.mode === 'chase' && implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     if (!h.climb) {
       // Traffic: a hunter waits for a car crossing their way, then walks round it (CARS.hunterWait).
       const inWay = !hz(h) && h.path.length > 0 && !!s.traffic && !!vehicleAt(s.traffic, h.path[0], BODIES.car);
@@ -4415,6 +4452,8 @@ function runHunters(s: SimState, dt: number) {
       h.aimAt = s.t;
     }
     h.saw = sees && h.mode === 'chase';
+    // The operator runs after you as far as the door, no further: the desk can't stay empty.
+    if (h.op && h.mode === 'chase' && !inHq(s, r.pos)) h.giveUpAt = Math.min(h.giveUpAt, s.t);
     const lost = h.mode === 'chase'
       ? !sees && (s.t >= h.giveUpAt || s.t >= h.chaseUntil)
       : !sees && (s.t >= h.giveUpAt || (!h.role && !h.tail && !h.comb && s.t >= (h.waitUntil ?? 0) && h.target && dist(h.pos, h.target) < 2 && !h.path.length));
@@ -4453,7 +4492,7 @@ function runHunters(s: SimState, dt: number) {
       } else if (hz(h)) hunterGo(s, h, pick(s, patrol), 0); else goTo(g, h, pick(s, patrol));
     }
 
-    if (reach && !runnerHidden(s) && !h.climb && s.t >= (h.reelUntil ?? 0) && ((h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER + skill(s, 'slip')) || r.look === 'hacker' || r.stun)) {
+    if (reach && !runnerHidden(s) && !h.climb && h.holds === undefined && s.t >= (h.reelUntil ?? 0) && ((h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER + skill(s, 'slip')) || r.look === 'hacker' || r.stun)) {
       if (shrugOff(s, h)) continue;
       s.result = { kind: 'caught', text: r.stun ? t('A drone zapped you on the roof, and a hunter climbed up to cuff you.') : hz(h) ? t('A hunter climbed up after you and grabbed you on the roof.') : t('A corp hunter grabbed you.'), by: h.id };
       note(s, 'end', t('Grabbed'), { why: r.look === 'hacker' && h.mode !== 'chase' ? [t('You walked right up to them in your hacker look.')] : s.chase?.why, lead: s.chase?.lead, scene: { ...catchScene(s), roof: hz(h) ? true : undefined } });
@@ -4595,6 +4634,7 @@ export function tick(s: SimState, dt: number) {
   runTrade(s);
   runRivals(s);
   runSpeedHunt(s, SPEED_HOOKS);
+  runCorp(s, dt, CORP_HOOKS);
   if (s.travel) {
     const l = s.travel.loop;
     if (l && !l.boarded) checkBoarding(s);
@@ -4693,6 +4733,25 @@ function locate(s: SimState, radius: number) {
   return { d, at, r: R, truth: { ...truth }, covered, jammed, decoyed };
 }
 /** What the speedhunt needs from here (speedHunt.ts). */
+/** What corp.ts needs of the sim: hunters walking off and turning up, and what they make of you from their car. */
+const CORP_HOOKS: CorpHooks = {
+  leave: seeOff,
+  enter: (s, h, from) => {
+    const walk = stepIn(s, h, wayIn(s.d, from, Math.floor(s.t + h.id) % 3));
+    if (walk) return walk;
+    const out = district(s).streets.filter((p) => clearOf(s, p)), all = out.length ? out : district(s).streets;
+    return { ...all[Math.floor(hash3(s.rng0 % 100003, Math.floor(s.t), 1700 + h.id) * all.length)] };
+  },
+  odd: (s, v) => {
+    const r = s.runner, acts = actsNow(s).filter((a) => a !== 'walk' && a !== 'stand');
+    if (!acts.length || runnerHidden(s) || s.onboard) return 0;
+    const d = dist(v.pos, r.pos), a = Math.atan2(r.pos.y - v.pos.y, r.pos.x - v.pos.x) - v.dir;
+    // Behind them or beside them they see nothing; at night their headlights light up what is right ahead.
+    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > CAR_EYE.half) return 0;
+    const k = coverK(s) * (nightK(s.t) > 0 && d > CAR_EYE.zones[1] ? lightRange(lightAt(s, r.pos)) : 1), z = zoneAt(CAR_EYE.zones.map((e) => e * k) as unknown as Zones, d);
+    return z !== null && !smokedOut(s, v.pos, r.pos) && eyesOn(s, v.pos, 0, d + 1) ? oddRate(acts, z, 'regular') : 0;
+  },
+};
 const SPEED_HOOKS: SpeedHooks = {
   locate: (s, radius): Fix | null => {
     if (offGridAt(s, s.t)) return null;
@@ -4736,9 +4795,9 @@ function runPing(s: SimState, dt: number) {
   p.next = s.t + pingEvery(s);
   p.warned = false;
   countFeat(s, 'pings');
-  const hs = s.hunters.filter((h) => h.district === d && h.mode !== 'chase').sort((x, y) => dist(x.pos, at) - dist(y.pos, at)).slice(0, PING.hunters);
+  const hs = s.hunters.filter((h) => h.district === d && onDuty(h) && h.mode !== 'chase').sort((x, y) => dist(x.pos, at) - dist(y.pos, at)).slice(0, PING.hunters);
   // A bloodhound nemesis always answers.
-  const hound = s.hunters.find((h) => h.district === d && h.mode !== 'chase' && h.nemesis?.traits.includes('bloodhound'));
+  const hound = s.hunters.find((h) => h.district === d && onDuty(h) && h.mode !== 'chase' && h.nemesis?.traits.includes('bloodhound'));
   if (hound && !hs.includes(hound)) hs.push(hound);
   // The search ends at the next ping (decision 176): its hunters are free for the ping or back on patrol.
   if (s.hunt?.d === d) s.hunt = null;

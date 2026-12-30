@@ -2,17 +2,20 @@
 // moved here from render.ts. Pure data, the same numbers both renderers drew before.
 import { LOOKS } from './city';
 import type { Grid } from './world';
-import { roomAt } from './world';
+import { HQ, type Cell, roomAt } from './world';
+import { HQ_STOREYS } from './hq';
 import { hash } from './props';
 
 /** Storeys per district kind (min, max), in CITY kind order. */
 export const STOREYS: [number, number][] = [[2, 3], [3, 7], [1, 2], [1, 2], [1, 3], [2, 4], [2, 5], [1, 2], [1, 2], [2, 4], [3, 5], [1, 3]];
 
-type HeightSource = { kind: number; grid: Grid; looks?: Uint8Array };
+type HeightSource = { kind: number; grid: Grid; looks?: Uint8Array; hq?: unknown };
 const heightCache = new Map<string, number>();
 /** Building height in stories for a '#' cell or a shop (0 = not a building). */
 export function storiesAt(d: HeightSource, x: number, y: number): number {
-  const k = `${d.kind}:${x}:${y}`;
+  // The hunters' HQ stands in for an ordinary block in one run and not the next, so it stays out of the cache.
+  if (HQ.has(d.grid.rows[y]?.[x] as Cell)) return HQ_STOREYS;
+  const k = `${d.kind}:${x}:${y}${d.hq ? 'q' : ''}`;
   const hit = heightCache.get(k);
   if (hit !== undefined) return hit;
   let h = 0;

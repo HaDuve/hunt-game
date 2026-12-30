@@ -3,12 +3,13 @@
 // Rivals roll their own dice (`rrand`, s.rivalRng), never the game's, so seeded runs replay the same.
 // Cycles back to sim.ts are `import type` only.
 import type { Hunter, SimState } from './sim';
-import { GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, dayOf, district, grid, huntersHere, inChase, note, roadsShut, roofs, step, toast, walk } from './simCore';
+import { GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, dayOf, district, grid, huntersHere, inChase, note, onDuty, roadsShut, roofs, step, toast, walk } from './simCore';
 import { HOODS, quickPlay } from './meta';
 import { CITY, GATES, SUBWAY, Side, gateArrival, gateAt } from './city';
 import { pocketEnd, wayIn } from './transit';
 import { Pos, SCALE, centre, dist, eq } from './world';
 import { ROOF, climbTime } from './roofs';
+import { held, takeIn } from './corp';
 import { t, N_, localize } from './i18n';
 import { looksAt } from './night';
 
@@ -222,6 +223,8 @@ function catchRival(s: SimState, x: Rival, by?: Hunter) {
     x.body.caughtAt = s.t; x.body.path = []; x.body.chaser = by.id;
     by.prey = undefined; by.mode = 'investigate'; by.target = { ...by.pos }; by.path = []; by.giveUpAt = s.t + BODY.held; by.repathAt = s.t + BODY.held; by.lead = N_('another hacker\'s ping');
   } else if (x.body) x.body = null;
+  // Off to the cells at the HQ (corp.ts).
+  takeIn(s, x.id, x.body ? by : undefined);
 }
 const rline = (s: SimState, xs: string[]) => xs[Math.floor(rrand(s) * xs.length)];
 /** Bodies on your streets (decision 154): they run their route, hunters who see one give chase, the doomed get grabbed. */
@@ -232,7 +235,7 @@ export function runBodies(s: SimState, dt: number) {
     if (!b) continue;
     s.bodyAt = s.t;
     if (x.d !== s.d) { x.body = null; continue; }
-    if (b.caughtAt !== undefined) { if (s.t - b.caughtAt >= BODY.held) x.body = null; continue; }
+    if (b.caughtAt !== undefined) { if (s.t - b.caughtAt >= BODY.held && !held(s, x.id)) x.body = null; continue; }
     if (b.hold) {
       // The clock starts: off they go, each with a word of their own.
       // One after another as they pull apart, not all at once over one huddle.
@@ -254,7 +257,7 @@ export function runBodies(s: SimState, dt: number) {
     x.at = { ...b.pos };
     if (b.roof || b.move) continue;
     if (b.chaser === null && b.why !== 'passing') {
-      const h = hs.filter((h) => h.mode === 'patrol' && h.prey === undefined && s.t >= h.blindUntil && dist(h.pos, b.pos) <= BODY.notice && looksAt(s, h, b.pos) && g.lineOfSight(h.pos, b.pos)).sort((p, q) => dist(p.pos, b.pos) - dist(q.pos, b.pos))[0];
+      const h = hs.filter((h) => onDuty(h) && h.mode === 'patrol' && h.prey === undefined && s.t >= h.blindUntil && dist(h.pos, b.pos) <= BODY.notice && looksAt(s, h, b.pos) && g.lineOfSight(h.pos, b.pos)).sort((p, q) => dist(p.pos, b.pos) - dist(q.pos, b.pos))[0];
       if (h) {
         b.chaser = h.id;
         h.prey = x.id; h.mode = 'investigate'; h.target = { ...b.pos }; h.repathAt = 0; h.giveUpAt = s.t + RIVALS.search; h.lead = N_('a hacker on the run');
@@ -390,7 +393,7 @@ function pingSpot(s: SimState, x: Rival, radius: number): Pos {
   return CITY[x.d].grid.nearestWalkable({ x: x.at.x + Math.cos(a) * k, y: x.at.y + Math.sin(a) * k });
 }
 /** How much likelier a catch is with this many hunters in their district. */
-const crowdOn = (s: SimState, x: Rival) => Math.min(RIVALS.crowd[1], Math.max(RIVALS.crowd[0], s.hunters.filter((h) => h.district === x.d).length / HUNTERS_PER_DISTRICT));
+const crowdOn = (s: SimState, x: Rival) => Math.min(RIVALS.crowd[1], Math.max(RIVALS.crowd[0], s.hunters.filter((h) => h.district === x.d && onDuty(h)).length / HUNTERS_PER_DISTRICT));
 /** A speedhunt ping on them. In your district `n` hunters run at them. Its circle shows where they are only if you know it
  *  is after them (`known`); if not, you see your own (speedHunt.ts). */
 export function speedPing(s: SimState, x: Rival, n: number, known: boolean) {
@@ -401,7 +404,7 @@ export function speedPing(s: SimState, x: Rival, n: number, known: boolean) {
 }
 /** A hacker running across your district with the nearest patrolling hunter after them (decision 154). */
 function hunted(s: SimState, x: Rival, from: Pos, lead: string, n = RIVALS.hunters) {
-  const hs = huntersHere(s).filter((h) => h.mode === 'patrol').sort((p, q) => dist(p.pos, from) - dist(q.pos, from)).slice(0, n);
+  const hs = huntersHere(s).filter((h) => onDuty(h) && h.mode === 'patrol').sort((p, q) => dist(p.pos, from) - dist(q.pos, from)).slice(0, n);
   // Already on your streets: that hacker is the one they run after.
   const b = x.body && x.body.caughtAt === undefined && !x.body.hold ? x.body : bolt(s, x, from, hs[0]?.pos ?? null, 'pinged');
   if (b && x.doomAt !== null) {

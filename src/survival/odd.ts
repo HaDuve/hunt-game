@@ -5,7 +5,7 @@ import type { Pos } from './world';
 /** A value for each part of a hunter's cone of view: near, middle, far. */
 export type Zones = readonly [near: number, middle: number, far: number];
 export type Zone = 0 | 1 | 2;
-export type Act = 'stand' | 'walk' | 'sprint' | 'rummage' | 'rough' | 'fence' | 'climb' | 'gear' | 'steal' | 'breakIn' | 'change' | 'alarm' | 'honk';
+export type Act = 'stand' | 'walk' | 'sprint' | 'rummage' | 'rough' | 'fence' | 'climb' | 'gear' | 'steal' | 'breakIn' | 'change' | 'alarm' | 'honk' | 'trespass';
 /** `rate`: how much a hunter's suspicion grows per game minute while you do it or still stand out from it (0: it calms down).
  *  `jump`: it goes to at least this the moment you do it. `proof`: nobody innocent does this, so it can start a chase from
  *  any distance. The rest stops at `ODD_CAP`. `loud`: heads turn, so it counts behind their back too. */
@@ -24,6 +24,7 @@ export const ODD: Record<Act, Odd> = {
   climb: { rate: [45, 30, 10], jump: [50, 30, 10], proof: true },
   gear: { rate: [48, 35, 14], proof: true },
   steal: { rate: [50, 35, 15], jump: [60, 45, 25], proof: true },
+  trespass: { rate: [60, 45, 25], proof: true },
   breakIn: { rate: [50, 35, 15], jump: [60, 40, 20], proof: true },
 };
 /** How sure a hunter gets at most, per zone, of something that is only odd: from the middle they come to look, close by they chase. */
