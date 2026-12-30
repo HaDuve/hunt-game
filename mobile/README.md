@@ -31,6 +31,10 @@ A native change still needs new store builds, and the iOS one counts as that day
 
 Only Story-Mode has a leaderboard. Its finished runs go to shared daily and all-time boards when `EXPO_PUBLIC_BOARD_URL` points at the Worker in `../backend/leaderboard` (deploy steps in its README). If the board can't be reached, the best unsent run stays on the device and is posted with the next start or run.
 
+## Tip jar
+
+"Made by Hannes" on the title shows three tip buttons (0.99, 3.99 and 9.99 euros) on the web. They open the three live [Stripe Payment Links](https://dashboard.stripe.com/payment-links) in `TIP_LINKS` (`src/game/about.ts`), marked `game: manhunt` in Stripe. No server and no keys: a tip unlocks nothing, so the game never asks whether it was paid. With a link missing, or one from Stripe's sandbox, there is no jar. The iOS and Android apps never show it: tips there have to be in-app purchases.
+
 ## How it is built
 
 | Layer | Browser build (PR 2) | This app |
