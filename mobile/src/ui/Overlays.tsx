@@ -1,7 +1,7 @@
 // The joker hand, the event log and the city map (decisions 71–73, 86).
 import { CAT, DECK } from '../../../src/survival/names';
 import { Jobs, ModGoals } from './Rewards';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
@@ -20,6 +20,7 @@ import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { fmtLeft, fmtTrip } from '../game/timeLeft';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, nav, Press } from './focus';
+import { PadGlyph } from './glyphs';
 import { MarkPill, viewOf } from './Mark';
 import { caughtStep } from '../../../src/survival/flow';
 import { FRAME } from './DollScene';
@@ -36,7 +37,7 @@ import { youTagAt, youTagText, youTagWidth } from './youTag';
 import { CityArt, DistrictLabel, ShutArt, YOU_GLOW, YouGlow, YouHere, hqOnMap, mapCentre, metroPath, planBox, plateAt } from './CityPlan';
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { onTheirWay } from '../../../src/survival/corp';
-import { cityFrame, exitOnPlan, pointAlong, roadMid, routeProgress, transferRoute } from './mapGeom';
+import { cityFrame, exitOnPlan, pointAlong, roadMid, routeProgress, spotAt, transferRoute } from './mapGeom';
 import { MapHotspots } from './MapHotspots';
 import { escapePlan } from '../../../src/survival/escapePlan';
 import { StopList, type StopLeads, useTripShare } from './StopList';
@@ -62,7 +63,7 @@ const Head = ({ title, icon, note, paused, right }: { title: string; icon?: stri
     <SheetHead title={title} icon={icon} note={note} paused={paused} right={right} />
   </View>
 );
-const RoundX = ({ onPress, label = t('Close') }: { onPress: () => void; label?: string }) => <CloseBtn onPress={onPress} label={label} />;
+const RoundX = ({ onPress, label = t('Close'), pad }: { onPress: () => void; label?: string; pad?: null }) => <CloseBtn onPress={onPress} label={label} pad={pad} />;
 
 /** A phone on its side: the new hacks and your deck sit side by side, and the buttons share a row. */
 const SHORT = 560;
@@ -401,16 +402,17 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
   // The ride as you see it, unless this device can't draw it: then the map stays.
   const [flat, setFlat] = useState(false), noRide = useCallback(() => setFlat(true), []), stairs = useGame((x) => x.s.onboard?.mode === 'subway');
   useEffect(() => { if (stairs) warmCarriage(); }, [stairs]);
-  const open = !!m;
+  const open = !!m, aiming = useGame((x) => !!x.mapAim);
   useEffect(() => { if (!open) { setLook(null); setSpot(null); } }, [open]);
   if (!m) return null;
   const F = mapFrame(maxWidth, maxHeight), { W, H } = F, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
   const tr = m.tr, ride = m.ride && !flat && rideShown() ? rideFrame(maxWidth, maxHeight) : null;
   const side = beside(maxWidth, maxHeight);
-  // A click and Ⓐ set the waypoint on the spot; a finger, which covers what it points at, picks it and the strip's button sets it.
+  // A click sets the waypoint on the spot; Ⓐ on a district puts a cursor there first, and the next Ⓐ sets it; a finger, which covers what it points at, picks it and the strip's button sets it.
   const set = (d: number, x: number, y: number) => { if (g.mapSettling()) return; setSpot(null); g.setPin(d, x, y); };
   const pick = (d: number, x: number, y: number) => { if (g.mapSettling()) return; if (g.lastPointer === 'touch' && nav.mode !== 'controller' && nav.mode !== 'keyboard') { feel.press('tap'); setSpot({ d, x, y }); } else set(d, x, y); };
+  const aim = (d: number) => { setSpot(null); g.startAim(d); };
   const marks = cityMarks(m, W, H), news = newsMarks(m, W, H);
   // On the metro the list of stops names the next one.
   const title = m.stops.length ? t('Metro') : tr ? t('To {0}', CITY[tr.to].name) : news.length ? t('New lead') : t('City map');
@@ -420,7 +422,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
   return (
     <SheetBackdrop onClose={() => { if (!g.mapSettling()) g.closeMap(); }} maxWidth={side ? (ride ?? F).w + SIDE_W + 16 : Math.max(Math.min(360, maxWidth), (ride ?? F).w + 16)}>
       <View style={[panel, { overflow: 'hidden' }]}>
-        <Head title={title} icon={titleIcon} note={!tr ? m.door ? t('Backdoor · {0}', m.door.left) : undefined : tr.mode === 'subway' ? t('Stop in {0} min', tr.eta) : t('{0} min', tr.eta)} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} />} />
+        <Head title={title} icon={titleIcon} note={!tr ? m.door ? t('Backdoor · {0}', m.door.left) : undefined : tr.mode === 'subway' ? t('Stop in {0} min', tr.eta) : t('{0} min', tr.eta)} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} pad={aiming ? null : undefined} />} />
         <View style={side ? { flexDirection: 'row', alignItems: 'center', paddingLeft: u(8), paddingBottom: u(8) } : null}>
         {ride ? <View style={[{ alignSelf: 'center', width: u(ride.w), height: u(ride.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line, backgroundColor: PAL.ink }, DOLL ? FRAME : null]}><Carriage w={ride.w} h={ride.h} label={m.ride!} onFail={noRide} /></View> :
         <View style={[{ alignSelf: 'center', width: u(F.w), height: u(F.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
@@ -475,16 +477,17 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
           {/* The lead you just read takes the eye instead of you. */}
           {tr ? null : news.length ? news.map((n) => <NewsMark key={n.key} n={n} W={W} H={H} />) : <YouPulse {...you} W={W} H={H} />}
           {/* Point at a district and the strip below says what is there; press anywhere in one to mark the spot (O1 + D3). */}
-          {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={pick} onLook={(d) => setLook(d)} />}
+          {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={pick} onAim={aim} onLook={(d) => setLook(d)} />}
           {/* Every icon explains itself: hover, long-press or the ring. A press on one still sets a waypoint there. */}
-          <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} />
+          <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} onAim={tr ? undefined : aim} />
+          <AimCursor W={W} H={H} />
         </View>}
         <View style={side ? { flex: 1, minWidth: 0 } : null}>
         {m.stops.length ? <View style={{ paddingTop: u(6) }}><StopList stops={m.stops} leads={m.leads} ends={m.ends} /></View> : null}
         {/* As tall as the pill with all its lines and one of them wrapped, so nothing moves when you press it. */}
         {m.caught ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.caught} /></View>
           : m.loop ? <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: u(PILL_ROW), paddingHorizontal: u(8), paddingVertical: u(10) }}><MarkPill m={m.loop} onPress={() => g.act()} /></View>
-          : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? news[0]?.d ?? m.pin?.d ?? m.d} news={news} spot={tr ? null : spot} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} onGo={() => { if (g.mapSettling()) return; const n = m.signals.find((x) => x.news && x.d === news[0].d) ?? m.door!.area!; g.setPin(news[0].d, n.x, n.y); g.closeMap(); }} />}
+          : <PlaceStrip m={m} d={tr ? tr.to : look ?? spot?.d ?? news[0]?.d ?? m.pin?.d ?? m.d} news={news} spot={tr ? null : spot} aiming={aiming} pointed={look !== null || !!spot} onSet={() => spot && set(spot.d, spot.x, spot.y)} onGo={() => { if (g.mapSettling()) return; const n = m.signals.find((x) => x.news && x.d === news[0].d) ?? m.door!.area!; g.setPin(news[0].d, n.x, n.y); g.closeMap(); }} />}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
         {m.crew.length && !news.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ alignItems: 'center', gap: u(6), paddingHorizontal: u(14), paddingBottom: u(14) }}>
@@ -507,7 +510,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
 const crewTone = (c: string) => (hueGap(c, T.amber) < 60 ? DP.wood : c);
 /** One district in two rows of fixed height: its name and what you know is there now, with the waypoint's button beside them,
  *  then what makes it worth going. With no lead at all it says how to get one. */
-function PlaceStrip({ m, d, news, spot, pointed, onSet, onGo }: { m: CityMapData; d: number; news: News[]; spot: { d: number } | null; pointed: boolean; onSet: () => void; /** Sets the waypoint on the new lead. */ onGo: () => void }) {
+function PlaceStrip({ m, d, news, spot, aiming, pointed, onSet, onGo }: { m: CityMapData; d: number; news: News[]; spot: { d: number } | null; /** The controller's cursor is out: its two buttons. */ aiming: boolean; pointed: boolean; onSet: () => void; /** Sets the waypoint on the new lead. */ onGo: () => void }) {
   const g = useGameObj(), n = m.nodes[d], c = CITY[d], tone = readable(c.color);
   const lost = !pointed && !m.tr && !m.door && !m.nodes.some((x) => x.sig);
   // A new lead says one thing: where to look, and the button that takes you there. All else waits for the plain map.
@@ -525,7 +528,10 @@ function PlaceStrip({ m, d, news, spot, pointed, onSet, onGo }: { m: CityMapData
           <Icon e={c.icon} size="md" color={tone} />
           <Text numberOfLines={1} style={word('lg', '800', { color: tone, flexShrink: 1 })}>{c.name}</Text>
         </View>
-        {spot ? <Btn tier="primary" sound="none" onPress={onSet}>{t('Set waypoint')}</Btn>
+        {aiming ? <>
+          <View><Btn tier="primary" sound="none" noFocus onPress={() => g.setAim()}>{t('Set waypoint')}</Btn><PadGlyph btn="a" size={18} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /></View>
+          <CloseBtn label={t('Cancel')} onPress={() => g.endAim()} />
+        </> : spot ? <Btn tier="primary" sound="none" onPress={onSet}>{t('Set waypoint')}</Btn>
           : says ? <Btn icon="pin" sound="none" autoFocus onPress={onGo}>{t('Set waypoint')}</Btn>
           : m.pin && !m.tr ? <Btn icon="close" onPress={() => g.clearPin()} sound="back" accessibilityLabel={t('Clear the waypoint')}>{t('Clear')}</Btn> : null}
       </View>
@@ -595,6 +601,28 @@ function NewsMark({ n, W, H }: { n: News; W: number; H: number }) {
         </Svg>
       </Animated.View>
     </>
+  );
+}
+/** The cursor you place a waypoint with on a controller: its centre is the exact spot. Over every icon, so nothing hides it. */
+function AimCursor({ W, H }: { W: number; H: number }) {
+  const g = useGameObj(), a = useSyncExternalStore(g.onAim, () => g.mapAim, () => g.mapAim);
+  if (!a) return null;
+  const f = CITY[a.d].grid, p = spotAt(a.d, { x: a.x * f.W, y: a.y * f.H }, W, H);
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
+      <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%">
+        <G transform={`translate(${p.x},${p.y})`}>
+          {/* Dark under gold, so it reads on every district's colour. */}
+          {[{ c: T.void, w: 5 }, { c: GPS, w: 2.2 }].map((x) => (
+            <G key={x.w}>
+              <Circle r={9} fill="none" stroke={x.c} strokeWidth={x.w} />
+              <Path d="M-14,0H-5M5,0H14M0,-14V-5M0,5V14" stroke={x.c} strokeWidth={x.w} strokeLinecap="round" />
+            </G>
+          ))}
+          <Circle testID="aim" r={1.6} fill={GPS} stroke={T.void} strokeWidth={0.8} />
+        </G>
+      </Svg>
+    </View>
   );
 }
 /** Rings of light spreading from where you are, so the eye lands there first. Placed in % of the map's box, which has the

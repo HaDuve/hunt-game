@@ -1,6 +1,6 @@
 // The districts on a city map, as things you can point at (interactability pass, Dec 2026): hover (or a long press, or
 // the controller ring) shows the district's card, lore and what's there for you right now; a press can set a waypoint at
-// the exact spot pressed. Laid over the map's SVG, box for box, so the art stays one drawing.
+// the exact spot pressed, and Ⓐ puts a cursor there to place it with (`onAim`). Laid over the map's SVG, box for box, so the art stays one drawing.
 import { useState } from 'react';
 import { GestureResponderEvent, Platform, View, ViewStyle } from 'react-native';
 import { CITY, districtTags } from '../../../src/survival/city';
@@ -33,7 +33,7 @@ export function districtCard(id: number, now: DistrictNow, pick?: string): HintB
 
 /** `W`×`H`: the map's viewBox; the SVG letterboxes inside its box (preserveAspectRatio meet). `card`: what floats beside a
  *  district; `onLook`: which one the mouse or the ring is on instead, for a map that says it in its own place. */
-export function MapHotspots({ W, H, card, onLook, onPick, level }: { W: number; H: number; card?: (id: number) => HintBody; onLook?: (id: number | null) => void; onPick?: (id: number, fx: number, fy: number) => void; level?: number }) {
+export function MapHotspots({ W, H, card, onLook, onPick, onAim, level }: { W: number; H: number; card?: (id: number) => HintBody; onLook?: (id: number | null) => void; onPick?: (id: number, fx: number, fy: number) => void; /** Ⓐ on a district, which points at no spot in it yet. */ onAim?: (id: number) => void; level?: number }) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -47,7 +47,7 @@ export function MapHotspots({ W, H, card, onLook, onPick, level }: { W: number; 
         const look = (hov: boolean): ViewStyle => ({ borderWidth: 1.5, borderColor: hov ? c.color : 'transparent', backgroundColor: hov ? `${c.color}18` : 'transparent', boxShadow: hov ? `0 0 14px ${c.color}55` : undefined });
         return (
           <Press key={c.id} accessibilityRole={onPick ? 'button' : 'text'} accessibilityLabel={!onPick ? c.name : t('{0}: set a waypoint', c.name)} tip={card?.(c.id)} onHoverIn={() => onLook?.(c.id)} onHoverOut={() => onLook?.(null)} onFocusPad={() => onLook?.(c.id)} level={level} noFocus={!onPick} noScale
-            sound={onPick ? 'confirm' : 'none'} onPress={(e) => pick(e)} padPress={() => pick()}
+            sound={onPick ? 'confirm' : 'none'} onPress={(e) => pick(e)} padPress={() => (onAim ? onAim(c.id) : pick())}
             style={(st) => [{ position: 'absolute', ...rect, borderRadius: u(4) }, look(!!(st as { hovered?: boolean }).hovered),
               Platform.OS === 'web' ? ({ cursor: !onPick ? 'help' : 'crosshair', transitionProperty: 'border-color, background-color', transitionDuration: '140ms' } as unknown as ViewStyle) : null]} />
         );

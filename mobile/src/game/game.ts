@@ -18,7 +18,7 @@ import { inHq, postOf, spotsOf } from '../../../src/survival/corp';
 import { shelfAt } from '../../../src/survival/tapes';
 import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS, onStreetLine } from '../../../src/survival/city';
-import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
+import { type MapPin, pinFromMap, pinOnPlan } from '../../../src/survival/gpsPin';
 import { type PartPlace, bare, inPart, partNow, partOption, streetSetup } from '../../../src/survival/street';
 import { roadToward } from '../../../src/survival/gpsRoute';
 import { escapePlan } from '../../../src/survival/escapePlan';
@@ -210,6 +210,8 @@ const CLICK_SLIP = 8;
 const FACE_TURN = 1.5;
 /** How fast the right stick, pushed all the way, scrolls a menu (points a second); a light push is slower. */
 const SCROLL_PX_S = 1500;
+/** How fast the stick, pushed all the way, moves the map's cursor: this share of a district's width a second. */
+export const AIM_PER_S = 0.7;
 /** Two taps or clicks this close together (ms) are a double one. */
 export const DOUBLE_MS = 340;
 /** An action this soon (ms of play) after a sprint is still taken on the run. */
@@ -928,6 +930,25 @@ export class Game {
     this.s.toasts.push({ t: this.s.t, text: t('📍 Waypoint set{0}', d === this.s.d ? '' : t(' in {0}', CITY[d].name)) });
     this.emit();
   }
+  /** The map's cursor (owner, Dec 2026): Ⓐ on a district puts it there, and the next Ⓐ sets the waypoint under it. 0..1 across
+   *  the district's plan. It moves on every frame, so its drawing listens to it alone (`onAim`), not to the whole game. */
+  mapAim: { d: number; x: number; y: number } | null = null;
+  private aimSubs = new Set<() => void>();
+  onAim = (f: () => void) => { this.aimSubs.add(f); return () => { this.aimSubs.delete(f); }; };
+  private putAim(a: { d: number; x: number; y: number } | null) { this.mapAim = a; for (const f of this.aimSubs) f(); }
+  /** Starts on the waypoint if this district has it, to correct it, else in the middle. */
+  startAim(d: number) {
+    if (!this.mapOpen || this.s.travel || this.mapSettling()) return;
+    this.putAim({ d, ...(this.gpsPin?.d === d ? pinOnPlan(this.gpsPin) : { x: 0.5, y: 0.5 }) }); this.emit();
+  }
+  /** Pushed by `x`, `y` (-1..1) for `sec`: a light push creeps, and it stays inside the district. */
+  private moveAim(x: number, y: number, sec: number) {
+    const a = this.mapAim; if (!a) return;
+    const g = CITY[a.d].grid, by = Math.min(1, Math.hypot(x, y)) * AIM_PER_S * sec, in1 = (v: number) => Math.max(0, Math.min(1, v));
+    this.putAim({ d: a.d, x: in1(a.x + x * by), y: in1(a.y + y * by * g.W / g.H) });
+  }
+  setAim() { const a = this.mapAim; if (!a) return; this.putAim(null); this.setPin(a.d, a.x, a.y); }
+  endAim() { if (this.mapAim) { this.putAim(null); this.emit(); } }
   /** The waypoint on the backdoor, or on the middle of its search area (the escape plan's button). */
   pinDoor() { const go = escapePlan(this.s).go; if (go) this.setPin(go.d, (go.at.x + 0.5) / CITY[go.d].grid.W, (go.at.y + 0.5) / CITY[go.d].grid.H); }
   clearPin() { if (this.gpsPin) { this.gpsPin = null; this.emit(); } }
@@ -1262,6 +1283,7 @@ export class Game {
     if (this.trade) { if (this.trade.phase === 'spin') this.landTrade(); else this.closeTrade(); return true; }
     if (this.jOpen) { if (this.jSel?.swap !== undefined) this.unswap(); else this.closeJokers(); return true; }
     if (this.logOpen) { this.closeLog(); return true; }
+    if (this.mapAim) { this.endAim(); return true; }
     if (this.mapOpen) { if (this.s.travel) return this.cant(); this.closeMap(); return true; }
     if (this.s.scout) { this.callDrone(); return true; }
     if (this.speed !== 0) { this.setSpeed(0); return true; }
@@ -2024,6 +2046,7 @@ export class Game {
       get levelUp() { return !!g.lvl || !!g.trade; },
       get jokersOpen() { return g.jOpen; },
       get mapOpen() { return g.mapOpen; },
+      get aiming() { return !!g.mapAim && g.mapOpen && !g.settingsOpen && !g.leaveAsk; },
       get logOpen() { return g.logOpen; },
       get overview() { return !!g.overview; },
       get opening() { return !!g.breakout; },
@@ -2064,6 +2087,8 @@ export class Game {
       case 'edge': this.setEdge(c.dir, now); return;
       case 'closeAtEdge': this.closeAtEdge(); return;
       case 'scroll': fn?.scroll?.(c.y * Math.abs(c.y) * SCROLL_PX_S * Math.min(0.05, Math.max(0, now - this.last) / 1000)); return;
+      case 'aimMove': this.moveAim(c.x, c.y, Math.min(0.05, Math.max(0, now - this.last) / 1000)); return;
+      case 'aimSet': this.setAim(); return;
       case 'back': this.back(); return;
       case 'openSettings': this.openSettings(); return;
       case 'closeSettings': this.closeSettings(); return;
@@ -2949,6 +2974,8 @@ export class Game {
     this.frameNow = now;
     // Skip only frames that come early for the target (a 120 Hz display at 60 fps shows every other one).
     if (now - this.last < 1000 / this.targetFps(now) - 2) return false;
+    // The map closed, or a mouse or finger took over: its cursor goes too.
+    if (this.mapAim && (!this.mapOpen || !this.padUsed)) this.endAim();
     this.pollPad(now);
     this.rest(now);
     this.busy.track(now);
