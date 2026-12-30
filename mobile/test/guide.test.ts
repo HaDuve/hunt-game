@@ -82,7 +82,7 @@ describe('the guide follows the rules', () => {
     expect(PING.coveredMul).toBeGreaterThan(1); // "under a roof they search a wider area"
     expect(SPRINT.dry).toBeLessThan(1); // "before you run out of breath"
     expect(LEFTOVERS.from).toBeGreaterThanOrEqual(18); // "in the evening"
-    expect(Object.values(STORY_RULES).every((v) => v !== false)).toBe(true); // "Story-Mode has it all"
+    expect(Object.entries(STORY_RULES).filter(([k, v]) => v === false && k !== 'speedShuts')).toEqual([]); // "Story-Mode has it all"; shut roads only make it harder
     expect([DEFAULT_CUSTOM.hacks, DEFAULT_CUSTOM.mods, DEFAULT_CUSTOM.xp]).toEqual([false, false, false]); // "in Custom Mode you switch them on"
     expect(PARTS.every((p) => [9, 14, 18].some((h) => p.hours.some(([a, b]) => h >= a && h < b)))).toBe(true); // every part has its time of day
   });

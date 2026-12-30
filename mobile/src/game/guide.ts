@@ -197,10 +197,11 @@ export function guide(): Guide {
         ],
       },
       {
-        id: 'speedhunt', icon: 'fence', title: t('Speedhunt'), gist: t('The boss shuts every way out and pings one hacker again and again.'),
+        id: 'speedhunt', icon: 'fence', title: t('Speedhunt'), gist: t('The boss picks one hacker and pings them again and again.'),
         facts: [
           t('Nobody says who. It may be you.'),
           t('Move after every ping, never in a straight line.'),
+          t('Leave the district and every hunter follows the next ping.'),
         ],
       },
       {

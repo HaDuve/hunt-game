@@ -5,7 +5,7 @@ import { CAT } from '../../../src/survival/names';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
 import { placeAt, roomCell, doorLead, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
 import { bagSpots } from '../../../src/survival/laundry';
-import { roadsShut } from '../../../src/survival/simCore';
+import { huntOn } from '../../../src/survival/simCore';
 import { linesOut, washLines } from '../../../src/survival/washline';
 import { carIn, spotsOf } from '../../../src/survival/corp';
 import { View, tileToCell, toScreen } from '../../../src/survival/render';
@@ -48,7 +48,7 @@ export const TIPS: Record<string, Tip> = localize({
   rumour: { icon: '📶', title: 'Shard signal', text: 'A shard is broadcasting from in here. Sweep the area on foot.' },
   ping: { icon: '📡', title: "You've been pinged", text: 'Hunters know where you were. Change direction and stay near people.' },
   pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: "They're on their way. Wake up and move, or only sleep behind a door." },
-  speedhunt: { icon: '🚧', title: 'Speedhunt', text: 'Every way out is shut, and one hacker gets ping after ping. Is it you? Keep moving.' },
+  speedhunt: { icon: '🚧', title: 'Speedhunt', text: 'One hacker gets ping after ping. Is it you? Keep moving.' },
   known: { icon: '👁', title: 'They know your outfit', text: 'Every hunter now spots those clothes from further off. Change them.' },
   joker: { icon: CAT.joker.emoji, title: CAT.joker.Many, text: CAT.joker.blurb },
   clue: { icon: '💾', title: 'Dead drop', text: 'All shards together are the key to the backdoor.' },
@@ -103,7 +103,7 @@ const g = grid(s);
   // Only sleeping rough is risky: behind a door (couch, safehouse) the ping can't touch you, so no 'wake up and move'.
   if (pinged && s.runner.sleep && s.runner.sleep.quality !== 'couch' && !s.runner.hiding && !mem.seen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
   if (pinged && !mem.seen.has('ping')) return { key: 'ping', at: () => s.runner.pos };
-  if (roadsShut(s) && !mem.seen.has('speedhunt')) return { key: 'speedhunt', at: () => s.runner.pos };
+  if (huntOn(s) && !mem.seen.has('speedhunt')) return { key: 'speedhunt', at: () => s.runner.pos };
   if (mem.seen.has('hunter') || mem.used.has('hunter')) return null;
   const vis = g.fov(s.runner.pos);
   const h = huntersHere(s).find((x) => {

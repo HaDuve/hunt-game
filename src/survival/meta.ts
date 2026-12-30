@@ -70,7 +70,7 @@ export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }
   transit: { icon: '🎫', name: PERK_NAME.transit, text: 'A valid pass for metro and vans: nobody calls hunters, and no ticket check gets you.' },
   hobo: { icon: '🗑️', name: PERK_NAME.hobo, text: 'Sleep in dumpsters, where hunters can’t see you.' },
   speedhack: { icon: '⚡', name: PERK_NAME.speedhack, text: `Every time a hunter spots you, a random ${CAT.joker.one} lands on your deck, if there is room.` },
-  bosstap: { icon: '🎧', name: PERK_NAME.bosstap, text: 'You hear the boss: who a speedhunt is after, before the roads shut.' },
+  bosstap: { icon: '🎧', name: PERK_NAME.bosstap, text: 'You hear the boss: who a speedhunt is after, before it starts.' },
 });
 /** Every perk is earned with a feat in a single run (decision 282), easiest first: the stronger the perk, the harder the
  *  feat. `stat`: what the run counts for it (sim.ts countFeat). */

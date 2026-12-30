@@ -1,5 +1,5 @@
-// The speedhunt in a real run, posed: its headline, the row on the console, the roadblocks, the shut metro and the city map, a ping
-// that brings the hunters in from all sides, and the end screen after it got you.
+// The speedhunt in a real run, posed: its headline (it starts with ping 1), the row on the console, a ping
+// that brings the hunters in from all sides, the roadblocks, metro and city map with the roads shut, and the end screen after it got you.
 // node speedhunt.cjs <webDir> <outDir> [scenes=alert,ping,surround,follow,you,road,pass,metro,map,blame,hacks,signs,caught,spoils] [w=390] [h=844] [controls=tap|mouse] [lang=en|de] [dpr=2]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
@@ -25,6 +25,9 @@ const [dir, out, scenes = 'alert,ping,surround,follow,you,road,pass,metro,map,bl
       Object.assign(r, { look: 'worker', oocUntil: 0, current: null, idle: null, sleep: null, hiding: false, queue: [], path: [], needs: { hunger: 90, thirst: 90, energy: 90 } });
       window.__all ??= s.hunters; s.hunters = [];
       const hunt = (o) => { s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target: 'you', d: s.d, since: s.t - 60, until: s.t + 400, used: 1, hits: 1, next: 1e9, ...o } }; };
+      // The roads are only shut if Custom Mode says so: these scenes show that.
+      const shut = ['road', 'pass', 'metro', 'map', 'hacks'].includes(scene), rules = window.__game.rules;
+      s.setup.custom = shut ? { ...rules, speedShuts: true } : undefined;
       if (scene === 'alert') s.speed = { ...s.speed, hunt: null };
       else if (scene === 'ping' || scene === 'surround') {
         s.hunters = window.__all.slice(0, 5).map((h, i) => ({ ...h, id: i, district: s.d, mode: 'patrol', path: [], pos: near([-34, 40, 30, -38, 4][i], [-22, -26, 30, 26, 52][i]), blindUntil: 1e9 }));
@@ -52,8 +55,9 @@ const [dir, out, scenes = 'alert,ping,surround,follow,you,road,pass,metro,map,bl
     }, scene);
     if (scene === 'alert') {
       await wait(1200);
-      await G(() => { const s = window.__game.s; s.speed = { day: 1, calls: 1, ready: 0, plan: null, judged: {}, hunt: { target: 'you', d: s.d, since: s.t, until: s.t + 480, used: 0, hits: 0, next: 1e9 } }; });
-      await wait(900);
+      // The boss has the crew together and gives the word; the boss is next door, so nobody walks into the picture.
+      await G(() => { const s = window.__game.s; s.track = undefined; s.hunters = window.__all.filter((h) => h.rank === Math.max(...window.__all.map((x) => x.rank ?? 0))).map((h) => ({ ...h, id: 0, district: (s.d + 1) % window.__city.length })); s.speed = { day: 1, calls: 0, ready: 0, judged: {}, hunt: null, plan: { target: 'you', d: s.d, at: { ...s.runner.pos }, since: s.t - 30, need: 0, answered: true } }; });
+      await p.waitForFunction(() => window.__game.s.speed.hunt?.used === 1, null, { timeout: 20000 }); await wait(150);
     } else if (scene === 'caught') {
       await p.waitForFunction(() => window.__game.s.result, null, { timeout: 60000 });
       await p.waitForFunction(() => window.__game.screen === 'result' && window.__game.resultReady(), null, { timeout: 60000 }); await wait(1500);
