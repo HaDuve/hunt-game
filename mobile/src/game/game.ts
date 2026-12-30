@@ -758,10 +758,12 @@ export class Game {
   /** The exact point in the world under a screen point, in tiles. */
   private groundAt(sx: number, sy: number): Pos {
     const s = this.s, v = this.view, at = (h: number) => { const c = toCell(v, sx, sy + h * v.tw * 0.2); return { x: c.x * SCALE, y: c.y * SCALE }; };
-    if (!onRoof(s)) return at(0);
+    // On the way up a ladder a roof you point at is a roof, not the street behind it.
+    const up = traversal(s)?.verb === 'climb';
+    if (!onRoof(s) && !up) return at(0);
     const R = roofs(s);
     for (let h = 9; h >= 1; h--) { const p = at(h); if (storeysAt(R, { x: Math.floor(p.x), y: Math.floor(p.y) }) === h) return p; }
-    return at(Math.max(1, storeysAt(R, s.runner.pos)));
+    return at(up ? 0 : Math.max(1, storeysAt(R, s.runner.pos)));
   }
   /** Where the runner stands on screen, lifted onto the roof while up there. */
   /** Where you stood last frame, and since when you have not moved. */
