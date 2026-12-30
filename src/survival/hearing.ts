@@ -19,6 +19,9 @@ export type Place = { gain: number; pan: number; dull: number; far: number };
  *  hear, so your ears reach further. `murmur`: a hunter's radio call you can't understand is still somebody talking. */
 export const HEAR = { boots: 22, shoes: 11, talk: 26, shout: 42, horn: 50, murmur: 12, lid: 1.3, /** A hunter this close to your lid: you hold your breath. */ hold: 6, /** This close: it quickens. */ tense: 14, /** Boots this close: you feel them through the tin. */ feel: 9 };
 
+/** A drone near you (tail.ts): its place among the vehicles you hear, how often its motors sound again (ms; the recording is 3.2 s long),
+ *  and how far they carry (tiles). */
+export const HOVER = { id: -1, every: 2500, reach: 26 } as const;
 const ROOMS = ['i', 'c', 'l', 'y', 'z'];
 export const groundAt = (cell: string): Ground => (['P', 'B', 'f'].includes(cell) ? 'grass' : ROOMS.includes(cell) || cell === 'd' ? 'floor' : 'street');
 

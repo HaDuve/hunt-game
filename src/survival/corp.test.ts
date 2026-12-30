@@ -8,7 +8,8 @@ import { readRun, writeRun } from './runSave';
 import { onDuty } from './simCore';
 import { type Npc, type SimState, defaultSetup, gpsGoal, huntersHere, newSim, outfitKnown, tick, tracesOf } from './sim';
 import { sayNow, talkNow } from './talkNow';
-import { askFavour, heistOn, mayAsk } from './tapes';
+import { askFavour, mayAsk } from './favours';
+import { heistOn } from './tapes';
 import { VEH, driveTo, fillTraffic, hqCurb, partCorners, rideOut, rideOver, stepTraffic, curbBeside, trafficDice, type Traffic, type VehPart, type Vehicle } from './traffic';
 import { SCALE, dist } from './world';
 

@@ -20,7 +20,7 @@ const [dir, out, lang = 'en', W = 390, H = 844, SEED = 7] = process.argv.slice(2
     window.__h = s.hunters; s.hunters = []; s.rivals = []; s.clues = []; s.leads = []; s.ping.next = 1e9; s.t = Math.floor(s.t / 1440) * 1440 + 10 * 60; s.nosy = { [s.d]: 99 };
     const n = window.__n = s.npcs.find((q) => q.role === 'local' && !q.staff && !q.fixer && !q.contact);
     for (const q of s.npcs) if (q !== n && Math.hypot(q.pos.x - at.x, q.pos.y - at.y) < 20) { q.pos = gr.nearestWalkable({ x: 170, y: 20 }); q.path = []; }
-    Object.assign(n, { pos: { ...at }, path: [], idleUntil: 1e9, affinity: 1, loyal: false, laundry: undefined });
+    Object.assign(n, { pos: { ...at }, path: [], idleUntil: 1e9, affinity: 1, loyal: false, laundry: undefined, favour: 'bag' });
     Object.assign(r, { look: 'worker', current: null, queue: [], path: [], idle: null, sleep: null, hiding: false }); r.pos = gr.nearestWalkable({ x: at.x + 3, y: at.y + 1 });
     window.__fed = setInterval(() => { s.runner.needs = { hunger: 90, thirst: 90, energy: 90 }; }, 100);
     g.cues.dayCard = null; g.look();

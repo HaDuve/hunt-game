@@ -12,8 +12,10 @@ import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, 
 import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rideIn, rideOut, stepTraffic, trafficDice, under, vehicleAt } from './traffic';
 import { TERRACE, hash as hash3, terraceAt } from './props';
 import { lineAt, linesOut } from './washline';
-import { type Errand, askCode, carrier, clue, errandGoal, runErrand, tickErrand, waits } from './bagSwap';
-import { type Heist, TAPES, askFavour, heistGoal, shelfAt, takeTapes, tickHeist } from './tapes';
+import { askCode, carrier, errandGoal, runErrand, tickErrand } from './bagSwap';
+import { type Errand, type Favour, type Tail, askFavour, later, mayAsk, waits } from './favours';
+import { type Bye, runTail, tickTail } from './tail';
+import { type Heist, TAPES, heistGoal, shelfAt, takeTapes, tickHeist } from './tapes';
 import { attends, runHelp, type Cover, type Vouch, comingOver, startCover, tickCover } from './cover';
 import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry, emptyBag, laundryGoal, runLaundry, settleLaundry, startLaundry, takeBag } from './laundry';
 import { CAT, DECK } from './names';
@@ -388,7 +390,9 @@ export type Npc = Mover & {
   /** Before this they don't ask who you are again (cover.ts). */
   coverAt?: number;
   /** They asked you for a favour: from when on they ask again (bagSwap.ts). Only doing it makes them loyal. */
-  asked?: number;
+  asked?: number; favour?: Favour;
+  /** Gone in at their own door by day, from and until when (tail.ts). */
+  inside?: [number, number];
   /** Calling out to you at a hunter's check until then (cover.ts): they stand and face you. */
   greetsUntil?: number;
   /** The day a chat with them last paid XP (once a day each). */
@@ -399,6 +403,8 @@ export type Npc = Mover & {
 export type Hunter = Mover & {
   id: number; district: number; mode: 'patrol' | 'investigate' | 'chase'; target: Pos | null; suspicion: number;
   repathAt: number; giveUpAt: number; chaseStart: number; chaseUntil: number; blindUntil: number;
+  /** Your friend's drone follows them until then (tail.ts): you see them through the walls. */
+  tailUntil?: number;
   /** Reeling from a grab you broke (💥 grip breaker, ☠ Lazarus loop): no grab until then. */
   reelUntil?: number;
   /** Waiting until then where you have to come out of a corner of the map (decision 322). */
@@ -675,7 +681,7 @@ export type SimState = {
   /** The one time somebody helps you at a check is used up; and who is on their way to do it (cover.ts). */
   helped?: true; coming?: { npc: number; until: number } | null;
   /** The favour a friend asked of you (bagSwap.ts), the last day somebody asked, and the clothes from it the corp has no file on. */
-  errand?: Errand | null; errandDay?: number; unfiled?: Look | null;
+  errand?: Errand | null; tail?: Tail | null; bye?: Bye | null; favourDay?: number; lastFavour?: Favour; unfiled?: Look | null;
   /** Or the camera tapes from the hunters' HQ (tapes.ts). */
   heist?: Heist | null;
   /** The last day somebody wondered who you are, by district. */
@@ -3305,7 +3311,7 @@ function chatBubble(s: SimState) {
   // Whoever asked you for something gets loyal by nothing else (bagSwap.ts).
   if (waits(s, n) && was + heartsWon(s) >= 3) {
     n.affinity = 2;
-    if (!askFavour(s, n)) toast(s, '', n.pos, who, s.errand?.npc === n.id ? clue(s.errand) : s.heist?.npc === n.id ? t('It’s about the tapes in their HQ.') : t('We’ll talk about it later.'));
+    if (!askFavour(s, n)) toast(s, '', n.pos, who, later(s, n));
     return;
   }
   n.affinity += heartsWon(s);
@@ -3975,6 +3981,7 @@ function runNpcs(s: SimState, dt: number) {
     if (attends(s, n)) { n.path = []; continue; } // spoke to you: stands and looks your way
     if (s.callWarn?.npc === n.id) { n.path = []; continue; } // stops and stares, phone in hand
     if (gawking(s, n)) { n.path = []; continue; } // staring at the car alarm you set off
+    if (runTail(s, n, dt)) continue; // on the way home with a drone after them
     if (runErrand(s, n, dt)) continue; // in the park with the bag, or telling you about it
     // Walking you to their place or car, or waiting there for you (a goal on your GPS).
     const e = s.escort?.npc === n.id ? s.escort : s.goal?.npc === n.id ? s.goal : null;
@@ -4017,7 +4024,7 @@ function runNpcs(s: SimState, dt: number) {
     }
   }
   runCallWarn(s, dt);
-  tickCover(s); tickErrand(s, dt); tickHeist(s);
+  tickCover(s); tickErrand(s, dt); tickHeist(s); tickTail(s, dt);
   runTold(s);
 }
 /** Locals calling the corp (decision 103): a warning first, then the call unless you broke line of sight or got away. */
@@ -4141,7 +4148,7 @@ export const blackoutWorks = (s: SimState) => nightK(s.t) > 0.15;
 /** The hunters know what you're wearing: they've seen it, or heard it described. Hacker clothes are on every hunter's screen. */
 export const outfitKnown = (s: SimState) => s.runner.look === 'hacker' || (s.knownLook === s.runner.look && !buffOn(s, 'jacket') && !implant(s, 'chameleon'));
 /** A hunter got a look at you, or a local described you: your outfit goes out to every hunter. */
-function burnOutfit(s: SimState, how: string) {
+export function burnOutfit(s: SimState, how: string) {
   if (bare(s)) return; // nothing to change into in the street test
   if (outfitKnown(s) || ((buffOn(s, 'jacket') || implant(s, 'chameleon')) && s.runner.look !== 'hacker')) return;
   // Nothing on file for these: the first description leads nowhere.

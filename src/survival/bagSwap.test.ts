@@ -1,7 +1,8 @@
 // Bag swap (decision 337): who asks and when, who stands in the park, what a wrong one costs, the swap, and what it brings.
 import { describe, expect, it } from 'vitest';
-import { SWAP, askable, besideThem, carrier, clue, errandGoal, errandTalk, parksOf, reply, startErrand, startSwap } from './bagSwap';
+import { SWAP, askable, besideThem, carrier, clue, errandGoal, errandTalk, parksOf, reply, startSwap } from './bagSwap';
 import { CITY } from './city';
+import { askFavour } from './favours';
 import { citizenOf } from './cast';
 import { markOf, stepsOf, takeStep } from './flow';
 import { type Npc, type SimState, callCorp, gpsGoal, newSim, outfitGood, outfitKnown, queue, sees, tick } from './sim';
@@ -19,13 +20,13 @@ function scene(seed = 5, d?: number) {
   const park = parksOf(CITY[s.d])[0], far = (p: { x: number; y: number }) => Math.abs(dist(p, park.mid) - 60);
   r.pos = { ...CITY[s.d].streets.reduce((a, p) => (far(p) < far(a) ? p : a)) };
   const n = s.npcs.find((x) => !x.fixer && !x.staff && !x.contact && !x.informant)!;
-  Object.assign(n, { pos: g.nearestWalkable({ x: r.pos.x + 2, y: r.pos.y }), path: [], idleUntil: 1e9, affinity: 2, loyal: false, laundry: undefined });
+  Object.assign(n, { pos: g.nearestWalkable({ x: r.pos.x + 2, y: r.pos.y }), path: [], idleUntil: 1e9, affinity: 2, loyal: false, laundry: undefined, favour: 'bag' });
   return { s, n, g };
 }
 /** Said yes, and stands in the park. */
 function there(seed = 5) {
   const q = scene(seed), { s, n } = q;
-  expect(startErrand(s, n)).toBe(true);
+  expect(askFavour(s, n)).toBe(true);
   for (let i = 0; i < 3; i++) reply(s, 0);
   s.runner.pos = { ...s.errand!.park };
   tick(s, 0.25);
@@ -43,26 +44,26 @@ describe('a friend asks', () => {
     expect(n.loyal).toBe(false);
   });
   it('only while you are calm, by day, once a day, one favour at a time', () => {
-    const no = (f: (s: SimState) => void) => { const { s, n } = scene(); f(s); return startErrand(s, n); };
+    const no = (f: (s: SimState) => void) => { const { s, n } = scene(); f(s); return askFavour(s, n); };
     expect(no(() => undefined)).toBe(true);
     expect(no((s) => { s.t = 18 * 60; })).toBe(false);
     expect(no((s) => { s.wanted = 1; })).toBe(false);
     expect(no((s) => { s.runner.needs.thirst = 40; })).toBe(false);
-    expect(no((s) => { s.errandDay = 1; })).toBe(false);
+    expect(no((s) => { s.favourDay = 1; })).toBe(false);
   });
   it('tells you what to look for and what to ask; say no and they ask another day', () => {
     const { s, n } = scene();
-    startErrand(s, n);
+    askFavour(s, n);
     const said = [errandTalk(s)!.say]; reply(s, 0); said.push(errandTalk(s)!.say); expect(said[1]).toBe(clue(s.errand!)); reply(s, 0); said.push(errandTalk(s)!.say);
     expect(new Set(said).size).toBe(3);
     reply(s, 0); expect(s.errand!.phase).toBe('find'); expect(gpsGoal(s)).toMatchObject({ at: s.errand!.park, bag: true, live: false });
-    const b = scene(); startErrand(b.s, b.n); reply(b.s, 1);
-    expect(b.s.errand).toBeNull(); expect(startErrand(b.s, b.n)).toBe(false);
-    b.s.t += 1440; expect(startErrand(b.s, b.n)).toBe(true);
+    const b = scene(); askFavour(b.s, b.n); reply(b.s, 1);
+    expect(b.s.errand).toBeNull(); expect(askFavour(b.s, b.n)).toBe(false);
+    b.s.t += 1440; expect(askFavour(b.s, b.n)).toBe(true);
   });
   it('until you did it, talk does not make them loyal', () => {
     const { s, n } = scene();
-    startErrand(s, n); reply(s, 1);
+    askFavour(s, n); reply(s, 1);
     queue(s, { kind: 'npc', npc: n.id, verb: 'chat' }); run(s, 300);
     expect(n.loyal).toBe(false); expect(n.affinity).toBeLessThan(3);
   });
@@ -72,7 +73,7 @@ describe('the park', () => {
   it('has a crowd in every district: two who fit, others who fit half, none in front of your eyes', () => {
     for (let d = 0; d < CITY.length; d++) for (const seed of [3, 8]) {
       const { s, n, g } = scene(seed, d), had = new Map(s.npcs.map((x) => [x.id, { ...x.pos }])), vis = sees(s);
-      expect(startErrand(s, n), `${CITY[d].name} ${seed}`).toBe(true);
+      expect(askFavour(s, n), `${CITY[d].name} ${seed}`).toBe(true);
       const e = s.errand!, garb = (id: number) => citizenOf(s.npcs[id].role, s.npcs[id].app)!.key, fits = e.cast.filter((x) => garb(x.npc) === e.garb && x.habit === e.habit);
       expect(fits.map((x) => x.role).sort()).toEqual(['bag', 'corp']);
       expect(e.cast.some((x) => garb(x.npc) === e.garb && x.habit !== e.habit)).toBe(true);
@@ -171,7 +172,7 @@ describe('when it has to wait', () => {
     expect(b.s.errand).toBeNull(); expect(b.n.asked).toBe(1440);
   });
   it('walk off while they talk and nothing is lost', () => {
-    const { s, n } = scene(); startErrand(s, n);
+    const { s, n } = scene(); askFavour(s, n);
     s.runner.pos = { ...CITY[s.d].streets.reduce((x, p) => (dist(p, n.pos) > dist(x, n.pos) ? p : x)) }; run(s, 1);
     expect(s.errand).toBeNull();
   });
