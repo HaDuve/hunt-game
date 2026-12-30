@@ -64,6 +64,13 @@ describe('a hunter who sees you sprint', () => {
     x.h.pos = { x: 1e4, y: 1e4 }; run(x.s, 6);
     expect(x.h.suspicion).toBe(0); expect(x.h.mode).not.toBe('chase');
   });
+  it('by day a sprint right beside them is no chase at once, but after two seconds it is', () => {
+    const x = scene(13, 8); expect(checksOn(x.s)).toBe(true);
+    const at = { ...x.h.pos }, me = { ...x.r.pos };
+    const hold = (n: number) => { for (let i = 0; i < n; i++) { x.h.pos = { ...at }; x.r.pos = { ...me }; x.r.drive = { x: 0.01, y: 0 }; x.r.breath = 100; setSprint(x.s, true); tick(x.s, 0.25); } };
+    hold(4); expect(x.h.mode).not.toBe('chase'); expect(x.h.suspicion).toBeGreaterThanOrEqual(ODD_LOOK);
+    hold(36); expect(x.h.mode).toBe('chase');
+  });
   it('by day it is a check as soon as they reach you, not yet a slip', () => {
     const x = scene(13, FAR); expect(checksOn(x.s)).toBe(true); bolt(x);
     expect(x.s.street!.fails).toBe(0); expect(x.h.recheckAt).toBeDefined();

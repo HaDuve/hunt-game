@@ -3,7 +3,7 @@
 import { HUNTER_KITS } from './cast';
 import { Appearance, type Favours, FEATS, type FeatStat, PERKS, PerkKey, RunSetup, Trait, hunterName, newCorps, newPerson, randomLook, rngOf, stranger } from './meta';
 import { ALLOWED, BOSS, ELITE_RANK, HABITS, KIT_DESK, LINES, ROOKIE, SKILLS, SKILL_K, type CorpSkill, rankName, type Habit, type Rank, type Reads, bossOrder, fill, kitFor, topHabit } from './ranks';
-import { ACT_OF, ODD, ODD_LOOK, type Act, type Deed, type Mind, type Zone, type Zones, mindOf, oddCap, oddJump, oddRate, zoneAt } from './odd';
+import { ACT_OF, EASED, ODD, ODD_LOOK, easedStep, type Act, type Deed, type Mind, type Zone, type Zones, mindOf, oddCap, oddJump, oddRate, zoneAt } from './odd';
 import { NIGHT, faceOf, looksAt, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { type District, STARTER, buildCity } from './city';
 import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, alongStreets, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
@@ -408,6 +408,8 @@ export type Npc = Mover & {
 };
 export type Hunter = Mover & {
   id: number; district: number; mode: 'patrol' | 'investigate' | 'chase'; target: Pos | null; suspicion: number;
+  /** How long they have watched you run or climb in clothes they don't know (game minutes; odd.ts, `EASED`). */
+  watched?: number;
   repathAt: number; giveUpAt: number; chaseStart: number; chaseUntil: number; blindUntil: number;
   /** Your friend's drone follows them until then (tail.ts): you see them through the walls. */
   tailUntil?: number;
@@ -4373,6 +4375,10 @@ export function actsNow(s: SimState): Act[] {
 }
 /** What anybody in the street might be doing: no hunter walks over for it. */
 const PLAIN: ReadonlySet<Act> = new Set<Act>(['stand', 'walk', 'gear']);
+/** All that is odd about you is that you run or climb, in clothes no hunter knows: they need a moment to be sure (odd.ts, `EASED`). */
+const eased = (s: SimState, acts: readonly Act[]) => !outfitKnown(s) && acts.some((a) => EASED.acts.has(a)) && acts.every((a) => EASED.acts.has(a) || PLAIN.has(a));
+/** `oddRate` for you in what you wear now. */
+const rateNow = (s: SimState, acts: readonly Act[], z: Zone, mind: Mind) => { const v = oddRate(acts, z, mind); return eased(s, acts) ? Math.min(v, 100 / EASED.sure[z]) : v; };
 /** The three zones of this hunter's cone (tiles from them), for you as you stand there now: your outfit, the crowd, the light, their skills. */
 export function zonesOf(s: SimState, h: Hunter): Zones {
   const r = s.runner;
@@ -4385,7 +4391,7 @@ export function zonesOf(s: SimState, h: Hunter): Zones {
 /** What each zone would do to this hunter's suspicion while you go on like this, per game minute (0: they calm down there). */
 export function oddsOf(s: SimState, h: Hunter): Zones {
   const checks = checksOn(s) && h.mode !== 'chase', acts = actsNow(s).filter((a) => !checks || !PLAIN.has(a)), mind = mindOf(h);
-  const of = (z: Zone) => (acts.length ? oddRate(acts, z, mind) : 0);
+  const of = (z: Zone) => (!acts.length ? 0 : h.mode === 'chase' ? oddRate(acts, z, mind) : rateNow(s, acts, z, mind));
   // By day they check you close by, instead of growing suspicious.
   return [checks ? Math.max(of(0), ODD.walk.rate[0] * (slipNow(s) ? 4 : 1)) : of(0), of(1), of(2)];
 }
@@ -4419,11 +4425,12 @@ function lookInto(s: SimState, h: Hunter, k: Act, at: Pos, just: boolean) {
 /** What a hunter makes of what you just did (decisions 313, 320): their suspicion jumps by the zone they saw it from, and from
  *  `ODD_LOOK` on they come. `sees`: they have you in view; `clear`: they would, if they turned round (enough for a noise). */
 function sizeUp(s: SimState, h: Hunter, z: Zone, sees: boolean, clear: boolean, mind: Mind) {
+  const known = outfitKnown(s);
   for (const x of s.runner.did ?? []) {
     // Older than a moment: you were on your way to another district, and nobody here saw it.
     if (s.t - x.t > 2 || !(ODD[x.k].loud ? clear : sees)) continue;
     // They were already making sure of you: that is all the proof they need.
-    const jump = h.tail && !ODD[x.k].loud ? 100 : oddJump(x.k, z, mind);
+    const jump = !known && EASED.acts.has(x.k) ? Math.min(EASED.jump, oddJump(x.k, z, mind)) : h.tail && !ODD[x.k].loud ? 100 : oddJump(x.k, z, mind);
     h.suspicion = Math.max(h.suspicion, jump);
     if (!sees && !h.eyes) h.peek = { a: Math.atan2(x.at.y - h.pos.y, x.at.x - h.pos.x), until: s.t + NIGHT.turn.peek };
     if (jump >= ODD_LOOK && jump < 100) lookInto(s, h, x.k, x.at, true);
@@ -4435,6 +4442,7 @@ function runHunters(s: SimState, dt: number) {
   const acts = actsNow(s), runs = acts[0] === 'sprint';
   if (runs && !r.ran) deed(s, 'sprint');
   r.ran = runs;
+  const slow = eased(s, acts);
   for (const h of huntersHere(s)) {
     if (rising(s, h)) continue;
     const d = dist(h.pos, r.pos), reach = inGrabReach(s, h);
@@ -4489,7 +4497,7 @@ function runHunters(s: SimState, dt: number) {
       if (sees) {
         h.tail.seenAt = s.t; h.target = { ...r.pos }; h.tz = r.z ?? 0;
         if (s.t >= h.repathAt) { h.path = []; h.repathAt = s.t + 1; }
-        if (actsOdd(s) && s.t >= h.blindUntil) h.suspicion = 100;
+        if (actsOdd(s) && s.t >= h.blindUntil) { if (!slow) h.suspicion = 100; }
         else if (s.t - h.tail.since >= TAIL.clear) dropTail(s, h, line(s, h, [t('Just a local. Moving on.'), t('Nah. Not them.')]));
       } else if (s.t - h.tail.seenAt >= TAIL.lost) dropTail(s, h, line(s, h, [t('📻 Lost the one I was tailing. Back to the sweep.'), t('📻 They\'re gone. Sweeping the area.')]));
     }
@@ -4499,11 +4507,17 @@ function runHunters(s: SimState, dt: number) {
     // How odd you look from where they stand (odd.ts, decision 320). By day a check stands in for the ordinary part of it.
     const wary = !bare(s) && zone !== null && s.t >= Math.max(h.blindUntil, checks ? h.openUntil ?? 0 : 0) && !behindElite(s, h);
     const seen = wary && sees && !(checks && h.mode === 'chase') ? checks ? acts.filter((a) => !PLAIN.has(a)) : acts : [], rate = zone !== null && seen.length ? oddRate(seen, zone, mind) : 0;
-    if (rate > 0) {
+    const soft = slow && rate > 0 && h.mode !== 'chase';
+    if (soft) {
+      // Whoever was making sure of you already needs no closer look.
+      h.suspicion = Math.max(h.suspicion, Math.min(h.tail ? 100 : oddCap(seen, zone!), easedStep(h.suspicion, h.watched ?? 0, zone!, dt)));
+      h.watched = (h.watched ?? 0) + dt;
+    } else if (rate > 0) {
       const cap = Math.min(h.tail && h.suspicion < 100 ? TAIL.cap : 100, oddCap(seen, zone!));
       h.suspicion = Math.max(h.suspicion, Math.min(cap, h.suspicion + rate * dt * (lone || loneNight ? LONE.gain : 1) * (1 + NIGHT_SUSPICION * nightK(s.t))));
     // Whoever saw you change clothes stays that sure while they see you; a check has its own end.
     } else if (!(checks ? bare(s) || h.suspicion > had || h.suspicion >= 100 || h.mode === 'chase' || h.check || h.recheckAt !== undefined : sees && h.lead === SWAPPED && h.mode === 'investigate')) h.suspicion = Math.max(0, h.suspicion - SUSPICION.decay * (1 + skill(s, 'cool')) * dt);
+    if (!soft && h.watched) h.watched = Math.max(0, h.watched - dt);
     if (sees && zone !== null && r.sleep && d < 25 && rate > 0) wake(s, t('⚠️ A hunter woke you up!'));
     if (wary && h.mode !== 'chase') {
       sizeUp(s, h, zone, sees, clear, mind);
@@ -4965,7 +4979,7 @@ const CORP_HOOKS: CorpHooks = {
     // Behind them or beside them they see nothing; at night their headlights light up what is right ahead.
     if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > CAR_EYE.half) return 0;
     const k = coverK(s) * (nightK(s.t) > 0 && d > CAR_EYE.zones[1] ? lightRange(lightAt(s, r.pos)) : 1), z = zoneAt(CAR_EYE.zones.map((e) => e * k) as unknown as Zones, d);
-    return z !== null && !smokedOut(s, v.pos, r.pos) && eyesOn(s, v.pos, 0, d + 1) ? oddRate(acts, z, 'regular') : 0;
+    return z !== null && !smokedOut(s, v.pos, r.pos) && eyesOn(s, v.pos, 0, d + 1) ? rateNow(s, acts, z, 'regular') : 0;
   },
 };
 /** What the speedhunt needs from here (speedHunt.ts). */
