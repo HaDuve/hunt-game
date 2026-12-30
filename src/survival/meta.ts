@@ -3,6 +3,7 @@
 import { CityLayout, DistrictKey, KINDS, MAX_DISTRICTS, MIN_DISTRICTS, Role, STARTER, planCity } from './city';
 
 import { HACKERS } from './cast';
+import { hqSlot } from './hq';
 import { nextSkill, type CorpSkill } from './ranks';
 import { BOSS, Corps, ELITES, ELITE_RANK, KIT_BOSS, KIT_ELITE, Officer, Rank, RankChange, Reads, ROOKIE, kitFor, promote, rankIn, remember } from './ranks';
 import { CAT, JOKER_NAME, PERK_NAME } from './names';
@@ -244,6 +245,9 @@ export type RunSetup = {
   layout?: CityLayout;
   /** Slot (index into keys) you start in. */
   start: number;
+  /** Slot of the district with the hunters' HQ (hq.ts): where they all start, with their car. None: they stand at their posts
+   *  from the first minute (runs saved before the HQ, tests of one hunter's rules, the street test). */
+  hq?: number;
   perks: PerkKey[]; nemesis: NemesisRec | null;
   /** The boss and elites this run (owner QA, Dec 2026). None: drawn from the run's seed. */
   corps?: Corps;
@@ -293,7 +297,7 @@ export function planRun(m: Meta, seed: number): RunSetup {
   const others = keys.map((_, i) => i).filter((i) => i !== start);
   const layout = planCity(keys.length, r), quick = m.mode === 'hardcore';
   return {
-    run: m.runs + 1, keys, mirror: r() < 0.5, layout, start,
+    run: m.runs + 1, keys, mirror: r() < 0.5, layout, start, hq: hqSlot(keys, start),
     perks: quick ? [] : m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots),
     nemesis: m.nemesis, nemesisAt: others[Math.floor(r() * others.length)], corps: m.corps ? structuredCorps(m.corps) : undefined,
     contacts: m.contacts.filter((c) => keys.includes(c.key)),

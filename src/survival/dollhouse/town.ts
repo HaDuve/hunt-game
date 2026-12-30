@@ -16,7 +16,8 @@ import { landmark } from './landmarks';
 import { bush, flowers, gate, hedge, picket, rock, tree, tub } from './nature';
 import { pegLine } from './washing';
 import { PLACES, type PlaceKind, stateAt, turn } from '../places';
-import { doorFacing } from '../world';
+import { doorFacing, type HqSide } from '../world';
+import { HQ_SKIN, hqBay, hqRoom, hqTapes, hqTop, hqWall } from './hq';
 import { glowCode, pieceAt } from './glow';
 import { barLooks, isCafeKind, themeOf } from './trades';
 import { fitOut, ROOMS, type Lit, type Room } from './rooms';
@@ -28,6 +29,10 @@ export type Town = {
   props: { kind: 'B' | 'b' | 'T' | 'K' | 'C' | 'F' | 'V' | 'W'; x: number; y: number }[];
   /** `tm`: the cell's letter (`d` at the door); `room`: what kind of room it belongs to. */
   rooms: { x: number; y: number; tm: string; room: string; open: number; kind: PlaceKind }[];
+  /** The hunters' HQ (hq.ts), a cell each: its letter, its sides (N, E, S, W), and whether it is the middle one. */
+  hq?: { x: number; y: number; c: string; sides: HqSide[]; mid: boolean }[];
+  /** The forecourt with their car's parking spot. */
+  bay?: { x: number; y: number };
   kerbs: { x: number; y: number; side: 0 | 1 | 2 | 3; from: number; to: number }[];
   corners: { x: number; y: number }[];
 };
@@ -67,6 +72,7 @@ export class TownBuilder {
   private paint(b: { x: number; y: number }) { return CAFES[(this.cafe.get(`${b.x},${b.y}`) ?? 0) % 3]; }
   isCafe(b: { x: number; y: number }) { return this.cafe.has(`${b.x},${b.y}`); }
   wallColour(b: Bld): string {
+    if (b.look === 'hq') return HQ_SKIN[0];
     if (this.isCafe(b)) return this.paint(b)[0];
     const L = b.look ? LOOK[b.look] : null, own = b.look === 'container' || b.look === 'tent';
     if (L) return L[0][Math.floor(hash(own ? b.x : b.x >> 2, own ? b.y : b.y >> 2, this.town.kind + 941) * L[0].length)];
@@ -75,8 +81,8 @@ export class TownBuilder {
   }
   private den(b: Bld) { return !b.look && !b.shop && !b.noWin && !this.isCafe(b) && b.st > 1 && this.town.kind !== 9 && rnd(b.x, b.y, 71) < 0.13; }
   /** The flat top of a block whose walls are down: a quiet slab in a dusty shade of its own roof. */
-  cutColour(b: Bld) { return blend(blend(this.wallColour(b), this.roofColour(b), 0.6), PAL.plumMid, 0.35); }
-  roofColour(b: Bld) { return b.look ? LOOK[b.look][1] || blend(this.wallColour(b), PAL.plum, 0.28) : blend(pickOf(this.q.roofs, this.town.kind, b.x, b.y, 2), PAL.plumMid, 0.25); }
+  cutColour(b: Bld) { return b.look === 'hq' ? HQ_SKIN[2] : blend(blend(this.wallColour(b), this.roofColour(b), 0.6), PAL.plumMid, 0.35); }
+  roofColour(b: Bld) { return b.look === 'hq' ? HQ_SKIN[1] : b.look ? LOOK[b.look][1] || blend(this.wallColour(b), PAL.plum, 0.28) : blend(pickOf(this.q.roofs, this.town.kind, b.x, b.y, 2), PAL.plumMid, 0.25); }
   /** Tiles on a pitched roof: the roof's colour with the sun in it. */
   private tileColour(b: Bld) { return blend(this.roofColour(b), pickOf([PAL.clay, this.q.wood[0], this.q.roofs[0], this.q.wood[1]], this.town.kind, b.x, b.y, 6), 0.42); }
   /** Draw in a wall's frame: u along it, v up, z out of it. Face 0 looks south, 1 east. */
@@ -94,6 +100,7 @@ export class TownBuilder {
   building(b: Bld) {
     const { k, st } = this, { x, y } = b, H = b.st * SH, wall = this.wallColour(b), cafe = this.isCafe(b), look = b.look ?? '', trim = cafe ? PAL.cream : look === 'neon' ? blend(wall, PAL.plumLight, 0.5) : look ? blend(wall, PAL.cream, 0.4) : blend(this.q.trim, wall, 0.3), neon = b.neon || PAL.cyan, dark = blend(wall, PAL.plum, 0.55);
     k.cell = this.cellOf(b, 1);
+    if (look === 'hq') { this.hq(b, H); return; }
     // Cornice: a bevelled lip that overhangs a little, so every roofline has a soft, chunky edge.
     const low = (dx: number, dy: number) => st(x + dx, y + dy) < b.st, o = 0.022, t = 0.06, h = 0.055, c: Paint = { c: trim, r: 0.014, hi: 0.3, foot: 0.8 };
     if (look !== 'tent' && look !== 'container') {
@@ -164,6 +171,13 @@ export class TownBuilder {
       }
     }
     this.cap(b, H, trim);
+  }
+  /** One cell of the hunters' HQ from outside (hq.ts). */
+  private hq(b: Bld, H: number) {
+    const { x, y } = b, { k, st } = this, r = this.town.hq?.find((q) => q.x === x && q.y === y), end = (dx: number, dy: number) => st(x + dx, y + dy) < b.st;
+    if (!r) return;
+    for (const f of [0, 1] as const) { const lo = f ? st(x + 1, y) : st(x, y + 1); if (lo < b.st) this.wall(b, f, () => hqWall(k, H, lo * SH, r.sides[f ? 1 : 2] === 'door', f ? [end(0, 1), end(0, -1)] : [end(-1, 0), end(1, 0)], f, f ? b.seedR : b.seedL)); }
+    k.at([x, H, y], () => hqTop(k, r.c, r.mid, [end(0, -1), end(1, 0), end(0, 1), end(-1, 0)]));
   }
   /** What you see when a block sinks out of the way: a cream rim, felt seams and one flat fitting, like the lid of a toy house. */
   private cap(b: Bld, H: number, trim: string) {
@@ -483,6 +497,11 @@ export class TownBuilder {
     }
   }
 
+  /** The rooms of the hunters' HQ, all on one floor. */
+  hqRooms() { const { k } = this; k.cell = [-1, -1, 0]; for (const r of this.town.hq ?? []) k.at([r.x, 0, r.y], () => hqRoom(k, r.c, r.sides, r.mid)); }
+  /** The camera tapes on their shelf, for a small mesh of their own: gone once you took them. */
+  tapes(g: GeoSink): boolean { const a = this.town.hq?.find((r) => r.c === 'a'); if (a) this.moving(g, a.x, a.y, hqTapes); return !!a; }
+
   /** What the whole district stands on: a chunky wooden tray with a brass line round it, like any good model town. */
   private base() {
     const { k } = this, { CW, CH } = this.sc, w = 0.5, g = 0.012, wood = blend(PAL.woodDark, PAL.plumMid, 0.35), f: Paint = { c: wood, top: PAL.wood, r: 0.04, hi: 0.3, foot: 0.72 }, l: Paint = { c: PAL.amber, glow: '#6a4312', r: 0.006, foot: 1 }, brass: Paint = { c: '#c99a45', r: 0.012, hi: 0.5, foot: 0.8 };
@@ -502,6 +521,7 @@ export class TownBuilder {
       else { dumpster(k, p.x, p.y); this.binAt.push({ x: p.x, y: p.y }); }
     });
     for (const l of this.sc.lamps) this.thin.cell = [-2 - l.x, -2 - l.y, 0], this.thin.at([l.x, 0, l.y], () => lamp(this.thin, 0.55 / 0.61237, hash(l.x * 8, l.y * 8, 3), this.inWay(l.x, l.y)));
+    if (this.town.bay) k.at([this.town.bay.x, 0, this.town.bay.y], () => hqBay(k));
     this.grow();
     // Kerbstones: a run of separate, slightly uneven stones along every street.
     for (const q of this.town.kerbs) k.at([q.x + 0.5, 0, q.y + 0.5], () => {

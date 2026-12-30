@@ -20,7 +20,9 @@ export const rankName = (r: number) => RANKS[Math.max(0, Math.min(2, Math.round(
 /** The boss wears the white kit (the only white one); elites the heavy kit, the biggest of the rest; rookies everything else. */
 export const KIT_BOSS = HUNTER_KITS.findIndex((k) => k.key === 'runner');
 export const KIT_ELITE = HUNTER_KITS.findIndex((k) => k.key === 'heavy');
-export const ROOKIE_KITS = HUNTER_KITS.map((_, i) => i).filter((i) => i !== KIT_BOSS && i !== KIT_ELITE);
+/** The operator's: nobody on the street wears it. */
+export const KIT_DESK = HUNTER_KITS.findIndex((k) => k.key === 'desk');
+export const ROOKIE_KITS = HUNTER_KITS.map((_, i) => i).filter((i) => i !== KIT_BOSS && i !== KIT_ELITE && i !== KIT_DESK);
 export const kitFor = (rank: Rank, i: number) => (rank === BOSS ? KIT_BOSS : rank === ELITE_RANK ? KIT_ELITE : ROOKIE_KITS[((i % ROOKIE_KITS.length) + ROOKIE_KITS.length) % ROOKIE_KITS.length]);
 /** A hunter's rank read off their kit (renderers that only get an Appearance). */
 export const rankOfKit = (kit?: number): Rank => (kit === KIT_BOSS ? BOSS : kit === KIT_ELITE ? ELITE_RANK : ROOKIE);

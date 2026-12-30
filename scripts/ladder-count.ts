@@ -12,7 +12,7 @@ let districts = 0, ladders = 0, blocks = 0, zeroDist = 0, roofCells = 0, upCells
 const perBlock = [0, 0, 0, 0];
 for (let i = 0; i < n; i++) {
   const setup = planRun(meta, base + i * 7919);
-  buildCity(setup.keys, setup.mirror, setup.layout);
+  buildCity(setup.keys, setup.mirror, setup.layout, setup.hq);
   for (const d of CITY) {
     if (seen.has(d.grid)) continue; // one count per distinct layout
     seen.add(d.grid);

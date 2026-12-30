@@ -6,6 +6,7 @@
 import { DISTRICT_NEON } from './neon';
 import { Cell, Grid, INDOOR, Pos, RoadAxis, SCALE, centre } from './world';
 import { type PlaceKind, kindOf as placeKind } from './places';
+import { HQ_BLOCK, HQ_OVER, HQ_SIZE } from './hq';
 import { t, localize } from './i18n';
 
 /** Cells per district side: streets every 4th row/column, 3×3 cell blocks between them, and a one-cell ring of buildings
@@ -317,7 +318,10 @@ function rng(seed: number) {
   };
 }
 
-function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>): { rows: string[]; looks: Uint8Array; places: Map<number, PlaceKind> } {
+type Built = { rows: string[]; looks: Uint8Array; places: Map<number, PlaceKind>; hq?: Pos };
+/** `hq`: the hunters' HQ stands here this run, in place of the ordinary block nearest the middle (hq.ts). The rest of the
+ *  district is the one you know. */
+function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>, hq = false): Built {
   // Seeded by kind, so a district looks the same every run and players can learn it.
   const r = rng(1234 + def.kind * 977);
   const blocks: string[] = [];
@@ -343,7 +347,14 @@ function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>): { rows
     }
   });
   for (const side of Object.keys(gates) as Side[]) for (const c of GATES[side]) g[c.y][c.x] = 'G';
-  return { rows: g.map((row) => row.join('')), looks, places };
+  let seat: Pos | undefined;
+  if (hq) {
+    const mid = (i: number) => Math.hypot((i % BLOCKS_X) - (BLOCKS_X - 1) / 2, Math.floor(i / BLOCKS_X) - (BLOCKS_Y - 1) / 2);
+    const i = blocks.map((k, j) => ({ k, j })).filter((b) => HQ_OVER.has(b.k)).sort((a, b) => mid(a.j) - mid(b.j) || a.j - b.j)[0].j;
+    seat = { x: EDGE + (i % BLOCKS_X) * 4 + 1, y: EDGE + Math.floor(i / BLOCKS_X) * 4 + 1 };
+    for (let y = 0; y < HQ_SIZE; y++) for (let x = 0; x < HQ_SIZE; x++) { g[seat.y + y][seat.x + x] = HQ_BLOCK[y][x] as Cell; looks[(seat.y + y) * CW + seat.x + x] = 0; }
+  }
+  return { rows: g.map((row) => row.join('')), looks, places, hq: seat };
 }
 
 /** The street grid (owner QA, Dec 2026: traffic): a column or row of cells every 4th one, inside the edge ring. */
@@ -367,6 +378,8 @@ export type District = DistrictDef & {
   looks: Uint8Array;
   /** What each room is (places.ts), by its cell (y * CW + x). */
   places: Map<number, PlaceKind>;
+  /** The corner cell of the hunters' HQ, in the one district that has it (hq.ts). */
+  hq?: Pos;
 };
 
 // Busier streets: each district's cast plays twice over (different homes, jobs and parks).
@@ -385,7 +398,7 @@ export const metroRing = (): readonly number[] => ring;
 export const BARRIERS: { a: number; b: number; kind: Barrier }[] = [];
 /** How many columns and rows of squares the map spans (the classic city counts as 3×3). */
 export const CITY_SHAPE = { cols: 3, rows: 3 };
-const grids = new Map<string, { grid: Grid; looks: Uint8Array; places: Map<number, PlaceKind> }>();
+const grids = new Map<string, { grid: Grid; looks: Uint8Array; places: Map<number, PlaceKind>; hq?: Pos }>();
 /** `ids` sorted clockwise round the middle of their stations, as they lie on the city map. `pitch`: how far apart two
  *  neighbouring districts are there, in plans. */
 function ringOf(ids: readonly number[]): number[] {
@@ -398,8 +411,8 @@ function ringOf(ids: readonly number[]): number[] {
   return at.sort((a, b) => angle(a) - angle(b) || a.id - b.id).map((p) => p.id);
 }
 /** Lay out this run's city: the districts in order, on `layout`'s squares (or the classic four spots), optionally
- *  mirrored left to right. */
-export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayout) {
+ *  mirrored left to right. `hq`: the slot of the district with the hunters' HQ (none in runs saved before there was one). */
+export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayout, hq?: number) {
   const flip: Record<Side, Side> = mirror ? { N: 'N', S: 'S', E: 'W', W: 'E' } : { N: 'N', S: 'S', E: 'E', W: 'W' };
   CITY.length = 0; ROADS.length = 0; SUBWAY.length = 0; BARRIERS.length = 0;
   const cols = layout ? Math.max(...layout.cells.map((c) => c.x)) + 1 : 3, rows = layout ? Math.max(...layout.cells.map((c) => c.y)) + 1 : 3;
@@ -418,9 +431,9 @@ export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayo
       for (const [side, to] of Object.entries(slot.gates) as [Side, number][]) gates[flip[side]] = to;
       map = { x: mirror ? 1 - slot.map.x : slot.map.x, y: slot.map.y };
     }
-    const sig = `${key}|${Object.keys(gates).sort().join('')}`;
+    const sig = `${key}|${Object.keys(gates).sort().join('')}${id === hq ? '|hq' : ''}`;
     let built = grids.get(sig);
-    if (!built) { const l = layout_(def, gates); built = { grid: new Grid(l.rows, def.lamps, roadAxis, l.places), looks: l.looks, places: l.places }; grids.set(sig, built); }
+    if (!built) { const l = layout_(def, gates, id === hq); built = { grid: new Grid(l.rows, def.lamps, roadAxis, l.places), looks: l.looks, places: l.places, hq: l.hq }; grids.set(sig, built); }
     const { grid, looks, places } = built;
     // Spots people are put down on directly: on a tile they can stand on, beside a tree or a lamp post standing there.
     const streets = grid.spots('.').map((p) => grid.nearestWalkable(p));
@@ -428,7 +441,7 @@ export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayo
       ...def, id, gates, grid, looks, places, streets, map, cell,
       patrol: [...streets, ...grid.spots('P').map((p) => grid.nearestWalkable(p))],
       hasSubway: grid.cells('S').length > 0,
-      hasVans: grid.cells('V').length > 0,
+      hasVans: grid.cells('V').length > 0, hq: built.hq,
     };
     // The words follow the language (i18n.ts): read through to the district's localized definition.
     for (const k of ['name', 'blurb', 'edge'] as const) Object.defineProperty(entry, k, { get: () => def[k], enumerable: true });

@@ -7,7 +7,7 @@ import { EDGE } from './city';
 import { storiesAt } from './heights';
 import { hash } from './props';
 import { roofSight } from './sight';
-import { Fov, Grid, INDOOR, Pos, SCALE, VIEW, centre, dist, roomAt, type Cell } from './world';
+import { Fov, Grid, inside, Pos, SCALE, VIEW, centre, dist, roomAt, type Cell } from './world';
 
 /** A ladder up a building's south or east wall: climb from `foot` (street) to `top` (roof). */
 export type Ladder = { id: number; cell: Pos; face: 'S' | 'E'; top: Pos; foot: Pos; island: number };
@@ -74,7 +74,7 @@ export const SMALL = { storeys: 2, lone: 4 };
 const inBlock = (x: number, y: number, CW: number, CH: number) =>
   x >= EDGE && y >= EDGE && x < CW - EDGE && y < CH - EDGE && (x - EDGE) % 4 !== 0 && (y - EDGE) % 4 !== 0;
 const blockOf = (x: number, y: number) => ({ bx: Math.floor((x - EDGE) / 4), by: Math.floor((y - EDGE) / 4) });
-const OPEN = (c: string | undefined) => !!c && c !== '#' && c !== 'f' && c !== 'G' && c !== 'd' && !INDOOR.has(c as Cell);
+const OPEN = (c: string | undefined) => !!c && c !== '#' && c !== 'f' && c !== 'G' && c !== 'd' && !inside(c);
 
 /** The roofs of a district, built once per layout. */
 export function roofsOf(d: Src): Roofs {
@@ -287,7 +287,7 @@ export function seesAcross(R: Roofs, g: Grid, a: Pos, az: number, b: Pos, bz: nu
   if (dist(a, b) > range) return false;
   if (!az && !bz) return g.lineOfSight(a, b);
   if (az && bz) return true;
-  if (az) return !INDOOR.has(g.cellAt(b)) && g.cellAt(b) !== '#';
+  if (az) return !inside(g.cellAt(b)) && g.cellAt(b) !== '#';
   const k = R.foot[Math.round(b.y) * g.W + Math.round(b.x)];
   if (k < 0) return false;
   const f = g.fromKey(k);
@@ -307,7 +307,7 @@ export function roofFov(R: Roofs, g: Grid, p0: Pos): Fov {
     for (let x = px - VIEW; x <= px + VIEW; x++) {
       if (x < 0 || y < 0 || x >= g.W || y >= g.H || (x - px) ** 2 + (y - py) ** 2 > VIEW * VIEW) continue;
       const c = g.cellAt({ x, y });
-      if (R.grid.walkable({ x, y }) || (c !== '#' && !INDOOR.has(c))) out.add(x, y);
+      if (R.grid.walkable({ x, y }) || (c !== '#' && !inside(c))) out.add(x, y);
     }
   if (m.size > 200) m.clear();
   m.set(pk, out);

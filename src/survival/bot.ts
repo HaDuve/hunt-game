@@ -1,11 +1,13 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import { askable, besideThem, carrier, errandGoal, errandTalk, reply, swapping } from './bagSwap';
+import { heistTalk } from './tapes';
+import { sayNow } from './talkNow';
 import { COVER, answer, canExplain, comingOver, listener } from './cover';
 import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
-  Action, CLUES, DISGUISED_RANGE, seesHunter, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
+  defaultSetup,  Action, CLUES, DISGUISED_RANGE, seesHunter, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, queueUpload, runUpload, exitOpen, doorLead, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   boothDoor, serving, MIN_PER_SEC, FAST_FF, safeAsleep, onRoof, roofOptions, roofHeat, peek, streetSide,
   bagReady, hunterWatching, cupComing, roomOffers, getOff, inChase, boardStage, loopOrder, loopPace, loopRisk, NEED_OK,
   setSprint, blackoutWorks, jokerWait, stationTop,
@@ -16,6 +18,7 @@ import { linesOut, washLines } from './washline';
 import { roadsShut } from './simCore';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
+import { hqSlot } from './hq';
 import { HUNTER_VIEW, Pos, cellOf, centre, dist } from './world';
 
 export type Loop =
@@ -137,6 +140,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (s.cover) { if (s.cover.phase === 'ask' && s.t > s.cover.until - COVER.answer + 10) { const right = r01(m) < 0.85, i = s.cover.answers.findIndex((x) => x.fits === right); answer(s, Math.max(0, i)); } return; }
   // A friend with a favour, or somebody in the park (bagSwap.ts): yes to the friend, and most times they notice the wrong answer.
   if (errandTalk(s)) { if (r01(m) < 0.15) reply(s, s.errand!.phase === 'brief' || (s.errand!.cast.find((x) => x.npc === s.errand!.with)!.role === 'bag') !== (r01(m) < 0.1) ? 0 : 1); return; }
+  if (heistTalk(s)) { if (r01(m) < 0.15) sayNow(s, 0); return; }
   if (swapping(s) !== null) return;
   const hears = listener(s);
   if (hears && dist(hears.pos, r.pos) < 8 && !comingOver(s, hears) && r01(m) < 0.6 && takeStep(s, { kind: 'npc', id: hears.id })) return;
@@ -557,7 +561,8 @@ export function playDay(snap: Snap, joker: Joker | 'none'): { alive: boolean; us
 const MIND = new WeakMap<SimState, Mind>();
 
 export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: SimState, goal: string) => void, force?: Joker | 'none', setup?: RunSetup): RunStats {
-  const s = newSim(seed, setup);
+  // The game as it is played: with the hunters' HQ, like every run planRun plans (meta.ts).
+  const plan = setup ?? defaultSetup(), s = newSim(seed, plan.hq === undefined && !plan.street ? { ...plan, hq: hqSlot(plan.keys, plan.start) } : plan);
   if (force) s.jokers = force === 'none' ? [] : [force];
   const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0, readBoard: false, pingSeen: 0, force, granted: -1e9, talk: -1, talkAt: 0, want: -1 };
   const loops = Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>;

@@ -93,7 +93,7 @@ export function readRun(raw: string | null): SavedRun | null {
     const text = raw.slice(raw.indexOf('\n') + 1), read = () => unpack(text) as SavedRun & { streets: number };
     const r = read();
     if (r.s.result) return null;
-    buildCity(r.s.setup.keys, r.s.setup.mirror, r.s.setup.layout);
+    buildCity(r.s.setup.keys, r.s.setup.mirror, r.s.setup.layout, r.s.setup.hq);
     if (r.streets !== streets()) return null;
     const copy = read();
     offLostRoof(copy.s); offLostRoof(r.s);

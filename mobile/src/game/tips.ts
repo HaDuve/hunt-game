@@ -6,6 +6,7 @@ import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/wo
 import { placeAt, roomCell, doorLead, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
 import { bagSpots } from '../../../src/survival/laundry';
 import { linesOut, washLines } from '../../../src/survival/washline';
+import { carIn, spotsOf } from '../../../src/survival/corp';
 import { View, tileToCell, toScreen } from '../../../src/survival/render';
 import { CITY } from '../../../src/survival/city';
 import { localize } from '../../../src/survival/i18n';
@@ -33,6 +34,8 @@ export const TIPS: Record<string, Tip> = localize({
   shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Browse a while and nothing about you looks odd.' },
   boutique: { icon: '👕', title: 'Clothes shop', text: 'Steal an outfit that fits in here. Once it is closed, nobody inside sees you do it.' },
   line: { icon: '👕', title: 'Washing line', text: 'At night somebody’s washing hangs here. A new outfit, if nobody sees you take it.' },
+  hq: { icon: '🏢', title: 'The hunters’ HQ', text: 'They come in here to eat and rest. Their camera tapes are on a shelf inside.' },
+  corpcar: { icon: '🚘', title: 'The hunters’ car', text: 'It drops them off and picks them up. They can see you from inside it.' },
   door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door.' },
   fence: { icon: '🚧', title: 'Fence', text: 'Run into it to hop over. Anyone who sees you climb remembers your face.' },
   phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads across town.' },
@@ -79,7 +82,7 @@ const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
   you: 1, hunter: 1, known: 1, npc: 1, ping: 1, pingSleep: 1, speedhunt: 1, joker: 2, rumour: 1, clue: 1, exit: 1, area: 1, dark: 1, torch: 1, lid: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
-  door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3, bags: 3, boutique: 3, line: 3,
+  door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3, bags: 3, boutique: 3, line: 3, hq: 1, corpcar: 1,
 };
 /** Tips that jump the queue, ignoring cooldowns and the calm wait. */
 export const URGENT = new Set(['hunter', 'ping', 'pingSleep', 'speedhunt']);
@@ -127,6 +130,8 @@ const r = s.runner, g = grid(s);
   if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
   if (want('bags')) { const q = bagSpots(s).find((x) => visible(x.bag) && dist(x.bag, r.pos) < 30); if (q) return { key: 'bags', at: () => q.bag }; }
   if (want('line') && linesOut(s.t)) { const q = washLines(CITY[s.d]).find((x) => visible(x.at) && dist(x.at, r.pos) < 24); if (q) return { key: 'line', at: () => q.at }; }
+  if (want('corpcar')) { const v = carIn(s); if (v && visible(v.pos)) return { key: 'corpcar', at: () => v.pos }; }
+  if (want('hq')) { const at = s.corp?.d === s.d ? spotsOf(s)!.steps.find(visible) : undefined; if (at) return { key: 'hq', at: () => at }; }
   if (want('exit') && s.exit.d === s.d && doorLead(s) === 'found' && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
   if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && x.known && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
   if (want('area') && s.exit.d === s.d && doorLead(s) === 'signal' && onScreen(s.exit.hint!)) return { key: 'area', at: () => s.exit.hint! };

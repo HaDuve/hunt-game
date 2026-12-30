@@ -12,7 +12,7 @@
 // sim.ts runs it once a tick and lends it what only the sim can do (`SpeedHooks`). Its decisions roll hashed dice, never the
 // game's, so a run without a speedhunt plays out as it always did. Cycles back to sim.ts are `import type` only.
 import type { Hunter, SimState } from './sim';
-import { PING, bossOf, dayOf, grid, hhmm, huntersHere, hz, note, toast } from './simCore';
+import { PING, bossOf, crewHere, dayOf, grid, hhmm, hz, note, onDuty, toast } from './simCore';
 import { backupSlots, assignBackup } from './pursuit';
 import { rivalsLeft, speedPing, turnBack, type Rival } from './rivals';
 import { earn, implant } from './rpg';
@@ -94,7 +94,7 @@ const RADIO = localize({
 const die = (s: SimState, i: number) => hash(s.rng0 % 100003, Math.floor(s.t), 700 + i);
 const line = (s: SimState, h: Hunter, lines: readonly string[]) => lines[(h.id + Math.floor(s.t)) % lines.length];
 const rival = (s: SimState, x: SpeedTarget): Rival | undefined => (x === 'you' ? undefined : s.rivals?.[x]);
-const crewIn = (s: SimState, d: number) => s.hunters.filter((h) => h.district === d);
+const crewIn = (s: SimState, d: number) => s.hunters.filter((h) => h.district === d && onDuty(h));
 /** A hacker in the hunters' mouths: another hacker's handle, or you, their main target. */
 const nameOf = (s: SimState, x: SpeedTarget) => (x === 'you' ? t('the target') : rival(s, x)!.name);
 function say(s: SimState, h: Hunter | null, lines: readonly string[], who: SpeedTarget | null = null, n = 0) {
@@ -223,7 +223,7 @@ function pingYou(s: SimState, h: SpeedHunt, f: Fix | null, k: SpeedHooks) {
 function surround(s: SimState, f: Fix, until: number, k: SpeedHooks) {
   if (f.d !== s.d) return;
   const g = grid(s), at = g.nearestWalkable(f.at), u = closePings(s.ping.trail) ? null : heading(s.ping.trail);
-  const crew = huntersHere(s).filter((h) => h.mode !== 'chase' && h.prey === undefined && !hz(h) && !h.climb).sort((a, b) => dist(a.pos, at) - dist(b.pos, at));
+  const crew = crewHere(s).filter((h) => h.mode !== 'chase' && h.prey === undefined && !hz(h) && !h.climb).sort((a, b) => dist(a.pos, at) - dist(b.pos, at));
   s.hunt = { seen: at, at, eta: s.t, ux: u?.x ?? 0, uy: u?.y ?? 0, v: u ? 1 : 0, d: f.d, since: s.t, phase: 'search', searchSince: s.t, until, cut: null };
   const [first, ...rest] = crew, slots = assignBackup(u ? fanAhead(f.d, at, u) : backupSlots(g, s.hunt, []), rest);
   const lead = f.fooled ? null : N_('a speedhunt ping');

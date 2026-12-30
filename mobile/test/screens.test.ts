@@ -285,7 +285,8 @@ describe('the threat screen and the city map render (#54)', () => {
     const strokes = new Set([...attrs(map, 'svg-rect', 'stroke'), ...attrs(map, 'svg-path', 'stroke'), ...attrs(map, 'svg-rect', 'fill')]);
     for (const d of CITY) expect(map.toLowerCase(), d.key).toContain(d.color);
     for (const d of CITY) expect(d.color).not.toBe(T.cyan);
-    expect(map).not.toContain(T.danger); // barriers are a muted token now: danger red is for danger
+    // Barriers are a muted token: danger red is for danger, and that is one thing here, the band and the eye on the sign of the hunters' HQ (338).
+    expect(map.split(T.danger).length - 1).toBe(2);
     expect(KINDS.length).toBe(12);
     expect(strokes.size).toBeGreaterThan(3);
   });
