@@ -1774,8 +1774,10 @@ export class Game {
     else if (r.drive) this.face = unit(r.drive.x, r.drive.y);
     else if (was && d > 1e-3) {
       // The last bit of the way counts, not the last step.
-      const k = Math.min(1, d / FACE_TURN), f = this.face ?? { x: 0, y: 0 };
-      this.face = unit(f.x * (1 - k) + ((at.x - was.x) / d) * k, f.y * (1 - k) + ((at.y - was.y) / d) * k);
+      const to = { x: (at.x - was.x) / d, y: (at.y - was.y) / d }, k = Math.min(1, d / FACE_TURN);
+      // Straight back the two would cancel out and he would never turn: round at once.
+      const f = !this.face || this.face.x * to.x + this.face.y * to.y < -0.5 ? to : this.face;
+      this.face = unit(f.x * (1 - k) + to.x * k, f.y * (1 - k) + to.y * k);
     } else if (x && this.underWay() && !(x.kind === 'spot' && (x.spot === 'park' || x.spot === 'part'))) {
       // Busy with a thing you turn to it, so its next step is still the one before you.
       const p = this.middleOf(x);

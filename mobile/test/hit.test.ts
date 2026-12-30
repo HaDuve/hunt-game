@@ -605,6 +605,15 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
       g.hover({ x: 5, y: 200 }); expect(ids()).toEqual([]);
     });
 
+    it('a tapped walk straight back turns you round, so you look where you walk', () => {
+      const { me, u, ns } = facing([14, 0]); u.face = { x: -1, y: 0 }; clk.advance(120, g);
+      expect(g.mark()).toBeNull();
+      queue(g.s, { kind: 'walk', to: { x: me.x + 4, y: me.y } }); g.setSpeed(1); clk.advance(2500, g);
+      expect(g.s.runner.pos.x).toBeGreaterThan(me.x + 2); expect(u.face!.x).toBeGreaterThan(0.9);
+      ns[0].pos = { x: me.x + 14, y: me.y }; clk.advance(120, g);
+      expect(g.mark()).toMatchObject({ far: true, on: { kind: 'npc', id: 0 } });
+    });
+
     it('never through a wall, in every district', () => {
       const u = g as unknown as Inner; let seen = 0;
       for (let d = 0; d < CITY.length; d++) {
