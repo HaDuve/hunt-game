@@ -42,7 +42,7 @@ export const ROUND = { every: [200, 340] as const, look: 4 };
 export const CAR_EYE = { zones: [7, 14, 22] as const, half: 0.6, again: 40, calm: 6, send: 2 };
 
 /** Where a hunter is while in no district: on the way to `to`, there at `at` (Infinity: in the car). */
-export type Road = { from: number; to: number; at: number; why: CarJob['why'] | 'book'; car?: true; /** The boss sent them. */ sent?: true };
+export type Road = { from: number; to: number; at: number; why: CarJob['why'] | 'book' | /** After a hacker into the next district (follow.ts). */ 'chase'; car?: true; /** The boss sent them. */ sent?: true };
 /** In the HQ, and until when. */
 export type Base = { why: 'brief' | 'rest' | 'book' | 'desk'; until: number };
 export type CarJob = {
@@ -135,7 +135,7 @@ export const postOf = (h: Hunter) => (h.op ? -1 : h.post ?? h.district);
 /** Running on empty: slower, and they see less far. */
 export const spent = (h: Hunter) => !!h.needs && Math.min(h.needs.hunger, h.needs.energy) < BREAK.spent;
 /** The car as it stands or drives in your district, or undefined. */
-export const carIn = (s: SimState): Vehicle | undefined => (s.traffic?.d === s.d ? s.traffic.cars.find((v) => v.kind === 'corp') : undefined);
+export const carIn = (s: SimState): Vehicle | undefined => (s.traffic?.d === s.d ? s.traffic.cars.find((v) => v.kind === 'corp' && !v.tail) : undefined);
 
 /** Everybody into the hall, the operator at the desk, the car at the kerb. Last in newSim: it uses none of the run's dice. */
 export function startCorp(s: SimState, d: number, operator: Hunter) {

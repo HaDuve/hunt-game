@@ -25,7 +25,8 @@ import { anims } from '../../../src/survival/figure';
 import { type Mood, personaOf } from '../../../src/survival/babble';
 import { Feet, HEAR, HOVER, Wheels, carries, doing, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
 import { BUBBLE_FADE, Bubble, View, puddleAt, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
-import { hhmm, roadsShut } from '../../../src/survival/simCore';
+import { hhmm, inChase, roadsShut } from '../../../src/survival/simCore';
+import { carNow } from '../../../src/survival/follow';
 import { hasLoot, plain, rules } from '../../../src/survival/custom';
 import { N_, t, untranslate } from '../../../src/survival/i18n';
 import { talkNow } from '../../../src/survival/talkNow';
@@ -279,7 +280,22 @@ export class Presenter {
     // A call you can't listen in on: close by you hear that they talk, not what (decision 184 keeps the words theirs).
     if (place) this.snd.speak({ text, who: person, mood: how, place, mumbled: radio });
   }
+  /** Their car after your van, and a hunter on your train (follow.ts): what has been heard of it so far. */
+  private after = '';
+  private afterSound() {
+    const s = this.host.s, f = s.follow, up = s.hunters.some((h) => h.rise && h.district === s.d);
+    const is = f?.train === 'yours' ? `on${s.travel?.loop?.passed ?? 0}${s.travel?.loop?.caught ? 'c' : ''}` : f?.train ? 'next' : f?.car?.parked !== undefined ? 'parked' : carNow(s) ? `car${f!.car!.d}` : up ? 'up' : '';
+    if (is === this.after) return;
+    this.after = is;
+    if (is.startsWith('car')) { this.snd.squelch(); this.snd.whoosh(1); this.snd.boom(0.5); this.snd.buzz([40, 30, 60]); }
+    else if (is === 'parked') { this.snd.slam(); this.snd.buzz(60); }
+    else if (is.endsWith('c')) { this.snd.slam(); this.snd.buzz([60, 40, 120]); }
+    else if (is.startsWith('on')) { this.snd.torchClick(1); this.snd.heartbeat(1); this.snd.buzz(40); }
+    else if (is === 'next') this.snd.slam();
+    else if (is === 'up') { this.snd.squelch(); this.snd.boom(0.4); this.snd.buzz([40, 40, 40]); }
+  }
   private movementSound(now: number) {
+    this.afterSound();
     const s = this.host.s, r = s.runner;
     if (s.travel !== this.lastTravel) {
       if (s.travel) this.snd.sfx(({ walk: 'gate', subway: 'subway', lift: 'lift', van: 'van' } as const)[s.travel.mode]);
@@ -535,7 +551,7 @@ export class Presenter {
   director(now: number) {
     const s = this.host.s;
     this.now = now;
-    const day = dayOf(s.t), chasing = huntersHere(s).some((h) => h.mode === 'chase') && !s.result;
+    const day = dayOf(s.t), chasing = inChase(s) && !s.result;
     const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0, hunt: s.speed?.hunt?.used ?? null };
     this.movementSound(now);
     this.surroundings(now);

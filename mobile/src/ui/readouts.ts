@@ -15,6 +15,7 @@ import { districtCard } from './MapHotspots';
 import { T, needTone } from './theme';
 import { speedSeen } from '../../../src/survival/speedHunt';
 import { hhmm } from '../../../src/survival/simCore';
+import { dueIn } from '../../../src/survival/follow';
 
 type Card = Exclude<HintBody, string>;
 /** `label`: what a screen reader says for it. */
@@ -97,6 +98,8 @@ export const shards = (s: Game['s']): Readout => ({
 /** `decoy`: the last one hit your decoy; `fired`: one just went out, or a follower is on the way; `soon`: the warning is on; `calm`: a hack keeps you off the grid. */
 export function ping(s: Game['s']): Readout & { state: 'fired' | 'soon' | 'calm' | 'decoy' | ''; value: string } {
   // In a chase the clock stays the ping's: who is coming shows on the street. A ping on your decoy is good news and still shows.
+  const due = dueIn(s);
+  if (due !== null) return { state: 'fired', value: fmtLeft(due), icon: '👣', tone: T.danger, title: t('Still after you'), sub: t('Here in {0}', fmtLeft(due)), label: t('Hunters get here in {0}', fmtLeft(due)), text: t('They chased you out of the last district. Get out of sight before they are here.') };
   const chase = inChase(s), tail = !s.travel && !chase && s.leads.filter((l) => l.d === s.d).sort((x, y) => x.knownAt - y.knownAt)[0];
   const fresh = !!s.ping.last && s.t - s.ping.last.t < 20 && (!chase || !!s.ping.last.decoy), off = (s.offGridUntil ?? 0) - s.t;
   if (!tail && off > 0 && !fresh) return { state: 'calm', value: fmtLeft(off), icon: '🔋', tone: T.mint, title: t('Off the grid'), sub: t('{0} left', fmtLeft(off)), label: t('Off the grid'), text: t('No pings can find you until this runs out.') };

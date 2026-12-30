@@ -38,6 +38,7 @@ export function rideLabel(g: Game): string {
   const r = rideNow(g.s);
   if (!r) return '';
   const i = r.inspector;
+  if (i.hunter) return i.caught ? t('On the metro. The hunter has caught you.') : i.stage >= 4 ? t('On the metro. A hunter with a flashlight is in your carriage.') : t('On the metro. A hunter with a flashlight searches the train.');
   return i.caught ? t('On the metro. The inspector has caught you.') : i.stage >= 4 ? t('On the metro. The inspector is in your carriage.')
     : i.stage >= 2 ? t('On the metro. The inspector is in the next carriage.') : t('On the metro. The inspector is far away.');
 }

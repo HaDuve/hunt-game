@@ -3,7 +3,7 @@
 // changes a run, and a pause holds all of it. dollhouse/carriage.ts draws it.
 import type { Look } from './figure';
 import { type Appearance, rngOf, stranger } from './meta';
-import { LOOP, type SimState, checkStage, hour, loopRisk, stopsSeen } from './sim';
+import { LOOP, type SimState, checkStage, hour, hunterStage, loopRisk, stopsSeen } from './sim';
 
 /** The train in cells, `x` along it. You are in the carriage from 0 to `len`; the others hang behind it, `pitch` apart. The seats
  *  run along both sides, the doors are in the middle. `wide`: across the inside. `cars`: how many can be seen at all. */
@@ -15,7 +15,7 @@ export const INSPECTOR_AT = [-3.2, -2.45, -1.5, -0.55, 0.42, 1.24] as const;
 /** A leg in cells of tunnel, and the parts of it (0..1) in which the doors shut, the train moves and the doors open again. */
 export const LEG = { cells: 18, shut: [0.07, 0.11], move: [0.12, 0.89], open: [0.9, 0.94], ramp: 0.22 } as const;
 /** The inspector walks to the next place in this part of the leg. Caught: they reach you, then you are both on your way to the door. */
-const WALK = [0.12, 0.42] as const, SEIZE = [0.02, 0.4] as const, OUT = [0.55, 0.72] as const;
+const WALK = [0.12, 0.42] as const, /** A hunter is twice as fast. */ RUN = [0.12, 0.27] as const, SEIZE = [0.02, 0.4] as const, OUT = [0.55, 0.72] as const;
 
 /** Somebody sitting: `act` a clip of pose.ts, `side` 0 under the windows, 1 with their back to you. */
 export type Rider = { key: string; x: number; side: 0 | 1; look: Look; app: Appearance; seed: number; act: string; alpha: number };
@@ -26,7 +26,10 @@ export type Ride = {
   doors: number; from: number; to: number;
   riders: Rider[];
   you: { x: number; z: number; sit: boolean };
-  inspector: { x: number; z: number; going: boolean; run: boolean; app: Appearance; stage: number; caught: boolean };
+  inspector: { x: number; z: number; going: boolean; run: boolean; app: Appearance; stage: number; caught: boolean;
+    /** It is a hunter who chased you onto the train (follow.ts): in their own clothes, with a flashlight. */ hunter: boolean };
+  /** Hunters who missed this train, on the platform you pull out from (follow.ts). */
+  missed: { x: number; app: Appearance; seed: number }[];
 };
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -42,7 +45,7 @@ export function run(w: number): { way: number; speed: number } {
   return { way: top * (k - r / 2), speed: 1 };
 }
 /** How close the inspector is, 0 to 5: the same steps as the risk of staying on. With a valid ticket or pass there is none, so they keep away. */
-export const inspectorStage = (s: SimState): number => (loopRisk(s) ? checkStage(s) : 0);
+export const inspectorStage = (s: SimState): number => (s.travel?.loop?.hunter !== undefined ? hunterStage(s.travel.loop.passed + (s.travel.loop.caught ? 0 : 1)) : loopRisk(s) ? checkStage(s) : 0);
 const step = (passed: number) => Math.min(Math.max(0, passed), LOOP.risk.length - 1);
 
 /** How many of the seats are taken at this hour. */
@@ -84,8 +87,9 @@ export function rideNow(s: SimState): Ride | null {
   if (!tr || !l) return null;
   const u = clamp((s.t - tr.depart) / Math.max(1e-6, tr.arrive - tr.depart)), { way, speed } = run(part(u, LEG.move));
   const stage = inspectorStage(s), seed = Math.floor(s.rng0) ^ (l.start * 7919), caught = !!l.caught;
-  const stood = INSPECTOR_AT[Math.min(stage, step((l.carried ?? 0) + stopsSeen(l) - (stopsSeen(l) > 0 ? 1 : 0)))], seat = TRAIN.seats[YOUR_SEAT], door = (TRAIN.door[0] + TRAIN.door[1]) / 2;
-  const goal = caught ? seat - 0.3 : INSPECTOR_AT[stage], k = part(u, caught ? SEIZE : WALK), walked = soft(k);
+  const by = l.hunter !== undefined ? s.hunters[l.hunter] : undefined;
+  const stood = by ? INSPECTOR_AT[l.passed ? hunterStage(l.passed) : 0] : INSPECTOR_AT[Math.min(stage, step((l.carried ?? 0) + stopsSeen(l) - (stopsSeen(l) > 0 ? 1 : 0)))], seat = TRAIN.seats[YOUR_SEAT], door = (TRAIN.door[0] + TRAIN.door[1]) / 2;
+  const goal = caught ? seat - 0.3 : INSPECTOR_AT[stage], k = part(u, caught ? SEIZE : by ? RUN : WALK), walked = soft(k);
   // Out you go: you to the door, the inspector on the other side of it.
   const up = caught ? part(u, OUT) : l.off ? 1 : 0, out = soft(up), sit = up === 0;
   // The fare's hour, not this minute's: nobody vanishes because the clock struck ten.
@@ -96,7 +100,8 @@ export function rideNow(s: SimState): Ride | null {
     you: sit ? { x: seat, z: TRAIN.rows[0], sit } : { x: seat + (door - seat) * out, z: 0.34 - 0.08 * out, sit },
     inspector: {
       x: stood + (goal - stood) * walked + (caught ? (door - 0.27 - goal) * out : 0), z: TRAIN.aisle - 0.1 * out * (caught ? 1 : 0), going: (k > 0 && k < 1 && Math.abs(goal - stood) > 0.01) || (caught && up > 0 && up < 1),
-      run: caught && Math.abs(goal - stood) > 1.5 && k < 1, app: { ...stranger(rngOf(seed + 5)), work: 'ticketHall' }, stage, caught,
+      run: (caught && Math.abs(goal - stood) > 1.5 && k < 1) || (!!by && k > 0 && k < 1), app: by?.app ?? { ...stranger(rngOf(seed + 5)), work: 'ticketHall' }, stage, caught, hunter: !!by,
     },
+    missed: s.follow?.train === 'next' && !l.passed && u < 0.5 ? s.follow.by.slice(0, 3).map((b, i) => ({ x: -0.35 - i * 0.42, app: s.hunters[b.id].app, seed: b.id })) : [],
   };
 }
