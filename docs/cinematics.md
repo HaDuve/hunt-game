@@ -6,10 +6,10 @@ The script designer has three parts: the craft below, the script format in `src/
 
 | | First intro | A run's opening |
 |---|---|---|
-| Plays | Once per save, 38 s | Every run, 5 to 6 s |
+| Plays | Once per save, 33 s | Every run, 5 to 6 s |
 | Question it plants | The forecast says you will be arrested tonight. Is it ever wrong? | Will it go better than last time? |
 | Job | Why you are hunted, and why you hide in a crowd | What happened last time, then go |
-| Picture | A hack, the crime forecast with your faces, camera 7, night into morning | Where your last run left you: a corp van, a couch, or a street with a news drone over it |
+| Picture | A hack, the crime forecast with your faces, hunters from every side, night into morning | Where your last run left you: a corp van, a couch, or a street with a news drone over it |
 | Camera | Pushes in, then climbs out over the city | Starts on what happened, ends at the hideout's door |
 | Voices | Crew, newsreader, corp radio, three subtitles | One line that says what happened (corp radio, a friend, the newsreader), one answer from the crew |
 | Never shows | Anything about a last run | The arrest, an alarm, the lockdown, the server-room screen |
@@ -20,10 +20,11 @@ The script designer has three parts: the craft below, the script format in `src/
 |---|---|---|---|
 | `forecast` | The crew wants the evidence out of MegaCorp, and finds it | The crime forecast cuts in: four hackers will be arrested tonight. The faces are theirs | opens |
 | `doubt` | They want it to be a mistake | The forecast is never wrong, and midnight is 13 minutes away | but |
-| `lockdown` | They want to beat it: the evidence says the corp rigs it, so they book a flight | The screen flashes ALL ACCOUNTS FROZEN and the card is dead; then the city is locked at midnight, so it has to be now, on foot | therefore |
-| `cam7` | They want the street | The camera has them, just as forecast | but |
-| `hunt` | The corp wants its forecast to come true | All four are hunted; they go to ground until there is a crowd | therefore |
+| `lockdown` | They want to beat it: the evidence says the corp rigs it, so they book a flight | The screen flashes ALL ACCOUNTS FROZEN and the card is dead; then the whole city is locked, so they stay inside | therefore |
+| `hunt` | The corp wants its forecast to come true | Four hunters come in from every side; the crew waits for daylight and a crowd | therefore |
 | `plan` | You want out | Three shards, four days | therefore |
+
+Nobody walks in the intro (decision 341). A beat where the four ran out, saw camera 7 and ran back in was cut: it undid itself, and four people turning round in one doorway got in each other's way.
 
 ## A run's opening, by how the last run ended
 
@@ -54,7 +55,7 @@ Every opening ends on the same frame: the four of you at the hideout's door, the
 
 The same guides ask for 1.5 to 2 s per line. The check allows 1.3 s, because some lines are three words long.
 
-House rules, ours and not from a source: the picture says it first and words add what it can't; the narrator gets place, time and the goal, people get everything else; the joke comes after the danger; anything the player will use later (the hunters, camera 7, the way out, the crowd) is planted here. **The stranger test:** somebody who knows nothing gets every line from the picture under it. A line that needs the lore, or a rule explained first, goes. The first cut failed it: nobody understood why there were four sticks, or what "a short trip" was about.
+House rules, ours and not from a source: the picture says it first and words add what it can't; the narrator gets place, time and the goal, people get everything else; the joke comes after the danger; anything the player will use later (the hunters, the way out, the crowd) is planted here. **The stranger test:** somebody who knows nothing gets every line from the picture under it. A line that needs the lore, or a rule explained first, goes. The first cut failed it: nobody understood why there were four sticks, or what "a short trip" was about.
 
 ## To change or add a script
 

@@ -16,7 +16,7 @@ import { atPosts } from '../../src/survival/testkit';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
-import { baseTw, headPartsFor, set3D, setLayerFactory, toScreen } from '../../src/survival/render';
+import { baseTw, headPartsFor, set3D, setLayerFactory, tileToCell, toScreen } from '../../src/survival/render';
 import { INTRO_SHOTS, RUN_PLACE, RUN_TAKES, type RunSet, introFrame, runFrame, runScene } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
@@ -1922,14 +1922,14 @@ describe('neon city map (#54)', () => {
 });
 
 describe('the intro as one take (decision 162, reworked)', () => {
-  it('advances through 6 beats, each with its lines, then the briefing', () => {
+  it('advances through 5 beats, each with its lines, then the briefing', () => {
     g.enter();
     expect(g.screen).toBe('intro');
     const ids: string[] = [];
     for (let i = 0; i < INTRO_SHOTS.length; i++) {
       const n = g.introNow()!;
       expect(n.shot).toBe(i);
-      expect(n.count).toBe(6);
+      expect(n.count).toBe(5);
       ids.push(n.id);
       // The renderer is handed this run's set: you and the crew, with your names.
       expect(g.stageNow()!.crew.length).toBeGreaterThan(0);
@@ -1942,7 +1942,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
       expect(g.stageNow()!.say?.text).toBe(typeof L.who === 'number' ? L.text : undefined);
       g.introNext();
     }
-    expect(ids).toEqual(['forecast', 'doubt', 'lockdown', 'cam7', 'hunt', 'plan']);
+    expect(ids).toEqual(['forecast', 'doubt', 'lockdown', 'hunt', 'plan']);
     expect(g.screen).toBe('deploy');
     expect(g.introNow()).toBe(null);
   });
@@ -1960,7 +1960,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
 
   it('a played intro has shown the room: the run then opens on the street with the four coming out, the room is not shown twice', () => {
     g.enter();
-    for (let i = 0; i < 4; i++) g.introNext();
+    for (let i = 0; i < 3; i++) g.introNext();
     expect(g.introNow()!.id).toBe('hunt');
     g.introDone();
     expect(g.screen).toBe('deploy');
@@ -1974,7 +1974,20 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.speed).toBe(1);
   });
 
-  it('skipped before the street, the run still opens in the hideout', () => {
+  it('the hunters come in from the left, the right, the top and the bottom of the picture', () => {
+    g.enter();
+    for (let i = 0; i < 3; i++) g.introNext();
+    clk.advance(INTRO_SHOTS[3].ms - 100, g);
+    const st = g.stageNow()!, cam = st.frame.cam;
+    const at = st.hunters!.map((h) => { const c = tileToCell(h.pos), x = c.x - st.ox - cam.x, z = c.y - st.oz - cam.z; return { x: (x - z) / 2, y: (x + z) / 4 }; });
+    expect(at).toHaveLength(4);
+    expect(at[0].x).toBeLessThan(0); expect(at[1].x).toBeGreaterThan(0);
+    expect(at[2].y).toBeLessThan(0); expect(at[3].y).toBeGreaterThan(0);
+    // Half a phone is about 2.7 cells wide at this zoom.
+    for (const p of at) expect(Math.abs(p.x)).toBeLessThan(2.7);
+  });
+
+  it('skipped before the hunters, the run still opens in the hideout', () => {
     g.enter();
     g.introNext(); g.introNext();
     expect(g.introNow()!.id).toBe('lockdown');
@@ -1985,7 +1998,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.openingNow()).not.toBe(null);
   });
 
-  it('the beats are data: one camera with no jumps, the headline, the lockdown, the alarm, the room sinks, camera 7, the hunters', () => {
+  it('the beats are data: one camera with no jumps, the headline, the lockdown, the alarm, the room sinks, the hunters', () => {
     // One take: the camera never jumps between consecutive moments, across every beat.
     let prev = introFrame(0, 0).cam;
     INTRO_SHOTS.forEach((sh, k) => {
@@ -2001,17 +2014,21 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(introFrame(2, 6000).alarm).toBe(false);
     expect(introFrame(2, 6600).alarm).toBe(true);
     expect(introFrame(2, 100).sink).toBe(0);
-    expect(introFrame(2, 9000).sink).toBe(1);
-    expect(introFrame(3, 500).lock.op).toBe(0);
-    expect(introFrame(3, 2200).lock.k).toBe(1);
-    expect(introFrame(4, 100).hunters).toBe(0);
-    expect(introFrame(4, 4000).hunters).toBe(1);
-    // They have run back in by then: the hunters walk an empty street.
-    expect(introFrame(4, 4000).crew).toBe(0);
+    expect(introFrame(2, INTRO_SHOTS[2].ms).sink).toBe(1);
+    expect(introFrame(3, 100).hunters).toBe(0);
+    expect(introFrame(3, 1500).hunters).toBe(1);
+    // The four of you never leave the room (decision 341): nobody walks, and they are gone before the street shows.
+    INTRO_SHOTS.forEach((sh, k) => {
+      for (let ms = 0; ms <= sh.ms; ms += 50) {
+        const f = introFrame(k, ms);
+        expect(f.seats).toEqual(introFrame(0, 0).seats);
+        if (f.sink > 0.12) expect(f.crew).toBe(0);
+      }
+    });
     // The night runs to the morning the run starts in.
     expect(introFrame(3, 100).night).toBeGreaterThan(0.8);
-    expect(introFrame(5, 1000).night).toBe(0);
-    expect(introFrame(5, 1000).hour).toBeCloseTo(8.2, 1);
+    expect(introFrame(4, 1000).night).toBe(0);
+    expect(introFrame(4, 1000).hour).toBeCloseTo(8.2, 1);
     expect(introFrame(0, 100).sink).toBe(0);
   });
 

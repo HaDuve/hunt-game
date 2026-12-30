@@ -38,7 +38,7 @@ export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
 import type { DoorSide, IntroFrame, News, RunFrame } from './story';
 /** What the stage needs of a frame: a run opening's (decision 159) or the intro's (decision 162). */
-export type StageShot = Pick<IntroFrame, 'cam' | 'alarm' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'shards'>> & { news: News | null; id: RunFrame['id'] | IntroFrame['id'] };
+export type StageShot = Pick<IntroFrame, 'cam' | 'alarm' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'shards'>> & { news: News | null; id: RunFrame['id'] | IntroFrame['id'] };
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign, VehBox, VehFrame } from './render3d';
 import { pingRing } from './catch';
 import type { PingMark } from './trail';
@@ -194,10 +194,8 @@ export type View = { /** The headline or message under the status bar, in the mi
     crew: { name: string; col: string; x: number; z: number; face: 1 | -1; act?: string | null; run?: boolean; moving?: boolean; /** How solid, how high off the floor (cells), which way they lie (story.ts RunSeat). */ alpha?: number; lift?: number; yaw?: number; tag?: boolean }[];
     /** A run opening's corp van and news drone (story.ts runFrame), relative to the set. */
     van?: NonNullable<RunFrame['van']>; drone?: NonNullable<RunFrame['drone']>; /** 0..1 black: your eyes are shut. */ dark?: number;
-    /** The intro's street beats: the crew fading (0..1), the district's hunters fading in, and the light (night 0..1, hour). */
+    /** The intro's last beats: the crew fading (0..1), the district's hunters fading in, and the light (night 0..1, hour). */
     crewAlpha?: number; hunters?: { id: number; pos: Pos; app?: Hunter['app']; nemesis?: boolean; alpha: number }[]; light?: { night: number; hour: number };
-    /** Camera 7's identity match on `who` (a crew seat): the box's scale (1.6 → 1) and opacity. */
-    lock?: { who: number; k: number; op: number };
     /** What a crew seat is saying, in a bubble over their head. */
     say?: { seat: number; text: string; op: number } } };
 /** How long a decoy flares after the ping took it (game minutes: 1.5 s at 1×). */
@@ -2605,21 +2603,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     else bubble(ctx, p.x, p.y - 46 * scale, sy.text, bubbleScale(scale), sy.op);
   }
   if (dollhouse()) float.talk(ctx);
-  // Camera 7's identity match: drawn here, in the same frame and view as the figure, so it frames you exactly (feet to the top
-  // of the hair) at any zoom and while you walk and the camera moves.
-  const lk = st.lock, me = lk ? people[lk.who] : undefined;
-  if (lk && me && lk.op > 0.01) {
-    const q = toScreen(v, me.x, me.y), h = v.tw * FIGURE_RISE, w = h * 0.52 * lk.k, bh = h * 1.22 * lk.k, cy = q.y + h * 0.06 - h * 0.61;
-    ctx.save(); ctx.globalAlpha = lk.op; ctx.strokeStyle = NEON.danger; ctx.lineWidth = 2;
-    ctx.strokeRect(q.x - w / 2, cy - bh / 2, w, bh);
-    ctx.fillStyle = NEON.danger; ctx.font = '700 11px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-    ctx.fillText(t('MATCH {0}%', 97), q.x - w / 2, cy - bh / 2 - 3);
-    ctx.restore();
-  }
 }
-/** A standing figure's height on screen per pixel of cell width (`tw`): 0.54 cells from the feet to the top of the hair, and one
- *  cell of height rises tw/√2 · cos 30° = 0.6124 tw in the 3D camera (render3d.ts `frame`). */
-const FIGURE_RISE = 0.54 * 0.6124;
 /** The crew's action clips on the stage, one per seat. */
 const STAGE_PS: PoseState[] = [];
 /** Hand the world drawing to the Three.js renderer (`null` while there is none: nothing is drawn). Overlays stay on the 2D canvas. */

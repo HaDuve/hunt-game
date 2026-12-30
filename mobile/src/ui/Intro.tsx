@@ -1,11 +1,11 @@
 // The opening's overlays (decisions 159, 162): the intro and a run's opening play in the 3D world renderer, so all that sits
-// on top here is the narrator's, the newsreader's and the corp's lines (the crew's are bubbles in the world, render.ts `drawStage`), the letterbox, the plan card, camera 7's lens and the buttons.
+// on top here is the narrator's, the newsreader's and the corp's lines (the crew's are bubbles in the world, render.ts `drawStage`), the letterbox, the plan card and the buttons.
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import Animated, { useReducedMotion } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
-import { A, DOLL, keycap, font, grad, r, RAW, sans, T, monoFace, u, ut, fsz, useViewport, word } from './theme';
+import { A, DOLL, keycap, font, r, RAW, sans, T, monoFace, u, ut, fsz, useViewport, word } from './theme';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
 import { Btn } from './kit';
@@ -86,8 +86,8 @@ export function OpeningCaptions({ now, next, skip, insets }: { now: () => (Said 
   );
 }
 
-/** The intro in the world renderer (decision 162): the six beats are the picture (the game drives them), so what is left on top is
- *  the subtitle, the news or the corp's radio, the letterbox bars, the progress ticks, camera 7's lens (CAM 07, REC, scan lines; the lock box is drawn with the world, render.ts `drawStage`) and the two buttons.
+/** The intro in the world renderer (decision 162): the five beats are the picture (the game drives them), so what is left on top is
+ *  the subtitle, the news or the corp's radio, the letterbox bars, the progress ticks and the two buttons.
  *  Tap or ▸ for the next shot, ⏭ to leave. */
 export function IntroShots({ now, next, skip, insets }: {
   now: () => { id: string; shot: number; ms: number; count: number; line: Said | null; alarm: boolean; plan: number } | null;
@@ -95,31 +95,19 @@ export function IntroShots({ now, next, skip, insets }: {
 }) {
   const [f, setF] = useState<ReturnType<typeof now>>(null);
   const { width, height } = useViewport();
-  const reduced = useReducedMotion();
   useEffect(() => {
     let raf = 0;
-    const tick = () => { setF((p) => { const n = now(); return p && n && p.shot === n.shot && n.id !== 'cam7' && n.id !== 'plan' && p.line?.text === n.line?.text && Math.abs(p.ms - n.ms) < 100 ? p : n; }); raf = requestAnimationFrame(tick); };
+    const tick = () => { setF((p) => { const n = now(); return p && n && p.shot === n.shot && n.id !== 'plan' && p.line?.text === n.line?.text && Math.abs(p.ms - n.ms) < 100 ? p : n; }); raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!f) return null;
-  const last = f.shot === f.count - 1, cam = f.id === 'cam7';
+  const last = f.shot === f.count - 1;
   return (
     <Press noFocus accessibilityLabel={t('Next')} onPress={next} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: u(height * 0.07), backgroundColor: RAW.black }} />
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(height * 0.07), backgroundColor: RAW.black }} />
       {f.alarm ? <View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }]} /> : null}
-      {cam ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-          <Text style={{ position: 'absolute', left: u(16), top: u(height * 0.07 + 12 + insets.top), color: RAW.xccffee, ...monoFace('700'), fontSize: fsz('md') }}>{t('CAM 07')}</Text>
-          <View style={{ position: 'absolute', right: u(16), top: u(height * 0.07 + 70 + insets.top), flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
-            <View style={{ width: u(10), height: u(10), borderRadius: u(5), backgroundColor: T.danger, opacity: !reduced && Math.floor(f.ms / 500) % 2 ? 0 : 1 }} />
-            <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: fsz('md') }}>{t('REC')}</Text>
-          </View>
-          <Text style={{ position: 'absolute', right: u(16), bottom: u(height * 0.07 + CAP + 70 + insets.bottom), color: RAW.xccffee, ...monoFace('700'), fontSize: fsz('md') }}>03-12 23:58:14</Text>
-          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0.1, ...grad(`repeating-linear-gradient(0deg, ${RAW.black} 0px, ${RAW.black} 2px, transparent 2px, transparent 5px)`) }} />
-        </View>
-      ) : null}
       {f.id === 'plan' ? <PlanCard ms={f.ms} op={f.plan} top={height * 0.07 + 24 + insets.top} big={height < 480 ? 1 : width >= 700 ? 1.45 : 1.2} /> : null}
       {/* The last beat says the goal once, on its card. */}
       <LinePlate line={f.id === 'plan' ? null : f.line} tv={t('CRIME FORECAST')} bottom={insets.bottom} />

@@ -96,40 +96,7 @@ export const TABLE_CLEAR = 0.28;
 /** The table as a collision box: its footprint grown by a body's half-width, so a figure's centre never comes nearer. */
 export const tableBox = (m = TABLE_CLEAR) => ({ x0: HIDEOUT_TABLE.x0 - m, x1: HIDEOUT_TABLE.x1 + m, z0: HIDEOUT_TABLE.z0 - m, z1: HIDEOUT_TABLE.z1 + m });
 type Box2 = { x0: number; x1: number; z0: number; z1: number };
-/** Does the segment a→b pass through the inside of box b (touching an edge or corner doesn't count)? */
-export function crossesBox(a: [number, number], b: [number, number], q: Box2): boolean {
-  const e = 1e-6, dx = b[0] - a[0], dz = b[1] - a[1];
-  let t0 = 0, t1 = 1;
-  // Liang-Barsky against the box shrunk by e, so a walk along an edge or round a corner is clear.
-  for (const [p, d0] of [[-dx, a[0] - q.x0 - e], [dx, q.x1 - e - a[0]], [-dz, a[1] - q.z0 - e], [dz, q.z1 - e - a[1]]]) {
-    if (Math.abs(p) < 1e-12) { if (d0 < 0) return false; continue; }
-    const r = d0 / p;
-    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
-  }
-  return t1 - t0 > 1e-9;
-}
 const dist2 = (a: [number, number], b: [number, number]) => Math.hypot(b[0] - a[0], b[1] - a[1]);
-/** The shortest walk from a to b that keeps out of the table's collision box: straight when it can, else round its corners. */
-export function routeAroundTable(a: [number, number], b: [number, number], q: Box2 = tableBox()): [number, number][] {
-  if (!crossesBox(a, b, q)) return [a, b];
-  const nodes: [number, number][] = [a, b, [q.x0, q.z0], [q.x1, q.z0], [q.x1, q.z1], [q.x0, q.z1]];
-  const n = nodes.length, d = nodes.map(() => Infinity), prev = nodes.map(() => -1), done = nodes.map(() => false);
-  d[0] = 0;
-  for (;;) {
-    let u = -1;
-    for (let i = 0; i < n; i++) if (!done[i] && d[i] < Infinity && (u < 0 || d[i] < d[u])) u = i;
-    if (u < 0 || u === 1) break;
-    done[u] = true;
-    for (let v = 0; v < n; v++) if (!done[v] && !crossesBox(nodes[u], nodes[v], q)) {
-      const w = d[u] + dist2(nodes[u], nodes[v]);
-      if (w < d[v]) { d[v] = w; prev[v] = u; }
-    }
-  }
-  if (prev[1] < 0) return [a, b];
-  const out: [number, number][] = [];
-  for (let i = 1; i >= 0; i = prev[i]) out.unshift(nodes[i]);
-  return out;
-}
 /** How close two of the crew may stand, centre to centre, in cells: about a body's width plus a hand, so nobody clips. */
 export const CREW_GAP = 0.5;
 /** Keeps the crew apart (a few rounds of pushing every pair that is too close apart, half each way) and, when given, out
@@ -278,13 +245,14 @@ export function runFrame(set: RunSet, ms: number, place: RunPlace = RUN_PLACE, r
 /** How long the lockdown beat stops for the frozen accounts (ms): the ticket they can't pay for is how the player learns that
  *  the crew has no money (decision 224). Everything after it in the beat moves by this. */
 export const INTRO_BROKE = 2400;
-/** How the hunt began, told once, in six beats by one camera that never cuts. The crew is hacking MegaCorp when its crime
+/** How the hunt began, told once, in five beats by one camera that never cuts. The crew is hacking MegaCorp when its crime
  *  forecast takes over the screen: four hackers will be arrested tonight, and the faces are theirs. The forecast is never
- *  wrong, but they have just found out why: the corp rigs it. So they run with the evidence before the city is locked; but
- *  camera 7 sees them at the door, and the corp makes its forecast true; so they go back in and wait for daylight and a crowd,
- *  which is the game. Why each beat is there: docs/cinematics.md. Pure data of the ms since the intro began; tests step
+ *  wrong, but they have just found out why: the corp rigs it. They want to fly out with the evidence, but their money is gone
+ *  and the city is locked, so they stay inside; the corp sends its hunters in from every side to make the forecast true; so
+ *  they wait for daylight and a crowd, which is the game. Nobody walks in it: out of the door and back in again read as a
+ *  mistake (decision 341). Why each beat is there: docs/cinematics.md. Pure data of the ms since the intro began; tests step
  *  through it. Local units are map cells around the spot just inside the hideout's door. */
-export type IntroBeat = Beat & { id: 'forecast' | 'doubt' | 'lockdown' | 'cam7' | 'hunt' | 'plan' };
+export type IntroBeat = Beat & { id: 'forecast' | 'doubt' | 'lockdown' | 'hunt' | 'plan' };
 export const INTRO_SHOTS: IntroBeat[] = localize([
   { id: 'forecast', ms: 6400, link: 'open', lines: [
     { who: 'sub', at: 300, to: 2100, text: "23:47. You're hacking MegaCorp." },
@@ -294,17 +262,13 @@ export const INTRO_SHOTS: IntroBeat[] = localize([
     { who: 3, at: 150, to: 1850, text: "That's us. How do they know?" },
     { who: 2, at: 2050, to: 3750, text: 'The forecast is never wrong.' },
     { who: 0, at: 4200, to: 5550, text: 'It will be tonight.' } ] },
-  { id: 'lockdown', ms: 6600 + INTRO_BROKE, link: 'therefore', lines: [
+  { id: 'lockdown', ms: 7000 + INTRO_BROKE, link: 'therefore', lines: [
     { who: 0, at: 150, to: 2250, text: 'They rig it. We have the evidence.' },
     { who: 2, at: 2350, to: 3900, text: 'I book us a flight. Now.' },
     { who: 2, at: 4600, to: 6000, text: 'My card is dead!' },
-    { who: 3, at: 4000 + INTRO_BROKE, to: 6050 + INTRO_BROKE, text: 'They lock the city at midnight. Run!' } ] },
-  { id: 'cam7', ms: 5600, link: 'but', lines: [
-    { who: 'corp', at: 700, to: 2200, text: 'Camera 7. There they are.' },
-    { who: 'corp', at: 2300, to: 4100, text: 'The forecast says we have them.' },
-    { who: 0, at: 4200, to: 5550, text: 'Camera! Back inside!' } ] },
+    { who: 3, at: 4000 + INTRO_BROKE, to: 5800 + INTRO_BROKE, text: 'The city is locked. Stay inside!' } ] },
   { id: 'hunt', ms: 6200, link: 'therefore', lines: [
-    { who: 'corp', at: 200, to: 2100, text: 'Then make it true. Get all four.' },
+    { who: 'corp', at: 200, to: 2400, text: 'Make the forecast come true.' },
     { who: 'sub', at: 2600, to: 6000, text: 'So you wait for daylight, and a crowd to vanish into.' } ] },
   { id: 'plan', ms: 5400, link: 'therefore', lines: [
     { who: 'sub', at: 400, to: 5200, text: `Find ${CLUES} key shards and the hidden backdoor. It opens at ${exitAt()}.` } ] },
@@ -317,50 +281,43 @@ export const introStart = (k: number) => INTRO_SHOTS.slice(0, Math.max(0, k)).re
 export const INTRO_MS = introStart(INTRO_SHOTS.length);
 /** The four hoods of the comic when no run is set up: you (magenta), then Ice, Acid and Gold. */
 export const INTRO_CREW = [HACKER, '#2bb3d4', '#7fcf2b', '#d4a12b'];
-/** Where the street beats play: the four street spots (seat order) and where the hunters are, both relative to the origin. */
-export type IntroPlace = { exits: [number, number][]; hunt: [number, number]; side?: DoorSide };
-const INTRO_PLACE: IntroPlace = { exits: [[1.5, -1], [2, 0], [1.5, 1], [1, 0.5]], hunt: [4, 2], side: 'e' };
-export type IntroFrame = Pick<RunFrame, 'cam' | 'alarm' | 'leave' | 'sink'> & {
+/** Where the hunters close in on, relative to the origin: the middle of the last two beats. */
+const INTRO_HUNT: [number, number] = [1.25, 0.75];
+export type IntroFrame = Pick<RunFrame, 'cam' | 'alarm' | 'sink'> & {
   seats: { x: number; z: number; face: 1 | -1; moving: boolean }[];
   id: IntroBeat['id']; shot: number; ms: number; u: number;
   /** The big screen: the hack, the forecast, the news. */
   news: News;
-  /** Shards on the table (none in this cut: the plan is told over the city) and how open the door is. */
-  shards: number; door: number;
-  /** Camera 7: the lock box scale (1.6 → 1) and opacity, 0 outside that beat. */
-  lock: { k: number; op: number };
-  /** The crew's opacity (they go to ground behind the shop) and the hunters fading in, 0..1. */
+  /** Shards on the table (none in this cut: the plan is told over the city). */
+  shards: number;
+  /** The crew's opacity (they go with their room) and the hunters fading in, 0..1. */
   crew: number; hunters: number;
   /** The light: night 0..1 and the clock it is set to (the night runs to morning as the camera climbs out). */
   night: number; hour: number;
   /** 0..1 the plan card (shards, the backdoor, the days) coming up over the city. */
   plan: number;
 };
-const ixy = (a: [number, number], b: [number, number], e: number): [number, number] => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
-/** On the street the four walk out one by one until camera 7's beat reaches `INTRO_TURN` ms, then run back in. */
-export const INTRO_TURN = 4300;
-/** The camera's keys for a place: in from the room to the faces on the screen, back to the table as they decide, out of the
- *  door with them, in on camera 7's lock, then up and out over the district as they go to ground. */
-export function introCam(p: IntroPlace = INTRO_PLACE): CamKey[] {
-  const c = p.exits.reduce((a, e) => [a[0] + e[0] / p.exits.length, a[1] + e[1] / p.exits.length], [0, 0]);
-  const S = (k: number) => introStart(k), wide = ixy([c[0], c[1]], p.hunt, 0.6), far = ixy([c[0], c[1]], p.hunt, 0.8);
+/** The camera's keys: in from the room to the faces on the screen, back to the table as they decide, then up and out over the
+ *  district as the room sinks and the hunters come in towards `hunt`. */
+export function introCam(hunt: [number, number] = INTRO_HUNT): CamKey[] {
+  const S = (k: number) => introStart(k), [x, z] = hunt;
   return [
     [0, -3.2, -4, 0.95], [S(0) + 3600, -3.6, -4.8, 1.2], [S(1) + 2200, -4.5, -6.4, 1.32], [S(1) + 4400, -4.4, -6.25, 1.35], [S(2) + 1800, -3.6, -5.3, 1.3], [S(2) + 4400, -4.1, -6, 1.34],
-    [S(2) + 4300 + INTRO_BROKE, -3.3, -5.2, 1.3], [S(2) + 5900 + INTRO_BROKE, -0.6, -0.8, 1.7], [S(3) + 500, c[0] * 0.3, c[1] * 0.3, 2.1],
-    [S(3) + 3400, c[0] + 0.1, c[1] + 0.1, 2.5], [S(4) + 600, c[0] * 0.6, c[1] * 0.6, 2.1], [S(4) + 4600, wide[0], wide[1], 1.05], [INTRO_MS, far[0], far[1], 0.95],
+    [S(2) + 5600 + INTRO_BROKE, -3.4, -5, 1.3], [S(3) + 2200, x, z, 0.95], [INTRO_MS, x, z, 0.85],
   ];
 }
-/** Intro beat `shot` at `ms` since it began (clamped to its hold). `place`: where the street beats play. */
-export function introFrame(shot: number, ms: number, reducedMotion = false, place: IntroPlace = INTRO_PLACE): IntroFrame {
+/** Intro beat `shot` at `ms` since it began (clamped to its hold). `hunt`: where the hunters close in on. */
+export function introFrame(shot: number, ms: number, reducedMotion = false, hunt: [number, number] = INTRO_HUNT): IntroFrame {
   const k = Math.max(0, Math.min(INTRO_SHOTS.length - 1, shot)), sh = INTRO_SHOTS[k], tm = Math.min(sh.ms, Math.max(0, ms));
   const u = clamp01(tm / sh.ms), T = introStart(k) + tm;
   // Reduced motion: the camera holds still for the beat (on its middle); everything else plays.
-  const cam = camAlong(introCam(place), reducedMotion ? introStart(k) + sh.ms * 0.5 : T);
-  const seat = (i: number) => ({ x: HIDEOUT_SEATS[i][0], z: HIDEOUT_SEATS[i][1], face: (i < 2 ? 1 : -1) as 1 | -1, moving: false });
-  let seats = HIDEOUT_SEATS.map((_, i) => seat(i)), sink = 0, alarm = false, door = 0;
+  const cam = camAlong(introCam(hunt), reducedMotion ? introStart(k) + sh.ms * 0.5 : T);
+  // They never leave the table.
+  const seats = HIDEOUT_SEATS.map(([x, z], i) => ({ x, z, face: (i < 2 ? 1 : -1) as 1 | -1, moving: false }));
+  let sink = 0, alarm = false;
   // Your four faces, and when.
   let news: News = { channel: 'forecast', head: ['', ''], faces: 'all', time: '00:00', hit: false };
-  let lock = { k: 1.6, op: 0 }, crew = 1, hunters = 0, night = 0.4, hour = STAGE_HOUR_, plan = 0;
+  let crew = 1, hunters = 0, night = 0.4, hour = STAGE_HOUR_, plan = 0;
   if (sh.id === 'forecast') {
     // The hack finds what it came for; the forecast cuts in over it, first the words, then whose faces they are about.
     const pct = Math.floor(10 * clamp01((tm - 200) / 1500)) * 10;
@@ -370,44 +327,24 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
     // The time of the arrest flashes: thirteen minutes.
     news = { ...news, hit: true };
   } else if (sh.id === 'lockdown') {
-    // The next headline shuts the way out, at the same minute: that is what makes them run. The room sinks into the night
-    // street under the camera.
+    // The next headline shuts the way out, at the same minute: so they stay. The room sinks into the
+    // night street under the camera, and they go with it (all of them gone before the street shows: render.ts `drawStage`).
     const T2 = tm - INTRO_BROKE;
-    alarm = T2 >= 3800 && T2 < 6100;
+    alarm = T2 >= 3800 && T2 < 6000;
     // Before that, the corp answers the ticket: their accounts.
     if (T2 < 3800 && tm >= 4000) news = { channel: 'news', head: INTRO_NEWS.broke, faces: 'none', time: '', hit: true };
     if (T2 >= 3800) news = { channel: 'news', head: INTRO_NEWS.lock, faces: 'none', time: '00:00', hit: true };
-    door = clamp01((T2 - 4200) / 500);
-    const lv = easeIO(clamp01((T2 - 4900) / 1450));
-    seats = HIDEOUT_SEATS.map(([x, z], i) => {
-      const w = clamp01(lv * 1.4 - i * 0.12), to = doorSpot(place.side ?? 'e', i), p = alongRoute(routeAroundTable([x, z], to), w);
-      return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : i < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
-    });
-    sink = easeIO(clamp01((T2 - 5300) / 1250)); night = 0.4 + 0.5 * sink;
+    crew = 1 - clamp01((T2 - 5800) / 330);
+    sink = easeIO(clamp01((T2 - 5850) / 1150)); night = 0.4 + 0.5 * sink;
   } else {
-    sink = 1; door = 1;
-    // Out on the street, one after the other, until they see the camera; then back in the way they came.
-    const T3 = T - introStart(3);
-    seats = HIDEOUT_SEATS.map((_, i) => {
-      const w = easeIO(clamp01((T3 - i * 350) / 2600)) * (1 - easeIO(clamp01((T3 - INTRO_TURN - i * 120) / 1800))), from = doorSpot(place.side ?? 'e', i), to = place.exits[i] ?? from;
-      return { x: from[0] + (to[0] - from[0]) * w, z: from[1] + (to[1] - from[1]) * w, face: 1 as const, moving: w > 0 && w < 1 };
-    });
-    night = 0.9;
-    if (sh.id === 'cam7') {
-      const lk = clamp01((tm - 1500) / 500);
-      lock = { k: 1.6 - 0.6 * lk, op: clamp01(lk / 0.6) * (1 - clamp01((tm - INTRO_TURN + 100) / 250)) };
-    } else {
-      // Up and out over the district: they have gone to ground, the hunters come out, and the night runs to morning.
-      const T4 = T - introStart(4), e = easeIO(clamp01((T4 - 800) / 4600));
-      crew = 1 - clamp01((T4 - 900) / 700);
-      hunters = clamp01((T4 - 1200) / 1400);
-      night = 0.9 * (1 - e); hour = (STAGE_HOUR_ + (32.2 - STAGE_HOUR_) * e) % 24;
-      if (sh.id === 'plan') plan = clamp01(tm / 500);
-    }
+    // Up over the district: the hunters come in from every side, and the night runs to morning.
+    const T3 = T - introStart(3), e = easeIO(clamp01((T3 - 2200) / 3800));
+    sink = 1; crew = 0;
+    hunters = clamp01((T3 - 300) / 900);
+    night = 0.9 * (1 - e); hour = (STAGE_HOUR_ + (32.2 - STAGE_HOUR_) * e) % 24;
+    if (sh.id === 'plan') plan = clamp01(tm / 500);
   }
-  // Nobody stands inside anybody, or (while the room stands) inside the table.
-  seats = separate(seats, CREW_GAP, sink < 1 ? tableBox() : null);
-  return { id: sh.id, shot: k, ms: tm, u, cam, alarm, leave: door, seats, sink, news, shards: 0, door, lock, crew, hunters, night, hour, plan };
+  return { id: sh.id, shot: k, ms: tm, u, cam, alarm, seats, sink, news, shards: 0, crew, hunters, night, hour, plan };
 }
 /** The line up in intro beat `shot` at `ms`, or null in a silence. */
 export const introLine = (shot: number, ms: number) => (INTRO_SHOTS[shot] ? lineAt(INTRO_SHOTS[shot], ms) : null);

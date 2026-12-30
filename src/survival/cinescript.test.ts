@@ -37,7 +37,7 @@ describe('the scripts read well', () => {
     expect(introCam()[0][3]).toBeLessThan(introCam()[2][3]);
   });
 
-  it('the forecast lands with the newsreader, then your faces, the city is locked before anyone runs, and the crew turns back only once camera 7 has them', () => {
+  it('the forecast lands with the newsreader, then your faces, and the city is locked before the crew say so and the hunters come', () => {
     const tv = INTRO_SHOTS[0].lines.find((l) => l.who === 'tv')!, run = INTRO_SHOTS[2].lines[3], dead = INTRO_SHOTS[2].lines[2];
     expect(introFrame(0, 1800).news).toMatchObject({ channel: 'hack', head: INTRO_NEWS.hack });
     expect(introFrame(0, tv.at).news).toMatchObject({ channel: 'forecast', head: INTRO_NEWS.arrest, faces: 'none' });
@@ -48,10 +48,9 @@ describe('the scripts read well', () => {
     expect(introFrame(2, run.at - 300).alarm).toBe(false);
     expect(introFrame(2, run.at).news.head).toEqual(INTRO_NEWS.lock);
     expect(introFrame(2, run.at).alarm).toBe(true);
-    expect(introFrame(3, 3500).lock.op).toBe(1);
-    expect(introFrame(3, 5600).lock.op).toBe(0);
-    expect(introFrame(4, 6000).crew).toBe(0);
-    expect(introFrame(4, 6000).hunters).toBe(1);
+    expect(introFrame(2, run.to).crew).toBe(1);
+    expect(introFrame(3, 0).crew).toBe(0);
+    expect(introFrame(3, INTRO_SHOTS[3].lines[0].to).hunters).toBe(1);
   });
 });
 
