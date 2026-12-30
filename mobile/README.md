@@ -23,7 +23,7 @@ npm run release -- "what changed"        # web and Android
 npm run release:ios -- "what changed"    # iOS, at most once a day
 ```
 
-Both typecheck and run the tests first. `release` deploys the web build to https://survive-the-city.expo.app and publishes an over-the-air update (EAS Update, channel `production`) to the Android store build. `release:ios` publishes the same kind of update to the iOS store build, and stops if iOS already had an update or a store build today (Perth time). Installed apps pick the update up on their next launch.
+Both typecheck and run the tests first. `release` deploys the web build to https://survive-the-city.expo.app and publishes an over-the-air update (EAS Update, channel `production`) to the Android store build. `release:ios` publishes the same kind of update to the iOS store build, and stops if iOS already had an update or a store build today (Perth time). Both also stop when `main` has newer changes than the version you release, and check again right before the upload. Installed apps pick the update up on their next launch.
 
 A native change still needs new store builds, and the iOS one counts as that day's iOS release: `npx eas-cli@latest build -p all --profile production`. Native changes are new native packages, permissions, icons, or a version bump in app.json. Each store build serves its own `runtimeVersion` (the app version).
 
