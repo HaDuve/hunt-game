@@ -1,6 +1,7 @@
 // What the game tells you about the street, in the dollhouse look: your ring, where you tapped, the way there, the ping, the
 // shard cases, the drone, a stun. render.ts calls these in place of its canvas versions; the meaning, place and timing are the same.
 import type { Drone } from '../sim';
+import { type Sweep, PLACE, SWEEP, WINDOWS } from '../bugHunt';
 import { type Bye, TAIL, type Tail } from '../tail';
 import type { Threat } from '../simCore';
 import { SCALE, type Pos } from '../world';
@@ -281,4 +282,31 @@ export function bagsSwap(L: FxList, c: XY, who: number, u: number) {
 export function bagAtHip(L: FxList, at: XY, face: number, who: number, k: number, now: number, calm: boolean) {
   const fx = face > 0 ? 1 : 0, fy = 1 - fx;
   L.toy('laundry', at.x + fx * 0.02 - fy * 0.17, at.y + fy * 0.02 + fx * 0.17, 0.15 + (calm ? 0 : 0.008 * Math.sin(now / 260)), trimOf(who), k, face > 0 ? 0 : -Math.PI / 2, 0.5);
+}
+
+/** How warm your phone is, from far off to right at the bug. */
+const WARM = ['#7f93b8', '#5fb4d6', NEON.cyan, '#7ff0c8', NEON.mint] as const;
+/** Looking for the bug in a friend's home (bugHunt.ts), in the room at cell `o`: the rings your phone sends out, faster and brighter the
+ *  closer you are, the light from outside with the glow in the window before it, the robot on its round, and the router if there is one.
+ *  `lit`: it is on you. */
+export function sweep3(L: FxList, o: XY, e: Sweep, t: number, light: { pts: XY[]; k: number } | null, near: number, lit: boolean, now: number, calm: boolean) {
+  const me = { x: o.x + e.me.x, y: o.y + e.me.y }, u = Math.min(1, (t - e.beatAt) / 3.4), col = WARM[e.level];
+  if (e.phase === 'hunt') {
+    if (u < 1) for (let i = 0; i <= (e.level > 2 ? 1 : 0); i++) { const v = Math.max(0, u - i * 0.22); L.floor('ring', me.x, me.y, 0.03, 0.07 + v * (0.12 + 0.045 * e.level), col, (1 - u) * (0.55 + 0.11 * e.level), 2 + 0.6 * e.level, 0); }
+    L.bit('glow', me.x, me.y, 0.2, 0.05 + 0.02 * e.level, col, (1 - u) * 0.9);
+    if (e.look) L.floor('gauge', me.x, me.y, 0.03, 0.12, NEON.cyan, 1, Math.min(1, (t - e.look.since) / (e.look.at === 'close' || e.look.at === 'loud' ? SWEEP.act : SWEEP.look)), 0, -Math.PI * 0.75);
+  }
+  if (near > 0) { const w = WINDOWS[e.win].mid, k = near * (calm ? 0.8 : 0.7 + 0.3 * Math.sin(now / 90)); L.bit('glow', o.x + w.x, o.y + w.y, 0.3, 0.26, PAL.cream, k); L.bit('glow', o.x + w.x, o.y + w.y, 0.3, 0.12, '#ffffff', k); }
+  // The curtain, once you drew it, and the news.
+  if (e.shut) L.toy('drape', o.x + 0.54, o.y + 0.092, 0.14, PAL.clay, 1, 0, 1);
+  if (t < e.tv) { const k = calm ? 0.8 : 0.75 + 0.15 * Math.sin(now / 170) + 0.1 * Math.sin(now / 67); L.toy('screen', o.x + 1.33, o.y + 0.15, 0.145, '#9fd8ff', 1, 0, 1); L.bit('glow', o.x + 1.33, o.y + 0.2, 0.2, 0.3, '#7fc0ff', 0.7 * k); }
+  if (light) { const pts = light.pts.map((p) => ({ x: o.x + p.x, y: o.y + p.y })); L.beam(pts, 1.5 * light.k); L.beam(pts, light.k); if (lit) L.floor('ring', me.x, me.y, 0.03, 0.1, NEON.danger, 1, 3, 0); }
+  // The first one comes over to your hand and goes out.
+  if (e.got1) { const v = (t - e.got1.since) / 4, a = e.got1.at; if (v < 1) { const w = v * v * (3 - 2 * v), x = o.x + a.x + (e.me.x - a.x) * w, y = o.y + a.y + (e.me.y - a.y) * w, h = 0.14 + 0.16 * Math.sin(v * Math.PI) + 0.08 * v; L.bit('spark', x, y, h, 0.03, NEON.danger, 1 - v ** 4); L.bit('glow', x, y, h, 0.12, NEON.danger, 1 - v ** 4); } }
+  // The bug itself, once you have it: a red lamp that still blinks.
+  const at = e.bug === 'robot' ? e.robot : PLACE[e.bug].at, to = e.phase === 'found' ? me : null;
+  if (to) { const k = calm || Math.sin(now / 130) > -0.2 ? 1 : 0.3; L.bit('spark', to.x + 0.05, to.y + 0.05, 0.3, 0.026, NEON.danger, 1); L.bit('glow', to.x + 0.05, to.y + 0.05, 0.3, 0.075, NEON.danger, k); L.bit('spark', o.x + at.x, o.y + at.y, 0.12, 0.02, NEON.danger, 0.5 * k); }
+  const [a, b] = [e.robot, e.look?.at === 'robot' ? 0 : now / 500];
+  L.toy('robot', o.x + a.x, o.y + a.y, e.look?.at === 'robot' ? 0.05 : 0.02, NEON.mint, 1, calm ? 0 : Math.sin(b) * 0.5, 1);
+  if (e.router) L.toy('router', o.x + PLACE.router.at.x, o.y + PLACE.router.at.y, 0.015, calm || Math.sin(now / 110) > 0 ? NEON.mint : NEON.cyan, 1, 0, 1);
 }

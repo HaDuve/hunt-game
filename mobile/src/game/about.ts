@@ -1,7 +1,7 @@
-// The "Made by Hannes" screen (decision 344): what it says, and the tip jar. Drawn by ui/About.tsx.
+// The "Made by Hannes" screen (decision 345): what it says, and the tip jar. Drawn by ui/About.tsx.
 //
-// THE TIP JAR. Paste the three payment links below and the buttons appear, on the web only. Until all three are there, nobody
-// sees a tip button anywhere. The links are public, so they belong in the code.
+// THE TIP JAR: three payment links, on the web only. Empty one and nobody sees a tip button anywhere. The links are public, so
+// they belong in the code.
 //   - Stripe Payment Links (owner, Dec 2026): `https://buy.stripe.com/…`. The sandbox's own (`…/test_…`) take no money and never
 //     open the jar. The page says what each tip is in both languages, thanks the player, and nothing comes back to the game.
 //   - Each link asks for a fixed amount: 0.99, 3.99 and 9.99 euros (`cents`). Change an amount in both places.
@@ -17,7 +17,11 @@ export const tips = (): Tip[] => [
   { icon: 'zzz', name: t('Sleep'), cents: 999, fill: 1 },
 ];
 /** The payment pages, in the order of `tips()`. */
-export const TIP_LINKS: readonly string[] = ['', '', ''];
+export const TIP_LINKS: readonly string[] = [
+  'https://buy.stripe.com/14AaEX56q6dwgmCfXG9IQ03',
+  'https://buy.stripe.com/28EcN5buOdFYc6m5j29IQ04',
+  'https://buy.stripe.com/aFa5kD56qatMdaq7ra9IQ05',
+];
 
 /** All of them work (a sandbox link takes no money), or there is no jar: a button must never lead nowhere. */
 export const jarOpen = (links: readonly string[], os: string) => os === 'web' && links.length === tips().length && links.every((x) => /^https:\/\/(?!\S*\/test_)\S+$/.test(x));

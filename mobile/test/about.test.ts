@@ -50,8 +50,9 @@ describe('Made by Hannes', () => {
     expect(jarOpen([...LINKS.slice(0, 2), ''], 'web')).toBe(false);
     expect(jarOpen(LINKS.slice(0, 2), 'web')).toBe(false);
     expect(jarOpen(LINKS.map((x) => x.replace('/a', '/test_a')), 'web')).toBe(false); // Stripe's sandbox
-    expect(TIP_LINKS.length).toBe(tips().length);
-    expect([0, tips().length]).toContain(TIP_LINKS.filter(Boolean).length); // all of them, or none yet
+    // What ships: three live Stripe links, or none at all.
+    expect(TIP_LINKS.some(Boolean)).toBe(jarOpen(TIP_LINKS, 'web'));
+    expect(new Set(TIP_LINKS.filter(Boolean)).size).toBe(TIP_LINKS.filter(Boolean).length);
   });
   it('writes a price the way the language does', () => {
     expect(tips().map((x) => price(x.cents))).toEqual(['€0.99', '€3.99', '€9.99']);

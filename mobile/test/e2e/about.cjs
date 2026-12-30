@@ -1,5 +1,5 @@
 // "Made by Hannes": the title with his face in the corner, his screen as it opens and scrolled to its end, with the tip jar
-// filled with stand-in links; what a tip opens; Esc back to the title; and no jar while the links are missing.
+// as it ships and with stand-in links; what a tip opens; and Esc back to the title. Without all three links: no jar.
 // node about.cjs <webDir> <outDir> [scale=1] [size, e.g. 360x640]
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -30,7 +30,7 @@ const LINKS = ['small', 'medium', 'large'].map((x) => `https://pay.example/${x}`
     await shot('1-title');
     // As it ships: the jar is there only when the links are.
     const real = await p.evaluate(() => window.__game.tipLinks.every(Boolean));
-    await key.click(); await shot('2-no-links');
+    await key.click(); await shot('2-as-shipped');
     if ((await tips.count()) !== (real ? 3 : 0)) errs.push(`${name}: ${await tips.count()} tip buttons`);
     await p.evaluate((l) => { window.__game.closeAbout(); window.__game.tipLinks = l; }, LINKS); await p.waitForTimeout(500); await key.click();
     await shot('3-about');

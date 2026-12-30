@@ -13,6 +13,7 @@ import { dollhouse } from '../../../src/survival/dollhouse/look';
 import { nightK } from '../../../src/survival/night';
 import { besideThem, carrier } from '../../../src/survival/bagSwap';
 import { asker } from '../../../src/survival/cover';
+import { FLAT, pushSweep, sweeping, tapSweep } from '../../../src/survival/bugHunt';
 import { sayNow, talkNow } from '../../../src/survival/talkNow';
 import { inHq, postOf, spotsOf } from '../../../src/survival/corp';
 import { shelfAt } from '../../../src/survival/tapes';
@@ -46,7 +47,7 @@ import {
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { jackedIn } from '../../../src/survival/booth';
-import { PILL_STILL_MS, pillFull } from './pill';
+import { PILL_BESIDE, PILL_STILL_MS, pillFull } from './pill';
 import { radarFrame, radarLabels } from './radar';
 import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
@@ -105,6 +106,10 @@ export const CHASE_ZOOM = 1.25;
  *  a room and its front are drawn 1.5 cells wide, so 0.6 fills 0.9 of a phone. `roomTall`: the same against the free height.
  *  `ms`: how fast the camera and the dark follow. */
 export const CLOSE = { street: 1.55, roof: 0.75, wide: 1, room: 0.6, roomTall: 0.62, ms: 420 };
+/** Looking for a bug (bugHunt.ts) you walk about in one room, so it fills what is free of the screen: `wide` of its width, or its height
+ *  (`tall`: of the room, walls and all, `up`: from its top to its middle, both in tile widths) less the space under it that is kept for the buttons (points; `one` button
+ *  where there is less than `tight` to share: there they may reach `more` down between your thumbs, and `bubble` stays free on top for your friend's words). */
+const HUNT_ROOM = { wide: 0.5, tall: 1.3, up: 0.8, under: 116, one: 72, tight: 320, more: 50, bubble: 30 };
 /** How far (cells) the camera leads you out of the window you sit at. */
 const WATCH_LEAD = 0.6;
 /** On a friend's way home with a drone the camera moves at most this far off you, toward the two of them (cells). */
@@ -580,7 +585,7 @@ export class Game {
     return this.engageZ;
   }
   /** How close the camera sits (log of CLOSE), how dark the street out of sight is, and how much the room you're in is lit alone. */
-  private near = 0; private dark = 0; private far: number = SIGHT.far; private roomK = 0; private room: RoomBox | null = null;
+  private huntK = 0; private near = 0; private dark = 0; private far: number = SIGHT.far; private roomK = 0; private room: RoomBox | null = null;
   private closeAt = 0;
   /** The room you're in: a place with a door, or the home you're staying at. Not on its roof, and not while a trip or a shot plays. */
   private roomNow(): RoomBox | null {
@@ -588,7 +593,7 @@ export class Game {
     // From the window seat you look out: the street's zoom and light, and the room goes dim behind you.
     if (r.idle?.verb === 'watch') return null;
     if (!this.started || s.result || s.travel || s.onboard || s.scout || this.breakout || r.z || runnerLevel(s).h) return null;
-    if (s.stay) { const h = s.stay.house; return { x0: h.x, y0: h.y, x1: h.x + 1, y1: h.y + 1 }; }
+    if (s.stay) { const h = s.stay.house, n = s.stay.flat ? FLAT : 1; return { x0: h.x, y0: h.y, x1: h.x + n, y1: h.y + n }; }
     const c = tileToCell(r.pos);
     return roomBox(grid(s).rows, Math.floor(c.x), Math.floor(c.y));
   }
@@ -597,6 +602,7 @@ export class Game {
     const s = this.s, play = this.started && !s.result && !this.breakout, up = play && (runnerLevel(s).h > 0 || !!s.scout), shot = !!this.departFx || !!this.arriveFx || !!s.travel, wide = this.overview?.phase === 'out';
     const room = this.roomNow(), k = this.camCut() ? 1 : 1 - Math.exp(-dt / CLOSE.ms), to = (a: number, b: number) => { const n = a + (b - a) * k; return Math.abs(b - n) < 0.002 ? b : n; };
     if (room) this.room = room;
+    this.huntK = to(this.huntK, s.stay?.flat ? 1 : 0);
     this.near = to(this.near, Math.log(!play ? CLOSE.wide : up ? CLOSE.roof : CLOSE.street));
     // Up on a roof only what you can't see from there goes dim, and the higher you are the further you see.
     const h = play && !s.scout ? runnerLevel(s).h : 0;
@@ -610,11 +616,18 @@ export class Game {
     const on = this.roomK ? this.shown(now)?.on : null; this.view.pick = on?.kind === 'spot' ? on.ref?.piece ?? null : null;
     this.view.doorPill = this.onDoor(this.shown(now));
   }
+  /** What stays free under the room while you look for a bug: your buttons, unless they stand beside it. */
+  private huntUnder() { return this.view.h < PILL_BESIDE ? 0 : this.huntTight() ? HUNT_ROOM.one : HUNT_ROOM.under; }
+  private huntTight() { return this.view.h >= PILL_BESIDE && this.layout.bottom - this.layout.top < HUNT_ROOM.tight; }
+  /** What the flat and your buttons share, from top to bottom (screen points). */
+  private huntSpace() { const on = this.huntTight(); return { top: this.layout.top + (on || this.view.h < PILL_BESIDE ? HUNT_ROOM.bubble : 0), bottom: this.layout.bottom + (on ? HUNT_ROOM.more : 0) }; }
+  /** How far down your answers may stand. */
+  answersBottom() { return this.s.stay?.flat ? this.huntSpace().bottom : this.view.bottom; }
   private tw(now: number) {
     this.closeCam(now);
     const v = this.view, e = this.engageZoom(now), c = this.chaseZoom(now), street = baseTw(v.w, v.h) * ZOOMS[this.zoom % ZOOMS.length] * Math.exp(this.near) * this.cineZoom(now) * Math.max(e, c);
     if (!this.roomK) return street;
-    const fit = Math.min(v.w * CLOSE.room, (this.layout.bottom - this.layout.top) * CLOSE.roomTall);
+    const free = this.layout.bottom - this.layout.top, room = Math.min(v.w * CLOSE.room, free * CLOSE.roomTall), sp = this.huntSpace(), hunt = Math.min(v.w * HUNT_ROOM.wide, (sp.bottom - sp.top - this.huntUnder()) / HUNT_ROOM.tall), fit = room + (hunt - room) * this.huntK;
     return Math.exp(Math.log(street) + (Math.log(fit) - Math.log(street)) * this.roomK);
   }
   /** The mouse over the city (web): what's under it, and whether it can be acted on from here. */
@@ -791,7 +804,7 @@ export class Game {
   /** How fast the clock runs when it runs: 1 is normal speed. Only safe sleep speeds it up by itself; the rest is your key. */
   timeMult() {
     const s = this.s;
-    return s.onboard || s.scout || s.tail || talkNow(s) ? 1 : safeAsleep(s) ? FAST_FF : SPEED_MULT[this.speed] || 1;
+    return s.onboard || s.scout || s.tail || sweeping(s) || talkNow(s) ? 1 : safeAsleep(s) ? FAST_FF : SPEED_MULT[this.speed] || 1;
   }
   /** The part of the screen you fill: the whole phone booth while you use one. */
   meBox() {
@@ -1340,7 +1353,7 @@ export class Game {
     const s = this.s, r = s.runner, a = r.queue[0], gl = gpsGoal(s);
     const label = s.travel ? s.travel.loop ? t('Riding the metro') : t('Travelling to {0}', CITY[s.travel.to].name)
       : s.escort && !a ? (s.escort.lift !== undefined ? t('Following them to the car') : s.escort.npc === null ? t('Heading to the safehouse') : t('Following them home'))
-        : r.hiding && !a ? (r.sleep ? t('Asleep in a dumpster') : r.peek != null ? t('Peeking out of a dumpster') : t('Hiding in a dumpster'))
+        : sweeping(s) ? t('Looking for the bug') : r.hiding && !a ? (r.sleep ? t('Asleep in a dumpster') : r.peek != null ? t('Peeking out of a dumpster') : t('Hiding in a dumpster'))
           : r.idle && !a ? VERB_LABEL[r.idle.verb] ?? t('Resting')
           : r.sleep ? (r.sleep.quality === 'couch' ? t('Sleeping on a couch') : t('Sleeping rough'))
             : !a && gl && !gl.live ? (gl.bag ? t('Fetching a bag') : gl.tapes ? t('After the camera tapes') : gl.npc === null ? t('Safehouse on your GPS') : (gl.lift !== undefined ? t('{0}\'s car is waiting', s.npcs[gl.npc].name) : t('{0} is waiting', s.npcs[gl.npc].name)))
@@ -1379,6 +1392,12 @@ export class Game {
       const now = this.frameNow;
       if (now - this.lockToastAt > 2500) { this.lockToastAt = now; s.toasts.push({ t: s.t, text: t('💤 Safe till morning. You get up on your own.') }); this.emit(); }
       return;
+    }
+    if (sweeping(s)) {
+      const c = toCell(this.view, sx, sy), h = s.stay!.house;
+      tapSweep(s, { x: c.x - h.x, y: c.y - h.y });
+      if (this.speed === 0) this.speed = 1;
+      sfx.sfx('tap'); this.emit(); return;
     }
     // The scout drone is up: a tap or left click sends it there, a right click calls it back.
     if (s.scout) {
@@ -1687,7 +1706,8 @@ export class Game {
       this.peekPush.hard = hard;
       if (again && hard) { climbOut(this.s, side); this.peekPush = null; }
     }
-    drive(this.s, { x: (wx / wm) * k, y: (wy / wm) * k });
+    // In a friend's home you walk in cells of the room (bugHunt.ts).
+    if (sweeping(this.s)) pushSweep(this.s, { x: (wx / wm) * k, y: (wy / wm) * k }); else drive(this.s, { x: (wx / wm) * k, y: (wy / wm) * k });
     if (!this.steering) {
       this.steering = true;
       this.picked = null;
@@ -1732,6 +1752,7 @@ export class Game {
     this.peekPush = null;
     if (!this.steering) return;
     this.steering = false;
+    if (this.s.sweep) pushSweep(this.s, null);
     drive(this.s, null);
     this.emit();
   }
@@ -1846,7 +1867,7 @@ export class Game {
     if (!this.started || s.result || this.screen !== 'none' || s.scout || this.overview || this.breakout) return null;
     const off = loopStep(s);
     if (off) return { step: off, left: 0, progress: null, on: null };
-    if (talkNow(s) || s.tail) return null;
+    if (talkNow(s) || s.tail || sweeping(s)) return null;
     const leaving = leaveMark(s);
     if (leaving) return { ...leaving, on: null };
     if (s.travel || s.escort || inputLocked(s)) return null;
@@ -1937,7 +1958,11 @@ export class Game {
     return true;
   }
   /** Where the two of you stand on screen while they ask: your answers go under both, or on a low screen to your free side. */
-  talkBox() { const c = talkNow(this.s), n = c && drawnNpcs.find((q) => q.id === c.npc), b = this.meBox(); return { x: b.x, y: b.y, w: b.w, h: b.h, foot: Math.max(b.y + b.h, (n?.y ?? 0) + 3 * this.view.tw / 64), left: !n || n.x <= b.x + b.w / 2 }; }
+  talkBox() {
+    // In a friend's home (bugHunt.ts) they stand under the room, or on a low screen in the corner beside it, so they never cover the floor you walk on.
+    if (sweeping(this.s)) { const h = this.s.stay!.house, tw = this.view.tw, foot = toScreen(this.view, h.x + FLAT, h.y + FLAT); const low = this.view.h < PILL_BESIDE; return { x: foot.x - tw * 0.8, y: foot.y - (low ? 0 : tw * 0.5), w: tw * 1.6, h: low ? 0 : tw * 0.5, foot: foot.y, left: true }; }
+    const c = talkNow(this.s), n = c && drawnNpcs.find((q) => q.id === c.npc), b = this.meBox(); return { x: b.x, y: b.y, w: b.w, h: b.h, foot: Math.max(b.y + b.h, (n?.y ?? 0) + 3 * this.view.tw / 64), left: !n || n.x <= b.x + b.w / 2 };
+  }
   /** The height your answers take up, with the gap round them (Answers.tsx); 0 where they stand beside you. */
   answersH: number | null = null;
   /** Which answer a keyboard or controller is on. */
@@ -2013,7 +2038,9 @@ export class Game {
     if (this.jOpen) { this.confirmJoker(); return; }
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     if (s.scout) { this.callDrone(); return; }
-    if (talkNow(s)) { if (this.padUsed) this.answer(this.answerSel); return; }
+    // In a friend's home there is only ever one thing to look into: the same key, or thumb, as for anything else.
+    if (talkNow(s)) { if (this.padUsed || s.sweep?.phase === 'hunt') this.answer(this.answerSel); return; }
+    if (sweeping(s)) return;
     const m = this.look();
     if (m?.step.id === 'flee' && !m.going) { this.leaveRoom(m.step); return; }
     if (m?.step.id === 'up' && this.frameNow - this.stepSince >= STEP_GUARD_MS) { this.getUp(); return; }
@@ -3171,7 +3198,9 @@ export class Game {
     view.top = this.layout.top; view.bottom = this.layout.bottom; view.slot = this.slotBox;
     let want = clearOfCard((view.top + view.bottom) / 2 + b.tw * 0.18, this.dayCard ? this.slotBox?.bottom ?? 0 : 0, b.tw, view.bottom);
     // Asked who you are: the camera makes room for your answers under the two of you, or on a low screen for the question over them.
-    if (!talkNow(s)) this.answersH = null;
+    // Your friend's flat stands right over your buttons, and what is left goes over it, for what they say.
+    if (s.stay?.flat) { const sp = this.huntSpace(); want = sp.bottom - this.huntUnder() - (HUNT_ROOM.tall - HUNT_ROOM.up) * b.tw; }
+    else if (!talkNow(s)) this.answersH = null;
     else if (this.answersH) { const q = this.talkBox(); want = Math.min(want, view.bottom - this.answersH - (q.foot - q.y - q.h) - 3 * b.tw / 64); }
     else if (this.answersH === 0) { const q = this.talkBox(); want = Math.max(want, view.bottom - (q.foot - q.y - q.h) - 6 * b.tw / 64); }
     b.cy = b.cy ? b.cy + (want - b.cy) * (this.camCut() ? 1 : Math.min(1, dtMs / 200)) : want;
@@ -3185,7 +3214,7 @@ export class Game {
     if (this.view.film) { const f = this.view.film, m = filmMe(f), c = tileToCell(filmFocus(f)); target.x = c.x - 0.4 * m.h; target.y = c.y - 0.4 * m.h; }
     else if (this.room && this.roomNow()) { const q = this.room, mx = (q.x0 + q.x1) / 2, my = (q.y0 + q.y1) / 2;
       // A room wider than the screen (the hunters' HQ on a phone) slides along with you.
-      const k = Math.min(1, 1.6 * Math.max(0, 1 - (view.w * 0.9) / (((q.x1 - q.x0 + q.y1 - q.y0) / 2) * b.tw)));
+      const k = s.stay?.flat ? 0 : Math.min(1, 1.6 * Math.max(0, 1 - (view.w * 0.9) / (((q.x1 - q.x0 + q.y1 - q.y0) / 2) * b.tw)));
       target.x = mx + (target.x - mx) * k; target.y = my + (target.y - my) * k;
     }
     // Your friend, the drone and you (tail.ts): the middle of the three, but never so far that you leave the middle of the screen.

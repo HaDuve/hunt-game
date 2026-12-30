@@ -33,7 +33,7 @@ Only Story-Mode has a leaderboard. Its finished runs go to shared daily and all-
 
 ## Tip jar
 
-"Made by Hannes" on the title shows three tip buttons (0.99, 3.99 and 9.99 euros) on the web once `TIP_LINKS` in `src/game/about.ts` holds three live [Stripe Payment Links](https://dashboard.stripe.com/payment-links). No server and no keys: a tip unlocks nothing, so the game never asks whether it was paid. With a link missing, or one from Stripe's sandbox, there is no jar. The iOS and Android apps never show it: tips there have to be in-app purchases.
+"Made by Hannes" on the title shows three tip buttons (0.99, 3.99 and 9.99 euros) on the web. They open the three live [Stripe Payment Links](https://dashboard.stripe.com/payment-links) in `TIP_LINKS` (`src/game/about.ts`), marked `game: manhunt` in Stripe. No server and no keys: a tip unlocks nothing, so the game never asks whether it was paid. With a link missing, or one from Stripe's sandbox, there is no jar. The iOS and Android apps never show it: tips there have to be in-app purchases.
 
 ## How it is built
 
