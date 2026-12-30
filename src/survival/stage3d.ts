@@ -21,7 +21,9 @@ export type StageFrame = { ox: number; oz: number; alarm: boolean; sink: number;
   /** Which near wall the door is in: the side the hideout's real door faces. */
   side?: DoorSide;
   /** The corp's news drone over the street, showing `news` (story.ts runFrame). */
-  drone?: RunFrame['drone'] };
+  drone?: RunFrame['drone'];
+  /** What trees and lamps keep clear of for the whole scene (cells); without it, of whoever is there. */
+  thin?: { x: number; y: number }[] };
 /** Room extents (local cells), wall height and the big screen. */
 export const STAGE = { x0: -6, x1: 1, z0: -6, z1: 1, wall: 1.9, screen: { x0: -5.1, x1: -1.7, y0: 0.85, y1: 1.65 }, table: HIDEOUT_TABLE };
 

@@ -9,8 +9,10 @@ const W = '#ffffff', RED = '#ff3b5c';
 /** Black that still shows its shape under the street lamps. */
 const COAT = '#2b2a36', COAT_HI = '#3a3947', STEEL = '#4b4b5a';
 
+/** Its bones: the car, the back door where it stands open (hinged at x `hinge`) and the dark inside it (actors.ts shows both only then). */
+export const CORP = { body: 0, door: 1, hole: 2, hinge: -0.28 } as const;
 export function corpCarMesh(): Clay {
-  const k = new Clay(); k.b = 0;
+  const k = new Clay(); k.b = CORP.body;
   // The phone set leaves out what is smaller than a pixel there: door gaps, handles, every second bar.
   const full = finest() >= 1, every = full ? 1 : 2;
   const coat = (o: Partial<Paint> = {}): Paint => ({ c: COAT, foot: 0.7, gloss: 0.55, hi: 0.35, ...o }), glass: Paint = { c: '#14141d', gloss: 1, foot: 0.85, hi: 0.5 };
@@ -58,6 +60,16 @@ export function corpCarMesh(): Clay {
   for (const s of [-1, 1]) k.box(0.02, 2.62, s * 0.42 - 0.32, 0.3, 2.8, s * 0.42 + 0.32, red({ r: 0.05 }));
   for (const s of [-1, 1]) k.tube([[-2.2, 2.72, s * 0.8], [-0.4, 2.72, s * 0.8]], 0.035, { c: STEEL }, 5);
   for (const x of full ? [-2.1, -1.5, -0.9, -0.5] : [-2.1, -0.9]) k.tube([[x, 2.72, -0.8], [x, 2.72, 0.8]], 0.03, { c: STEEL }, 5);
+  // The open door, from its hinge back: panel, red line, window in its frame, handle.
+  k.b = CORP.door;
+  k.box(-1.22, 0.76, -0.04, 0, 1.64, 0.04, coat({ r: 0.04 })); k.box(-1.2, 1.12, -0.06, -0.02, 1.2, 0.06, red());
+  k.box(-1.16, 1.64, -0.02, -0.06, 2.36, 0.02, glass); for (const x of [-1.2, -0.04]) k.box(x - 0.035, 1.6, -0.04, x + 0.035, 2.42, 0.04, coat({ r: 0.02 })); k.box(-1.22, 2.34, -0.04, 0, 2.42, 0.04, coat({ r: 0.02 }));
+  for (const s of [-1, 1]) k.box(-1.1, 1.36, s * 0.06 - 0.03, -0.8, 1.44, s * 0.06 + 0.03, { c: STEEL, r: 0.02, gloss: 0.8 });
+  // What it opens on: black, a bench, and the red light they keep on back there.
+  k.b = CORP.hole;
+  k.box(-0.58, 0.78, 0.9, 0.58, 1.62, 1.112, { c: '#07060a', hi: 0, r: 0.01 }); k.box(-0.56, 1.6, 0.8, 0.56, 2.36, 0.985, { c: '#07060a', hi: 0, r: 0.01 });
+  k.box(-0.5, 1.02, 1.1, 0.5, 1.14, 1.125, { c: '#4a3f52', r: 0.01 }); k.box(-0.42, 2.2, 0.97, 0.42, 2.28, 1.0, red());
+  k.b = CORP.body;
   k.tube([[-2.3, 2.6, 0.66], [-2.56, 4.0, 0.7]], 0.022, { c: '#121118' }, 4, 0.012); k.ball(-2.57, 4.03, 0.7, 0.055, 0.055, 0.055, red(), 6, 4);
   return k;
 }

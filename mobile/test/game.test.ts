@@ -248,18 +248,47 @@ describe('entrance', () => {
     expect(g.speed).toBe(1);
   });
 
-  it('caught last time: the corp van comes down a real road at night, and it is the run\'s morning when they stand where it starts', () => {
+  it('caught last time: the corp car comes down a real road at night, and the run starts right where the four of you stand when it is gone', () => {
     g.enter(); g.introDone(); g.meta.runs = 3; g.meta.last = 'caught';
+    const cities = new Set<string>();
     for (let i = 0; i < 12; i++) {
-      g.runSeed = 101 + i * 7919; g.screen = 'brief'; g.deploy(); g.skipLineup();
+      g.runSeed = 101 + i * 7919; (g as unknown as { replan(): void }).replan(); g.screen = 'brief'; g.deploy(); g.skipLineup();
+      cities.add(`${g.s.runner.pos.x},${g.s.runner.pos.y}`);
       expect(g.openingNow()?.id).toBe('van');
       expect(g.stageNow()!.light!.night).toBeCloseTo(0.8, 5);
-      // It drives and stops on the street grid, never through a house or a park.
-      for (let ms = 0; ms < 2200; ms += 100) { clk.advance(100, g); const w = g.stageNow()!, x = Math.floor(w.ox + w.van!.x), y = Math.floor(w.oz + w.van!.z); expect(onStreetLine(x, y), `run ${g.runSeed}: ${x},${y}`).toBe(true); }
-      clk.advance(RUN_TAKES.van.ms - 2400, g);
-      expect(g.stageNow()!.light!.night).toBeLessThan(0.1);
-      g.breakoutSkip(); g.started = false;
+      const at = () => { const st = g.stageNow()!; return st.crew.map((c) => ({ x: st.ox + c.x, y: st.oz + c.z })); };
+      let last = at(), clear = g.stageNow()!.clear;
+      for (let ms = 0; ms < RUN_TAKES.van.ms - 100; ms += 100) {
+        clk.advance(100, g);
+        const w = g.stageNow()!, x = Math.floor(w.ox + w.van!.x), y = Math.floor(w.oz + w.van!.z);
+        // It drives and stops on the street grid, never through a house or a park, and is gone where its road ends.
+        if (w.van!.alpha > 0) expect(onStreetLine(x, y), `run ${g.runSeed}: ${x},${y}`).toBe(true);
+        // The same houses are down from the first frame to GO.
+        expect(w.clear).toBe(clear);
+        last = at();
+      }
+      // Night on the way there, then the hour this run starts at (a few start before dawn).
+      expect(g.stageNow()!.light!.hour).toBeCloseTo((g.s.t / 60) % 24, 1);
+      clk.advance(200, g);
+      expect(g.countClear()).toBe(clear);
+      // The street takes over with everyone where the scene left them: nobody goes to a start.
+      const here = [g.s.rivals![0].body!.pos, g.s.runner.pos, g.s.rivals![1].body!.pos, g.s.rivals![2].body!.pos].map(tileToCell);
+      here.forEach((p, k) => { expect(Math.hypot(p.x - last[k].x, p.y - last[k].y), `run ${g.runSeed} seat ${k}`).toBeLessThan(0.05); });
+      expect(new Set(here.map((p) => `${p.x},${p.y}`)).size).toBe(4);
+      here.forEach((p) => expect(grid(g.s).walkable({ x: Math.floor(p.x * SCALE), y: Math.floor(p.y * SCALE) })).toBe(true));
+      g.breakoutSkip(); g.closeControls(); expect(g.countClear()).toBe(null); g.started = false;
     }
+    expect(cities.size).toBeGreaterThan(3);
+  });
+
+  it('one set of bars from the first frame of the intro to GO', () => {
+    g.enter();
+    expect(g.film()).toBe(true);
+    g.introDone();
+    expect(g.film()).toBe(false);
+    g.deploy(); g.skipLineup();
+    for (let ms = 0; ms < 12000 && (g.screen === 'breakout' || g.breakout); ms += 100) { if (!g.controlsOpen) expect(g.film()).toBe(true); else g.closeControls(); clk.advance(100, g); }
+    expect(g.film()).toBe(false);
   });
 
   it('the openings are data: lines from the run, the camera ends on the street frame', () => {
@@ -2003,17 +2032,18 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.openingNow()).not.toBe(null);
   });
 
-  it('the beats are data: one camera with no jumps, the headline, the lockdown, the alarm, the room sinks, the hunters', () => {
-    // One take: the camera never jumps between consecutive moments, across every beat.
+  it('the beats are data: one camera that only jumps in the dark, the headline, the lockdown, the alarm, the lights go out, the hunters', () => {
+    let cuts = 0;
     let prev = introFrame(0, 0).cam;
     INTRO_SHOTS.forEach((sh, k) => {
       for (let ms = 0; ms <= sh.ms; ms += 50) {
-        const c = introFrame(k, ms).cam;
-        expect(Math.hypot(c.x - prev.x, c.z - prev.z)).toBeLessThan(0.25);
-        expect(Math.abs(Math.log(c.zoom / prev.zoom))).toBeLessThan(0.05);
+        const f = introFrame(k, ms), c = f.cam, step = Math.hypot(c.x - prev.x, c.z - prev.z);
+        if (f.dark > 0.99 && step > 1) cuts++;
+        else { expect(step).toBeLessThan(0.25); expect(Math.abs(Math.log(c.zoom / prev.zoom))).toBeLessThan(0.05); }
         prev = c;
       }
     });
+    expect(cuts).toBe(1);
     expect(introFrame(0, 0).news.head[1]).toBe('0%');
     expect(introFrame(1, 0).news).toMatchObject({ time: '00:00', hit: true });
     expect(introFrame(2, 6000).alarm).toBe(false);
@@ -2028,6 +2058,8 @@ describe('the intro as one take (decision 162, reworked)', () => {
         const f = introFrame(k, ms);
         expect(f.seats).toEqual(introFrame(0, 0).seats);
         if (f.sink > 0.12) expect(f.crew).toBe(0);
+        // Nothing sinks in front of you: the room is there, or it is gone.
+        expect([0, 1]).toContain(f.sink);
       }
     });
     // The night runs to the morning the run starts in.

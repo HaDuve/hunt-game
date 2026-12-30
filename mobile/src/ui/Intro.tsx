@@ -12,6 +12,7 @@ import { fadeIn } from './anim';
 import { Btn } from './kit';
 import { Press } from './focus';
 import { t } from '../../../src/survival/i18n';
+import { BARS } from '../../../src/survival/story';
 
 
 
@@ -107,10 +108,8 @@ export function IntroShots({ now, next, skip, insets }: {
   const last = f.shot === f.count - 1;
   return (
     <Press noFocus accessibilityLabel={t('Next')} onPress={next} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: u(height * 0.07), backgroundColor: RAW.black }} />
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(height * 0.07), backgroundColor: RAW.black }} />
-      {f.alarm ? <View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }]} /> : null}
-      {f.id === 'plan' ? <PlanCard ms={f.ms} op={f.plan} top={height * 0.07 + 24 + insets.top} big={height < 480 ? 1 : width >= 700 ? 1.45 : 1.2} /> : null}
+      {f.alarm ? <View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: u(height * BARS), bottom: u(height * BARS) }, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }]} /> : null}
+      {f.id === 'plan' ? <PlanCard ms={f.ms} op={f.plan} top={height * BARS + 16 + insets.top} big={height < 480 ? 1 : width >= 700 ? 1.45 : 1.2} /> : null}
       {/* The last beat says the goal once, on its card. */}
       <LinePlate line={f.id === 'plan' ? null : f.line} tv={t('CRIME FORECAST')} bottom={insets.bottom} />
       <View pointerEvents="none" style={{ position: 'absolute', bottom: u(26 + insets.bottom), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: u(6), zIndex: 2 }}>

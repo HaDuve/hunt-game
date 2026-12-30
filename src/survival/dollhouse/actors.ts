@@ -15,7 +15,7 @@ import { vanMesh } from './van';
 import { backdoorMesh } from './backdoor';
 import { DOOR, type Backdoor } from '../endfilm';
 import { BIRD, CAR, bikeMesh, birdMesh, carMesh } from './vehicles';
-import { corpCarMesh } from './corpCar';
+import { CORP, corpCarMesh } from './corpCar';
 import { PAL } from './look';
 import { NEON, blend } from '../neon';
 import { HAIR, SKIN } from '../paint';
@@ -34,7 +34,7 @@ export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; se
   /** A projection of them in this colour, not the person: scan lines, no shadow (the decoy, the ping's suspect, tapped radios). `x`: shows through walls. */ holo?: { c: string; x?: boolean };
   /** A lit contour in this colour: whatever the action button would talk to, or who counts as your crowd. */ pick?: { c: string; k: number } } };
 /** One vehicle: centre and heading in cells, its paint, how solid it is and its lamps. A bike's rider brings a coat and a skin tone. */
-export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike' | 'corp'; rider?: { jacket: string; skin: string }; x: number; y: number; dir: number; body: string; stripe: string; alpha: number; lamp: number; hazard: boolean; seed: number };
+export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike' | 'corp'; rider?: { jacket: string; skin: string }; x: number; y: number; dir: number; body: string; stripe: string; alpha: number; lamp: number; hazard: boolean; seed: number; /** The corp's car: how far its back door on the camera's side is open, 0..1. */ open?: number };
 
 /** One pigeon: where it stands or flies (cells; `z` up, in tile widths of screen height), its heading, wings beating, head down. */
 export type Fowl = { x: number; y: number; z: number; dir: number; flap: boolean; peck: number; alpha: number };
@@ -605,6 +605,12 @@ export class Actors {
     this.M[0].set(c * s * w, 0, -n * s * w, v.x, 0, s * up, 0, hum * s, n * s * w, 0, c * s * w, v.y, 0, 0, 0, 1);
     // Cars differ: some carry a loaded rack, some grew fins, most are plain.
     const extra = kind === 'car' ? v.seed % 4 : 9; for (const [b, on] of [[CAR.rack, extra === 1], [CAR.fins, extra === 2]] as const) { if (on) this.M[b].copy(this.M[0]); else this.M[b].makeScale(0, 0, 0); }
+    if (kind === 'corp') {
+      // The back door on the side you see, hinged at its front edge, and the dark behind it.
+      const o = v.open ?? 0, side = c - n >= 0 ? 1 : -1;
+      if (o > 0.01) { this.M[CORP.door].copy(this.M[0]).multiply(this.t.makeTranslation(CORP.hinge, 0, side * 1.09)).multiply(this.t.makeRotationY(side * o * 1.3)); this.M[CORP.hole].copy(this.M[0]).multiply(this.t.makeTranslation(CORP.hinge - 0.61, 0, 0)).multiply(this.t.makeRotationY(side > 0 ? 0 : Math.PI)); }
+      else { this.M[CORP.door].makeScale(0, 0, 0); this.M[CORP.hole].makeScale(0, 0, 0); }
+    }
     this.write(row, 3);
     const blink = v.hazard && Math.floor(now / 400) % 2 === 0;
     this.slot(row, SLOT.top, v.body); this.slot(row, SLOT.trim, v.stripe); this.slot(row, SLOT.glow, kind === 'taxi' ? '#ffb52e' : kind === 'car' ? [PAL.cyan, PAL.magenta, PAL.mint][v.seed % 3] : kind === 'bike' ? v.body : v.stripe); this.slot(row, SLOT.skin, v.hazard ? (blink ? '#ffb020' : '#5a4020') : '#fff0c8', 0.25 + 0.75 * v.lamp); this.slot(row, SLOT.hair, v.hazard ? (blink ? '#ffb020' : '#5a2020') : '#ff3b4a', 0.25 + 0.75 * v.lamp);
