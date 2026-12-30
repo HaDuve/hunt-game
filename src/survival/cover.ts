@@ -32,6 +32,8 @@ export type Cover = {
   plan: Ask[]; at: number; say: string; answers: Answer[];
   /** `ask`: waiting for your answer, `hear`: they make up their mind about it. */
   phase: 'ask' | 'hear'; until: number; slips: number;
+  /** Your last answer didn't fit. */
+  frown?: boolean;
   told: { name?: string; since?: number };
   /** A hunter's check already let you be for this talk. */
   checked?: boolean;
@@ -158,6 +160,7 @@ export function answer(s: SimState, i: number | null): boolean {
   const fits = !!a?.fits;
   c.say = fits ? NOD[c.at % NOD.length]() : a ? a.no! : t('Lost your tongue?');
   c.phase = 'hear'; c.answers = []; c.until = s.t + (fits ? COVER.nod : COVER.frown);
+  c.frown = !fits;
   if (!fits) c.slips++;
   return true;
 }
@@ -181,7 +184,7 @@ const OPENERS = [() => t('Are you new here?'), () => t('Do I know you?'), () => 
  *  out, stay wary for a while and hear you out if you go over. Walk on, and nothing comes of it. */
 function wonder(s: SimState) {
   const r = s.runner, day = dayOf(s.t), h = hour(s.t), g = grid(s);
-  if ((s.nosy?.[s.d] ?? 0) >= day || h < 9 || h >= 20 || s.wanted || s.callWarn || s.talk || s.escort || s.travel || r.current || r.sleep || r.idle || runnerHidden(s) || onRoof(s)
+  if (s.errand || (s.nosy?.[s.d] ?? 0) >= day || h < 9 || h >= 20 || s.wanted || s.callWarn || s.talk || s.escort || s.travel || r.current || r.sleep || r.idle || runnerHidden(s) || onRoof(s)
     || huntersHere(s).some((x) => x.mode !== 'patrol' || x.check) || Math.min(r.needs.hunger, r.needs.thirst, r.needs.energy) < NOSY.needs) return;
   const n = s.npcs.find((x) => !x.staff && !x.fixer && !x.contact && x.affinity < 1 && x.role === 'local' && dist(x.pos, r.pos) <= NOSY.near && mood(s, x) === 'neutral' && (x.coverAt ?? 0) <= s.t && g.lineOfSight(x.pos, r.pos));
   if (!n) return;
@@ -205,18 +208,22 @@ export function tickCover(s: SimState) {
 /** Who helps you at a check that goes wrong: one time in a run. */
 export const vouches = (s: SimState): Vouch | null => (s.helped ? null : s.vouch ?? null);
 /** In the middle of something else with you, or at home in bed. */
-const tied = (s: SimState, n: Npc) => npcInBed(s, n) || [s.talk?.npc, s.cover?.npc, s.callWarn?.npc, s.escort?.npc, s.goal?.npc, s.stay?.npc, s.serve?.npc, s.onboard?.driver].includes(n.id);
+export const tied = (s: SimState, n: Npc) => npcInBed(s, n) || [s.talk?.npc, s.cover?.npc, s.callWarn?.npc, s.escort?.npc, s.goal?.npc, s.stay?.npc, s.serve?.npc, s.onboard?.driver].includes(n.id);
 /** Close, and where you see them: a greeting from behind a corner would be a voice from nowhere. */
 const inEarshot = (s: SimState, n: Npc) => dist(n.pos, s.runner.pos) <= COVER.shout && sees(s).has(grid(s).key(n.pos));
 /** What makes them the person you know. The rest of an Npc (home, job, where they stand) belongs to their place in a district. */
 const SELF = ['role', 'app', 'name', 'affinity', 'loyal', 'warmUntil', 'coverAt', 'suspiciousUntil', 'hostileUntil', 'snubUntil', 'favours', 'tipped', 'xpDay'] as const;
+/** Two people change places: who they are, not where they live and work. */
+export function trade(a: Npc, b: Npc) {
+  const self = (x: Npc) => Object.fromEntries(SELF.map((k) => [k, x[k]])) as Pick<Npc, (typeof SELF)[number]>, me = self(a);
+  Object.assign(a, self(b)); Object.assign(b, me);
+}
 /** They are visiting: they and a stranger you can't see here change places, as a contact from an earlier run takes one. */
 function visit(s: SimState, v: Vouch, hidden: (p: Pos) => boolean): Npc | null {
   const plain = (x: Npc) => !x.staff && !x.fixer && !x.contact && !x.informant, them = s.people[v.d][v.npc];
   const spare = s.npcs.find((x) => plain(x) && !x.loyal && x.affinity < 1 && !tied(s, x) && s.told?.npc !== x.id && hidden(x.pos));
   if (!plain(them) || !spare) return null;
-  const self = (x: Npc) => Object.fromEntries(SELF.map((k) => [k, x[k]])) as Pick<Npc, (typeof SELF)[number]>, me = self(them);
-  Object.assign(them, self(spare)); Object.assign(spare, me);
+  trade(them, spare);
   v.npc = spare.id; v.d = s.d;
   return spare;
 }

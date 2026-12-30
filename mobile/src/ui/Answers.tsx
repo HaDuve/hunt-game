@@ -1,11 +1,12 @@
-// Explaining yourself (decision 335): what you could say, under your feet like the pill of a room, or beside you on a low screen. The question is their speech
-// bubble and the time to answer the ring over their head, so there is nothing here but your words. A keyboard picks with 1, 2, 3; a controller
+// What you could say to somebody who waits for it (talkNow.ts, decisions 335 and 336), under your feet like the pill of a room, or beside you on a low screen. What they say is their speech
+// bubble, and the time to answer, if there is any, the ring over their head, so there is nothing here but your words. A keyboard picks with 1, 2, 3; a controller
 // moves on with its second button and says it with the first.
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { PAL } from '../../../src/survival/dollhouse/look';
 import { t } from '../../../src/survival/i18n';
+import { talkNow } from '../../../src/survival/talkNow';
 import { pop } from './anim';
 import { PadGlyph, usePadPrompts } from './glyphs';
 import { PILL_BESIDE } from '../game/pill';
@@ -15,8 +16,8 @@ import { useGame, useGameObj } from './useGame';
 const KEY = ['one', 'two', 'three'] as const, GAP = 6;
 export function Answers({ width }: { width: number }) {
   const m = useGame((x) => {
-    const c = x.s.cover;
-    return c?.phase === 'ask' && x.started && x.screen === 'none' && !x.overview && !x.tip && !x.paused() ? { at: c.at, say: c.say, answers: c.answers.map((a) => a.say), sel: x.answerSel } : null;
+    const c = talkNow(x.s);
+    return c?.answers.length && x.started && x.screen === 'none' && !x.overview && !x.tip && !x.paused() ? { at: c.key, say: c.say, answers: c.answers, sel: x.answerSel } : null;
   });
   return m ? <Open key={m.at} width={width} {...m} /> : null;
 }

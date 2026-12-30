@@ -25,6 +25,7 @@ import { BUBBLE_FADE, Bubble, View, puddleAt, tileToCell, toScreen, weatherAt } 
 import { hhmm } from '../../../src/survival/simCore';
 import { quickPlay } from '../../../src/survival/meta';
 import { N_, t, untranslate } from '../../../src/survival/i18n';
+import { talkNow } from '../../../src/survival/talkNow';
 
 /** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. Your own scanner switching on is no hunter's word. */
 export const radioToast = (text: string) => /^📻/u.test(text) && !/^📻 Scanner on/u.test(untranslate(text));
@@ -187,18 +188,18 @@ export class Presenter {
   private streetHeard: unknown = null;
   /** Who you explain yourself to (cover.ts): what they say stays up until you answered, in their voice; a nod chimes, a frown stings. */
   coverCues(now: number) {
-    const c = this.host.s.cover;
+    const c = talkNow(this.host.s);
     if (!c) { this.asked = ''; return; }
-    const who = { kind: 'npc' as const, id: c.npc }, sig = `${c.at}|${c.phase}`;
+    const who = { kind: 'npc' as const, id: c.npc }, sig = c.key;
     if (sig !== this.asked) {
-      if (c.phase === 'hear') { if (c.slips > this.slips) { this.snd.warnSting(); this.snd.buzz([30, 40, 30]); } else this.snd.chime([784, 1175]); }
-      this.asked = sig; this.slips = c.slips; this.askedAt = now;
+      if (c.mood) { if (c.mood === 'bad') { this.snd.warnSting(); this.snd.buzz([30, 40, 30]); } else this.snd.chime([784, 1175]); }
+      this.asked = sig; this.askedAt = now;
       this.saysLater.delete(`npc${c.npc}`);
-      this.voiceOf(who, c.say, c.phase === 'hear' && c.slips ? 'grumpy' : undefined);
+      this.voiceOf(who, c.say, c.mood === 'bad' ? 'grumpy' : undefined);
     }
     this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== 'npc' || b.who.id !== c.npc), { who, say: c.say, until: now + 2 * BUBBLE.fade, at: this.askedAt }];
   }
-  private asked = ''; private askedAt = 0; private slips = 0;
+  private asked = ''; private askedAt = 0;
   /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */
   nightCues() {
     const s = this.host.s, r = s.runner;
