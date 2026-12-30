@@ -6,13 +6,14 @@ import { newMeta, planRun } from './meta';
 import { ODD, ODD_LOOK } from './odd';
 import { type SimState, checksOn, grid, newSim, setSprint, swapLook, tick, useJoker } from './sim';
 import { STREET } from './street';
+import { atPosts } from './testkit';
 import { dist } from './world';
 
 const setup = (seed: number) => planRun({ ...newMeta(), unlocked: KINDS.map((k) => k.key) }, seed);
 const run = (s: SimState, min: number) => { for (let i = 0; i < min * 4 && !s.result; i++) tick(s, 0.25); };
 /** You as a worker at `hour`, one hunter `d` tiles away in plain sight (or behind a wall), nobody else about. */
 function scene(hour: number, d: number, inSight = true, at0?: { x: number; y: number }) {
-  const s = newSim(5, setup(5)), g = grid(s), r = s.runner;
+  const s = atPosts(newSim(5, setup(5))), g = grid(s), r = s.runner;
   s.t = hour * 60; r.look = 'worker'; r.oocUntil = 0; s.knownLook = null; s.rivals = []; r.path = [];
   s.hunters = s.hunters.filter((h) => h.district === s.d).slice(0, 1); s.walkers = []; s.traffic = undefined;
   s.ping.last = { d: s.d + 1, at: { ...r.pos }, r: 0, t: s.t }; s.ping.next = 1e9;

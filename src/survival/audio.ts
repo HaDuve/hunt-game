@@ -427,13 +427,13 @@ const driving = new Map<number, AudioParam[]>();
 /** A vehicle drives past you, over a wet street with a hiss under its tyres. `steer` keeps it on the side where you see it. */
 export function pass(p: Pass) {
   const dials: AudioParam[] = [], side = (dial: AudioParam) => { dials.push(dial); };
-  const n = take(p.kind === 'van' ? 'vanPass' : p.kind === 'bike' ? 'bikePass' : 'carPass', { place: p.place, gain: 0.13, wet: 0.06, side });
+  const n = take(p.kind === 'van' || p.kind === 'corp' ? 'vanPass' : p.kind === 'bike' ? 'bikePass' : 'carPass', { place: p.place, gain: 0.13, wet: 0.06, side });
   if (water > 0.05) take('wetTyres', { place: p.place, gain: 0.06 * water, wet: 0.06, side });
   if (n) driving.set(p.id, dials);
   if (n) n.onended = () => { driving.delete(p.id); };
 }
 /** One of them drives into a puddle: the heavier, the deeper the splash. */
-export function carSplash({ kind, place }: Pass) { take('carSplash', { place, gain: kind === 'bike' ? 0.26 : 0.36, rate: kind === 'van' ? 0.82 : kind === 'bike' ? 1.2 : 0.95, wet: 0.08 }); }
+export function carSplash({ kind, place }: Pass) { take('carSplash', { place, gain: kind === 'bike' ? 0.26 : 0.36, rate: kind === 'van' || kind === 'corp' ? 0.82 : kind === 'bike' ? 1.2 : 0.95, wet: 0.08 }); }
 /** Call every frame with where each of them is now (hearing.ts `Wheels.sides`). */
 export function steer({ id, pan }: Side) { if (ctx) for (const dial of driving.get(id) ?? []) dial.setTargetAtTime(pan, ctx.currentTime, 0.04); }
 /** A driver leans on the horn. `place`: where; none: right in front of you. */

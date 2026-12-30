@@ -278,7 +278,7 @@ export const HqArt = memo(function HqArt({ W, H }: { W: number; H: number }) {
       {CITY.map((c) => { const p = hqOnMap(c.id, W, H); return p ? (
         <G key={c.id} transform={`translate(${p.x},${p.y})`}>
           <Rect x={-p.r - 2} y={-p.r - 2} width={2 * p.r + 4} height={2 * p.r + 4} rx={4} fill={K.shadow} />
-          <Rect x={-p.r} y={-p.r} width={2 * p.r} height={2 * p.r} rx={3} fill={K.block} stroke={T.danger} strokeWidth={1.6} />
+          <Rect x={-p.r} y={-p.r} width={2 * p.r} height={2 * p.r} rx={3} fill={K.block} stroke={T.ink} strokeWidth={1.6} />
           <IconG e="🏢" x={0} y={0} size={p.r * 1.5} color={T.ink} weight={2.2} />
         </G>
       ) : null; })}

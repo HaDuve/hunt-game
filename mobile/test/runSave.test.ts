@@ -6,6 +6,7 @@ import { pack, readRun, unpack, writeRun } from '../../src/survival/runSave';
 import { islandAt } from '../../src/survival/roofs';
 import { type SimState, START, grid, onRoof, roofs, tick } from '../../src/survival/sim';
 import { snapshots } from '../../src/survival/bot';
+import { atPosts } from '../../src/survival/testkit';
 import { setAudioPlatform } from '../../src/survival/audio';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
@@ -20,6 +21,7 @@ const open = () => { clk = clock(); g = new Game(store, clk); g.setLayout(390, 8
 const running = () => {
   open().enter(); g.introDone(); g.deploy(); g.skipLineup(); g.breakoutSkip(); g.closeControls(); g.skipTips(); g.dayPending = null;
   g.s.t = START - START % 1440 + 1440 + 14 * 60 + 5; g.s.ping.next = 1e9;
+  atPosts(g.s);
   for (const h of g.s.hunters) h.blindUntil = 1e9;
   return g;
 };
