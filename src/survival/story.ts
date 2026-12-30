@@ -149,7 +149,7 @@ export const RUN_TAKES: Record<RunSet, { ms: number; lines: Omit<Line, 'text'>[]
 /** A run's opening as a script, for the check (cinescript.ts). */
 export const runScript = (kind: RunScene, k = 0): Script => { const id = RUN_SET[kind], T = RUN_TAKES[id]; return { name: `run:${kind}${k + 1}`, beats: [{ id, ms: T.ms, link: 'open', lines: T.lines.map((l, i) => ({ ...l, text: RUN_LINES[kind][k][i] })) }] }; };
 /** Everyone goes from where a scene leaves them to their spot on the street unseen, while the picture moves on: gone in `out` ms,
- *  back over the take's last `back` ms. Nobody walks in or out of the hideout in an opening (decision 343). */
+ *  back over the take's last `back` ms. Nobody walks in or out of the hideout in an opening (decision 344). */
 const RUN_FADE = { out: 330, back: 450 };
 /** The van: when it stands still, when its door flies open, when the night moves on to the morning; how far it comes (cells) and
  *  how far short of the crew it stops. */
@@ -240,7 +240,7 @@ export const INTRO_BROKE = 2400;
  *  wrong, but they have just found out why: the corp rigs it. They want to fly out with the evidence, but their money is gone
  *  and the city is locked, so they stay inside; the corp sends its hunters in from every side to make the forecast true; so
  *  they wait for daylight and a crowd, which is the game. Nobody walks in it: out of the door and back in again read as a
- *  mistake (decision 343). Why each beat is there: docs/cinematics.md. Pure data of the ms since the intro began; tests step
+ *  mistake (decision 344). Why each beat is there: docs/cinematics.md. Pure data of the ms since the intro began; tests step
  *  through it. Local units are map cells around the spot just inside the hideout's door. */
 export type IntroBeat = Beat & { id: 'forecast' | 'doubt' | 'lockdown' | 'hunt' | 'plan' };
 export const INTRO_SHOTS: IntroBeat[] = localize([
