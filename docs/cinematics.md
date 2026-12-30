@@ -24,7 +24,7 @@ The script designer has three parts: the craft below, the script format in `src/
 | `hunt` | The corp wants its forecast to come true | Four hunters come in from every side; the crew waits for daylight and a crowd | therefore |
 | `plan` | You want out | Three shards, four days | therefore |
 
-Nobody walks in the intro (decision 341). A beat where the four ran out, saw camera 7 and ran back in was cut: it undid itself, and four people turning round in one doorway got in each other's way.
+Nobody walks in the intro (decision 342). A beat where the four ran out, saw camera 7 and ran back in was cut: it undid itself, and four people turning round in one doorway got in each other's way.
 
 ## A run's opening, by how the last run ended
 

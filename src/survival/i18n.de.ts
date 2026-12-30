@@ -2665,6 +2665,7 @@ export const DE: Record<string, string> = {
   "{0} hunter{1}": "{0} Jäger",
   "No hunters seen": "Keine Jäger gesehen",
   "Set waypoint": "Wegpunkt",
+  "Cancel": "Abbrechen",
   "Clear the waypoint": "Wegpunkt löschen",
   "Safehouse, {0} block{1} away": "Unterschlupf, {0} Blocks entfernt",
   "{0} hunter{1} in {2}": "{0} Jäger in {2}",

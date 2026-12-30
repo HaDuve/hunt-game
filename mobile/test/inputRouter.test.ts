@@ -1,10 +1,10 @@
 // The controller and keyboard routing table (src/game/inputRouter.ts): one frame plus what is on screen → commands.
 import { describe, expect, it } from 'vitest';
-import { EDGE_CLOSE_MS, InputRouter, STEER, edgeClosable, type Command, type InputCtx, type PadBtn, type PadFrame } from '../src/game/inputRouter';
+import { AIM_DPAD, EDGE_CLOSE_MS, InputRouter, STEER, edgeClosable, type Command, type InputCtx, type PadBtn, type PadFrame } from '../src/game/inputRouter';
 
 const street: InputCtx = {
   padName: 'Pad', padLit: null, padUsed: true, pad: false, screen: 'none', settingsOpen: false, controlsOpen: false, leaving: false, levelUp: false, jokersOpen: false,
-  mapOpen: false, logOpen: false, overview: false, opening: false, tip: false, inRun: true, travel: false,
+  mapOpen: false, logOpen: false, aiming: false, overview: false, opening: false, tip: false, inRun: true, travel: false,
   edgePush: null, ringActive: false,
 };
 const frame = (down: PadBtn[] = [], x = 0, y = 0): PadFrame => ({ x, y, down: new Set(down), name: 'Pad' });
@@ -137,5 +137,34 @@ describe('input router', () => {
     const r = new InputRouter();
     expect([...r.none({ ...street, padName: 'Pad' })]).toEqual([{ t: 'padName', name: null }]);
     expect([...r.none({ ...street, padName: null })]).toEqual([]);
+  });
+
+  describe('the cursor on the map', () => {
+    const aim = { pad: true, mapOpen: true, ringActive: true, aiming: true };
+    it('the stick moves it and nothing else: not the ring, not the map', () => {
+      expect(route(new InputRouter(), frame([], 0.9, -0.3), aim)).toEqual([{ t: 'aimMove', x: 0.9, y: -0.3 }]);
+      expect(edgeClosable({ ...street, ...aim })).toBe(false);
+    });
+    it('the d-pad moves it slower', () => {
+      expect(once(['up'], aim)).toEqual([{ t: 'aimMove', x: 0, y: -AIM_DPAD }]);
+      expect(once(['right', 'down'], aim)).toEqual([{ t: 'aimMove', x: AIM_DPAD, y: AIM_DPAD }]);
+    });
+    it('Ⓐ sets the waypoint, Ⓑ goes back', () => {
+      expect(once(['a'], aim)).toEqual([{ t: 'aimSet' }]);
+      expect(once(['b'], aim)).toEqual([{ t: 'back' }]);
+      expect(once(['lb'], aim)).toEqual([{ t: 'back' }]);
+    });
+    it('the Ⓐ that opened it, still held, does not set it', () => {
+      const r = new InputRouter();
+      expect(route(r, frame(['a']), { ...aim, aiming: false }, 1000)).toEqual([{ t: 'ringSync' }, { t: 'ringDown' }]);
+      expect(route(r, frame(['a']), aim, 1016)).toEqual([]);
+    });
+    it('a stick still pushed when it goes leaves the ring where it is until let go', () => {
+      const r = new InputRouter(), off = { ...aim, aiming: false };
+      route(r, frame([], 1, 0), aim, 1000);
+      for (let ms = 1016; ms < 3000; ms += 100) expect(route(r, frame([], 1, 0), off, ms)).toEqual([{ t: 'ringSync' }]);
+      route(r, frame(), off, 3000);
+      expect(route(r, frame([], 1, 0), off, 3016)).toContainEqual(expect.objectContaining({ t: 'ringMove', dir: 'right' }));
+    });
   });
 });
