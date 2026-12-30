@@ -314,11 +314,12 @@ export function watch(s: SimState, h: Hunter, sees: boolean, d: number, dt: numb
   if (h.openUntil !== undefined) { if (s.t < h.openUntil) { h.suspicion = 0; return; } h.openUntil = undefined; }
   const near = sees && d <= STREET.notice && s.t >= h.blindUntil && !hz(h);
   const bad = near ? exposed(s, sprinting) : null;
-  if (bad) { slipped(s, h, bad); sure(s, h); return; }
+  // Outside the street test a sprint takes them a moment (odd.ts, `EASED`).
+  if (bad && (bad !== 'sprint' || bare(s))) { slipped(s, h, bad); sure(s, h); return; }
   const c = h.check;
   if (c) {
     if (near) c.seenAt = s.t;
-    c.slip ??= slipNow(s) ?? undefined;
+    c.slip ??= bad ?? slipNow(s) ?? undefined;
     // About to go wrong: whoever believed you comes and greets you half-way through, and the hunter hears it. The check holds that long.
     if (c.slip && !c.known && near && vouches(s)) {
       c.help ??= sendHelp(s);

@@ -32,6 +32,12 @@ export const ODD_CAP: Zones = [100, 70, 45];
 /** From this much suspicion on, a hunter on patrol walks over to an odd act. */
 export const ODD_LOOK = 40;
 
+/** In clothes no hunter knows, running and climbing look like somebody in a hurry (decision 349): one look only makes them
+ *  wonder (`jump` at most), and they are sure after watching it for `sure` game minutes (2, 2.5 and 3 real seconds by zone). */
+export const EASED = { acts: new Set<Act>(['sprint', 'climb', 'fence']) as ReadonlySet<Act>, jump: ODD_LOOK, sure: [8, 10, 12] as Zones };
+/** Suspicion after `dt` more minutes of it, `watched` minutes in: evenly up to 100, however sure they were before. */
+export const easedStep = (suspicion: number, watched: number, z: Zone, dt: number): number => suspicion + (100 - suspicion) * Math.min(1, dt / Math.max(dt, EASED.sure[z] - watched));
+
 /** What a hunter is up to, from calm to sure. */
 export type Mind = 'regular' | 'searching' | 'suspicious' | 'high' | 'chase';
 /** Suspicion from which they count as suspicious, and as highly suspicious. */

@@ -643,6 +643,7 @@ export const DE: Record<string, string> = {
   "They look ahead. Slip past behind their back.": "Sie schauen nach vorn. Schleich hinter ihrem Rücken vorbei.",
   "Darkness and crowds hide you.": "Dunkelheit und Menschenmengen verbergen dich.",
   "The longer they look, the surer they get. Walk out of view.": "Je länger sie schauen, desto sicherer werden sie. Geh aus dem Blick.",
+  "In clothes they don’t know, you can run or climb for a moment.": "In Kleidung, die sie nicht kennen, kannst du kurz rennen oder klettern.",
   "Settings can paint these colours on the street.": "Die Einstellungen können diese Farben auf die Straße malen.",
   "Every few hours the corp learns roughly where you are.": "Alle paar Stunden erfährt der Konzern ungefähr, wo du bist.",
   "Get under a roof before it lands: they search a wider area.": "Stell dich vorher unter ein Dach: Dann ist ihr Suchgebiet größer.",

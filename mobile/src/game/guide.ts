@@ -137,6 +137,7 @@ export function guide(): Guide {
           t('They look ahead. Slip past behind their back.'),
           t('Darkness and crowds hide you.'),
           t('The longer they look, the surer they get. Walk out of view.'),
+          t('In clothes they don’t know, you can run or climb for a moment.'),
           t('Settings can paint these colours on the street.'),
         ],
         groups: deeds(),

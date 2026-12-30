@@ -1,7 +1,7 @@
 // What a hunter makes of what they see: a cone of view (decision 320) in three zones, and one table of how odd each act is.
 import { describe, expect, it } from 'vitest';
-import { ACT_OF, MIND_K, ODD, ODD_CAP, type Act, type Mind, type Zone, mindOf, oddJump, oddRate, zoneAt } from './odd';
-import { VISION, actsNow, grid, huntersHere, looksAt, newSim, swapLook, tick, watchOf, zonesOf, type SimState } from './sim';
+import { ACT_OF, EASED, MIND_K, ODD, ODD_CAP, type Act, type Mind, type Zone, mindOf, oddJump, oddRate, zoneAt } from './odd';
+import { MIN_PER_SEC, VISION, actsNow, grid, huntersHere, looksAt, newSim, setSprint, swapLook, tick, watchOf, zonesOf, type SimState } from './sim';
 import { HUNTER_VIEW, VIEW, dist } from './world';
 
 const ACTS = Object.keys(ODD) as Act[], MINDS = Object.keys(MIND_K) as Mind[], ZONES: Zone[] = [0, 1, 2];
@@ -94,5 +94,39 @@ describe('the cone', () => {
     const { s, h, r } = scene(28, true);
     r.did = [{ k: 'alarm', t: s.t, at: { ...r.pos } }]; tick(s, 0.25);
     expect(h.suspicion).toBeGreaterThanOrEqual(ODD.alarm.jump![1] - 5); expect(h).toMatchObject({ mode: 'investigate', lead: 'a car alarm' });
+  });
+});
+
+describe('running and climbing in clothes no hunter knows (decision 349)', () => {
+  /** Real seconds until they are sure, while you keep at it on the spot in full view (Infinity: not within 5). */
+  function sureAfter(x: ReturnType<typeof scene>, act: 'sprint' | 'climb' | 'fence') {
+    const { s, h, r } = x, at = { ...h.pos }, me = { ...r.pos }, a = h.heading;
+    for (let i = 1; i <= 80; i++) {
+      h.pos = { ...at }; h.path = []; h.heading = a; h.sweepAmp = 0; r.pos = { ...me }; r.breath = 100;
+      if (act === 'sprint') { r.drive = { x: 0.01, y: 0 }; setSprint(s, true); } else { r.oocUntil = s.t + 20; r.oocWhat = act === 'climb' ? 'climbing a building' : 'hopping a fence'; }
+      tick(s, 0.25);
+      if (h.mode === 'chase') return i * 0.25 / MIN_PER_SEC;
+    }
+    return Infinity;
+  }
+  it('takes a hunter 2 to 3 seconds to be sure', () => {
+    for (const act of ['sprint', 'climb', 'fence'] as const) expect(sureAfter(scene(9), act), act).toBeCloseTo(2, 0);
+    for (const d of [28, 50]) { const n = sureAfter(scene(d), 'climb'); expect(n).toBeGreaterThanOrEqual(2); expect(n).toBeLessThanOrEqual(3.2); }
+  });
+  it('and just as long for one who was suspicious or tailing you already', () => {
+    const wary = scene(9); wary.h.suspicion = 90; expect(sureAfter(wary, 'climb')).toBeGreaterThanOrEqual(1.9);
+    for (const act of ['sprint', 'climb'] as const) for (const d of [9, 28]) {
+      const x = scene(d); Object.assign(x.h, { mode: 'investigate', suspicion: 90, tail: { since: x.s.t, seenAt: x.s.t } });
+      const n = sureAfter(x, act); expect(n, `${act} ${d}`).toBeGreaterThanOrEqual(1.9); expect(n, `${act} ${d}`).toBeLessThanOrEqual(3.2);
+    }
+  });
+  it('one look only makes them wonder', () => {
+    const { s, h, r } = scene(9); r.did = [{ k: 'climb', t: s.t, at: { ...r.pos } }]; r.oocUntil = s.t + 20; r.oocWhat = 'climbing a building';
+    tick(s, 0.25); expect(h.suspicion).toBeGreaterThan(20); expect(h.suspicion).toBeLessThanOrEqual(EASED.jump + 5);
+  });
+  it('is as fast as ever in hacker gear, in an outfit they know, and with a crime on top', () => {
+    const gear = scene(9), known = scene(9), thief = scene(9);
+    gear.r.look = 'hacker'; known.s.knownLook = 'worker'; thief.r.oocUntil = thief.s.t + 30; thief.r.oocWhat = 'stealing a jacket';
+    expect(sureAfter(gear, 'climb')).toBeLessThan(1); expect(sureAfter(known, 'climb')).toBeLessThan(1); expect(sureAfter(thief, 'sprint')).toBeLessThan(1);
   });
 });
