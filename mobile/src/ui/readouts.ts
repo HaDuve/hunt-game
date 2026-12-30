@@ -3,7 +3,7 @@
 import { CITY } from '../../../src/survival/city';
 import { MIN_PER_SEC, Need, checksOn, runDays, clock, dayOf, doorIn, doorLead, doorWhen, exitAt, exitOpen, shardsNeeded, hour, inChase, lethalFor, outfitKnown } from '../../../src/survival/sim';
 import { rules } from '../../../src/survival/custom';
-import { N_, localize, t } from '../../../src/survival/i18n';
+import { N_, localize, percent, t } from '../../../src/survival/i18n';
 import { JOKER_DEFS, JOKER_FX, type Joker, activeBuffs } from '../../../src/survival/jokers';
 import { partState } from '../../../src/survival/street';
 import { LOOK, type Game } from '../game/game';
@@ -57,7 +57,7 @@ export function needs(g: Game): NeedOut[] {
   const s = g.s, r = s.runner, mk = g.shown(), pv = mk && mk.progress === null ? mk.step.preview : undefined;
   const one = (k: Need, icon: string, name: string, to?: number): NeedOut => {
     const v = Math.round(Math.max(0, r.needs[k])), since = r.emptySince[k], left = since === null ? null : fmtLeft(lethalFor(s, k) - (s.t - since));
-    return { v, left, to, icon, tone: left ? T.danger : needTone(v), title: name, sub: left ? t('Empty · {0} left', left) : `${v}%`, text: NEED_HINT[icon], label: `${name} ${left ? t('empty, {0} left', left) : t('{0} percent', v)}` };
+    return { v, left, to, icon, tone: left ? T.danger : needTone(v), title: name, sub: left ? t('Empty · {0} left', left) : percent(v), text: NEED_HINT[icon], label: `${name} ${left ? t('empty, {0} left', left) : t('{0} percent', v)}` };
   };
   return [
     one('thirst', 'water', t('Thirst'), pv?.need === 'thirst' ? pv.to : undefined),
@@ -145,7 +145,7 @@ export function foot(g: Game) {
     xpOn: g.rules.xp, xp: Math.round(i.k * 50) / 50, cover: i.cover, picks: i.picks, winded: i.winded, breath: !inChase(g.s) && (i.sprint || i.breath < 1) ? breath : null,
     level: { icon: 'star', tone: T.ink2, title: t('Level {0}', i.level), label: t('Level {0}', i.level), text: t('Shards, nights and risky moves level you up. Each level is a new implant.') } as Readout,
     coverCard: { icon: 'hide', tone: T.mint, title: t('Cover ×{0}', i.cover), label: t('Cover streak times {0}', i.cover), text: t('Stay in character, and risky moves pay more XP. Anything odd ends the streak.') } as Readout,
-    breathCard: { icon: 'hop', tone: i.winded ? T.danger : T.cyan, title: t('Breath'), sub: `${pct}%`, label: t('Breath {0} percent', pct), text: t('Sprint in short bursts. Run out, and it comes back slower.') } as Readout,
+    breathCard: { icon: 'hop', tone: i.winded ? T.danger : T.cyan, title: t('Breath'), sub: percent(pct), label: t('Breath {0} percent', pct), text: t('Sprint in short bursts. Run out, and it comes back slower.') } as Readout,
     // The scout drone has a strip of its own (Scout.tsx).
     hacks: runningHacks(g.s).map((b) => {
       // A chase hack is over in seconds: it counts real ones, at the speed you play at, and turns red at the end.
