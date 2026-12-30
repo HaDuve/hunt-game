@@ -2293,7 +2293,7 @@ export const DE: Record<string, string> = {
   "🫣 Lid down. Out of sight.": "🫣 Deckel zu. Außer Sicht.",
   "This game needs 3D graphics": "Dieses Spiel braucht 3D-Grafik",
   "This browser can't draw 3D (WebGL 2 is missing or turned off). Open the game in a current Chrome, Safari, Firefox or Edge, or turn on hardware acceleration.": "Dieser Browser kann kein 3D darstellen (WebGL 2 fehlt oder ist ausgeschaltet). Öffne das Spiel in einem aktuellen Chrome, Safari, Firefox oder Edge oder schalte die Hardwarebeschleunigung ein.",
-  "This version of the app can't draw 3D. Update Manhunt from the App Store or Google Play.": "Diese Version der App kann kein 3D darstellen. Aktualisiere Manhunt im App Store oder bei Google Play.",
+  "This version of the app can't draw 3D. Update Survive the City from the App Store or Google Play.": "Diese Version der App kann kein 3D darstellen. Aktualisiere Survive the City im App Store oder bei Google Play.",
   "Your device couldn't start the 3D graphics. Close other apps and try again.": "Dein Gerät konnte die 3D-Grafik nicht starten. Schließe andere Apps und versuch es noch einmal.",
   "Try again": "Noch mal versuchen",
   "💾 You have it. The exit is open: walk out.": "💾 Du hast ihn. Der Ausgang ist offen: Geh raus.",

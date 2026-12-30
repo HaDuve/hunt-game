@@ -320,12 +320,12 @@ describe('the metro ride shows the train (metro audit, problem 5)', () => {
 
 describe('the title, save slots and finale render in neon noir (#62)', () => {
   const crew = (n: number) => Array.from({ length: n }, (_, i) => ({ alias: ['Wren', 'Moth', 'Vex'][i], hood: i + 1, run: i + 2 }));
-  it('the title renders the MANHUNT logo, the goal track and the play button', async () => {
+  it('the title renders the name of the game, the goal track and the play button', async () => {
     const { Title } = await import('../src/ui/Covers');
     g.meta.runs = 4; g.meta.wins = 2; g.meta.crew = crew(2);
     const html = render(h(Title, { insets }));
-    expect(text(html)).toContain('MANHUNT');
-    expect(text(html)).not.toContain('SURVIVE');
+    expect(html).toContain('aria-label="Survive the City"');
+    expect(html).toContain('SURVIVE'); expect(html).toContain('THE CITY');
     expect(html).toContain('Stop the corporation: 2 of 3 copies of the evidence out, 1 copy to go');
     expect(html).toContain('Start run 5');
   });

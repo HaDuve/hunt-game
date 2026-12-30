@@ -62,6 +62,8 @@ const SOURCES = [...files(join(ROOT, 'src/survival')), ...files(join(ROOT, 'mobi
 const NEVER_SHOWN = /(render3d|fx3d|post3d|castGL|bot|cinescript|ladder|fonts|skia2d|canvasFilter|gl3d|pointerMode|Portrait\.web|CityPlan|Icon|GameCanvas|pad|dollhouse[\\/](?:comic|folk[\\/]\w+))\.tsx?$/;
 /** Strings that read like words but are never translated: proper names, ids, keys, CSS and markup. */
 const KEEP = new Set([
+  // The game's name, the same in every language.
+  'Survive the City', 'SURVIVE THE CITY', 'SURVIVE', 'THE CITY',
   // Hacker handles, first names and hunter names (meta.ts, sim.ts): names stay names.
   'Glitch', 'Byte', 'Vex', 'Rook', 'Wisp', 'Lumen', 'Quill', 'Dyno', 'Runner', 'Aa', 'Escape', 'Enter', 'Esc', 'Tab', 'System', 'Menlo', 'Roboto', 'ExpoGL',
   'English', 'Deutsch', 'ssh root', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'Space', 'Arrow',
@@ -184,7 +186,7 @@ describe('in German (i18n.ts)', () => {
       const title = text(renderToStaticMarkup(h(GameContext.Provider, { value: g }, h(Title, { insets }))));
       g.settingsOpen = true;
       const settings = text(renderToStaticMarkup(h(GameContext.Provider, { value: g }, h(SettingsSheet, { insets }))));
-      expect(title.match(ENGLISH)?.[0] ?? null).toBe(null);
+      expect(title.replace(/SURVIVE|THE CITY/g, '').match(ENGLISH)?.[0] ?? null).toBe(null); // the game's name is the same in every language
       expect(settings.match(ENGLISH)?.[0] ?? null).toBe(null);
       expect(settings).toContain('Sprache');
       const { GuideSheet } = await import('../src/ui/Guide');

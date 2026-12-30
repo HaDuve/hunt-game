@@ -29,7 +29,7 @@ export function useNo3D(): No3DReason | null {
 export function no3DText(r: No3DReason): { title: string; body: string; retry: boolean } {
   const title = t('This game needs 3D graphics');
   if (r === 'browser') return { title, body: t('This browser can\'t draw 3D (WebGL 2 is missing or turned off). Open the game in a current Chrome, Safari, Firefox or Edge, or turn on hardware acceleration.'), retry: true };
-  if (r === 'update') return { title, body: t('This version of the app can\'t draw 3D. Update Manhunt from the App Store or Google Play.'), retry: false };
+  if (r === 'update') return { title, body: t('This version of the app can\'t draw 3D. Update Survive the City from the App Store or Google Play.'), retry: false };
   return { title, body: t('Your device couldn\'t start the 3D graphics. Close other apps and try again.'), retry: true };
 }
 
