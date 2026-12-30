@@ -375,7 +375,7 @@ export const cityMapData = (x: Game) => {
       caught: ((c) => (c ? viewOf({ step: c, left: 0, progress: null, on: null }) : null))(caughtStep(s)),
       // What the ride's picture shows, in words.
       ride: tr?.loop ? rideLabel(x) : null,
-      quick: x.quick,
+      plain: x.plain,
     };
 };
 /** What the map's sheet needs besides the drawing: its header, the strip and the crew's row. */
@@ -541,7 +541,7 @@ function PlaceStrip({ m, d, news, spot, aiming, pointed, onSet, onGo }: { m: Cit
           <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), flexShrink: i === facts.length - 1 ? 1 : 0 }}><Icon e={icon} size="sm" color={col} /><Text numberOfLines={1} style={font('sm', '700', { color: col, flexShrink: 1 })}>{text}</Text></View>
         ))}
       </View>
-      {m.quick || news.length ? null : <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No lead yet. Chat with locals or read a notice board.') : c.edge}</Text>}
+      {m.plain || news.length ? null : <Text numberOfLines={2} style={font('sm', lost ? '700' : '600', { color: lost ? T.ink : T.ink2, height: u(STRIP.edge), lineHeight: u(STRIP.edge / 2) })}>{lost ? t('No lead yet. Chat with locals or read a notice board.') : c.edge}</Text>}
       </>}
     </View>
   );

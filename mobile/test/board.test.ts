@@ -1,7 +1,7 @@
 // The leaderboard (decision 170): shared boards only, no board kept on the device, and never a crash offline.
 import { describe, expect, it } from 'vitest';
 import { Game, Store, type Clock } from '../src/game/game';
-import { Board, QUICK_BOARD_V, type Net } from '../src/game/board';
+import { Board, type Net } from '../src/game/board';
 import { LIMITS } from '../../backend/leaderboard/src/board';
 import { setAudioPlatform } from '../../src/survival/audio';
 
@@ -58,20 +58,6 @@ describe('the shared leaderboard', () => {
     const real = globalThis.fetch;
     globalThis.fetch = function (this: unknown) { if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation'); return Promise.resolve({ ok: true, json: async () => ({ rows: [{ rank: 1, name: 'Vex', score: 9, level: 2, days: 1, won: false, close: 0, grade: null }] }) }); } as never;
     try { expect(await new Board(memStore(), 'https://b.test').top('day')).toHaveLength(1); } finally { globalThis.fetch = real; }
-  });
-});
-
-describe('quick play has boards of its own', () => {
-  it('posts and reads them under their own version, and a waiting run of one mode never replaces the other\'s', async () => {
-    const st = memStore(), asked: string[] = [], sent: { v: number; score: number }[] = [], later: (() => void)[] = [];
-    let up = false;
-    const net: Net = async (u, i) => { if (!up) throw new Error('offline'); if (i?.body) sent.push(JSON.parse(i.body)); else asked.push(u); return { ok: true, json: async () => ({ rank: { day: 1, all: 1 }, best: 1, rows: [] }) }; };
-    const b = new Board(st, 'https://b.test', net, (f) => later.push(f));
-    b.record(e(900)); b.record(e(300), () => {}, true); await flush(); await flush();
-    up = true; await b.resend(); await flush(); later.splice(0).forEach((f) => f()); await flush(); await flush();
-    expect(sent.map((x) => [x.score, x.v])).toEqual([[900, 1], [300, QUICK_BOARD_V]]);
-    await b.top('day'); await b.top('day', true);
-    expect(asked.map((u) => new URL(u).searchParams.get('v'))).toEqual(['1', String(QUICK_BOARD_V)]);
   });
 });
 
@@ -170,6 +156,14 @@ describe('the board sheet', () => {
     expect(g.boardOpen).toMatchObject({ kind: 'all', loading: false });
     expect(g.boardOpen!.rows!.map((r) => r.name)).toEqual(['Vex']);
   });
+  it('a Custom Mode run is never posted, whatever its settings', async () => {
+    for (const c of [{}, { story: true, hacks: true, mods: true, xp: true, days: 4 }]) {
+      const g = new Game(memStore(), clock), sent: string[] = [];
+      g.board = new Board(memStore(), 'https://b.test', async (_u, i) => { sent.push(i?.method ?? 'GET'); return { ok: true, json: async () => ({}) }; });
+      g.setCustom(c); g.startAs(true); g.s.result = { kind: 'caught', by: 0 } as never; g.settleRun(); await flush();
+      expect([g.custom, sent, g.standing]).toEqual([true, [], null]); expect(g.spoils).not.toBeNull();
+    }
+  });
   it('opened before the run is posted, it loads again once it is, past the browser\'s cache', async () => {
     const g = new Game(memStore(), clock), asked: (string | undefined)[] = [];
     let posted = () => {}, on = false;
@@ -178,7 +172,7 @@ describe('the board sheet', () => {
       asked.push(i?.cache);
       return { ok: true, json: async () => ({ rows: on ? [{ rank: 1, name: 'You', score: 5, level: 1, days: 0, won: false, close: 0, grade: null }] : [] }) };
     });
-    g.startAs(true); g.s.result = { kind: 'caught', by: 0 } as never; g.settleRun();
+    g.startAs(false); g.s.result = { kind: 'caught', by: 0 } as never; g.settleRun();
     g.openBoard(); await flush(); await flush();
     expect(g.boardOpen!.rows).toEqual([]);
     posted(); for (let i = 0; i < 6; i++) await flush();

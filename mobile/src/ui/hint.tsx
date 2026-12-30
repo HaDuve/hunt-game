@@ -16,7 +16,7 @@ import { t } from '../../../src/survival/i18n';
 /** A tooltip is a plain string; a card has a title, a line of text, rows with icons, an optional accent colour.
  *  `lead` is the card's headline effect: a big star in the accent colour and bright, bold text, above the rows. */
 export type HintBody = string | { title: string; sub?: string; text?: string; lead?: string; rows?: [string, string][]; tone?: string; icon?: string };
-/** `stat`: it explains your outfit or a need, the only cards a quick play run shows (decision 312). */
+/** `stat`: it explains your outfit or a need, the only cards a bare Custom run shows (decision 312). */
 type Shown = { id: string; body: HintBody; rect: Rect; stat?: boolean };
 
 class Hints {
@@ -66,7 +66,7 @@ export function useHint(body: HintBody | undefined | null, stat = false) {
 
 /** Something that only informs (a HUD chip, a stat): hover or tap shows its card. No controller stop by default (decision: the ring
  *  stays on actions); `pad` gives it one where the card holds what a screen moved off it (the end screens), so a controller can read it. */
-export function Info({ hint, children, style, label, pad, stat, onTap }: { hint: HintBody; children: React.ReactNode; style?: StyleProp<ViewStyle>; label?: string; pad?: boolean; /** Your outfit or a need: its card shows in a quick play run too. */ stat?: boolean; /** A tap does this instead of showing the card. */ onTap?: () => void }) {
+export function Info({ hint, children, style, label, pad, stat, onTap }: { hint: HintBody; children: React.ReactNode; style?: StyleProp<ViewStyle>; label?: string; pad?: boolean; /** Your outfit or a need: its card shows in a bare Custom run too. */ stat?: boolean; /** A tap does this instead of showing the card. */ onTap?: () => void }) {
   const h = useHint(hint, stat);
   // The ring resting here shows the card, like a hover: the one way to read it, so Ⓐ always means "do it" (decision 231).
   const f = useFocusable({ press: () => {}, disabled: !pad, tip: hint, info: true });

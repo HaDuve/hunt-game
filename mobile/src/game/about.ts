@@ -1,4 +1,4 @@
-// The "Made by Hannes" screen (decision 342): what it says, and the tip jar. Drawn by ui/About.tsx.
+// The "Made by Hannes" screen (decision 343): what it says, and the tip jar. Drawn by ui/About.tsx.
 //
 // THE TIP JAR. Paste the three payment links below and the buttons appear, on the web only. Until all three are there, nobody
 // sees a tip button anywhere. The links are public, so they belong in the code.
