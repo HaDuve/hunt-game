@@ -103,7 +103,7 @@ const RULES: Rule[] = localize([
   // The drone after a friend (decision 338).
   [/^🛸 The drone filmed you/u, warn('FILMED')],
   [/^🛸 You lost them/u, no('TOO FAR OFF')],
-  [/^🛸 The drone follows/u, good('HUNTER FOLLOWED', true)],
+  [/^🛸 The drone follows (.+)\. You see/u, (m) => good(t('YOUR DRONE IS ON {0}', m[1].toUpperCase()), true)],
   [/^🚁 The drone is on your deck/u, good('YOUR DRONE', true)],
   [/^🎒 They saw the swap/u, warn('THEY SAW IT')],
   [/^🎒 (The bag has to wait|Too late)/u, no('THE BAG HAS TO WAIT')],

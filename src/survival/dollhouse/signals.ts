@@ -1,7 +1,7 @@
 // What the game tells you about the street, in the dollhouse look: your ring, where you tapped, the way there, the ping, the
 // shard cases, the drone, a stun. render.ts calls these in place of its canvas versions; the meaning, place and timing are the same.
 import type { Drone } from '../sim';
-import { TAIL, type Tail } from '../tail';
+import { type Bye, TAIL, type Tail } from '../tail';
 import type { Threat } from '../simCore';
 import { SCALE, type Pos } from '../world';
 import { rnd } from '../hackFx';
@@ -128,25 +128,68 @@ export function drone3(L: FxList, dr: Drone, base: number, now: number) {
   // The cone: soft slices of light, wider toward the ground.
   for (let i = 1; i < 7; i++) { const u = i / 7; L.bit('glow', c.x, c.y, up + (y - up) * u, 0.12 + R * 0.75 * u, col, 0.2 * k * (1 - 0.6 * u)); }
 }
-/** The drone after your friend (tail.ts): what it sees red on the ground, the ring you have to stay in (mint while it links), the
- *  dots running up to it from your phone, and the machine itself, whose lamp flickers before it looks round. */
-export function tail3(L: FxList, e: Tail, me: XY, rays: Float32Array, on: boolean, now: number, calm: boolean) {
-  const c = cell(e.drone), mine = e.phase === 'own', up = 2.1 * STOREY + (calm ? 0 : 0.04 * Math.sin(now / 330)), blink = e.blink && (calm || Math.sin(now / 45) > 0);
-  const col = mine ? NEON.mint : blink ? PAL.cream : NEON.danger;
-  if (!mine) { const h = 0.55 + 0.45 * e.sure; L.watch(c.x, c.y, rays, 1 / SCALE, [TAIL.sight, TAIL.sight, TAIL.sight], [h, h, h], e.face, 1); }
-  if (e.phase === 'go') {
-    L.floor(on ? 'ring' : 'dashes', c.x, c.y, 0, (TAIL.ring / SCALE) * Math.SQRT1_2 * Math.SQRT2, on ? NEON.mint : NEON.cyan, on ? 0.95 : 0.75, on ? 3 : 18, on ? 0.15 : now / 9000);
-    if (on) for (let i = 0; i < 5; i++) { const u = ((calm ? 0 : now / 900) + i / 5) % 1; L.bit('spark', me.x + (c.x - me.x) * u, me.y + (c.y - me.y) * u, 0.45 + (up - 0.45) * u, 0.055, NEON.mint, 1, 0, 1, 1); }
+/** How high it hangs (cells), and where its fans sit round it: one after the other they turn mint. */
+const HANG = 2.1 * STOREY, FANS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const, SIZE = 1.3;
+/** The machine at `c`: `mine` fans of four are yours (a part of one is a fan about to turn), its eye in `eye`, looking to `face`. It
+ *  leans by `lean`. */
+function spy3(L: FxList, c: XY, up: number, face: number, eye: string, mine: number, k: number, size: number, lean: number, now: number, calm: boolean, kFan = k) {
+  const yaw = Math.PI / 4 - face, cs = Math.cos(yaw), sn = Math.sin(yaw), S = size * SIZE;
+  L.toy('spy', c.x, c.y, up, eye, k, yaw, S, lean);
+  for (let i = 0; i < 4; i++) {
+    const [x, z] = FANS[i], dx = (x * cs + z * sn) * 0.32 * S, dy = (z * cs - x * sn) * 0.32 * S, next = !calm && mine > i && mine < i + 1 && Math.sin(now / 160) > 0.6;
+    // The lean of the body carries its fans: right on the screen is x - y.
+    L.toy('fan', c.x + dx, c.y + dy, up + 0.05 * S - Math.tan(lean) * (dx - dy) * Math.SQRT1_2, mine >= i + 1 || next ? NEON.mint : NEON.danger, kFan, calm ? 0.4 : now / 24 + i, S, lean);
   }
-  L.floor('pool', c.x, c.y, 0, 0.3, '#140c22', 0.5);
+}
+/** Smooth 0..1. */
+const ease = (u: number) => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
+/** What the drone was up to in the last frames: when a fan turned, and which way it drifts. Only for the eye. */
+const flown = { fans: 0, at: -1e9, x: 0, y: 0, lean: 0, t: 0 };
+/** The drone after your friend (tail.ts): what it sees red on the ground, stronger the surer it is of you, the ring you have to stay in
+ *  (mint while it links) with the hole right under it, the dots running up to it from your phone, and the machine itself. */
+export function tail3(L: FxList, e: Tail, t: number, me: XY, rays: Float32Array, on: boolean, now: number, calm: boolean) {
+  const mine = e.phase === 'free' || e.phase === 'own', fans = mine ? 4 : e.link * 4, blink = e.blink && (calm || Math.sin(now / 45) > 0);
+  // It comes in over the roofs, from up the street behind them.
+  const u = e.phase === 'come' ? ease((t - e.since) / TAIL.come) : 1, back = (1 - u) * 5, c = cell(e.drone);
+  c.x -= Math.cos(e.face) * back; c.y -= Math.sin(e.face) * back;
+  // A fan that turns shakes the whole machine for a moment; else it leans the way it drifts across the screen.
+  if (Math.floor(fans) > flown.fans && e.phase !== 'come') flown.at = now;
+  flown.fans = Math.floor(fans);
+  const dt = Math.max(1, now - flown.t), jolt = Math.max(0, 1 - (now - flown.at) / 700), want = dt > 300 ? 0 : Math.max(-0.22, Math.min(0.22, (((c.x - c.y) - (flown.x - flown.y)) / dt) * 90));
+  flown.lean += (want - flown.lean) * Math.min(1, dt / 250); flown.x = c.x; flown.y = c.y; flown.t = now;
+  const sway = calm ? 0 : jolt * 0.35 * Math.sin((now - flown.at) / 55), up = HANG + (1 - u) * 1.6 + (calm ? 0 : 0.04 * Math.sin(now / 330) - 0.12 * jolt * Math.abs(Math.sin((now - flown.at) / 150)));
+  const eye = mine ? NEON.mint : blink ? PAL.cream : NEON.danger;
+  if (!mine) { const h = 0.5 + 0.5 * e.sure; L.watch(c.x, c.y, rays, 1 / SCALE, [TAIL.sight, TAIL.sight, TAIL.sight], [h, h, h], e.face, u * u); }
+  if (e.phase === 'go') {
+    L.floor(on ? 'ring' : 'dashes', c.x, c.y, 0, TAIL.ring / SCALE, on ? NEON.mint : NEON.cyan, on ? 0.95 : 0.75, on ? 3 : 18, on ? 0.12 : now / 9000);
+    L.floor('dashes', c.x, c.y, 0, TAIL.hole / SCALE, on ? NEON.mint : NEON.cyan, 0.5, 9, 0);
+    if (on) for (let i = 0; i < 5; i++) { const v = ((calm ? 0 : now / 900) + i / 5) % 1; L.bit('spark', me.x + (c.x - me.x) * v, me.y + (c.y - me.y) * v, 0.45 + (up - 0.45) * v, 0.055, NEON.mint, 1, 0, 1, 1); }
+  }
+  L.floor('pool', c.x, c.y, 0, 0.3, '#140c22', 0.5 * u);
   // Glass where it hangs in front of you.
   const deep = c.x + c.y - me.x - me.y, hides = deep > 0.5 && deep < 2.3 && Math.abs(c.x - c.y - me.x + me.y) < 1.1;
-  L.toy('drone', c.x, c.y, up, col, hides ? 0.4 : 1, Math.PI / 2 - e.face, 1.25, 0);
-  L.bit('glow', c.x, c.y, up, 0.4, col, blink ? 0.9 : 0.5);
+  spy3(L, c, up, e.face, eye, fans, hides ? 0.45 : 1, 1, (calm ? 0 : flown.lean) + sway, now, calm, hides ? 0.8 : 1);
+  const q = { x: c.x + Math.cos(e.face) * 0.3, y: c.y + Math.sin(e.face) * 0.3 };
+  L.bit('glow', q.x, q.y, up, 0.34, eye, blink ? 1 : 0.6);
+}
+/** It leaves: over to the hunter it follows from now on, down into your hand, or off over the roofs. If it just filmed you, its light
+ *  goes white once. `to`: that hunter. The door your friend goes in at stands in light. */
+export function bye3(L: FxList, b: Bye, t: number, me: XY, to: XY | null, rays: Float32Array | null, now: number, calm: boolean) {
+  const since = t - b.t, u = Math.min(1, since / TAIL.bye), v = ease(u), c = cell(b.at);
+  if (b.door) { const d = cell(b.door), k = Math.min(1, since / 2) * Math.max(0, 1 - since / (TAIL.bye * 2)); L.floor('pool', d.x, d.y, 0, 0.9, PAL.bulb, k); L.bit('glow', d.x, d.y, 0.4, 0.6, PAL.bulb, 0.7 * k); }
+  if (b.film && rays && since < 1.6) L.watch(c.x, c.y, rays, 1 / SCALE, [TAIL.sight, TAIL.sight, TAIL.sight], [1, 1, 1], b.face, 1 - since / 1.6);
+  if (b.film && since < 2) L.bit('glow', c.x + Math.cos(b.face) * 0.3, c.y + Math.sin(b.face) * 0.3, HANG, calm ? 0.5 : 1.3, '#ffffff', 1 - since / 2);
+  if (u >= 1) return;
+  const col = b.mine ? NEON.mint : NEON.danger, fans = b.mine ? 4 : 0;
+  if (b.how === 'hand') { spy3(L, { x: c.x + (me.x - c.x) * v, y: c.y + (me.y - c.y) * v }, HANG + (0.5 - HANG) * v, b.face, col, fans, 1 - ease((u - 0.8) / 0.2), 1 - 0.65 * v, 0, now, calm); return; }
+  // Far off it goes until it is out of the picture, never through a wall: it climbs first.
+  const w = ease(Math.max(0, (since - (b.film ? 1.2 : 0)) / (TAIL.bye - (b.film ? 1.2 : 0)))), way = to ? Math.atan2(to.y - c.y, to.x - c.x) : b.face, far = to ? Math.min(7, Math.hypot(to.x - c.x, to.y - c.y)) : 6;
+  const p = { x: c.x + Math.cos(way) * far * w, y: c.y + Math.sin(way) * far * w }, side = Math.cos(way) - Math.sin(way);
+  spy3(L, p, HANG + (to && far < 7 ? 0.7 * Math.sin(Math.PI * w) : 1.5 * w), way, col, fans, to && far < 7 ? 1 : 1 - ease((w - 0.75) / 0.25), 1, calm ? 0 : 0.25 * side * Math.sin(Math.PI * w), now, calm);
 }
 /** Your friend's drone over the hunter it follows for you. */
 export function tailing(L: FxList, c: XY, now: number, calm: boolean) {
-  const up = 2.1 * STOREY + (calm ? 0 : 0.04 * Math.sin(now / 330)); L.toy('drone', c.x, c.y, up, NEON.mint, 1, now / 2600, 1.1); L.bit('glow', c.x, c.y, up, 0.35, NEON.mint, 0.5);
+  const up = HANG + (calm ? 0 : 0.04 * Math.sin(now / 330)), face = Math.PI / 4 + (calm ? 0 : 0.5 * Math.sin(now / 1700)); spy3(L, c, up, face, NEON.mint, 4, 1, 0.85, 0, now, calm); L.bit('glow', c.x, c.y, up, 0.35, NEON.mint, 0.5);
 }
 /** A road, metro or van the hunters have shut (speedHunt.ts): a striped barrier across it, its lamps blinking red.
  *  `c`: its middle and the way its planks run. `open`: it lets you through, and its lamps are mint. */

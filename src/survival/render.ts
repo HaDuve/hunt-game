@@ -179,7 +179,7 @@ const PING_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; /** How far the light goes (cells): further from a roof. */ far?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The pill stands on the backdoor and says what its sign would. */ doorPill?: boolean; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
+export type View = { /** The headline or message under the status bar, in the middle: no bubble goes behind it. */ slot?: { w: number; bottom: number } | null; /** The console's corner plates on a wide screen: how far each reaches in, and down (screen points). */ plates?: { w: number; h: number } | null; /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; /** How far the light goes (cells): further from a roof. */ far?: number; room?: RoomBox | null; roomK?: number; /** The piece of furniture the pill is on. */ pick?: PieceId | null; /** The pill stands on the backdoor and says what its sign would. */ doorPill?: boolean; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** Where the action pill lies over the city (Mark.tsx): speech bubbles go round it. */ pill?: float.Box | null; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean; /** The run is over: only the city and its people are drawn, no play marker, sign, plate or hack effect. */ over?: boolean; /** The hunter who spotted you a moment ago: they turn to you and point. */ spotter?: number | null; /** Time stands still because they did: the red edges wait. */ held?: boolean; /** The ending's film (endfilm.ts): who stands where, and the backdoor. */ film?: Film | null;
   /** The radar view: the screen between these is free, and names and plates stay off (hacking audit, 6). */ wide?: { top: number; bottom: number } | null;
   /** Standing in front of something you can use: which way you keep looking (radians, tiles). */ meYaw?: number;
   /** The setting is on: draw the ground each hunter in sight watches (decision 319). */
@@ -1989,7 +1989,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
     // The test is the roof as drawn, so a person never shows through it, and they go as soon as it closes (no fade-out hold).
     if (underRoof(d, n.pos)) { RS.fades.delete(`n${s.d}:${n.id}`); continue; }
-    const fa = fadeOf(`n${s.d}:${n.id}`, seen(n.pos), now, dtMs) * (drives ? boardAlpha(s, drives) : 1);
+    const fa = fadeOf(`n${s.d}:${n.id}`, seen(n.pos), now, dtMs) * (drives ? boardAlpha(s, drives) : 1) * (n.inside && s.t < n.inside[0] ? Math.min(1, (n.inside[0] - s.t) / 2) : 1);
     if (fa <= 0) continue;
     const vk = `${s.d}:${n.id}`;
     stillInView.add(vk);
@@ -2025,7 +2025,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (outlined.has(n.id) && !L) faded(() => crowdOutline(ctx, p.x, p.y, scale));
         if (n.contact && !v.wide) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, CONTACT, WORLD_SIGN.contact));
         if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, t('Fixer'), scale, NEON.magentaDeep, WORLD_SIGN.fixer));
-        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n) && !(talkNow(s)?.npc === n.id && talkNow(s)!.answers.length)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
+        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n) && s.tail?.npc !== n.id && !(n.inside && s.t < n.inside[0]) && !(s.bye?.film && n.asked !== undefined) && !(talkNow(s)?.npc === n.id && talkNow(s)!.answers.length)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
     });
   }
@@ -2320,8 +2320,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     L.view = lid ? lid.fan(v).map((p) => ({ x: (p.x / v.w) * 2 - 1, y: 1 - (p.y / v.h) * 2 })) : null;
     for (const b of beams) { L.beam(b.fan.map(tileToCell), 1); if (!film && inBeam(s, b.h, r.pos) && !runnerHidden(s)) { const c = tileToCell(b.h.pos); L.bit('glow', c.x, c.y, 0.3, 0.55 + 0.08 * Math.sin(now / 90), '#ffe9bf', 1); L.bit('spark', c.x, c.y, 0.3, 0.24, '#fff4da', 1, now / 1400, 1, 1); } }
     if (s.drone && !s.travel) sig.drone3(L, s.drone, me.h, now);
-    if (s.tail && s.tail.d === s.d && !v.scene && !v.over) sig.tail3(L, s.tail, tileToCell(anims.get('runner') ?? me.pos), wedge(watchRays(g, g.nearestWalkable(s.tail.drone), TAIL.sight), s.tail.face, TAIL.half + 0.04), under(s) && !lit(s), now, !!v.calm);
-    for (const h of huntersHere(s)) if (s.t < (h.tailUntil ?? 0) && !s.travel && !v.scene && !v.over) sig.tailing(L, tileToCell(anims.get(`h${h.id}`) ?? h.pos), now, !!v.calm);
+    if (s.tail && s.tail.d === s.d && !v.scene && !v.over) sig.tail3(L, s.tail, s.t, tileToCell(anims.get('runner') ?? me.pos), wedge(watchRays(g, g.nearestWalkable(s.tail.drone), TAIL.sight), s.tail.face, TAIL.half + 0.04), under(s) && !lit(s), now, !!v.calm);
+    const bye = s.bye && s.bye.d === s.d && !s.travel && !v.scene && !v.over ? s.bye : null, chased = bye?.hunter === undefined ? undefined : huntersHere(s).find((h) => h.id === bye.hunter);
+    if (bye) sig.bye3(L, bye, s.t, tileToCell(anims.get('runner') ?? me.pos), chased ? tileToCell(anims.get(`h${chased.id}`) ?? chased.pos) : null, bye.film ? wedge(watchRays(g, g.nearestWalkable(bye.at), TAIL.sight), bye.face, TAIL.half + 0.04) : null, now, !!v.calm);
+    for (const h of huntersHere(s)) if (s.t < (h.tailUntil ?? 0) && !(bye?.hunter === h.id && s.t - bye.t < TAIL.bye) && !s.travel && !v.scene && !v.over) sig.tailing(L, tileToCell(anims.get(`h${h.id}`) ?? h.pos), now, !!v.calm);
     if (r.stun && !s.travel) sig.stun3(L, tileToCell(me.pos), me.h, now);
     if (!s.travel && !v.scene && !v.over) {
       const rc = tileToCell(anims.get('runner') ?? me.pos), at = (q: { kind: string; id: number }, p: Pos) => tileToCell(anims.get(q.kind === 'npc' ? `n${s.d}:${q.id}` : `h${q.id}`) ?? p);
@@ -2360,13 +2362,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.restore();
   }
   if (!L && s.drone && !s.travel) drawDrone(ctx, v, s, me, now);
-  // The drone after your friend: how much of it is yours, in mint; how sure it is of you, in red.
-  if (s.tail?.phase === 'go' && s.tail.d === s.d && !s.travel && !v.scene && !v.over) {
-    const e = s.tail, p = lifted(v, tileToCell(e.drone), 2.1), k = v.tw / 64, hot = e.sure > 0.02;
-    // Over it, or beside it where the top bar leaves no room.
-    const sky = skyAt(v, p.x) + 13 * k, over = p.y - 26 * k >= sky;
-    sig.heatGauge(ctx, over ? p.x : p.x + 34 * k, over ? p.y - 26 * k : Math.max(sky, p.y), k * 1.05, hot ? e.sure : e.link, hot ? NEON.danger : NEON.mint, (gx, gy, size, c) => drawGlyph(ctx, hot || e.blink ? 'ping' : 'drone', gx, gy, size, c, Math.max(1.1, 1.4 * k)));
-  }
+  // The drone after your friend: no bubble may cover it.
+  if (s.tail && s.tail.phase !== 'come' && s.tail.d === s.d && !s.travel && !v.scene && !v.over && dollhouse()) { const p = lifted(v, tileToCell(s.tail.drone), 2.1), k = v.tw; float.keepBox('tail', { x: p.x - 0.42 * k, y: p.y - 0.25 * k, w: 0.84 * k, h: 0.46 * k }); }
   if (up && !s.travel && !r.stun && !v.over) heatMeter(ctx, v, lifted(v, tileToCell(me.pos), me.h), roofHeat(s), now, !!L);
   if (!L && r.stun && !s.travel) { const p = lifted(v, tileToCell(me.pos), me.h); stunSparks(ctx, p, v.tw / 64, now); }
   if (lid) lid.draw(ctx, v);
@@ -2441,7 +2438,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       // Laid out (dollhouse/bubbles.ts): over their name and badge, on the roof they stand on, inside the frame.
       const up1 = hu ? hunterLevel(s, hu).h : b.who.kind === 'runner' ? me.h : rv?.body?.z ? roofStoreys(R, rv.body.pos) : 0, n = b.who.kind === 'npc' ? s.npcs[b.who.id] : null;
       // Between the corner plates a line stays between them; under one it stays below it.
-      const sky = skyAt(v, p.x), side = v.plates && sky === v.top ? v.plates.w : 0;
+      const slot = v.slot && Math.abs(p.x - v.w / 2) < v.slot.w / 2 + 100 * worldText.k ? v.slot.bottom : 0;
+      const roof = skyAt(v, p.x), sky = Math.max(roof, slot), side = v.plates && roof === v.top ? v.plates.w : 0;
       const q: float.Say = { key: b.who.kind === 'runner' ? 'runner' : `${b.who.kind}${b.who.id}`, foot: lifted(v, cc, up1), say: b.say, alpha: fade, view: { x: side, y: sky, w: v.w - 2 * side, h: v.bottom - sky }, now };
       if (hu && (b.tone === 'catch' || sayParts(b.say).radio)) float.radio(ctx, q, radioLookFor(hu, b.tone), hu.name ? callsign(hu.name, hu.id) : null, now - (b.at ?? -1e9), !!v.calm, hu.id);
       else float.speech(ctx, q, hu ? NEON.danger : rv ? rivalColour(rv) : b.who.kind === 'runner' ? RS.runnerHood : n?.contact ? CONTACT : n?.fixer ? NEON.magentaDeep : undefined);

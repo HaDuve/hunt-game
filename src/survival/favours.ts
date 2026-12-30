@@ -24,11 +24,12 @@ export function calm(s: SimState): boolean {
   return h >= FAVOUR.hours[0] && h < FAVOUR.hours[1] && !s.wanted && !s.callWarn && !s.escort && !s.travel && !runnerHidden(s) && !onRoof(s) && !inChase(s)
     && huntersHere(s).every((x) => !x.check && (x.mode === 'patrol' || dist(x.pos, r.pos) > FAVOUR.hush)) && Math.min(r.needs.hunger, r.needs.thirst, r.needs.energy) >= NOSY.needs;
 }
-/** What they could ask you for now, first choice first: what they asked before, else anything but the last favour of this run. */
+/** What they could ask you for now, first choice first: what they asked before, else anything but the last favour of this run. The drone
+ *  comes first: only somebody who lives near enough has one behind them (`startTail`), and whoever doesn't has a bag. */
 function choices(s: SimState, n: Npc): Favour[] {
   if (bare(s) || s.errand || s.tail || n.loyal || n.contact || n.fixer || n.informant || !(n.asked === undefined ? (s.favourDay ?? 0) < dayOf(s.t) : s.t >= n.asked) || !calm(s)) return [];
   const all: Favour[] = n.favour ? [n.favour] : (['tail', 'bag'] as const).filter((k) => k !== s.lastFavour);
-  return (n.favour || (n.id + dayOf(s.t)) % 2 ? all : [...all].reverse()).filter((k) => possible(s, k));
+  return all.filter((k) => possible(s, k));
 }
 /** Would they ask you for something now? */
 export const mayAsk = (s: SimState, n: Npc): boolean => choices(s, n).length > 0;

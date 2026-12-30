@@ -23,12 +23,12 @@ import type { SimState } from './sim';
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
-  [1, 1, 'caught', 644, 653649865, 59, 40, 0, 3],
-  [2, 1, 'timeout', 2640, 1170926330, 133, 228, 1, 5],
-  [3, 1, 'caught', 971, 243028282, 19, 201, 0, 4],
+  [1, 1, 'timeout', 2640, 3147943227, 131, 15, 0, 7],
+  [2, 1, 'caught', 1675, 2510360670, 120, 40, 0, 5],
+  [3, 1, 'caught', 2148, 904254446, 104, 126, 1, 6],
   [4, 1, 'caught', 1126, 1683370614, 52, 39, 0, 4],
   [5, 1, 'caught', 1446, 1581547918, 92, 8, 0, 4],
-  [6, 1, 'timeout', 2640, 922737846, 137, 166, 0, 7],
+  [6, 1, 'caught', 1423, 1499123325, 152, 82, 0, 5],
   [7, 4, 'timeout', 6960, 2970357536, 105, 48, 2, 9],
   [11, 4, 'caught', 614, 1101238254, 51, 232, 0, 1],
 ];

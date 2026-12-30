@@ -140,9 +140,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (errandTalk(s)) { if (r01(m) < 0.15) reply(s, s.errand!.phase === 'brief' || (s.errand!.cast.find((x) => x.npc === s.errand!.with)!.role === 'bag') !== (r01(m) < 0.1) ? 0 : 1); return; }
   // A friend with a drone after them (tail.ts): yes, and then stay under it, on the side it doesn't look at.
   if (tailTalk(s)) { if (r01(m) < 0.15) tailReply(s, 0); return; }
-  if (s.tail) {
-    const { drone, back, blink } = s.tail, f = s.npcs[s.tail.npc].pos, a = Math.atan2(f.y - drone.y, f.x - drone.x) + (back === blink ? Math.PI : 0), to = grid(s).nearestWalkable({ x: drone.x + Math.cos(a) * 3, y: drone.y + Math.sin(a) * 3 });
-    if (dist(to, r.pos) > 2) { m.goal = 'tail'; queue(s, { kind: 'walk', to }); }
+  if (s.tail && s.tail.phase !== 'come') {
+    const { drone, back, blink } = s.tail, f = s.npcs[s.tail.npc].pos, a = Math.atan2(f.y - drone.y, f.x - drone.x) + (back === blink ? Math.PI : 0), own = s.tail.phase === 'free', to = own ? { ...f } : grid(s).nearestWalkable({ x: drone.x + Math.cos(a) * 4, y: drone.y + Math.sin(a) * 4 });
+    if (dist(to, r.pos) > (own ? 3 : 1)) { m.goal = 'tail'; queue(s, { kind: 'walk', to }); }
     return;
   }
   if (swapping(s) !== null) return;

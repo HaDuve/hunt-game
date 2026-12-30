@@ -16,11 +16,12 @@ import { loopPace, Need, SimState, Travel, doorLead, doorWhen, shardsNeeded, clo
 import { Lane, SPOT_QUIET_MS } from './lane';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
+import { TAIL } from '../../../src/survival/tail';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, type DayCard } from './dayGoal';
 import { anims } from '../../../src/survival/figure';
 import { type Mood, personaOf } from '../../../src/survival/babble';
-import { Feet, HEAR, Wheels, carries, doing, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
+import { Feet, HEAR, HOVER, Wheels, carries, doing, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
 import { BUBBLE_FADE, Bubble, View, puddleAt, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
 import { hhmm } from '../../../src/survival/simCore';
 import { quickPlay } from '../../../src/survival/meta';
@@ -56,7 +57,7 @@ const TOAST_FX: Record<string, string> = {
   '🛻': 'hop', '🔊': 'alarm', [N_('🚗 SCREECH')]: 'screech', [N_('🚗 It drove off')]: 'lift',
   '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup', [CHECK]: 'locked',
   '🔒': 'bolt', '🔓': 'unlock', '🏠': 'bolt', '🪪': 'unlock', '🧥': 'cloth', '🗄️': 'drawer', '🥨': 'paper', '🥫': 'vending', '🕹️': 'arcade', '🚇': 'station', '🎫': 'locked',
-  '🛸': 'drone', '🚁': 'drone', '🪜': 'climb', '🏃': 'land', '😮‍💨': 'pant', [N_('🚧 Speedhunt over')]: 'sleep', '🧊': 'sleep', '🧘': 'sleep', '🚧': 'caught', [N_('💥 Your jacket')]: 'hop', '💥': 'zap', '⚡': 'zap', '💉': 'inject', '💊': 'inject',
+  [N_('🛸 The drone filmed you.')]: 'caught', [N_('🛸 You lost them. The drone didn’t.')]: 'no', '🛸': 'drone', '🚁': 'drone', '🪜': 'climb', '🏃': 'land', '😮‍💨': 'pant', [N_('🚧 Speedhunt over')]: 'sleep', '🧊': 'sleep', '🧘': 'sleep', '🚧': 'caught', [N_('💥 Your jacket')]: 'hop', '💥': 'zap', '⚡': 'zap', '💉': 'inject', '💊': 'inject',
   '👁': 'exe', '👟': 'exe', '👻': 'exe', '🍀': 'exe', '🧤': 'exe', '🧠': 'exe', '🛂': 'exe', '💠': 'exe', '📟': 'data', '📼': 'data', '📶': 'data', '📍': 'data', '🧮': 'data',
   '👣': 'uneasy', '⚠️': 'uneasy', '👀': 'uneasy', '🚨': 'uneasy', '📡': 'soon', '📞': 'phone', '💔': 'no', '🔋': 'off',
 };
@@ -72,7 +73,7 @@ const DOOR_FX: Record<PlaceKind, string> = {
 /** The sound of the door at `p`. Null for a garden: its way in is an arch without a door. */
 export const doorFx = (d: District, p: Pos) => { const c = roomCell(d.grid, p), kind = c && placeAt(d, c); return kind ? DOOR_FX[kind] : null; };
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
-export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'carSplash' | 'steer' | 'hush' | 'music' | 'rain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk'>;
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'carSplash' | 'steer' | 'hush' | 'music' | 'rain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk' | 'hover' | 'chirp'>;
 export type MusicState = Audio.MusicState;
 
 /** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
@@ -201,22 +202,31 @@ export class Presenter {
   }
   private asked = ''; private askedAt = 0;
   private tailWas = '';
+  private hoverAt = 0;
+  /** The drone after your friend (tail.ts): its motors from where it hangs, two beeps of its own as it blinks, a chime for every fan that is
+   *  yours and a longer one for the last, a sting when its light finds you. */
+  private tailCues(now: number) {
+    const s = this.host.s, e = s.tail, still = this.host.speed === 0 || this.host.paused();
+    const at = e?.drone ?? (s.bye && s.bye.d === s.d ? s.bye.at : null), place = at && !still ? hear(s, at, HOVER.reach) : null;
+    if (place && now >= this.hoverAt && (e || s.t - s.bye!.t < 1)) { this.hoverAt = now + HOVER.every; this.snd.hover(HOVER.id, place, !e || e.phase === 'free' || e.phase === 'own' ? 1.18 : e.blink ? 0.82 : 1); }
+    if (place) this.snd.steer({ id: HOVER.id, pan: place.pan });
+    const go = e && (e.phase === 'go' || e.phase === 'free') ? e : null, k = go ? `${go.phase}|${go.blink}|${Math.floor(go.link * TAIL.rotors)}|${go.sure > 0.1}` : '';
+    if (k === this.tailWas) return;
+    const [phase, blink, fans, hot] = this.tailWas.split('|');
+    if (go && this.tailWas) {
+      if (go.phase === 'free' && phase === 'go') { this.snd.chime([784, 1175, 1568]); this.snd.buzz([15, 30, 15, 30, 40]); }
+      else if (Math.floor(go.link * TAIL.rotors) > Number(fans)) { this.snd.chime([784, 1175]); this.snd.buzz(15); }
+      if (go.blink && blink === 'false') { this.snd.chirp(place); this.hoverAt = 0; this.snd.buzz([20, 60, 20]); }
+      if (go.sure > 0.1 && hot === 'false') { this.snd.warnSting(); this.snd.buzz(40); }
+    }
+    this.tailWas = k;
+  }
   /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */
-  nightCues() {
+  nightCues(now: number) {
     const s = this.host.s, r = s.runner;
     if (s.callWarn && s.callWarn !== this.warned) { this.warned = s.callWarn; this.snd.warnSting(); this.snd.buzz([30, 40, 30]); }
     if (!s.callWarn) this.warned = null;
-    // The drone after your friend (tail.ts): two beeps as it blinks, a chime for every third that is yours, a sting when its light finds you.
-    const e = s.tail?.phase === 'go' ? s.tail : null, k = e ? `${e.blink}|${Math.floor(e.link * 3)}|${e.sure > 0.1}` : '';
-    if (k !== this.tailWas) {
-      const [blink, third, hot] = this.tailWas.split('|');
-      if (e && this.tailWas) {
-        if (e.blink && blink === 'false') { this.snd.tick(1.6, 0.12); setTimeout(() => this.snd.tick(1.6, 0.12), 160); this.snd.buzz([20, 60, 20]); }
-        if (Math.floor(e.link * 3) > Number(third)) this.snd.chime([784, 1175]);
-        if (e.sure > 0.1 && hot === 'false') { this.snd.warnSting(); this.snd.buzz(40); }
-      }
-      this.tailWas = k;
-    }
+    this.tailCues(now);
     const g = grid(s);
     const on = new Set<number>();
     for (const h of huntersHere(s)) if (torchOn(s, h)) {

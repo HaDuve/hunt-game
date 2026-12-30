@@ -14,7 +14,7 @@ import { TERRACE, hash as hash3, terraceAt } from './props';
 import { lineAt, linesOut } from './washline';
 import { askCode, carrier, errandGoal, runErrand, tickErrand } from './bagSwap';
 import { type Errand, type Favour, type Tail, askFavour, later, mayAsk, waits } from './favours';
-import { runTail, tickTail } from './tail';
+import { type Bye, runTail, tickTail } from './tail';
 import { attends, runHelp, type Cover, type Vouch, comingOver, startCover, tickCover } from './cover';
 import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry, emptyBag, laundryGoal, runLaundry, settleLaundry, startLaundry, takeBag } from './laundry';
 import { CAT, DECK } from './names';
@@ -385,6 +385,8 @@ export type Npc = Mover & {
   coverAt?: number;
   /** They asked you for a favour: from when on they ask again (bagSwap.ts). Only doing it makes them loyal. */
   asked?: number; favour?: Favour;
+  /** Gone in at their own door by day, from and until when (tail.ts). */
+  inside?: [number, number];
   /** Calling out to you at a hunter's check until then (cover.ts): they stand and face you. */
   greetsUntil?: number;
   /** The day a chat with them last paid XP (once a day each). */
@@ -669,7 +671,7 @@ export type SimState = {
   /** The one time somebody helps you at a check is used up; and who is on their way to do it (cover.ts). */
   helped?: true; coming?: { npc: number; until: number } | null;
   /** The favour a friend asked of you (bagSwap.ts), the last day somebody asked, and the clothes from it the corp has no file on. */
-  errand?: Errand | null; tail?: Tail | null; favourDay?: number; lastFavour?: Favour; unfiled?: Look | null;
+  errand?: Errand | null; tail?: Tail | null; bye?: Bye | null; favourDay?: number; lastFavour?: Favour; unfiled?: Look | null;
   /** The last day somebody wondered who you are, by district. */
   nosy?: Record<number, number>;
   /** They called out to you just now and wait to hear who you are. */

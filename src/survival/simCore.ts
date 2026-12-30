@@ -203,7 +203,7 @@ export const doorOf = (n: Npc) => {
   return door;
 };
 /** Indoors at home: everybody at night, and whoever runs a room until they leave for work again. */
-export const npcInBed = (s: SimState, n: Npc) => (bedtime(s.t) || !!n.staff) && !working(n, s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
+export const npcInBed = (s: SimState, n: Npc) => (bedtime(s.t) || !!n.staff || (!!n.inside && s.t >= n.inside[0] && s.t < n.inside[1])) && !working(n, s.t) && dist(n.pos, doorOf(n)) < (n.inside ? 3 : 1.5) && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
 export function note(s: SimState, kind: LogKind, text: string, extra: Partial<LogEntry> = {}) {
   s.log.push({ t: s.t, d: s.d, kind, text, ...extra });
 }

@@ -103,6 +103,8 @@ export const CHASE_ZOOM = 1.25;
 export const CLOSE = { street: 1.55, roof: 0.75, wide: 1, room: 0.6, roomTall: 0.62, ms: 420 };
 /** How far (cells) the camera leads you out of the window you sit at. */
 const WATCH_LEAD = 0.6;
+/** On a friend's way home with a drone the camera moves at most this far off you, toward the two of them (cells). */
+const TAIL_LEAD = 0.9;
 /** How long the case file ignores the button that leaves it. */
 export const RESULT_GUARD_MS = 1000;
 /** A picture that stands still (paused, or another window in front): drawn this long after the last change in it, then once
@@ -3056,7 +3058,7 @@ export class Game {
     this.checkPin();
     this.streetFrame();
     this.cues.streetCues();
-    this.cues.nightCues();
+    this.cues.nightCues(now);
     this.cues.coverCues(now);
     this.cues.runDayCard(now);
     this.checkTips(now);
@@ -3085,7 +3087,7 @@ export class Game {
   private camera(now: number, dtMs: number) {
     const view = this.view, s = this.s, b = this.base;
     b.tw = this.tw(now);
-    view.top = this.layout.top; view.bottom = this.layout.bottom;
+    view.top = this.layout.top; view.bottom = this.layout.bottom; view.slot = this.slotBox;
     let want = clearOfCard((view.top + view.bottom) / 2 + b.tw * 0.18, this.dayCard ? this.slotBox?.bottom ?? 0 : 0, b.tw, view.bottom);
     // Asked who you are: the camera makes room for your answers under the two of you, or on a low screen for the question over them.
     if (!talkNow(s)) this.answersH = null;
@@ -3101,6 +3103,11 @@ export class Game {
     // Indoors the camera settles on the room and its front area, instead of on you: both are furnished (decision 223).
     if (this.view.film) { const f = this.view.film, m = filmMe(f), c = tileToCell(filmFocus(f)); target.x = c.x - 0.4 * m.h; target.y = c.y - 0.4 * m.h; }
     else if (this.room && this.roomNow()) { const q = this.room; target.x = (q.x0 + q.x1) / 2; target.y = (q.y0 + q.y1) / 2; }
+    // Your friend, the drone and you (tail.ts): the middle of the three, but never so far that you leave the middle of the screen.
+    if (s.tail && !s.travel && !this.view.film && !this.room && !s.scout) {
+      const f = tileToCell(glide(s.npcs[s.tail.npc])), q = tileToCell(s.tail.drone), dx = (f.x + q.x - 2 * target.x) / 3 - 0.18, dy = (f.y + q.y - 2 * target.y) / 3 - 0.18, k = Math.min(1, TAIL_LEAD / (Math.hypot(dx, dy) || 1)) * (s.tail.phase === 'come' ? 0.5 : 1);
+      target.x += dx * k; target.y += dy * k;
+    }
     // From the window seat it frames what you watch: halfway between you and the far pavement, with you still in the picture.
     const out = !this.view.film && s.runner.idle?.verb === 'watch' ? acrossStreet(s) : null;
     if (out) { const c = tileToCell(out), dx = c.x - target.x, dy = c.y - target.y, k = Math.min(0.5, WATCH_LEAD / (Math.hypot(dx, dy) || 1)); target.x += dx * k; target.y += dy * k; }
