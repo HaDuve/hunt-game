@@ -122,7 +122,9 @@ export function clothesBin(k: Clay, x: number, y: number) {
   k.box(0.47, 0.09, 0.7, 0.69, 0.2, 0.71, { c: PAL.cream, r: 0.004 }); k.at([0.61, 0.145, 0.712], () => { for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; k.tube([[Math.cos(a) * 0.035, Math.sin(a) * 0.035, 0], [Math.cos(a + 1.5) * 0.035, Math.sin(a + 1.5) * 0.035, 0]], 0.008, { c: PAL.leafDark }, 4); } });
   // A strip of its own light, so it can be found at night.
   k.box(0.43, 0.385, 0.702, 0.73, 0.4, 0.712, { c: '#8fe8b8', glow: PAL.mint, power: 1.3, r: 0.004, foot: 1 }); k.box(0.752, 0.385, 0.43, 0.762, 0.4, 0.68, { c: '#8fe8b8', glow: PAL.mint, power: 1.3, r: 0.004, foot: 1 });
-  k.box(0.75, 0.1, 0.46, 0.762, 0.29, 0.65, { c: PAL.cream, r: 0.004 }); k.at([0.764, 0.2, 0.555], () => k.slab([[-0.03, -0.06], [0.03, -0.06], [0.03, 0.01], [0.05, -0.01], [0.065, 0.02], [0.03, 0.055], [-0.03, 0.055], [-0.065, 0.02], [-0.05, -0.01], [-0.03, 0.01]], 0, 0.006, { c: PAL.clay, foot: 1 }, 0.002), [0, Math.PI / 2, 0]);
+  // The same hatch on the other side you see: it is used from all round.
+  k.box(0.745, 0.26, 0.445, 0.765, 0.36, 0.665, metal(PAL.leafDark)); k.box(0.757, 0.275, 0.46, 0.777, 0.35, 0.65, metal(PAL.steelLight, { hi: 0.2 })); k.box(0.765, 0.262, 0.51, 0.805, 0.28, 0.6, metal(PAL.steel, { under: true }));
+  k.box(0.75, 0.075, 0.475, 0.762, 0.24, 0.635, { c: PAL.cream, r: 0.004 }); k.at([0.764, 0.16, 0.555], () => k.slab([[-0.03, -0.06], [0.03, -0.06], [0.03, 0.01], [0.05, -0.01], [0.065, 0.02], [0.03, 0.055], [-0.03, 0.055], [-0.065, 0.02], [-0.05, -0.01], [-0.03, 0.01]], 0, 0.006, { c: PAL.clay, foot: 1 }, 0.002), [0, Math.PI / 2, 0], [0.85, 0.85, 1]);
 }
 
 /** A terrace corner. People stand in the middle of the cell, so everything sits behind them. One in five is a noodle cart instead of
