@@ -1,6 +1,6 @@
 // The bugs in a friend's home (decision 344), played on a clock of its own so every picture is taken in time: the question, the house on the map, the
 // beat of your phone, the light from the window, the first bug, the second (KIND=robot; router, with the curtain drawn; or still, with the TV on), what to do with it, and sleep.
-// PLAY=loud stands in the light until they come in. PICK=1 keeps the bug instead of telling it a lie. FILM=<n> also saves every n-th frame (50 ms each).
+// KIND=look only takes three pictures of the flat. PLAY=loud stands in the light until they come in. PICK=1 keeps the bug instead of telling it a lie. FILM=<n> also saves every n-th frame (50 ms each).
 // node bug.cjs <webDir> <outDir> [lang=en|de] [w=390] [h=844] [seed=7]
 const { chromium } = require('playwright'), fs = require('fs');
 const serve = require('./serve.cjs');
@@ -40,6 +40,14 @@ const [dir, out, lang = 'en', W = 390, H = 844, SEED = 7] = process.argv.slice(2
   await G(() => { const s = window.__game.s, e = s.escort; if (e) { s.runner.pos = { ...e.at }; s.runner.path = []; const n = s.npcs[e.npc]; n.pos = { ...e.at }; n.path = []; } });
   for (let i = 0; i < 60 && (await G(() => window.__game.s.sweep?.phase)) !== 'hunt'; i++) await wait(100);
   await G(() => { window.__game.cues.dayCard = null; window.__hold(); Object.assign(window.__game.s.sweep, { bug: 'books', win: 0 }); });
+  // KIND=look: three pictures of the flat, set by hand: the light from the kitchen, the TV on, the curtain drawn.
+  if (KIND === 'look') {
+    for (const [n, set] of [['kitchen', { me: { x: 0.64, y: 1.66 }, win: 1, u: 0.5 }], ['tv', { me: { x: 1.4, y: 1.75 }, tv: 1, u: -3 }], ['curtain', { me: { x: 0.44, y: 0.2 }, shut: true, u: -3 }]]) {
+      await G((q) => { const g = window.__game, s = g.s, e = s.sweep; Object.assign(e, { me: q.me, way: [], push: null, win: q.win ?? 0, pass: s.t - q.u * 11 + 5, told0: true, warned: true, lit: 0, got: s.t + 99, shut: !!q.shut, tv: q.tv ? s.t + 30 : 0 }); g.speed = 1; for (let i = 0; i < 26; i++) window.__step(50); }, set);
+      await shot(n);
+    }
+    console.log(tag, 'errors', JSON.stringify(errs.slice(0, 4))); await b.close(); srv.close(); return;
+  }
   const seen = new Set(), once = async (n, on) => { if (on && !seen.has(n)) { seen.add(n); await shot(n); } }; let after = 0, found = 0, extra = 0;
   for (let i = 0; i < 1100 && after < 60; i++) {
     const m = await G(([kind, play, pick]) => {

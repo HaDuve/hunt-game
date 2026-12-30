@@ -299,7 +299,7 @@ export function sweep3(L: FxList, o: XY, e: Sweep, t: number, light: { pts: XY[]
   if (near > 0) { const w = WINDOWS[e.win].mid, k = near * (calm ? 0.8 : 0.7 + 0.3 * Math.sin(now / 90)); L.bit('glow', o.x + w.x, o.y + w.y, 0.3, 0.26, PAL.cream, k); L.bit('glow', o.x + w.x, o.y + w.y, 0.3, 0.12, '#ffffff', k); }
   // The curtain, once you drew it, and the news.
   if (e.shut) L.toy('drape', o.x + 0.54, o.y + 0.092, 0.14, PAL.clay, 1, 0, 1);
-  if (t < e.tv) { const k = calm ? 0.8 : 0.75 + 0.15 * Math.sin(now / 170) + 0.1 * Math.sin(now / 67); L.toy('screen', o.x + 1.33, o.y + 0.15, 0.145, '#9fd8ff', k, 0, 1); L.bit('glow', o.x + 1.33, o.y + 0.2, 0.2, 0.3, '#7fc0ff', 0.7 * k); }
+  if (t < e.tv) { const k = calm ? 0.8 : 0.75 + 0.15 * Math.sin(now / 170) + 0.1 * Math.sin(now / 67); L.toy('screen', o.x + 1.33, o.y + 0.15, 0.145, '#9fd8ff', 1, 0, 1); L.bit('glow', o.x + 1.33, o.y + 0.2, 0.2, 0.3, '#7fc0ff', 0.7 * k); }
   if (light) { const pts = light.pts.map((p) => ({ x: o.x + p.x, y: o.y + p.y })); L.beam(pts, 1.5 * light.k); L.beam(pts, light.k); if (lit) L.floor('ring', me.x, me.y, 0.03, 0.1, NEON.danger, 1, 3, 0); }
   // The first one comes over to your hand and goes out.
   if (e.got1) { const v = (t - e.got1.since) / 4, a = e.got1.at; if (v < 1) { const w = v * v * (3 - 2 * v), x = o.x + a.x + (e.me.x - a.x) * w, y = o.y + a.y + (e.me.y - a.y) * w, h = 0.14 + 0.16 * Math.sin(v * Math.PI) + 0.08 * v; L.bit('spark', x, y, h, 0.03, NEON.danger, 1 - v ** 4); L.bit('glow', x, y, h, 0.12, NEON.danger, 1 - v ** 4); } }

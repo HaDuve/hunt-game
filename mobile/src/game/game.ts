@@ -616,7 +616,7 @@ export class Game {
   private huntUnder() { return this.view.h < PILL_BESIDE ? 0 : this.huntTight() ? HUNT_ROOM.one : HUNT_ROOM.under; }
   private huntTight() { return this.view.h >= PILL_BESIDE && this.layout.bottom - this.layout.top < HUNT_ROOM.tight; }
   /** What the flat and your buttons share, from top to bottom (screen points). */
-  private huntSpace() { const on = this.huntTight(); return { top: this.layout.top + (on ? HUNT_ROOM.bubble : 0), bottom: this.layout.bottom + (on ? HUNT_ROOM.more : 0) }; }
+  private huntSpace() { const on = this.huntTight(); return { top: this.layout.top + (on || this.view.h < PILL_BESIDE ? HUNT_ROOM.bubble : 0), bottom: this.layout.bottom + (on ? HUNT_ROOM.more : 0) }; }
   /** How far down your answers may stand. */
   answersBottom() { return this.s.stay?.flat ? this.huntSpace().bottom : this.view.bottom; }
   private tw(now: number) {
@@ -1952,8 +1952,8 @@ export class Game {
   }
   /** Where the two of you stand on screen while they ask: your answers go under both, or on a low screen to your free side. */
   talkBox() {
-    // In a friend's home (bugHunt.ts) they stand under the room, so they never cover the floor you walk on.
-    if (sweeping(this.s)) { const h = this.s.stay!.house, tw = this.view.tw, foot = toScreen(this.view, h.x + FLAT, h.y + FLAT); return { x: foot.x - tw / 2, y: foot.y - tw * 0.5, w: tw, h: tw * 0.5, foot: foot.y, left: true }; }
+    // In a friend's home (bugHunt.ts) they stand under the room, or on a low screen in the corner beside it, so they never cover the floor you walk on.
+    if (sweeping(this.s)) { const h = this.s.stay!.house, tw = this.view.tw, foot = toScreen(this.view, h.x + FLAT, h.y + FLAT); const low = this.view.h < PILL_BESIDE; return { x: foot.x - tw * 0.8, y: foot.y - (low ? 0 : tw * 0.5), w: tw * 1.6, h: low ? 0 : tw * 0.5, foot: foot.y, left: true }; }
     const c = talkNow(this.s), n = c && drawnNpcs.find((q) => q.id === c.npc), b = this.meBox(); return { x: b.x, y: b.y, w: b.w, h: b.h, foot: Math.max(b.y + b.h, (n?.y ?? 0) + 3 * this.view.tw / 64), left: !n || n.x <= b.x + b.w / 2 };
   }
   /** The height your answers take up, with the gap round them (Answers.tsx); 0 where they stand beside you. */

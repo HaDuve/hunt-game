@@ -9,7 +9,7 @@ import { HQ_CELLS, HQ_SIZE } from './hq';
 import { deskOn, held as heldBy, inHq, spotsOf } from './corp';
 import { raysOf, watchRays, wedge } from './watchArea';
 import { TAIL, lit, under } from './tail';
-import { HOST, coming, lightFan, lit as bugLit, sweeping } from './bugHunt';
+import { FLAT, HOST, coming, lightFan, lit as bugLit, sweeping } from './bugHunt';
 import { type Zones, heatOf } from './odd';
 import { guestPos, guestsOf } from './guests';
 import { glassFor } from './glass';
@@ -1742,7 +1742,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const L: FxList | null = dollhouse() ? RS.R3!.marks() : null, near = nearView(v);
   const people: Fig[] = [];
   const vis = sees(s);
-  const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
+  // A friend's flat (bugHunt.ts) is drawn over the cells round their house: whoever is on the street there would stand in it.
+  const over = s.stay?.flat ? s.stay.house : null, inFlat = (p: Pos) => { if (!over) return false; const c = tileToCell(p); return c.x > over.x - 0.1 && c.y > over.y - 0.1 && c.x < over.x + FLAT + 0.1 && c.y < over.y + FLAT + 0.1; };
+  const seen = (p: Pos) => !inFlat(p) && vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
   // A hunter shows as far off as they see you (decision 319), further than the street itself does.
   // In their HQ the walls are cut down to your knees, so you see who is in there with you, whatever room they are in.
   const inThere = inHq(s, s.runner.pos), hunterSeen = (h: Hunter) => seen(h.pos) || seesHunter(s, h) || (inThere && inHq(s, h.pos));
