@@ -1310,7 +1310,7 @@ export class Renderer3D {
     this.U.uShadowMap.value = this.sun.shadow.map?.texture ?? null;
     if (this.lightDirty) { this.lightDirty = false; this.r.setRenderTarget(this.lightRT); this.r.render(this.lightScene, this.maskCam); this.r.setRenderTarget(null); }
     this.figures(f.figs); this.figMesh.visible = !f.figs.hidden;
-    if (this.cur?.town) { const near = (f.people ?? []).filter((p) => !p.o.lying).sort((a, b) => Math.hypot(a.x - f.camX, a.y - f.camY) - Math.hypot(b.x - f.camX, b.y - f.camY)); this.who.forEach((w, i) => { const p = near[i]; if (p) w.set(p.x, p.y); else w.set(-99, -99); }); }
+    if (this.cur?.town) { const near: { x: number; y: number }[] = f.stage?.thin ?? (f.people ?? []).filter((p) => !p.o.lying).sort((a, b) => Math.hypot(a.x - f.camX, a.y - f.camY) - Math.hypot(b.x - f.camX, b.y - f.camY)); this.who.forEach((w, i) => { const p = near[i]; if (p) w.set(p.x, p.y); else w.set(-99, -99); }); }
     if (f.people) { this.actors ??= this.makeActors(); this.actors.update(f.people, f.vans ?? [], f.now, f.calm, f.more); } else this.actors?.hide();
     if (this.marked) { this.marks3!.update(); this.marked = false; } else this.marks3?.hide();
     this.fx.setEnabled(this.fxOn && !(f.stage && f.stage.sink <= 0.12));

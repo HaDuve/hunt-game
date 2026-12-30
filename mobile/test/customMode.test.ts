@@ -72,7 +72,7 @@ describe('a new save asks: Story-Mode or Custom Mode', () => {
 });
 
 describe('a plain run starts on the count', () => {
-  const onCount = () => { expect([g.screen, g.started, g.speed, g.controlsOpen, g.flags.deploying]).toEqual(['none', true, 0, false, false]); expect(clk.t - g.breakout!.t0).toBe(BREAKOUT.count); expect(g.breakout!.walkers).toEqual([]); };
+  const onCount = () => { expect([g.screen, g.started, g.speed, g.controlsOpen, g.flags.deploying]).toEqual(['none', true, 0, false, false]); expect(clk.t - g.breakout!.t0).toBe(BREAKOUT.count); };
   it('no intro, briefing or opening: 3, 2, 1, GO and the clock runs', () => {
     g.startAs(true); onCount();
     const at = { ...g.s.runner.pos }, t = g.s.t;
@@ -178,7 +178,7 @@ describe('Custom Mode: the settings', () => {
   it('with the story you get its film and briefing, in your days', () => {
     g.setCustom({ story: true, days: 1, shards: 1 }); g.startAs(true);
     expect([g.plain, g.screen]).toEqual([false, 'intro']);
-    for (let i = 0; i < 5; i++) g.introNext();
+    for (let i = 0; i < 4; i++) g.introNext();
     clk.advance(1500, g); expect(g.introNow()!.line!.text).toBe('Find 1 key shard and the hidden backdoor. It opens at 08:00 on day 2.');
   });
   it('the console and the dock show only what is in the run', async () => {

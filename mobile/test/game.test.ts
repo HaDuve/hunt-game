@@ -16,7 +16,7 @@ import { atPosts } from '../../src/survival/testkit';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
-import { baseTw, headPartsFor, set3D, setLayerFactory, toScreen } from '../../src/survival/render';
+import { baseTw, headPartsFor, set3D, setLayerFactory, tileToCell, toScreen } from '../../src/survival/render';
 import { INTRO_SHOTS, RUN_PLACE, RUN_TAKES, type RunSet, introFrame, runFrame, runScene } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
@@ -234,40 +234,71 @@ describe('entrance', () => {
       expect(st.drone).toBeTruthy();
       expect(st.frame.news).toEqual(g.crewScene().news);
     }
-    // Then, with no 2D cut in between, the street: clock held, the crew walking out, the count, GO.
+    // Then, with no 2D cut in between, the street: clock held, the count, GO, and nobody has taken a step (decision 351).
     clk.advance(200, g);
     expect(g.openingNow()).toBe(null);
     expect(g.screen).toBe('none');
     expect(g.breakout).not.toBe(null);
     expect(g.speed).toBe(0);
-    clk.advance(BREAKOUT.count + 3 * BREAKOUT.beat + 50, g);
+    const where = () => [g.s.runner.pos, ...g.s.rivals!.map((x) => x.body!.pos)].map((p) => ({ ...p })), stood = where();
+    for (let ms = 0; ms < BREAKOUT.count + 3 * BREAKOUT.beat; ms += 50) { clk.advance(50, g); if (g.breakout) expect(where()).toEqual(stood); }
+    clk.advance(50, g);
     g.closeControls(); // the first run's controls card (decision 203)
     expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
   });
 
-  it('caught last time: the corp van comes down a real road at night, and it is the run\'s morning when they are home', () => {
+  it('caught last time: the corp car comes down a real road at night, and the run starts right where the four of you stand when it is gone', () => {
     g.enter(); g.introDone(); g.meta.runs = 3; g.meta.last = 'caught';
+    const cities = new Set<string>();
     for (let i = 0; i < 12; i++) {
-      g.runSeed = 101 + i * 7919; g.screen = 'brief'; g.deploy(); g.skipLineup();
+      g.runSeed = 101 + i * 7919; (g as unknown as { replan(): void }).replan(); g.screen = 'brief'; g.deploy(); g.skipLineup();
+      cities.add(`${g.s.runner.pos.x},${g.s.runner.pos.y}`);
       expect(g.openingNow()?.id).toBe('van');
       expect(g.stageNow()!.light!.night).toBeCloseTo(0.8, 5);
-      // It drives and stops on the street grid, never through a house or a park.
-      for (let ms = 0; ms < 2200; ms += 100) { clk.advance(100, g); const w = g.stageNow()!, x = Math.floor(w.ox + w.van!.x), y = Math.floor(w.oz + w.van!.z); expect(onStreetLine(x, y), `run ${g.runSeed}: ${x},${y}`).toBe(true); }
-      clk.advance(RUN_TAKES.van.ms - 2400, g);
-      expect(g.stageNow()!.light!.night).toBeLessThan(0.1);
-      g.breakoutSkip(); g.started = false;
+      const at = () => { const st = g.stageNow()!; return st.crew.map((c) => ({ x: st.ox + c.x, y: st.oz + c.z })); };
+      let last = at(), clear = g.stageNow()!.clear;
+      for (let ms = 0; ms < RUN_TAKES.van.ms - 100; ms += 100) {
+        clk.advance(100, g);
+        const w = g.stageNow()!, x = Math.floor(w.ox + w.van!.x), y = Math.floor(w.oz + w.van!.z);
+        // It drives and stops on the street grid, never through a house or a park, and is gone where its road ends.
+        if (w.van!.alpha > 0) expect(onStreetLine(x, y), `run ${g.runSeed}: ${x},${y}`).toBe(true);
+        // The same houses are down from the first frame to GO.
+        expect(w.clear).toBe(clear);
+        last = at();
+      }
+      // Night on the way there, then the hour this run starts at (a few start before dawn).
+      expect(g.stageNow()!.light!.hour).toBeCloseTo((g.s.t / 60) % 24, 1);
+      clk.advance(200, g);
+      expect(g.countClear()).toBe(clear);
+      // The street takes over with everyone where the scene left them: nobody goes to a start.
+      const here = [g.s.rivals![0].body!.pos, g.s.runner.pos, g.s.rivals![1].body!.pos, g.s.rivals![2].body!.pos].map(tileToCell);
+      here.forEach((p, k) => { expect(Math.hypot(p.x - last[k].x, p.y - last[k].y), `run ${g.runSeed} seat ${k}`).toBeLessThan(0.05); });
+      expect(new Set(here.map((p) => `${p.x},${p.y}`)).size).toBe(4);
+      here.forEach((p) => expect(grid(g.s).walkable({ x: Math.floor(p.x * SCALE), y: Math.floor(p.y * SCALE) })).toBe(true));
+      g.breakoutSkip(); g.closeControls(); expect(g.countClear()).toBe(null); g.started = false;
     }
+    expect(cities.size).toBeGreaterThan(3);
+  });
+
+  it('one set of bars from the first frame of the intro to GO', () => {
+    g.enter();
+    expect(g.film()).toBe(true);
+    g.introDone();
+    expect(g.film()).toBe(false);
+    g.deploy(); g.skipLineup();
+    for (let ms = 0; ms < 12000 && (g.screen === 'breakout' || g.breakout); ms += 100) { if (!g.controlsOpen) expect(g.film()).toBe(true); else g.closeControls(); clk.advance(100, g); }
+    expect(g.film()).toBe(false);
   });
 
   it('the openings are data: lines from the run, the camera ends on the street frame', () => {
-    const exits: [number, number][] = [[1, 1], [2, 2], [3, 3], [4, 4]];
+    const spots: [number, number][] = [[1, 1], [2, 2], [3, 3], [4, 4]];
     for (const set of Object.keys(RUN_TAKES) as RunSet[]) {
-      const end = runFrame(set, RUN_TAKES[set].ms, { ...RUN_PLACE, exits });
+      const end = runFrame(set, RUN_TAKES[set].ms, { ...RUN_PLACE, spots });
       expect(end.done).toBe(true);
       expect(end.cam.zoom).toBeCloseTo(BREAKOUT.zoom, 5);
       expect(end.sink).toBe(1);
-      end.seats.forEach((p, k) => { expect(p.x).toBeCloseTo(exits[k][0], 5); expect(p.z).toBeCloseTo(exits[k][1], 5); });
+      end.seats.forEach((p, k) => { expect(p.x).toBeCloseTo(spots[k][0], 5); expect(p.z).toBeCloseTo(spots[k][1], 5); expect(p.alpha ?? 1).toBe(1); });
     }
     // Two lines, from the run's past and seed: the newsreader's on a plate, the crew's in a bubble, and then nobody speaks.
     g.enter(); g.introDone(); g.deploy(); g.skipLineup();
@@ -1917,14 +1948,14 @@ describe('neon city map (#54)', () => {
 });
 
 describe('the intro as one take (decision 162, reworked)', () => {
-  it('advances through 6 beats, each with its lines, then the briefing', () => {
+  it('advances through 5 beats, each with its lines, then the briefing', () => {
     g.enter();
     expect(g.screen).toBe('intro');
     const ids: string[] = [];
     for (let i = 0; i < INTRO_SHOTS.length; i++) {
       const n = g.introNow()!;
       expect(n.shot).toBe(i);
-      expect(n.count).toBe(6);
+      expect(n.count).toBe(5);
       ids.push(n.id);
       // The renderer is handed this run's set: you and the crew, with your names.
       expect(g.stageNow()!.crew.length).toBeGreaterThan(0);
@@ -1937,7 +1968,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
       expect(g.stageNow()!.say?.text).toBe(typeof L.who === 'number' ? L.text : undefined);
       g.introNext();
     }
-    expect(ids).toEqual(['forecast', 'doubt', 'lockdown', 'cam7', 'hunt', 'plan']);
+    expect(ids).toEqual(['forecast', 'doubt', 'lockdown', 'hunt', 'plan']);
     expect(g.screen).toBe('deploy');
     expect(g.introNow()).toBe(null);
   });
@@ -1953,9 +1984,9 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.screen).toBe('deploy');
   });
 
-  it('a played intro has shown the room: the run then opens on the street with the four coming out, the room is not shown twice', () => {
+  it('a played intro has shown the room: the run then opens on the street with the four of you there, the room is not shown twice', () => {
     g.enter();
-    for (let i = 0; i < 4; i++) g.introNext();
+    for (let i = 0; i < 3; i++) g.introNext();
     expect(g.introNow()!.id).toBe('hunt');
     g.introDone();
     expect(g.screen).toBe('deploy');
@@ -1969,7 +2000,23 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.speed).toBe(1);
   });
 
-  it('skipped before the street, the run still opens in the hideout', () => {
+  it('the hunters come in from the left, the right, the top and the bottom of the picture, all four in view on a phone, in any city', () => {
+    for (let n = 0; n < 20; n++) {
+      const h = new Game(memStore(), clk);
+      h.enter();
+      for (let i = 0; i < 3; i++) h.introNext();
+      clk.advance(4600, h);
+      const st = h.stageNow()!, cam = st.frame.cam;
+      const at = st.hunters!.map((q) => { const c = tileToCell(q.pos), x = c.x - st.ox - cam.x, z = c.y - st.oz - cam.z; return { x: (x - z) / 2, y: (x + z) / 4 }; });
+      expect(at).toHaveLength(4);
+      expect(at[0].x).toBeLessThan(0); expect(at[1].x).toBeGreaterThan(0);
+      expect(at[2].y).toBeLessThan(0); expect(at[3].y).toBeGreaterThan(0);
+      // Half a phone is 2.1 cells wide at this zoom.
+      for (const p of at) expect(Math.abs(p.x)).toBeLessThan(2.1);
+    }
+  });
+
+  it('skipped before the hunters, the run still opens in the hideout', () => {
     g.enter();
     g.introNext(); g.introNext();
     expect(g.introNow()!.id).toBe('lockdown');
@@ -1980,33 +2027,40 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.openingNow()).not.toBe(null);
   });
 
-  it('the beats are data: one camera with no jumps, the headline, the lockdown, the alarm, the room sinks, camera 7, the hunters', () => {
-    // One take: the camera never jumps between consecutive moments, across every beat.
+  it('the beats are data: one camera that only jumps in the dark, the headline, the lockdown, the alarm, the lights go out, the hunters', () => {
+    let cuts = 0;
     let prev = introFrame(0, 0).cam;
     INTRO_SHOTS.forEach((sh, k) => {
       for (let ms = 0; ms <= sh.ms; ms += 50) {
-        const c = introFrame(k, ms).cam;
-        expect(Math.hypot(c.x - prev.x, c.z - prev.z)).toBeLessThan(0.25);
-        expect(Math.abs(Math.log(c.zoom / prev.zoom))).toBeLessThan(0.05);
+        const f = introFrame(k, ms), c = f.cam, step = Math.hypot(c.x - prev.x, c.z - prev.z);
+        if (f.dark > 0.99 && step > 1) cuts++;
+        else { expect(step).toBeLessThan(0.25); expect(Math.abs(Math.log(c.zoom / prev.zoom))).toBeLessThan(0.05); }
         prev = c;
       }
     });
+    expect(cuts).toBe(1);
     expect(introFrame(0, 0).news.head[1]).toBe('0%');
     expect(introFrame(1, 0).news).toMatchObject({ time: '00:00', hit: true });
     expect(introFrame(2, 6000).alarm).toBe(false);
     expect(introFrame(2, 6600).alarm).toBe(true);
     expect(introFrame(2, 100).sink).toBe(0);
-    expect(introFrame(2, 9000).sink).toBe(1);
-    expect(introFrame(3, 500).lock.op).toBe(0);
-    expect(introFrame(3, 2200).lock.k).toBe(1);
-    expect(introFrame(4, 100).hunters).toBe(0);
-    expect(introFrame(4, 4000).hunters).toBe(1);
-    // They have run back in by then: the hunters walk an empty street.
-    expect(introFrame(4, 4000).crew).toBe(0);
+    expect(introFrame(2, INTRO_SHOTS[2].ms).sink).toBe(1);
+    expect(introFrame(3, 100).hunters).toBe(0);
+    expect(introFrame(3, 1500).hunters).toBe(1);
+    // The four of you never leave the room (decision 351): nobody walks, and they are gone before the street shows.
+    INTRO_SHOTS.forEach((sh, k) => {
+      for (let ms = 0; ms <= sh.ms; ms += 50) {
+        const f = introFrame(k, ms);
+        expect(f.seats).toEqual(introFrame(0, 0).seats);
+        if (f.sink > 0.12) expect(f.crew).toBe(0);
+        // Nothing sinks in front of you: the room is there, or it is gone.
+        expect([0, 1]).toContain(f.sink);
+      }
+    });
     // The night runs to the morning the run starts in.
     expect(introFrame(3, 100).night).toBeGreaterThan(0.8);
-    expect(introFrame(5, 1000).night).toBe(0);
-    expect(introFrame(5, 1000).hour).toBeCloseTo(8.2, 1);
+    expect(introFrame(4, 1000).night).toBe(0);
+    expect(introFrame(4, 1000).hour).toBeCloseTo(8.2, 1);
     expect(introFrame(0, 100).sink).toBe(0);
   });
 
