@@ -152,7 +152,7 @@ export function guide(): Guide {
           t('Win hearts to make friends. Friends share what they have.'),
           t('Seen stealing? Get out of sight before they call.'),
           t('Asked who you are? Say what fits your clothes and the street.'),
-          t('Whoever believes you speaks up for you at the next check.'),
+          t('Whoever believes you comes to help at a check, once a run.'),
           t('Close friends can turn up again in later runs.'),
         ],
       },

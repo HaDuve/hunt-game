@@ -9,7 +9,7 @@ import { rngOf } from './meta';
 import { kitFor, ROOKIE } from './ranks';
 import { type DistrictKey, type Role, CITY, onStreetLine, roadAxis } from './city';
 import { type Cell, type Grid, type Pos, cellOf, centre, dist, eq, stepLength } from './world';
-import { speakUp, vouches } from './cover';
+import { helpHere, sendHelp, speakUp, vouches } from './cover';
 import { goTo, grid, hour, hz, note, rand, toast } from './simCore';
 import { N_, t } from './i18n';
 
@@ -313,10 +313,14 @@ export function watch(s: SimState, h: Hunter, sees: boolean, d: number, dt: numb
   if (c) {
     if (near) c.seenAt = s.t;
     c.slip ??= slipNow(s) ?? undefined;
-    // About to go wrong: whoever believed you greets you half-way through, and the hunter hears it.
-    if (c.slip && !c.known && near && s.t - c.since >= STREET.check / 2 && vouches(s)) c.known = speakUp(s);
+    // About to go wrong: whoever believed you comes and greets you half-way through, and the hunter hears it. The check holds that long.
+    if (c.slip && !c.known && near && vouches(s)) {
+      c.help ??= sendHelp(s);
+      const half = s.t - STREET.check / 2;
+      if (c.help && s.coming) { if (c.since <= half) { if (helpHere(s)) c.known = speakUp(s); else c.since = half; } }
+    }
     // Walking off mid-check is an answer too; losing sight of you while you play your part is none.
-    if (s.t - c.seenAt > STREET.lost) { if (c.slip) verdict(s, h); else drop(s, h); return; }
+    if (s.t - c.seenAt > STREET.lost) { if (c.slip) verdict(s, h, true); else drop(s, h); return; }
     if (s.t - c.since >= STREET.check) verdict(s, h);
     return;
   }
@@ -345,10 +349,12 @@ function drop(s: SimState, h: Hunter) {
   st.checker = null; h.check = undefined; h.suspicion = 0; st.lullUntil = s.t + STREET.lost;
   walkOn(s, h);
 }
-function verdict(s: SimState, h: Hunter) {
+/** `left`: you got out of their sight, so nobody can speak up for you there and then. */
+function verdict(s: SimState, h: Hunter, left = false) {
   const st = s.street!, { slip, known: heard } = h.check!, row = inPart(s);
   st.checker = null; h.check = undefined; st.lullUntil = s.t + STREET.lull;
-  const known = heard ?? ((slip || !(row || inCompany(s))) && vouches(s) ? speakUp(s) : null);
+  if (left) s.coming = null;
+  const known = heard ?? (!left && (slip || !(row || inCompany(s))) && vouches(s) ? speakUp(s) : null);
   if (known || (!slip && (row || inCompany(s)))) {
     st.fails = 0; st.tally.passes++;
     if (!row && s.talk) s.talk.checked = true;

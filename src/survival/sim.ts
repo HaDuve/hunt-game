@@ -12,7 +12,7 @@ import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, 
 import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rideIn, rideOut, stepTraffic, trafficDice, under, vehicleAt } from './traffic';
 import { TERRACE, hash as hash3, terraceAt } from './props';
 import { lineAt, linesOut } from './washline';
-import { attends, type Cover, type Vouch, comingOver, startCover, tickCover } from './cover';
+import { attends, runHelp, type Cover, type Vouch, comingOver, startCover, tickCover } from './cover';
 import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry, emptyBag, laundryGoal, runLaundry, settleLaundry, startLaundry, takeBag } from './laundry';
 import { CAT, DECK } from './names';
 import { type Facing, type Hours, type Job, PIECES, PLACES, ROOM_SPOTS, SPOT_OF, type PieceId, type PlaceKind, type RoomState, bedsFree, boxOf, kindOf, openAt, pieceFor, pieceFrom, shiftOf, stateAt, turn, within } from './places';
@@ -443,7 +443,7 @@ export type Hunter = Mover & {
   /** Street test (street.ts). A check under way: since when, when they last had you in range, and the first thing that did
    *  not belong. When they check again after a slip, until when they do not watch you after a passed check (an opening),
    *  and what gave you away, for the sign over their head. */
-  check?: { since: number; seenAt: number; slip?: Slip; /** Somebody spoke up for you (cover.ts); `hunter`: what this one says to it. */ known?: { hunter: string | null } }; recheckAt?: number; openUntil?: number; slip?: { k: Slip; until: number };
+  check?: { since: number; seenAt: number; slip?: Slip; /** Somebody spoke up for you (cover.ts); `hunter`: what this one says to it. */ known?: { hunter: string | null }; /** Whether they are on their way. */ help?: boolean }; recheckAt?: number; openUntil?: number; slip?: { k: Slip; until: number };
 };
 export type Runner = Mover & {
   look: Look; needs: Record<Need, number>; queue: Action[];
@@ -658,6 +658,8 @@ export type SimState = {
   callWarn: { npc: number; d: number; until: number; sure?: true } | null;
   /** You are talking your way out of it (cover.ts, decision 335), and who speaks for you at the next check. */
   cover?: Cover | null; vouch?: Vouch | null;
+  /** The one time somebody helps you at a check is used up; and who is on their way to do it (cover.ts). */
+  helped?: true; coming?: { npc: number; until: number } | null;
   /** The last day somebody wondered who you are, by district. */
   nosy?: Record<number, number>;
   /** They called out to you just now and wait to hear who you are. */
@@ -3862,6 +3864,7 @@ function runNpcs(s: SimState, dt: number) {
     if (s.stay?.npc === n.id) continue; // inside with you for the night
     if (s.onboard?.driver === n.id) continue; // driving you (runOnboard moves them)
     if (s.cover?.npc === n.id) { n.path = []; n.idleUntil = s.t + 5; continue; } // waits for your answer
+    if (runHelp(s, n, dt)) continue;
     if (attends(s, n)) { n.path = []; continue; } // spoke to you: stands and looks your way
     if (s.callWarn?.npc === n.id) { n.path = []; continue; } // stops and stares, phone in hand
     if (gawking(s, n)) { n.path = []; continue; } // staring at the car alarm you set off

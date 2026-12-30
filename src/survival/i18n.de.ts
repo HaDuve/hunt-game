@@ -3006,5 +3006,5 @@ export const DE: Record<string, string> = {
   "So it is you!": "Also doch!",
   "Are you new here?": "Bist du neu hier?",
   "Haven’t seen you before.": "Dich kenne ich gar nicht.",
-  "Whoever believes you speaks up for you at the next check.": "Wer dir glaubt, bürgt bei der nächsten Kontrolle für dich.",
+  "Whoever believes you comes to help at a check, once a run.": "Wer dir glaubt, hilft dir einmal pro Run bei einer Kontrolle.",
 };

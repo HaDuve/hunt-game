@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
 import { COVER, answer, canExplain, startCover, vouches } from './cover';
 import { markOf, stepsOf, takeStep } from './flow';
-import { CALL, type Npc, type SimState, newSim, outfitKnown, tick } from './sim';
+import { CALL, type Npc, type SimState, newSim, outfitKnown, sees, tick } from './sim';
 import { STREET } from './street';
 import { centre, dist } from './world';
 
@@ -137,22 +137,39 @@ describe('what it comes to', () => {
     expect(s.cover).toBeNull(); expect(s.callWarn?.npc).toBe(n.id);
     expect(canExplain(s, n)).toBe(false); // no second try
   });
-  it('the next check that would go wrong passes, once, in the outfit they met you in', () => {
+  /** One hunter four tiles off, about to check you. */
+  const hunt = (s: SimState) => { const h = newSim(5).hunters[0]; Object.assign(h, { district: s.d, pos: CITY[s.d].grid.nearestWalkable({ x: s.runner.pos.x + 4, y: s.runner.pos.y }), path: [], mode: 'patrol', suspicion: 0, blindUntil: 0 }); s.hunters = [h]; s.street!.lullUntil = 0; s.runner.oocUntil = 0; return h; };
+  const lines = (s: SimState, from: number) => s.toasts.slice(from).filter((x) => x.say).map((x) => [x.who!.kind, x.say]);
+  it('at the next check that would go wrong they greet you with your story, and the hunter walks on; once a run', () => {
     const { s, n } = scene(); startCover(s, n); talk(s, true);
-    const g = CITY[s.d].grid, hunt = () => { const h = newSim(5).hunters[0]; Object.assign(h, { district: s.d, pos: g.nearestWalkable({ x: s.runner.pos.x + 4, y: s.runner.pos.y }), path: [], mode: 'patrol', suspicion: 0, blindUntil: 0 }); s.hunters = [h]; s.street!.lullUntil = 0; return h; };
-    s.runner.oocUntil = 0; const was = { ...s.street!.tally };
-    const h = hunt(), from = s.toasts.length, said = () => s.toasts.slice(from).filter((x) => x.say).map((x) => [x.who!.kind, x.say]);
-    const hi = s.vouch!.name ? `${s.vouch!.name}! Long day at the office?` : 'Long day at the office?';
-    run(s, STREET.check + 6, () => !!h.check?.known); expect(said()).toEqual([['npc', hi]]); // the greeting first, while the check still runs
-    run(s, STREET.check + 6, () => s.street!.tally.passes > was.passes);
-    expect(said()).toEqual([['npc', hi]]); // and the hunter adds nothing to it
-    expect(s.street!.tally.passes).toBe(was.passes + 1); expect(vouches(s)).toBeNull();
-    // Out of their sight the name still counts.
-    s.vouch = { npc: n.id, d: s.d, look: s.runner.look, day: 1, name: 'Robin' }; const at = { ...n.pos }; n.pos = { x: 4, y: 4 };
-    const far = hunt(), mark = s.toasts.length; far.openUntil = undefined; run(s, STREET.check + 6, () => s.street!.tally.passes > was.passes + 1);
-    expect(s.toasts.slice(mark).filter((x) => x.say).map((x) => x.say)).toEqual(['Robin, right? Go on.']); n.pos = at;
-    startCover(s, Object.assign(n, { coverAt: 0, warmUntil: 0, suspiciousUntil: 1e9 }));
-    s.hunters = []; talk(s, true); s.runner.look = 'cleaner';
+    const hi = s.vouch!.name ? `${s.vouch!.name}! Long day at the office?` : 'Long day at the office?', was = s.street!.tally.passes, from = s.toasts.length, h = hunt(s);
+    run(s, STREET.check + 6, () => !!h.check?.known); expect(lines(s, from)).toEqual([['npc', hi]]); // the greeting first, while the check still runs
+    run(s, STREET.check + 6, () => s.street!.tally.passes > was);
+    expect(s.street!.tally.passes).toBe(was + 1); expect(lines(s, from)).toEqual([['npc', hi]]); // and the hunter adds nothing to it
+    startCover(s, Object.assign(n, { coverAt: 0, warmUntil: 0, suspiciousUntil: 1e9 })); s.hunters = []; talk(s, true);
     expect(vouches(s)).toBeNull();
+  });
+  /** Believed, then far away: what happens at the check. */
+  const help = (s: SimState, away: () => void) => {
+    s.vouch = { npc: s.npcs.findIndex((x) => x.role === 'local' && !x.fixer && !x.staff && !x.contact && !x.informant), d: s.d, look: s.runner.look, name: 'Robin' };
+    away();
+    const was = s.street!.tally.passes, from = s.toasts.length, h = hunt(s); let seenAt = -1;
+    run(s, 60, () => { const c = s.coming; if (c && seenAt < 0) { seenAt = +sees(s).has(CITY[s.d].grid.key(s.npcs[c.npc].pos)); } return s.street!.tally.passes > was || h.mode === 'chase'; });
+    return { passed: s.street!.tally.passes - was, said: lines(s, from), seenAt };
+  };
+  it('from the far end of the district they come round a corner you cannot see', () => {
+    const { s, n } = scene();
+    const got = help(s, () => { n.pos = CITY[s.d].streets.reduce((a, p) => (dist(p, s.runner.pos) > dist(a, s.runner.pos) ? p : a)); });
+    expect(got).toEqual({ passed: 1, said: [['npc', 'Robin! Long day at the office?']], seenAt: 0 });
+  });
+  it('in another district they change places with a stranger there', () => {
+    const { s } = scene(), app = () => s.people[s.vouch!.d][s.vouch!.npc].app; let me!: unknown;
+    const got = help(s, () => { const o = s.d === 0 ? 1 : 0; s.vouch!.d = o; s.vouch!.npc = s.people[o].findIndex((x) => x.role === 'local' && !x.fixer && !x.staff && !x.contact && !x.informant); me = app(); });
+    expect(got).toEqual({ passed: 1, said: [['npc', 'Robin! Long day at the office?']], seenAt: 0 });
+    expect(s.npcs.filter((x) => x.app === me).length).toBe(1);
+  });
+  it('in another outfit they stick to small talk', () => {
+    const { s, n } = scene();
+    expect(help(s, () => { s.vouch!.look = 'visitor'; n.idleUntil = 1e9; }).said).toEqual([['npc', 'Robin! Coming over later?']]);
   });
 });

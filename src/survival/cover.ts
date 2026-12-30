@@ -2,10 +2,10 @@
 // wear, the streets round you and what you told them a minute ago. Two answers that don't fit and they call the corp. Believed,
 // they drop it, and the next hunter who checks you in that outfit hears it from them. Pure rules: ui/Answers.tsx draws the answers.
 import { N_, t } from './i18n';
-import { centre, dist } from './world';
-import { CALL, type Npc, type SimState, SNUB_MINUTES, WARM, callCorp, locked, mood } from './sim';
+import { type Pos, centre, dist } from './world';
+import { CALL, type Npc, SPEED, type SimState, SNUB_MINUTES, WARM, callCorp, locked, mood, sees, solidAt } from './sim';
 import { implant } from './rpg';
-import { dayOf, grid, hour, huntersHere, inChase, npcInBed, onRoof, pick, rand, runnerHidden, shuffled, toast } from './simCore';
+import { dayOf, goTo, grid, hour, huntersHere, inChase, npcInBed, onRoof, pick, rand, runnerHidden, shuffled, toast, walk } from './simCore';
 import type { PlaceKind } from './places';
 
 export const COVER = {
@@ -15,8 +15,10 @@ export const COVER = {
   range: 9, again: 480,
   /** How far off an open place counts as one you can see for yourself (tiles). */
   near: 36,
-  /** How far off they greet you at a check (tiles), and how long they stand there for it (game minutes). */
-  shout: 14, greets: 12,
+  /** How near they come to greet you at a check (tiles), and how long they stand there for it (game minutes). */
+  shout: 6, greets: 12,
+  /** How long the hunter's check holds for them while they come (game minutes), and how near a corner they may come round (tiles). */
+  comes: 24, corner: 5,
 } as const;
 /** `fits`: they believe it. `no`: what they say if not. */
 export type Answer = { say: string; fits: boolean; no?: string; name?: string; since?: number };
@@ -34,8 +36,8 @@ export type Cover = {
   /** A hunter's check already let you be for this talk. */
   checked?: boolean;
 };
-/** Somebody who will speak for you: once, in the outfit they met you in, on the same day in their district. */
-export type Vouch = { npc: number; d: number; look: string; day: number; name: string | null };
+/** Who believed you last: they help you at one check a run, wherever it happens. `look`: what you wore when you told them. */
+export type Vouch = { npc: number; d: number; look: string; name: string | null };
 
 const NAMES = ['Robin', 'Alex', 'Kim', 'Toni', 'Charlie', 'Sascha', 'Jamie', 'Noa'];
 /** Deeds that look alike share a letter, so two answers never both fit. */
@@ -163,7 +165,7 @@ function believed(s: SimState) {
   const c = s.cover!, n = s.npcs[c.npc], r = s.runner;
   s.cover = null;
   n.suspiciousUntil = Math.min(n.suspiciousUntil, s.t); n.warmUntil = s.t + WARM.lasts; n.affinity = Math.max(1, n.affinity);
-  s.vouch = { npc: n.id, d: s.d, look: r.look, day: dayOf(s.t), name: c.told.name ?? null };
+  if (!s.helped) s.vouch = { npc: n.id, d: s.d, look: r.look, name: c.told.name ?? null };
   toast(s, t('🙂 They believe you.'), n.pos, { kind: 'npc', id: n.id }, c.told.name ? t('See you around, {0}.', c.told.name) : t('See you around.'));
 }
 /** The talk is over before its end: `why` you left them standing, or a chase that needs no reason. */
@@ -180,7 +182,7 @@ const OPENERS = [() => t('Are you new here?'), () => t('Do I know you?'), () => 
 function wonder(s: SimState) {
   const r = s.runner, day = dayOf(s.t), h = hour(s.t), g = grid(s);
   if ((s.nosy?.[s.d] ?? 0) >= day || h < 9 || h >= 20 || s.wanted || s.callWarn || s.talk || s.escort || s.travel || r.current || r.sleep || r.idle || runnerHidden(s) || onRoof(s)
-    || huntersHere(s).some((x) => x.mode !== 'patrol') || Math.min(r.needs.hunger, r.needs.thirst, r.needs.energy) < NOSY.needs) return;
+    || huntersHere(s).some((x) => x.mode !== 'patrol' || x.check) || Math.min(r.needs.hunger, r.needs.thirst, r.needs.energy) < NOSY.needs) return;
   const n = s.npcs.find((x) => !x.staff && !x.fixer && !x.contact && x.affinity < 1 && x.role === 'local' && dist(x.pos, r.pos) <= NOSY.near && mood(s, x) === 'neutral' && (x.coverAt ?? 0) <= s.t && g.lineOfSight(x.pos, r.pos));
   if (!n) return;
   (s.nosy ??= {})[s.d] = day; s.curious = { npc: n.id, d: s.d, until: s.t + NOSY.waits };
@@ -200,17 +202,61 @@ export function tickCover(s: SimState) {
   if (c.slips >= COVER.slips) { s.cover = null; callCorp(s, n); return; }
   next(s);
 }
-/** Who speaks up for you at a check that goes wrong: once, for the outfit and the day they met you. */
-export const vouches = (s: SimState): Vouch | null => { const v = s.vouch; return v && v.d === s.d && v.look === s.runner.look && v.day === dayOf(s.t) ? v : null; };
+/** Who helps you at a check that goes wrong: one time in a run. */
+export const vouches = (s: SimState): Vouch | null => (s.helped ? null : s.vouch ?? null);
+/** In the middle of something else with you, or at home in bed. */
+const tied = (s: SimState, n: Npc) => npcInBed(s, n) || [s.talk?.npc, s.cover?.npc, s.callWarn?.npc, s.escort?.npc, s.goal?.npc, s.stay?.npc, s.serve?.npc, s.onboard?.driver].includes(n.id);
+/** Close, and where you see them: a greeting from behind a corner would be a voice from nowhere. */
+const inEarshot = (s: SimState, n: Npc) => dist(n.pos, s.runner.pos) <= COVER.shout && sees(s).has(grid(s).key(n.pos));
+/** What makes them the person you know. The rest of an Npc (home, job, where they stand) belongs to their place in a district. */
+const SELF = ['role', 'app', 'name', 'affinity', 'loyal', 'warmUntil', 'coverAt', 'suspiciousUntil', 'hostileUntil', 'snubUntil', 'favours', 'tipped', 'xpDay'] as const;
+/** They are visiting: they and a stranger you can't see here change places, as a contact from an earlier run takes one. */
+function visit(s: SimState, v: Vouch, hidden: (p: Pos) => boolean): Npc | null {
+  const plain = (x: Npc) => !x.staff && !x.fixer && !x.contact && !x.informant, them = s.people[v.d][v.npc];
+  const spare = s.npcs.find((x) => plain(x) && !x.loyal && x.affinity < 1 && !tied(s, x) && s.told?.npc !== x.id && hidden(x.pos));
+  if (!plain(them) || !spare) return null;
+  const self = (x: Npc) => Object.fromEntries(SELF.map((k) => [k, x[k]])) as Pick<Npc, (typeof SELF)[number]>, me = self(them);
+  Object.assign(them, self(spare)); Object.assign(spare, me);
+  v.npc = spare.id; v.d = s.d;
+  return spare;
+}
+/** A check is going wrong: they set out to you, from the nearest street corner you can't see if they are further off than that.
+ *  False if they can't come. */
+export function sendHelp(s: SimState): boolean {
+  const v = vouches(s);
+  if (!v) return false;
+  const g = grid(s), r = s.runner.pos, vis = sees(s), hidden = (p: Pos) => !vis.has(g.key(p)), n = v.d === s.d ? s.npcs[v.npc] : visit(s, v, hidden);
+  if (!n || tied(s, n)) return false;
+  if (hidden(n.pos)) {
+    const corners = g.FLOOR.filter((p) => g.cellAt(p) === '.' && dist(p, r) >= COVER.corner && dist(p, r) < 45 && hidden(p) && !solidAt(s, p, n)).sort((a, b) => dist(a, r) - dist(b, r)).slice(0, 12);
+    const way = (p: Pos) => g.path(p, r).length || Infinity, best = corners.map((p) => ({ p, d: way(p) })).sort((a, b) => a.d - b.d)[0];
+    if (best && best.d < way(n.pos)) { n.pos = { ...best.p }; n.progress = 0; n.drift = undefined; }
+  }
+  n.path = []; s.coming = { npc: n.id, until: s.t + COVER.comes };
+  return true;
+}
+/** On their way to you: they hurry until they can call out. True while `n` is busy with that. */
+export function runHelp(s: SimState, n: Npc, dt: number): boolean {
+  const c = s.coming;
+  if (c?.npc !== n.id) return false;
+  if (s.t >= c.until || inChase(s)) { s.coming = null; n.path = []; return false; }
+  if (inEarshot(s, n)) { n.path = []; return true; }
+  const end = n.path[n.path.length - 1];
+  if (!end || dist(end, s.runner.pos) > 3) goTo(grid(s), n, s.runner.pos);
+  walk(s, n, SPEED.runner, dt);
+  return true;
+}
+/** Near enough to call out to you. */
+export const helpHere = (s: SimState) => !!s.coming && inEarshot(s, s.npcs[s.coming.npc]);
 /** What they call across the street: the story you told them, so the hunter hears it from somebody else. */
 const GREET: Record<string, () => string> = {
   worker: () => t('Long day at the office?'), cleaner: () => t('The street looks great!'), visitor: () => t('Enjoying the holiday?'), local: () => t('Coming over later?'), hacker: () => t('My laptop works again!'),
 };
-/** They greet you, if they can see you. Used up either way; what the hunter has to say then, if anything. */
+/** They greet you, or never made it here and the hunter has only heard of you. Either way it was the one time this run. */
 export function speakUp(s: SimState): { hunter: string | null } {
-  const v = s.vouch!, n = s.npcs[v.npc], hi = (GREET[v.look] ?? GREET.local)();
-  s.vouch = null;
-  if (dist(n.pos, s.runner.pos) > COVER.shout || npcInBed(s, n) || !grid(s).lineOfSight(n.pos, s.runner.pos)) return { hunter: v.name ? t('{0}, right? Go on.', v.name) : t('You belong here. Carry on.') };
+  const v = s.vouch!, n = v.d === s.d ? s.npcs[v.npc] : null, hi = (v.look === s.runner.look ? GREET[v.look] ?? GREET.local : GREET.local)();
+  s.vouch = null; s.coming = null; s.helped = true;
+  if (!n || npcInBed(s, n) || !inEarshot(s, n)) return { hunter: v.name ? t('{0}, right? Go on.', v.name) : t('You belong here. Carry on.') };
   n.path = []; n.greetsUntil = s.t + COVER.greets;
   toast(s, '', n.pos, { kind: 'npc', id: n.id }, v.name ? `${v.name}! ${hi}` : hi);
   return { hunter: null };
