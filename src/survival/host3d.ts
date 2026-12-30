@@ -6,6 +6,7 @@ import { set3D } from './render';
 import { Renderer3D } from './render3d';
 import { hostLook } from './dollhouse/look';
 import { PHONE_DETAIL } from './dollhouse/clay';
+import { WATER } from './water';
 import { gather } from './dollhouse/folk';
 
 /**
@@ -17,9 +18,9 @@ export function start3D(canvas: HTMLCanvasElement, onLost?: () => void): (() => 
   let r: Renderer3D;
   try {
     if (!document.createElement('canvas').getContext('webgl2')) return null;
-    // A small touch screen gets the phone set of the dollhouse models (half the triangles, same outlines).
+    // A small touch screen gets the phone set of the dollhouse models (half the triangles, same outlines), and what water mirrors is drawn every other frame.
     const phone = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 700;
-    r = new Renderer3D(canvas, phone ? { detail: PHONE_DETAIL } : {});
+    r = new Renderer3D(canvas, phone ? { detail: PHONE_DETAIL, mirror: { size: WATER.phone, every: 2 } } : {});
   } catch { return null; }
   // The "dollhouse" look is off unless asked for (settings, or ?look=dollhouse).
   hostLook(() => r.canDollhouse());
