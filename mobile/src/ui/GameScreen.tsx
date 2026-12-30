@@ -26,6 +26,7 @@ import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { ControlsCard } from './Controls';
 import { GuideSheet } from './Guide';
+import { AboutSheet } from './About';
 import { CustomSheet } from './Custom';
 import { Answers } from './Answers';
 import { CityMark } from './Mark';
@@ -161,6 +162,7 @@ export function GameScreen() {
       <EdgeGlow />
       <BoardSheet maxWidth={Math.min(sheetW, 460)} maxHeight={height} />
       <GuideSheet insets={ins2} />
+      <AboutSheet insets={ins2} />
       <CustomSheet insets={ins2} />
       <ControlsCard insets={ins2} />
       <SettingsSheet insets={ins2} />

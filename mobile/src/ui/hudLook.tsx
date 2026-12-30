@@ -45,12 +45,12 @@ export const stickCap = (): ViewStyle => ({
 const ACircle = Animated.createAnimatedComponent(Circle);
 const RING = 28, RW = 3, RR = (RING - RW) / 2, RL = 2 * Math.PI * RR;
 /** The plate under a need's icon, with its edge as the gauge: `k` of it lit from the top clockwise, the rest a faint track. */
-function NeedRing({ k, tone }: { k: number; tone: string }) {
+export function NeedRing({ k, tone, size = RING }: { k: number; tone: string; size?: number }) {
   const at = useSharedValue(k);
   useEffect(() => { at.value = withTiming(k, { duration: 450 }); }, [at, k]);
   const lit = useAnimatedProps(() => ({ strokeDashoffset: RL * (1 - at.value) }));
   return (
-    <Svg pointerEvents="none" width={u(RING)} height={u(RING)} viewBox={`0 0 ${RING} ${RING}`} style={{ position: 'absolute', left: 0, top: 0 }}>
+    <Svg pointerEvents="none" width={u(size)} height={u(size)} viewBox={`0 0 ${RING} ${RING}`} style={{ position: 'absolute', left: 0, top: 0 }}>
       <Circle cx={RING / 2} cy={RING / 2} r={RR} fill={T.bg} stroke={tone} strokeOpacity={0.25} strokeWidth={RW} />
       <ACircle animatedProps={lit} cx={RING / 2} cy={RING / 2} r={RR} fill="none" stroke={tone} strokeWidth={RW} strokeDasharray={`${RL} ${RL}`} transform={`rotate(-90 ${RING / 2} ${RING / 2})`} />
     </Svg>
