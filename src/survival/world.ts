@@ -382,6 +382,8 @@ export class Grid {
     }
     return out;
   }
+  /** Is there a way on foot from tile `a` to tile `b`? */
+  joined(a: Pos, b: Pos): boolean { const isle = this.isles ??= this.findIsles(); return isle[this.key(a)] !== 0 && isle[this.key(a)] === isle[this.key(b)]; }
   /** Number the connected pieces of the district: two tiles have a path between them exactly when their numbers match. */
   private findIsles(): Int32Array {
     const W = this.W, isle = new Int32Array(this.steps.length), todo: number[] = [];

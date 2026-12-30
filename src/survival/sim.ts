@@ -10,7 +10,7 @@ import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, alongStreets, a
 import { type OnlyWay, headOff, onlyWay } from './corners';
 import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
 import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rideIn, rideOut, stepTraffic, trafficDice, under, vehicleAt } from './traffic';
-import { TERRACE, hash as hash3, terraceAt } from './props';
+import { BENCH, TERRACE, hash as hash3, terraceAt } from './props';
 import { lineAt, linesOut } from './washline';
 import { askCode, carrier, errandGoal, runErrand, tickErrand } from './bagSwap';
 import { type Errand, type Favour, type Tail, askFavour, later, mayAsk, waits } from './favours';
@@ -26,6 +26,7 @@ import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, hacksRecharge, implan
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet, metroRing } from './city';
 import { Cell, DIRS8, Grid, HUNTER_VIEW, INDOOR, inside, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomAt, roomDoorCell, stepLength } from './world';
 import { HUNTER_SPRINT, dashes, isClose, needsRest, runStyle, wantsSprint } from './stamina';
+import { besideBox, firstOf, nearestOf, sidesOf } from './around';
 import { doorSpots } from './door';
 import { fmtLeft } from './timeLeft';
 import { besideLadder, heldUp, hunterOnIt, LINE, reachOnLadder, roomOn, turnAt, youOnIt } from './onLadder';
@@ -40,7 +41,7 @@ import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, b
 import { type PingMark, joinTrail, waitAhead } from './trail';
 import { COMB, COMB_LEAD, type Comb, type Stop, closePings, combStops, nextStop, stopCost } from './comb';
 import { ASSIST, type Open, lineAhead, wayRound } from './steer';
-import { STREET, type PartAct, type Slip, type Street, bare, checkNext, checking, dressStreet, partNow, partOption, patrolGoal, runStreet, slipNow, startActing, streetGoal, unwatch, watch } from './street';
+import { STREET, type PartAct, type Slip, type Street, bare, checkNext, checking, dressStreet, npcPart, partNow, partOption, patrolGoal, runStreet, slipNow, startActing, streetGoal, unwatch, watch } from './street';
 import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Rival } from './rivals';
 import { CAR_EYE, BREAK, CORP, type Base, type Corp, type CorpHooks, type Road, corpGoal, crewByCar, deskOn, inHq, postOf as beatOf, release, runCorp, sendTo, spent as wornOut, startCorp } from './corp';
 import { blameSomeone, blameable, runSpeedHunt, speedCaught, type Fix, type Speed, type SpeedHooks } from './speedHunt';
@@ -1340,10 +1341,28 @@ export function queue(s: SimState, a: Action) {
   if (r.idle) r.idle = null;
   // A stray tap doesn't throw the plan away (decision 138): it waits on your GPS.
   pauseEscort(s);
-  r.queue = [a];
+  r.queue = [bySide(s, a)];
   r.current = null;
   r.path = [];
 }
+/** The same action from the first side of its thing you come to on your way (around.ts); as it is for what has no choice of sides. */
+function bySide(s: SimState, a: Action): Action {
+  if (a.kind !== 'spot' || onRoof(s)) return a;
+  const g = grid(s), r = s.runner, tiles = useTiles(s, a), taken = (p: Pos) => solidAt(s, p, r), from = g.walkable(r.pos) ? r.pos : g.nearestWalkable(r.pos), at = tiles && nearestOf(g, tiles, from, taken);
+  return at ? { ...a, at: firstOf(g, tiles!, from, at, taken) } : a;
+}
+/** Every tile you can do spot action `a` from, when its thing can be used from more than one place; else null. */
+function useTiles(s: SimState, a: Pick<SpotOption, 'at' | 'spot' | 'verb' | 'piece'>): readonly Pos[] | null {
+  const g = grid(s);
+  if (SIDED.has(a.spot)) return sidesOf(g, a.at);
+  if (onSeat(a)) return [a.at];
+  const c = a.piece && a.verb !== 'act' ? roomCell(g, a.at) : null;
+  return c ? pieceTiles(g, c, a.piece!) : null;
+}
+/** On a bench or a café stool: you go right up to the seat, or you would sit down on air. */
+const onSeat = (a: Pick<SpotOption, 'spot' | 'verb'>) => (a.spot === 'cafe' && a.verb === 'sit') || (a.spot === 'bench' && (a.verb === 'sit' || a.verb === 'sleep'));
+/** What stands free in the street and is used from its sides. */
+export const SIDED: ReadonlySet<SpotKind> = new Set<SpotKind>(['fountain', 'bin', 'clothes', 'board', 'van']);
 /** The floor nearest to `to`, but not in a room, unless it is the one at `to` or the one `from` is in. */
 function floorBy(g: Grid, to: Pos, from: Pos): Pos | null {
   const meant = [roomCell(g, to), roomCell(g, from)], ok = (p: Pos) => { const c = roomCell(g, p); return !c || meant.some((m) => m && eq(m, c)); };
@@ -1705,6 +1724,24 @@ export function pieceTile(g: Grid, c: Pos, id: PieceId): Pos {
   m.set(k, best);
   return best;
 }
+const around = new WeakMap<Grid, Map<string, readonly Pos[]>>();
+/** Every tile you can use a piece from: all along its free edge, or anywhere among the dancers. A seat, a bed and whatever has one right place
+ *  (`seat`) keep it. */
+export function pieceTiles(g: Grid, c: Pos, id: PieceId): readonly Pos[] {
+  let m = around.get(g);
+  if (!m) around.set(g, (m = new Map()));
+  const k = `${id}@${c.x},${c.y}`, hit = m.get(k);
+  if (hit) return hit;
+  const box = boxOf(id, facing(g, c)), ok = (p: Pos) => { const q = roomCell(g, p); return !!q && eq(q, c) && !guestSeat(g, p); };
+  let out: Pos[] = [];
+  if (id === 'floor') {
+    const [x0, y0, x1, y1] = box, rim = 0.2;
+    for (let y = Math.ceil((c.y + y0 + rim) * SCALE); y < (c.y + y1 - rim) * SCALE; y++) for (let x = Math.ceil((c.x + x0 + rim) * SCALE); x < (c.x + x1 - rim) * SCALE; x++) if (g.walkable({ x, y }) && ok({ x, y })) out.push({ x, y });
+  } else if (!pieceFrom(id, facing(g, c), c.x)) out = besideBox(g, c, box, PIECES[id].sides ?? [0, 1, 2, 3], 0, ok);
+  if (!out.length) out = [pieceTile(g, c, id)];
+  m.set(k, out);
+  return out;
+}
 /** The day the night around now began on: the shelter fills up from evening to morning. */
 const nightOf = (tm: number) => dayOf(tm) - (hour(tm) < 12 ? 1 : 0);
 /** The shelter whose bed you sleep in, or null. */
@@ -1730,7 +1767,8 @@ function roomSpots(s: SimState, c: Pos): SpotOption[] {
   }
   for (const id of PLACES[kind].pieces) {
     if (!pieceWorks(s, c, id)) continue;
-    for (const verb of PIECES[id].verbs) if (verb !== 'leftovers' || serving(s, 'leftovers')) out.push({ at: pieceTile(g, c, id), spot, verb, piece: id });
+    const at = nearestOf(g, pieceTiles(g, c, id), s.runner.pos, (p) => solidAt(s, p, s.runner)) ?? pieceTile(g, c, id);
+    for (const verb of PIECES[id].verbs) if (verb !== 'leftovers' || serving(s, 'leftovers')) out.push({ at: { ...at }, spot, verb, piece: id });
   }
   return out;
 }
@@ -1849,8 +1887,16 @@ const doorSpot = (s: SimState, p: Pos): SpotOption[] => (s.exit.d === s.d && doo
 export const PART_LABEL: Record<PartAct, string> = localize({ cup: '☕ Sit with a cup', phone: '📞 Stand on the phone', sweep: '🧹 Sweep the sidewalk', photo: '📷 Take photos', sit: '🪑 Sit for a while' });
 /** Where you use the phone booth under `p` from: the tile before its door, on the side the camera sees (booth.ts draws the rest). */
 export const boothDoor = (g: Grid, p: Pos): Pos => { const c = cellOf(p); return g.nearestWalkable({ x: c.x * SCALE + SCALE / 2, y: c.y * SCALE + SCALE - 1 }); };
-/** The tile before your stool at the terrace on cell `c`: you sit down from there (seat.ts). */
-const stoolTile = (c: Pos): Pos => { const q = terraceAt(c.x, c.y).stools[0]; return { x: Math.floor((c.x + q.u + Math.cos(q.yaw) * TERRACE.front) * SCALE), y: Math.floor((c.y + q.w + Math.sin(q.yaw) * TERRACE.front) * SCALE) }; };
+/** Before each stool of the terrace on cell `c`, and before each place on the bench there: you sit down from there (seat.ts). Yours first. */
+const stoolTiles = (c: Pos): Pos[] => terraceAt(c.x, c.y).stools.map((q) => ({ x: keptIn(c.x, c.x + q.u + Math.cos(q.yaw) * TERRACE.front), y: keptIn(c.y, c.y + q.w + Math.sin(q.yaw) * TERRACE.front) }));
+/** The tile of `v` (cells), kept in cell `c`: off the terrace you are no guest there. */
+const keptIn = (c: number, v: number) => Math.max(c * SCALE, Math.min(c * SCALE + SCALE - 1, Math.floor(v * SCALE)));
+const benchTiles = (c: Pos): Pos[] => BENCH.seats.map((u) => ({ x: Math.floor((c.x + u) * SCALE), y: Math.floor((c.y + BENCH.front) * SCALE) }));
+/** The seat nearest to you that nobody has. City people take the second first and yours last (seat.ts npcSeat). */
+function freeSeat(s: SimState, c: Pos, tiles: Pos[], act: 'sit' | 'cup'): Pos {
+  const g = grid(s), n = s.npcs.filter((m) => m && m.district === s.d && eq(cellOf(m.pos), c) && npcPart(s, m)?.act === act).length;
+  return nearestOf(g, tiles.filter((p, i) => i < 1 ? n < tiles.length : i > n).filter(g.walkable), s.runner.pos) ?? g.nearestWalkable(tiles[0]);
+}
 /** Spots the runner can use near a tapped tile. */
 export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const g = grid(s);
@@ -1869,9 +1915,9 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'T') { const door = boothDoor(g, p); out.push({ at: door, spot: 'phone', verb: 'tip' }); out.push({ at: door, spot: 'phone', verb: 'jack', label: t('📟 Jack in') }); }
   if (c === 'N') out.push({ at, spot: 'board', verb: 'read' });
   if (c === 'K') out.push({ at, spot: 'clothes', verb: 'swap' });
-  if (c === 'C') { out.push({ at: stoolTile(cellOf(p)), spot: 'cafe', verb: 'sit', label: t('☕ Take a table') }); out.push({ at: p, spot: 'cafe', verb: 'order' }); if (serving(s, 'leftovers')) out.push({ at: p, spot: 'cafe', verb: 'leftovers' }); }
+  if (c === 'C') { out.push({ at: freeSeat(s, cellOf(p), stoolTiles(cellOf(p)), 'cup'), spot: 'cafe', verb: 'sit', label: t('☕ Take a table') }); out.push({ at: p, spot: 'cafe', verb: 'order' }); if (serving(s, 'leftovers')) out.push({ at: p, spot: 'cafe', verb: 'leftovers' }); }
   if (INDOOR.has(c as Cell)) out.push(...roomSpots(s, cellOf(p)));
-  if (c === 'B') { out.push({ at, spot: 'bench', verb: 'sit', label: t('🪑 Sit on the bench') }); out.push({ at, spot: 'bench', verb: 'sleep' }); }
+  if (c === 'B') { const seat = freeSeat(s, cellOf(p), benchTiles(cellOf(p)), 'sit'); out.push({ at: seat, spot: 'bench', verb: 'sit', label: t('🪑 Sit on the bench') }); out.push({ at: { ...seat }, spot: 'bench', verb: 'sleep' }); }
   if (c === 'P') { out.push({ at: p, spot: 'park', verb: 'relax', label: t('🌳 Lie on the grass') }); out.push({ at: p, spot: 'park', verb: 'sleep' }); }
   if (c === 'S' && loopOrder(s).length > 1) out.push({ at: stationTop(cellOf(p)), spot: 'subway', verb: 'go' });
   if (c === 'V') out.push({ at, spot: 'van', verb: 'go' });
@@ -1883,8 +1929,8 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   // Your part takes the place of sitting down there for nothing: one way to sit, and it counts.
   if (out[0]?.verb === 'act') for (let i = out.length - 1; i > 0; i--) if (out[i].verb === 'sit' || out[i].verb === 'relax') out.splice(i, 1);
   out.push(...doorSpot(s, p));
-  // What you see is what you get: a bench, a bin or a fountain is solid, so you use it from the nearest tile you can stand on.
-  for (const o of out) if (!g.walkable(o.at)) o.at = g.nearestWalkable(o.at);
+  // What you see is what you get: a bin or a fountain is solid, so you use it from the free side nearest to you.
+  for (const o of out) if (!g.walkable(o.at)) { const tiles = useTiles(s, o); o.at = { ...((tiles && nearestOf(g, tiles, s.runner.pos, (q) => solidAt(s, q, s.runner))) ?? g.nearestWalkable(o.at)) }; }
   for (const o of out) { const w = spotWait(s, o.verb, o.at); if (w.wait > 0) { o.wait = w.wait; o.why = w.why; } }
   return out;
 }
@@ -2645,7 +2691,7 @@ function joinComb(s: SimState, h: Hunter) {
   h.comb = { stop: c.stops.indexOf(st) };
   h.mode = 'investigate'; h.role = undefined; h.tail = undefined; h.lead = c.lead;
   // A locked place: they try the door.
-  h.target = st.kind === 'room' && locked(s, st.cell) ? doorstep(grid(s), st.cell) : { ...st.at };
+  h.target = st.kind === 'room' && locked(s, st.cell) ? doorstep(grid(s), st.cell) : { ...((st.kind === 'bin' && nearestOf(grid(s), sidesOf(grid(s), centre(st.cell)) ?? [], h.pos)) || st.at) };
   h.tz = st.z; h.repathAt = 0; h.path = []; h.giveUpAt = c.until;
 }
 /** One tick of a hunter checking hiding places. True when they have just found you in one. */
@@ -3668,11 +3714,13 @@ function runRunner(s: SimState, dt: number) {
   const tp = targetPos(s, a);
   const near = a.kind === 'spot' && a.verb === 'act' ? 0.5 : a.kind === 'spot' && a.verb === 'alarm' ? CARS.range : a.kind === 'spot' && MOVE_VERBS.has(a.verb) ? 1.2 : a.kind === 'spot' && a.spot === 'phone' ? 2 : a.kind === 'spot' && HANDS_ON.has(a.spot) ? Math.max(TOUCH, dist(g.nearestWalkable(tp), tp) + 0.5) : a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : a.kind === 'lift' ? ELITE.reach : REACH;
   // A walk to where someone stands ends next to them (people are solid).
-  const close = a.kind === 'walk' ? eq(r.pos, g.nearestWalkable(tp)) || (dist(r.pos, g.nearestWalkable(tp)) < 1.5 && solidAt(s, g.nearestWalkable(tp), r)) : dist(r.pos, tp) <= near;
+  // At a thing with sides you go right up to the one you picked; beside it will do when somebody stands there.
+  const side = a.kind === 'spot' && !r.hiding && g.walkable(tp) && !!useTiles(s, a), there = r.hiding && a.kind === 'spot' && a.spot === 'bin' ? SCALE : side && !solidAt(s, tp, r) ? 0.5 : side && onSeat(a) ? 1.5 : near;
+  const close = a.kind === 'walk' ? eq(r.pos, g.nearestWalkable(tp)) || (dist(r.pos, g.nearestWalkable(tp)) < 1.5 && solidAt(s, g.nearestWalkable(tp), r)) : dist(r.pos, tp) <= there;
   if (!close) {
     const goal = r.path[r.path.length - 1];
     let shut: Pos | null = null;
-    if (!goal || dist(goal, tp) > (a.kind === 'npc' ? REACH : 2)) { goTo(g, r, tp); shut = stopAtLock(s); }
+    if (!goal || dist(goal, tp) > (a.kind === 'npc' ? REACH : side ? 0.5 : 2)) { goTo(g, r, tp); shut = stopAtLock(s); }
     // A locked door on the way: you walk up to it and stop there.
     if (shut) { const last = r.path[r.path.length - 1]; r.queue.shift(); toast(s, closedLine(s, shut)); if (last) r.queue = [{ kind: 'walk', to: last }]; return; }
     if (!r.path.length) { r.queue.shift(); toast(s, t('Can’t get there.')); return; }

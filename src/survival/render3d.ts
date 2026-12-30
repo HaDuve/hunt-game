@@ -126,7 +126,7 @@ export type Frame3D = {
   /** The dumpster you peek out of (decision 173): its cell, how far its lid is up (0..1, `lift` stories at the edge) and the edge (0 +x, 1 +y, 2 -x, 3 -y). */
   /** The camera tapes are still on their shelf (hunters' HQ). */
   tapes?: boolean;
-  binLid?: { x: number; y: number; k: number; side: number; lift: number } | null;
+  binLid?: { x: number; y: number; k: number; side: number; lift: number; over?: number } | null;
   /** The phone booth you use (booth.ts): its cell, how far its door is open (0..1), and where you hold its receiver (cells, world height), if you do. */
   booth?: { x: number; y: number; door: number; held: { x: number; y: number; h: number } | null } | null;
   /** The close camera's dark (sight.ts): the light map (a new `rev` = it changed), you in cells, how dark out of sight, and the room lit alone. */
@@ -1508,10 +1508,17 @@ export class Renderer3D {
     const e = b && b.k > 0.001 ? L.at.get(b.y * 4096 + b.x) : undefined;
     if (b && e) {
       const up = b.lift * SH * b.k, w = e.x1 - e.x0, d = e.z1 - e.z0;
+      // Thrown over (`over`, radians): a true turn round the hinge, not the slant of a lid held up.
+      const a = (b.over ?? 0) * b.k, cos = Math.cos(a), sin = Math.sin(a), len = b.side % 2 ? d : w;
+      let y0 = Infinity; if (a) for (let i = e.v0; i < e.v0 + e.n; i++) y0 = Math.min(y0, L.base[i * 3 + 1]);
       for (let i = e.v0; i < e.v0 + e.n; i++) {
         const x = L.base[i * 3], z = L.base[i * 3 + 2];
         const t = b.side === 0 ? (x - e.x0) / w : b.side === 2 ? (e.x1 - x) / w : b.side === 1 ? (z - e.z0) / d : (e.z1 - z) / d;
-        arr[i * 3 + 1] = L.base[i * 3 + 1] + up * Math.max(0, Math.min(1, t));
+        if (a) {
+          const r = t * len, y = L.base[i * 3 + 1] - y0, to = r * cos - y * sin, j = i * 3 + (b.side % 2 ? 2 : 0);
+          arr[j] = b.side === 0 ? e.x0 + to : b.side === 2 ? e.x1 - to : b.side === 1 ? e.z0 + to : e.z1 - to;
+          arr[i * 3 + 1] = y0 + r * sin + y * cos;
+        } else arr[i * 3 + 1] = L.base[i * 3 + 1] + up * Math.max(0, Math.min(1, t));
       }
       L.lifted = b.y * 4096 + b.x;
     }
