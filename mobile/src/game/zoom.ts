@@ -1,4 +1,4 @@
-// Zooming by hand (decision 345): three levels, stepped by the mouse wheel, a trackpad, two fingers or the right stick. These
+// Zooming by hand (decision 346): three levels, stepped by the mouse wheel, a trackpad, two fingers or the right stick. These
 // readers turn raw movement into whole steps (+1 closer, -1 further away, 0 nothing yet); the Game holds the level.
 
 /** The three levels: 50% further away, normal, 50% closer. */

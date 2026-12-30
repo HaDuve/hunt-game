@@ -183,5 +183,39 @@ export const DollScene = memo(function DollScene({ kind, dim = 0.45 }: { kind: '
   );
 });
 
+/** The street outside a lit window, `w` × `h`: what somebody in front of it has behind them (About). Its houses are half size. */
+export const StreetWindow = memo(function StreetWindow({ w, h }: { w: number; h: number }) {
+  const S = 0.5, W = w / S, base = h / S - 6, more = Math.max(0, Math.round((h - 220) / 62)); // a taller window, taller houses
+  return (
+    <Svg pointerEvents="none" width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid slice">
+      <Defs>
+        <LinearGradient id="dwSky" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={DP.plum} /><Stop offset="0.55" stopColor={mix(DP.plumLight, DP.clay, 0.3)} /><Stop offset="1" stopColor={mix(DP.room, DP.clay, 0.25)} /></LinearGradient>
+        <LinearGradient id="dlRoom" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={DP.bulb} /><Stop offset="1" stopColor={DP.room} /></LinearGradient>
+        <RadialGradient id="dlBulb"><Stop offset="0" stopColor={DP.bulb} stopOpacity={0.55} /><Stop offset="1" stopColor={DP.room} stopOpacity={0} /></RadialGradient>
+      </Defs>
+      <Rect width={w} height={h} fill="url(#dwSky)" />
+      {Array.from({ length: 14 }, (_, i) => <Circle key={i} cx={rnd(i) * w} cy={rnd(i + 50) * h * 0.35} r={0.7 + rnd(i + 9) * 0.6} fill={DP.cream} opacity={0.6} />)}
+      <G transform={`scale(${S})`}>
+        {[[-14, 0.27, 2, 0], [0.25, 0.25, 1, 3], [0.5, 0.26, 1, 2], [0.76, 0.28, 2, 5]].map(([x, k, floors, i]) => <House key={i} x={Math.abs(x) < 1 ? x * W : x} w={k * W} floors={floors + more} base={base} c={PLASTER[i]} i={i} />)}
+      </G>
+      <Lamps w={w} y={8} sag={12} n={7} />
+      <Rect width={w} height={h} fill={DP.ink} opacity={0.16} />
+    </Svg>
+  );
+});
+/** The sill in front of them: a wooden board with a plant and a mug. 34 high; the plant stands higher. */
+export const WindowSill = memo(function WindowSill({ w }: { w: number }) {
+  return (
+    <Svg pointerEvents="none" width="100%" height="100%" viewBox={`0 0 ${w} 70`}>
+      <Plant x={32} y={54} s={0.9} />
+      <G transform={`translate(${w - 46} 30)`}>
+        <Path d="M6 -8 q5 -6 0 -12 M15 -8 q5 -6 0 -12" stroke={A.cream(0.45)} strokeWidth={2.4} fill="none" strokeLinecap="round" />
+        <Path d="M22 4 q12 0 0 13" stroke={DP.tealDark} strokeWidth={4.5} fill="none" /><Rect x={-2} width={25} height={24} rx={5} fill={DP.tealLight} /><Rect x={-2} width={25} height={6} rx={3} fill={DP.woodDark} />
+      </G>
+      <Rect x={0} y={52} width={w} height={18} rx={6} fill={DP.wood} /><Rect x={0} y={52} width={w} height={5} rx={2.5} fill={DP.woodLight} /><Rect x={0} y={65} width={w} height={5} rx={2.5} fill={DP.woodDark} />
+    </Svg>
+  );
+});
+
 /** A framed board on the wall: wood with a lit top edge, for maps and pictures. */
 export const FRAME = { borderWidth: 5, borderTopColor: DP.woodLight, borderLeftColor: DP.wood, borderRightColor: DP.wood, borderBottomColor: DP.woodDark, borderRadius: 14, boxShadow: `0 8px 18px ${A.black(0.4)}, inset 0 3px 8px ${A.black(0.45)}` } as const;

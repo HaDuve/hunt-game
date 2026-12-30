@@ -1,4 +1,4 @@
-// Zooming by hand (decision 345): what makes a step, and what the camera does with it.
+// Zooming by hand (decision 346): what makes a step, and what the camera does with it.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEPLOY, Game, OVERVIEW_MS, type Store } from '../src/game/game';
 import { Glide, HAND_ZOOM, HAND_ZOOM_MS, PinchReader, WHEEL, WheelReader } from '../src/game/zoom';
