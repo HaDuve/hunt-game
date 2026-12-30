@@ -90,6 +90,15 @@ describe('recordings', () => {
     for (const side of [-0.4, 0, 0.6]) { sfx.steer({ id: 7, pan: side }); expect(pan.value).toBe(side); }
     sfx.steer({ id: 8, pan: -1 }); expect(pan.value).toBe(0.6);
   });
+  it('the engine of the hunters\' black car runs while it is near, goes where the car goes, and is off when it stands', () => {
+    const loops = () => playing().filter((n) => (n as unknown as { loop?: boolean }).loop);
+    nodes = []; for (let i = 0; i < 5; i++) sfx.engine({ ...NEAR, pan: -0.5 }, 1);
+    expect(loops()).toHaveLength(1);
+    const pan = nodes.find((n) => n.kind === 'StereoPanner')!.pan; expect(pan.value).toBe(-0.5);
+    sfx.engine({ ...NEAR, pan: 0.5 }, 1); expect(pan.value).toBe(0.5); expect(loops()).toHaveLength(1);
+    sfx.engine(null); sfx.engine({ ...NEAR }, 1); expect(loops()).toHaveLength(2); sfx.engine(null);
+    nodes = []; sfx.pullUp(NEAR); expect(playing()).toHaveLength(2);
+  });
   it('a puddle splashes under a shoe and a wheel, and a wet street hisses under a tyre', () => {
     const count = (f: () => void) => { nodes = []; f(); return playing().length; }, car = () => sfx.pass({ id: 9, kind: 'car', place: NEAR });
     const walk = (puddle: boolean) => () => sfx.step('street', puddle), other = (puddle: boolean) => () => sfx.footfall({ boots: false, run: false, ground: 'street', place: NEAR, puddle });

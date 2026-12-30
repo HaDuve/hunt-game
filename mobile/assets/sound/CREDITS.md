@@ -23,6 +23,7 @@ each clip's licence.
 | carPass | [CAR PASS, Volkswagen Golf,  Medium speed, left to right, on gritty country road.wav](https://freesound.org/s/39120/) | Uganda |
 | carPass | [CAR PASSAGE - 1](https://freesound.org/s/411841/) | SamuelGremaud |
 | vanPass | [pickup truck or minivan shuttle throaty drive by pass dirt road goes offmic after pass.wav](https://freesound.org/s/406498/) | kyles |
+| corpEngine | [dune buggy muscle car approach and pass nearby medium speed heavy rev up hill.wav](https://freesound.org/s/413908/) | kyles |
 | bikePass | [Passing motorcycle.wav](https://freesound.org/s/432804/) | JanIsAGuy |
 | bikePass | [PassingMotorCycle03.wav](https://freesound.org/s/3188/) | Pingel |
 | horn | [Car_horn_mid.wav](https://freesound.org/s/164626/) | Adam_N |

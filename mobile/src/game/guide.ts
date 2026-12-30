@@ -123,7 +123,7 @@ export function guide(): Guide {
       {
         id: 'hq', icon: 'hq', title: t('The hunters’ HQ'), gist: t('They start there, rest there and lock up hackers. It’s on your map.'),
         facts: [
-          t('Their black car brings and fetches them. They see you from inside it.'),
+          t('Their black car drives them. They see you from inside. Its engine is deep.'),
           t('Another hacker caught? Soon a hunter and the car are at the HQ.'),
           t('Hungry and tired hunters go home for a break. Fewer are outside then.'),
           t('An operator sits at the screens and walks the rooms now and then.'),
