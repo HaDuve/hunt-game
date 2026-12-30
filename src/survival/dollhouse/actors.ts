@@ -9,7 +9,7 @@ import { COMIC } from './comic';
 import { AT_WORK, CAST, FOLKS, build, castOf, cut, type Folk } from './casting';
 import type { Dye } from './crew';
 import { DYE_FRAG, DYE_VERT, dressed, dyeUniforms, scan, type Scan } from './folk';
-import { blanket, home } from './rooms';
+import { blanket, flat, home } from './rooms';
 import { SIGHT_GLSL } from '../sight';
 import { vanMesh } from './van';
 import { backdoorMesh } from './backdoor';
@@ -39,13 +39,13 @@ export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike' | 'corp'; rider?: { j
 /** One pigeon: where it stands or flies (cells; `z` up, in tile widths of screen height), its heading, wings beating, head down. */
 export type Fowl = { x: number; y: number; z: number; dir: number; flap: boolean; peck: number; alpha: number };
 /** Everything else that moves this frame. `home`: the cell of the room you sleep in. */
-export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells, and how high it stands (1: as it lies). */ blanket?: { x: number; y: number; rise?: number } | null; /** No red ring under the hunters (the run is over). */ plain?: boolean; /** The way out of the city: how far it is open (0..1), and whether it would let you through yet. */ door?: Backdoor & { open: number; way: boolean } };
+export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number; /** All of it: two cells each way. */ flat?: boolean } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells, and how high it stands (1: as it lies). */ blanket?: { x: number; y: number; rise?: number } | null; /** No red ring under the hunters (the run is over). */ plain?: boolean; /** The way out of the city: how far it is open (0..1), and whether it would let you through yet. */ door?: Backdoor & { open: number; way: boolean } };
 
 /** From the surface somebody sits or lies on up to their hip joints, figure units. */
 const SEAT_PAD = 1.9;
 /** World size of one figure unit (render3d.ts heads(): 0.0135 / KY), and of one storey. */
 const U = 0.0135 / 0.61237, SH = 0.2 / 0.61237;
-const THINGS = ['van', 'car', 'taxi', 'bike', 'corp', 'bird', 'home', 'blanket', 'backdoor'] as const;
+const THINGS = ['van', 'car', 'taxi', 'bike', 'corp', 'bird', 'home', 'flat', 'blanket', 'backdoor'] as const;
 type Thing = (typeof THINGS)[number];
 type Kind = Folk | Thing;
 export const KINDS: readonly Kind[] = [...FOLKS, ...THINGS];
@@ -64,7 +64,7 @@ const SEEN = (k: Kind | Half) => HUNT(k) || k.includes(':') || HACKERS.some((h) 
 /** Hunters, whichever armour they wear. */
 const HUNT = (k: Kind | Half) => k === 'hunter' || k === 'marshal';
 /** How the things are built. Nothing is modelled until it is in view; people come from casting.ts. */
-export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, corp: corpCarMesh, bird: birdMesh, backdoor: backdoorMesh, home: () => { const k = new Clay(); home(k); return k; }, blanket: () => { const k = new Clay(); blanket(k); return k; } };
+export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, corp: corpCarMesh, bird: birdMesh, backdoor: backdoorMesh, home: () => { const k = new Clay(); home(k); return k; }, flat: () => { const k = new Clay(); flat(k); return k; }, blanket: () => { const k = new Clay(); blanket(k); return k; } };
 const person = (k: Kind): k is Folk => k in CAST;
 const ROWS = 160, TEX_W = BONES * 3 + SLOTS + 2;
 
@@ -192,10 +192,10 @@ export class Actors {
           if (aUv.z > 1.5 && uPlain > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }`;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { ...uniforms, uBones: { value: this.tex }, uGrow: { value: 0 }, uPlain: { value: 0 }, ...dyeUniforms(null) },
+      uniforms: { ...uniforms, uBones: { value: this.tex }, uGrow: { value: 0 }, uPlain: { value: 0 }, uHatch: { value: 1 }, ...dyeUniforms(null) },
       vertexShader: vert,
       // Comic chrome (comic.ts): stepped light over the city's own, a coloured rim on the upper edges, a thin ink line.
-      fragmentShader: `varying float vLight; uniform vec3 uSunDir; uniform float uTime; varying float vHolo; varying vec3 vTone; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vMark; varying float vHatch;
+      fragmentShader: `varying float vLight; uniform float uHatch; uniform vec3 uSunDir; uniform float uTime; varying float vHolo; varying vec3 vTone; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vMark; varying float vHatch;
         ${COMIC}
         ${DYE_FRAG}
         float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
@@ -206,7 +206,7 @@ export class Actors {
           float key = smoothstep(-0.5, 0.95, dot(n, uSunDir));
           float f = 1.0 - max(dot(n, E), 0.0), rim = smoothstep(0.5, 0.6, f) * smoothstep(-0.1, 0.35, n.y + n.x * 0.35 - n.z * 0.35);
           float mark = vMark; vec3 cloth = worn(vCol, mark);
-          vec3 c = comic(cloth + vRim * rim * 0.35, n, E, uSunDir, vAmb, vSun, mark, vGloss, vHatch, 0.85) + vRim * rim * 0.45 + vEmis;
+          vec3 c = comic(cloth + vRim * rim * 0.35, n, E, uSunDir, vAmb, vSun, mark, vGloss, mix(0.5, vHatch, uHatch), 0.85) + vRim * rim * 0.45 + vEmis;
           if (vHolo > 0.5) { float l = fract(vClip * 9.0 - uTime * 0.7), lum = dot(cloth, vec3(0.3, 0.55, 0.15)); c = vTone * (0.1 + 0.75 * lum * (0.6 + key) + 1.25 * smoothstep(0.45, 0.95, f)) * (0.82 + 0.4 * smoothstep(0.75, 1.0, l)) + vTone * vEmis.g; }
           gl_FragColor = vec4(c * vLight, 1.0);
           #include <colorspace_fragment>
@@ -276,7 +276,8 @@ export class Actors {
     const mats: THREE.ShaderMaterial[] = [], worn = (m: THREE.ShaderMaterial) => { const c = new THREE.ShaderMaterial({ uniforms: { ...m.uniforms, ...dyeUniforms(who) }, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, depthWrite: m.depthWrite, depthFunc: m.depthFunc }); mats.push(c); return c; };
     const set = () => { const g = new THREE.InstancedBufferGeometry(), rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); for (const [n, a] of base) g.setAttribute(n, a); g.setIndex(index); rows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', rows); g.instanceCount = 0; return { g, rows }; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; this.group.add(o); return o; };
-    const own = set(), out: Model = { who, mats, body: add(own.g, worn(this.mat), k === 'home' ? 1 : 6), rows: own.rows, n: 0, seen: 0, picked: 0 };
+    const own = set(), room = k === 'home' || k === 'flat', skin = worn(this.mat); if (room) skin.uniforms.uHatch = { value: 0 }; // hatching is for people: across a whole wall it is only stripes
+    const out: Model = { who, mats, body: add(own.g, skin, room ? 1 : 6), rows: own.rows, n: 0, seen: 0, picked: 0 };
     out.body.layers.enable(MIRRORED);
     if (SEEN(k)) { const x = set(); out.xray = add(x.g, worn(this.ghost), 5); out.line = add(x.g, worn(this.rims[HUNT(k) ? 1 : 0]), 4); out.xrows = x.rows; }
     return (this.meshes[k] = out);
@@ -313,7 +314,7 @@ export class Actors {
     }
     for (const v of vans) { if (row >= ROWS) break; if (v.alpha <= 0.02) continue; const k = v.kind ?? 'van', [l, w] = PAD[k]; this.van(row, v, now); if (reds < 48) { this.dims.setXYZW(reds, Math.cos(v.dir), Math.sin(v.dir), l, w); this.pools.setXYZW(reds++, v.x + 0.02, 0, v.y + 0.02, -v.alpha); } put(this.model(k)!); }
     for (const b of more.birds ?? []) { if (row >= ROWS) break; if (b.alpha <= 0.02) continue; this.bird(row, b, now); put(this.model('bird')!); }
-    if (more.home && row < ROWS) { this.M[0].makeTranslation(more.home.x, 0.004, more.home.y); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.home.x + 0.5, 0, more.home.y + 0.5); this.slot(row, SLOT.rim, '#000000'); put(this.model('home')!); }
+    if (more.home && row < ROWS) { this.M[0].makeTranslation(more.home.x, 0.004, more.home.y); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.home.x + 0.5, 0, more.home.y + 0.5); this.slot(row, SLOT.rim, '#000000'); put(this.model(more.home.flat ? 'flat' : 'home')!); }
     if (more.door && row < ROWS) { this.backdoor(row, more.door); put(this.model('backdoor')!); }
     if (more.blanket && row < ROWS) { this.M[0].makeTranslation(more.blanket.x, 0.004, more.blanket.y).multiply(this.t.makeScale(1, more.blanket.rise ?? 1, 1)); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.blanket.x + 0.4, 0, more.blanket.y); this.slot(row, SLOT.rim, '#000000'); put(this.model('blanket')!); }
     this.tex.needsUpdate = true;

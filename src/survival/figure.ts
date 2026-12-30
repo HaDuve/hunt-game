@@ -2,10 +2,11 @@
 // animation state (where each person is drawn, their phase and facing). Moved out of render.ts (decision 150);
 // render.ts draws the world and calls in here for everyone standing in it.
 import { Appearance } from './meta';
-import { Pos } from './world';
-import type { PieceId } from './places';
+import { Pos, dist, doorFacing } from './world';
+import { type PieceId, boxOf } from './places';
+import { turnTo, turnToThing } from './around';
 import { clipFor, drive, ease, playing, poseState, type PoseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
-import { grid, pieceMid, roomIn, DURATION, Npc, SimState, inChase } from './sim';
+import { SIDED, grid, onRoof, pieceMid, roomIn, DURATION, Npc, SimState, inChase } from './sim';
 import { strideAt } from './gait';
 import { hash } from './props';
 import { type BoothView, deskJack, resetBooth } from './booth';
@@ -378,6 +379,15 @@ export function faceTo(a: Anim, p: Pos, q: Pos) {
 }
 /** The piece of the room you are in that you turn to. */
 export const pieceSpot = (s: SimState, id: PieceId): Pos => { const c = roomIn(s); return c ? pieceMid(grid(s), c, id) : s.runner.pos; };
+/** The point you turn to while you use a thing, straight at the side of it you stand at (around.ts); null: nothing you have to look at. */
+export function aimAt(s: SimState): Pos | null {
+  const r = s.runner, a = r.current?.action, q = a ? (a.kind === 'spot' ? a : null) : r.idle, g = grid(s);
+  if (!q || r.hiding || onRoof(s) || s.travel || q.verb === 'act') return null;
+  const c = q.piece && q.piece !== 'floor' ? roomIn(s) : null, f = c && doorFacing(g.rows, c.x, c.y);
+  if (c && f) return turnTo(c, boxOf(q.piece!, f), r.pos);
+  if (q.spot === 'clue' || q.spot === 'bags') return dist(q.at, r.pos) > 0.6 ? q.at : null;
+  return SIDED.has(q.spot) ? turnToThing(g, q.at, r.pos) : null;
+}
 /** `booth`: you are using a phone booth (booth.ts), which says when your hands are at the phone. `seat`: what you
  *  sit, lie or climb on (seat.ts), once you have walked up to it. */
 export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView | null = null, film?: string | null, seat: SeatView | null = null): Float32Array | null {
@@ -393,7 +403,7 @@ export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView |
   else if (cur && cur.action.kind !== 'walk') {
     want = clipFor(cur.action.verb, cur.action.kind === 'spot' && cur.action.spot !== 'phone' ? cur.action.spot : undefined);
     u = Math.max(0, Math.min(1, 1 - cur.left / (((s.street || cur.action.verb === 'climb' || cur.action.verb === 'descend') && cur.of) || DURATION[cur.action.verb] || 1)));
-    faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.kind === 'spot' && cur.action.piece ? pieceSpot(s, cur.action.piece) : cur.action.at);
+    faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.kind === 'spot' && cur.action.piece ? pieceSpot(s, cur.action.piece) : aimAt(s) ?? cur.action.at);
   } else if (r.sleep && !r.hiding) want = seat?.seat && seat.lie ? 'sleep:bench' : r.sleep.until !== undefined ? 'nap' : 'sleep';
   else if (r.hiding) want = 'hidden';
   else if (s.scout) want = 'sit:scout';

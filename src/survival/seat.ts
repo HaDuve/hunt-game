@@ -96,6 +96,8 @@ function binSeat(bin: Pos, at: Pos): Seat {
 }
 
 // ---------- who wants one ----------
+/** The seat you walked up to: the one you stand before (`at`, tiles). */
+const seatBy = (seats: Seat[], at: Pos): Seat => seats.reduce((a, q) => (dist(tile(q.front), at) < dist(tile(a.front), at) - 0.01 ? q : a));
 /** What you are about to sit or lie down on, or do already. */
 export function yourRest(s: SimState): Rest | null {
   const r = s.runner, a = r.current?.action, spot = a?.kind === 'spot' ? a : null;
@@ -110,13 +112,13 @@ export function yourRest(s: SimState): Rest | null {
   if (bin) return { seat: binSeat(bin, r.pos), lie: false };
   if (r.hiding) return null;
   const napping = !a && r.sleep?.until !== undefined, verb = spot ? spot.verb : a ? null : r.sleep ? (napping ? 'nap' : r.sleep.quality === 'rough' ? 'sleep' : null) : r.idle?.verb;
-  const act = verb === 'act' ? (spot ? spot.act : r.idle?.act) : null, sits = verb === 'sit' || act === 'sit', lies = verb === 'sleep' || verb === 'relax', bench = benchAt(g, r.pos);
-  if (bench && (sits || verb === 'sleep')) return { seat: benchSeats(bench)[0], lie: verb === 'sleep' };
+  const act = verb === 'act' ? (spot ? spot.act : r.idle?.act) : null, sits = verb === 'sit' || act === 'sit', lies = verb === 'sleep' || verb === 'relax', bench = benchAt(g, r.pos), by = spot?.at ?? r.idle?.at ?? r.pos;
+  if (bench && (sits || verb === 'sleep')) return { seat: seatBy(benchSeats(bench), by), lie: verb === 'sleep' };
   if (room && (sits || verb === 'watch' || verb === 'crowd' || verb === 'nap')) {
     const k = kindAt(district(s), room), id = (spot ? spot.piece : r.idle?.piece) ?? (k && verb ? pieceFor(k, verb) : null), seat = id && PIECES[id].sit ? pieceSeat(g, room, id) : null;
     return seat && { seat, lie: false };
   }
-  if ((sits || act === 'cup') && placeAt(g, r.pos) === 'cafe') { const seat = terraceNear(g, r.pos)?.[0]; return seat ? { seat, lie: false } : null; }
+  if ((sits || act === 'cup') && placeAt(g, r.pos) === 'cafe') { const seats = terraceNear(g, r.pos); return seats ? { seat: seatBy(seats, by), lie: false } : null; }
   return (sits && placeAt(g, r.pos) === 'park') || lies || (!a && !r.sleep && !r.idle && s.scout) ? { seat: null, lie: lies } : null;
 }
 const terraceNear = (g: Grid, p: Pos): Seat[] | null => (g.cellAt(p) === 'C' ? terraceSeats(cellOf(p)) : null);
@@ -136,8 +138,8 @@ export function npcSeat(s: SimState, id: number): Rest | null {
   if (mine && you!.lie) return null;
   let before = 0;
   for (const m of s.npcs) if (m.id < id && eq(cellOf(m.pos), c) && npcPart(s, m)?.act === part.act) before++;
-  // They leave you the first place for as long as there is another.
-  const free = [...seats.slice(1), ...(mine ? [] : [seats[0]])];
+  // They leave you the first place for as long as there is another, and whichever one you took.
+  const yours = (q: Seat) => mine && eq(q.hip, you!.seat!.hip), free = [...seats.slice(1), seats[0]].filter((q) => !yours(q));
   return free[before] ? { seat: free[before], lie: false } : null;
 }
 
@@ -162,7 +164,7 @@ export function seatStep(key: string, want: Rest | null, at: Pos, dt: number, hu
   if (!w && !want) return null;
   if (!w) WAYS.set(key, (w = { seat: want!.seat, lie: want!.lie, pos: { ...at }, route: want!.seat ? wayTo(want!.seat, at) : [], back: false, k: 0, was: { ...at }, v: 0, dt }));
   w.v += ((dt > 0 ? (dist(w.was, at) * 1000) / dt : 0) - w.v) * Math.min(1, dt / 120); w.was = { ...at }; w.dt = dt;
-  const down = w.k > UP, moved = want && (!same(w.seat, want.seat) || (!!w.seat && !!want.seat && !eq(w.seat.hip, want.seat.hip)));
+  const down = w.k > UP, moved = want && (!same(w.seat, want.seat) || (!!w.seat && !!want.seat && (!eq(w.seat.hip, want.seat.hip) || dist(w.seat.front, want.seat.front) > 0.05)));
   if (want && (!down || same(w.seat, want.seat))) w.lie = want.lie;
   if (want && moved && !down) { w.seat = want.seat; w.route = want.seat ? wayTo(want.seat, w.pos) : [{ ...at }]; w.back = false; }
   else if (want && w.back && same(w.seat, want.seat)) { w.back = false; w.route = w.seat && !down ? wayTo(w.seat, w.pos) : []; }

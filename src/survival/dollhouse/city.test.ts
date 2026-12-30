@@ -24,7 +24,7 @@ describe('dollhouse city', () => {
   it.each(Object.keys(BUILD) as (keyof typeof BUILD)[])('%s: sound geometry, inside its budget, and lighter in the phone set', (kind) => {
     const k = BUILD[kind](), low = withDetail(PHONE_DETAIL, BUILD[kind]);
     for (const a of [k.pos, k.nor, k.col, k.glow, low.pos]) expect(finite(a)).toBe(true);
-    expect(k.tris).toBeLessThan(kind === 'bird' ? 1500 : kind === 'home' ? 9000 : 4500);
+    expect(k.tris).toBeLessThan(kind === 'bird' ? 1500 : kind === 'home' ? 9000 : kind === 'flat' ? 24000 : 4500);
     expect(low.tris).toBeLessThan(k.tris * 0.8); expect(low.tris).toBeLessThan(10500);
     expect(Math.max(...k.bone)).toBeLessThan(BONES); expect(Math.max(...k.slot)).toBeLessThan(SLOTS);
   });

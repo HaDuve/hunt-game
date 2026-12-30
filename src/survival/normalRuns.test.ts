@@ -21,18 +21,18 @@ import type { SimState } from './sim';
 // and when hunters began to take turns on ladders and to reach you on them (336, seeds 1 and 3),
 // and when the hunters got an HQ to start from, a car, prisoners to bring in and breaks to take (338, every seed),
 // and when a friend could have a drone after them instead of a bag, which the bot shakes off (340),
-// and when small talk stopped making anybody loyal, and a friend with a couch could have a bug at home (343, seed 11):
+// and when things began to be used from the side you come to (343, every seed but 2 and 7):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
-  [1, 1, 'caught', 1273, 118476683, 21, 70, 0, 4],
+  [1, 1, 'caught', 2245, 3570386615, 21, 18, 0, 7],
   [2, 1, 'caught', 626, 2109144797, 20, 56, 0, 2],
-  [3, 1, 'timeout', 2640, 2667633559, 20, 133, 1, 7],
-  [4, 1, 'caught', 1530, 3901914406, 36, 120, 0, 5],
-  [5, 1, 'caught', 1155, 908499951, 136, 233, 1, 5],
-  [6, 1, 'caught', 1751, 445758973, 18, 102, 0, 6],
+  [3, 1, 'timeout', 2640, 1810338301, 113, 41, 1, 6],
+  [4, 1, 'caught', 2369, 27561086, 102, 227, 0, 6],
+  [5, 1, 'caught', 1349, 3653725919, 158, 120, 1, 4],
+  [6, 1, 'timeout', 2640, 1373657022, 60, 168, 0, 8],
   [7, 4, 'caught', 606, 2428850787, 104, 177, 0, 1],
-  [11, 4, 'caught', 3764, 3068849440, 51, 233, 1, 8],
+  [11, 4, 'caught', 1982, 385148578, 104, 211, 0, 5],
 ];
 
 describe('normal runs', () => {

@@ -1,7 +1,7 @@
 // What the game tells you about the street, in the dollhouse look: your ring, where you tapped, the way there, the ping, the
 // shard cases, the drone, a stun. render.ts calls these in place of its canvas versions; the meaning, place and timing are the same.
 import type { Drone } from '../sim';
-import { type Sweep, PLACE, SWEEP } from '../bugHunt';
+import { type Sweep, PLACE, SWEEP, WINDOWS } from '../bugHunt';
 import { type Bye, TAIL, type Tail } from '../tail';
 import type { Threat } from '../simCore';
 import { SCALE, type Pos } from '../world';
@@ -294,9 +294,12 @@ export function sweep3(L: FxList, o: XY, e: Sweep, t: number, light: { pts: XY[]
   if (e.phase === 'hunt') {
     if (u < 1) for (let i = 0; i <= (e.level > 2 ? 1 : 0); i++) { const v = Math.max(0, u - i * 0.22); L.floor('ring', me.x, me.y, 0.03, 0.07 + v * (0.12 + 0.045 * e.level), col, (1 - u) * (0.55 + 0.11 * e.level), 2 + 0.6 * e.level, 0); }
     L.bit('glow', me.x, me.y, 0.2, 0.05 + 0.02 * e.level, col, (1 - u) * 0.9);
-    if (e.look) L.floor('gauge', me.x, me.y, 0.03, 0.12, NEON.cyan, 1, Math.min(1, (t - e.look.since) / SWEEP.look), 0, -Math.PI * 0.75);
+    if (e.look) L.floor('gauge', me.x, me.y, 0.03, 0.12, NEON.cyan, 1, Math.min(1, (t - e.look.since) / (e.look.at === 'close' || e.look.at === 'loud' ? SWEEP.act : SWEEP.look)), 0, -Math.PI * 0.75);
   }
-  if (near > 0) { const k = near * (calm ? 0.8 : 0.7 + 0.3 * Math.sin(now / 90)); L.bit('glow', o.x + 0.54, o.y + 0.1, 0.26, 0.2, PAL.cream, k); L.bit('glow', o.x + 0.54, o.y + 0.1, 0.26, 0.09, '#ffffff', k); }
+  if (near > 0) { const w = WINDOWS[e.win].mid, k = near * (calm ? 0.8 : 0.7 + 0.3 * Math.sin(now / 90)); L.bit('glow', o.x + w.x, o.y + w.y, 0.3, 0.26, PAL.cream, k); L.bit('glow', o.x + w.x, o.y + w.y, 0.3, 0.12, '#ffffff', k); }
+  // The curtain, once you drew it, and the news.
+  if (e.shut) L.toy('drape', o.x + 0.54, o.y + 0.092, 0.14, PAL.clay, 1, 0, 1);
+  if (t < e.tv) { const k = calm ? 0.8 : 0.75 + 0.15 * Math.sin(now / 170) + 0.1 * Math.sin(now / 67); L.toy('screen', o.x + 1.33, o.y + 0.15, 0.145, '#9fd8ff', k, 0, 1); L.bit('glow', o.x + 1.33, o.y + 0.2, 0.2, 0.3, '#7fc0ff', 0.7 * k); }
   if (light) { const pts = light.pts.map((p) => ({ x: o.x + p.x, y: o.y + p.y })); L.beam(pts, 1.5 * light.k); L.beam(pts, light.k); if (lit) L.floor('ring', me.x, me.y, 0.03, 0.1, NEON.danger, 1, 3, 0); }
   // The first one comes over to your hand and goes out.
   if (e.got1) { const v = (t - e.got1.since) / 4, a = e.got1.at; if (v < 1) { const w = v * v * (3 - 2 * v), x = o.x + a.x + (e.me.x - a.x) * w, y = o.y + a.y + (e.me.y - a.y) * w, h = 0.14 + 0.16 * Math.sin(v * Math.PI) + 0.08 * v; L.bit('spark', x, y, h, 0.03, NEON.danger, 1 - v ** 4); L.bit('glow', x, y, h, 0.12, NEON.danger, 1 - v ** 4); } }

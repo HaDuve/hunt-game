@@ -1,7 +1,7 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import { askable, besideThem, carrier, errandGoal, errandTalk, reply, swapping } from './bagSwap';
-import { HIDES, PLACE, atHand, beam, coming, shaded, sweepReply, tapSweep } from './bugHunt';
+import { HIDES, PLACE, atHand, beam, coming, cover, shaded, sweepReply, tapSweep } from './bugHunt';
 import { tailReply, tailTalk } from './tail';
 import { heistTalk } from './tapes';
 import { sayNow } from './talkNow';
@@ -148,9 +148,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (s.sweep?.phase === 'ask' || s.sweep?.phase === 'found') { if (r01(m) < 0.15) sweepReply(s, s.sweep.phase === 'found' && r01(m) < 0.5 ? 1 : 0); return; }
   if (s.sweep?.phase === 'out') return;
   if (s.sweep?.phase === 'hunt') {
-    const e = s.sweep, l = beam(s), hot = coming(s) > 0.3 && !shaded(e.me);
-    if (e.look) { if (hot && l) tapSweep(s, { x: 0.58, y: 0.8 }); return; }
-    if (hot) { if (!e.way.length) tapSweep(s, e.me.y < 0.36 ? { x: 0.27, y: 0.25 } : { x: 0.58, y: 0.8 }); return; }
+    const e = s.sweep, l = beam(s), hot = coming(s) > 0.3 && !shaded(e.me, e.win);
+    if (e.look) { if (hot && l) tapSweep(s, cover(e)); return; }
+    if (hot) { if (!e.way.length) tapSweep(s, cover(e)); return; }
     if (coming(s) || e.way.length) return;
     const k = atHand(e), aim = r01(m) < 0.02 ? HIDES[Math.floor(r01(m) * HIDES.length)] : e.bug;
     if (k && (k === e.bug || r01(m) < 0.01)) { sweepReply(s, 0); return; }

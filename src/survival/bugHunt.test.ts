@@ -1,6 +1,6 @@
-// Find the bug (decision 343): who asks, the room, the beat of your phone, the light from outside, and what comes of it.
+// Find the bug (decision 344): who asks, the room, the beat of your phone, the light from outside, and what comes of it.
 import { describe, expect, it } from 'vitest';
-import { type Hide, HIDES, PLACE, SWEEP, atHand, beam, free, lit, pushSweep, shaded, sweepReply, sweepTalk, tapSweep, wayTo } from './bugHunt';
+import { type Hide, FLAT, HIDES, PLACE, SWEEP, WINDOWS, actAt, atHand, beam, cover, free, lit, pushSweep, shaded, sweepReply, sweepTalk, tapSweep, wayTo } from './bugHunt';
 import { CITY } from './city';
 import { STORY_RULES } from './custom';
 import { askAtHome, talkWins } from './favours';
@@ -39,7 +39,8 @@ describe('a friend with ears in the wall', () => {
   it('you look round before you sleep, and nobody outside can find you', () => {
     const { s, e, n } = inside();
     expect(s.runner.sleep).toBeNull(); expect(runnerHidden(s)).toBe(true); expect(s.stay?.npc).toBe(n.id);
-    const h = s.stay!.house; expect(Math.floor((s.runner.pos.x + 0.5) / 8)).toBe(h.x); expect(Math.floor((s.runner.pos.y + 0.5) / 8)).toBe(h.y);
+    const h = s.stay!.house, x = (s.runner.pos.x + 0.5) / 8 - h.x, y = (s.runner.pos.y + 0.5) / 8 - h.y; expect(Math.min(x, y)).toBeGreaterThan(0); expect(Math.max(x, y)).toBeLessThan(FLAT);
+    const rows = CITY[s.d].grid.rows; for (const q of [h, { x: h.x + 1, y: h.y + 1 }]) expect(rows[q.y]?.[q.x], 'on the map').toBeDefined();
     expect(e.heard).toBe(0);
   });
 });
@@ -51,7 +52,7 @@ describe('the room', () => {
   });
   it('you never get stuck: from any spot you can stand on there is a way to every place to look', () => {
     const stands = Object.values(PLACE).flatMap((p) => p.stand), stuck: unknown[] = [];
-    for (let x = 0.02; x < 1; x += 0.04) for (let y = 0.02; y < 1; y += 0.04) { const from = free({ x, y }); for (const to of stands) if (dist(from, to) > 0.02 && !wayTo(from, to).length) stuck.push([from, to]); }
+    for (let x = 0.02; x < FLAT; x += 0.08) for (let y = 0.02; y < FLAT; y += 0.08) { const from = free({ x, y }); for (const to of stands) if (dist(from, to) > 0.02 && !wayTo(from, to).length) stuck.push([from, to]); }
     expect(stuck).toEqual([]);
   });
   it('a push moves you and never through the sofa', () => {
@@ -63,7 +64,7 @@ describe('the room', () => {
   it('the phone beats faster the closer you are', () => {
     const { s, e } = inside(5, 'lamp'); e.pass = 1e9;
     const at = (p: { x: number; y: number }) => { e.me = { ...p }; e.beat = s.t; step(s); return e.level; };
-    expect(at(PLACE.lamp.stand[0])).toBeGreaterThan(at({ x: 0.19, y: 0.52 })); expect(at({ x: 0.19, y: 0.52 })).toBeGreaterThan(at({ x: 0.92, y: 0.9 }));
+    expect(at(PLACE.lamp.stand[0])).toBeGreaterThan(at({ x: 0.19, y: 0.52 })); expect(at({ x: 0.19, y: 0.52 })).toBeGreaterThan(at({ x: 1.8, y: 1.8 }));
   });
   it('it beats fastest where the bug is, and at no other place to look', () => {
     for (const bug of HIDES) { const { s, e } = inside(5, bug); e.pass = 1e9; e.robot = { x: 9, y: 9 }; for (const k of HIDES) { e.me = { ...PLACE[k].stand[0] }; e.beat = s.t; step(s); expect(e.level === 4, `${bug} from ${k}`).toBe(k === bug); } }
@@ -76,15 +77,25 @@ describe('the room', () => {
   });
 });
 describe('the light from outside', () => {
-  it('finds you by the shelf, and not behind the sofa or in the corner', () => {
-    const { s, e } = inside(); const hit = (p: { x: number; y: number }) => { e.me = p; for (let u = 0; u <= 1; u += 0.02) { e.pass = s.t - u * SWEEP.pass; if (beam(s)?.k && lit(s)) return true; } return false; };
+  it('finds you by the shelf and in the kitchen, and not behind the sofa, the shelf by the bed or in the corner', () => {
+    const { s, e } = inside(); const hit = (p: { x: number; y: number }, win: 0 | 1 = 0) => { e.me = p; e.win = win; for (let u = 0; u <= 1; u += 0.02) { e.pass = s.t - u * SWEEP.pass; if (beam(s)?.k && lit(s)) return true; } return false; };
     expect(hit({ x: 0.19, y: 0.6 })).toBe(true); expect(hit({ x: 0.44, y: 0.2 })).toBe(true);
     expect(hit({ x: 0.58, y: 0.8 })).toBe(false); expect(hit({ x: 0.27, y: 0.25 })).toBe(false);
-    expect(shaded({ x: 0.58, y: 0.8 })).toBe(true); expect(shaded({ x: 0.5, y: 0.25 })).toBe(false);
+    expect(hit({ x: 0.31, y: 1.42 }, 1)).toBe(true); expect(hit({ x: 0.64, y: 1.66 }, 1)).toBe(true);
+    expect(hit({ x: 1.4, y: 1.75 }, 1)).toBe(false); expect(hit({ x: 1.4, y: 1.1 }, 1)).toBe(false); expect(hit({ x: 0.31, y: 1.42 }, 0)).toBe(false);
+    expect(shaded({ x: 0.58, y: 0.8 }, 0)).toBe(true); expect(shaded({ x: 0.5, y: 0.25 }, 0)).toBe(false);
   });
+  it('from every place to look there is cover near enough to reach before it comes', () => {
+    const { e } = inside();
+    for (const win of [0, 1] as const) for (const k of HIDES) for (const q of PLACE[k].stand) { e.me = { ...q }; e.win = win; const way = shaded(q, win) ? [] : wayTo(q, cover(e)); expect(way.reduce((sum, w, i) => sum + dist(i ? way[i - 1] : q, w), 0), `${k} ${win}`).toBeLessThan(SWEEP.speed * SWEEP.warn); }
+  });
+  it('closed, the curtain keeps one window dark; the kitchen has none', () => {
+    const { s, e } = inside(); e.me = { ...PLACE.curtain.stand[0] }; e.win = 0; e.pass = s.t + 1; e.done.push('curtain'); expect(actAt(e)).toBe('close');
+    expect(sweepTalk(s)!.answers).toHaveLength(1); sweepReply(s, 0); until(s, () => e.shut); expect(actAt(e)).toBeNull(); expect(e.win).toBe(1); expect(e.pass).toBeGreaterThan(s.t + 5);
+    e.me = { x: 1.4, y: 1.75 }; const wins = new Set<number>(); for (let i = 0; i < 1500 && s.sweep; i++) { step(s); wins.add(e.win); } expect([...wins]).toEqual([1]); expect(WINDOWS).toHaveLength(2); expect(e.heard).toBe(0);  });
   it('three times is too often: out the back, no couch, not loyal, and they ask again tomorrow', () => {
     const { s, e, n } = inside(5, 'lamp'); const door = { ...s.stay!.door };
-    expect(until(s, () => { if (s.sweep && e.phase === 'hunt') e.me = { x: 0.19, y: 0.6 }; return !s.sweep; })).toBe(true);
+    expect(until(s, () => { if (s.sweep && e.phase === 'hunt') { e.me = { x: 0.19, y: 0.6 }; e.win = 0; } return !s.sweep; })).toBe(true);
     expect(s.stay).toBeNull(); expect(s.runner.sleep).toBeNull(); expect(n.loyal).toBe(false); expect(n.asked).toBeGreaterThan(s.t);
     expect(dist(s.runner.pos, door)).toBeLessThanOrEqual(17); expect(CITY[s.d].grid.walkable(s.runner.pos)).toBe(true);
   });
@@ -122,6 +133,14 @@ describe('you have it', () => {
   it('a wrong look costs you, and you do not look there twice', () => {
     const { s, e } = inside(5, 'lamp'); e.pass = 1e9; e.robot = { x: 9, y: 9 }; e.me = { ...PLACE.plant.stand[0] }; sweepReply(s, 0); until(s, () => !e.look);
     expect(e.heard).toBe(1); expect(e.done).toEqual(['plant']); expect(sweepTalk(s)).toBeNull();
+  });
+});
+describe('the TV', () => {
+  it('drowns out a wrong look while it runs, once', () => {
+    const { s, e } = inside(5, 'lamp'); e.pass = 1e9; e.robot = { x: 9, y: 9 }; e.me = { ...PLACE.tv.stand[0] };
+    expect(sweepTalk(s)!.answers).toHaveLength(2); sweepReply(s, 1); until(s, () => e.tv > 0); expect(sweepTalk(s)!.answers).toHaveLength(1);
+    e.me = { ...PLACE.wardrobe.stand[0] }; sweepReply(s, 0); until(s, () => !e.look); expect(e.heard).toBe(0); expect(e.done).toEqual(['wardrobe']);
+    until(s, () => s.t > e.tv); e.me = { ...PLACE.bag.stand[0] }; sweepReply(s, 0); until(s, () => !e.look); expect(e.heard).toBe(1);
   });
 });
 describe('loyal', () => {
