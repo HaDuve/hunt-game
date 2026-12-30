@@ -34,7 +34,7 @@ const hold = (s: SimState, n: Npc) => { s.callWarn = { npc: n.id, d: s.d, until:
 describe('who listens', () => {
   it('a wary local does, and the mark says what is at stake', () => {
     const { s, thing } = scene();
-    expect(markOf(s, thing)!.step).toMatchObject({ id: 'explain', gain: 'Vouches for you later', loss: 'Wrong answers: hunters come' });
+    expect(markOf(s, thing)!.step).toMatchObject({ id: 'explain', word: 'Explain', gain: 'Covers for you once', loss: 'Could call the corp' });
   });
   it('with the phone in hand it is the only thing to do, unless they saw a crime', () => {
     const { s, n, thing } = scene(); hold(s, n);
@@ -61,7 +61,10 @@ describe('somebody you pass', () => {
   const passing = () => { const x = scene(); x.n.suspiciousUntil = 0; x.s.runner.oocUntil = 0; return x; };
   it('calls out once a day, and walking on costs nothing', () => {
     const { s, n } = passing(); run(s, 1);
-    expect(canExplain(s, n)).toBe(true); expect(s.toasts.some((x) => x.say === 'You there! Yes, you!')).toBe(true);
+    expect(canExplain(s, n)).toBe(true); expect(s.toasts.some((x) => ['Are you new here?', 'Do I know you?', 'Haven’t seen you before.'].includes(x.say!))).toBe(true);
+    expect(markOf(s, { kind: 'npc', id: n.id })!.step.word).toBe('Answer');
+    // They wait for you, even with somewhere else to be.
+    const at = { ...n.pos }; n.home = n.work = n.cafe = n.park = { x: at.x + 40, y: at.y }; run(s, 5); expect(n.pos).toEqual(at);
     n.suspiciousUntil = 0; run(s, 30); expect(canExplain(s, n)).toBe(false); expect(s.log.some((l) => l.kind === 'called')).toBe(false);
   });
   it('not while you are wanted or lack something', () => {
@@ -138,8 +141,16 @@ describe('what it comes to', () => {
     const { s, n } = scene(); startCover(s, n); talk(s, true);
     const g = CITY[s.d].grid, hunt = () => { const h = newSim(5).hunters[0]; Object.assign(h, { district: s.d, pos: g.nearestWalkable({ x: s.runner.pos.x + 4, y: s.runner.pos.y }), path: [], mode: 'patrol', suspicion: 0, blindUntil: 0 }); s.hunters = [h]; s.street!.lullUntil = 0; return h; };
     s.runner.oocUntil = 0; const was = { ...s.street!.tally };
-    hunt(); run(s, STREET.check + 6, () => s.street!.tally.passes > was.passes);
+    const h = hunt(), from = s.toasts.length, said = () => s.toasts.slice(from).filter((x) => x.say).map((x) => [x.who!.kind, x.say]);
+    const hi = s.vouch!.name ? `${s.vouch!.name}! Long day at the office?` : 'Long day at the office?';
+    run(s, STREET.check + 6, () => !!h.check?.known); expect(said()).toEqual([['npc', hi]]); // the greeting first, while the check still runs
+    run(s, STREET.check + 6, () => s.street!.tally.passes > was.passes);
+    expect(said()).toEqual([['npc', hi]]); // and the hunter adds nothing to it
     expect(s.street!.tally.passes).toBe(was.passes + 1); expect(vouches(s)).toBeNull();
+    // Out of their sight the name still counts.
+    s.vouch = { npc: n.id, d: s.d, look: s.runner.look, day: 1, name: 'Robin' }; const at = { ...n.pos }; n.pos = { x: 4, y: 4 };
+    const far = hunt(), mark = s.toasts.length; far.openUntil = undefined; run(s, STREET.check + 6, () => s.street!.tally.passes > was.passes + 1);
+    expect(s.toasts.slice(mark).filter((x) => x.say).map((x) => x.say)).toEqual(['Robin, right? Go on.']); n.pos = at;
     startCover(s, Object.assign(n, { coverAt: 0, warmUntil: 0, suspiciousUntil: 1e9 }));
     s.hunters = []; talk(s, true); s.runner.look = 'cleaner';
     expect(vouches(s)).toBeNull();

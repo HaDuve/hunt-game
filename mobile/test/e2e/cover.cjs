@@ -1,5 +1,6 @@
 // Explaining yourself (decision 335), one shot each: called out, the pill, every question with its answers, a bad answer, believed, a hunter's check
 // they speak up at, and the phone in hand. Prints what is on screen, and whether answers, question and you overlap.
+// GOOD=1 answers all of them right, END=1 shows only the check.
 // node cover.cjs <webDir> <outDir> [lang=en|de] [w=390] [h=844] [keys]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
@@ -33,6 +34,9 @@ const [dir, out, lang = 'en', W = 390, H = 844, keys = ''] = process.argv.slice(
     await G(() => { for (const b of window.__game.bubbles) b.until -= 4000; });
   };
   const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await G(f)) return true; await wait(40); } console.log(tag, 'TIMEOUT', String(f)); return false; };
+  // END=1: only a hunter's check, by the name you gave.
+  if (process.env.END) { await G(() => { const s = window.__game.s; s.nosy = { [s.d]: 99 }; s.vouch = { npc: window.__n.id, d: s.d, look: s.runner.look, day: 1, name: 'Robin' }; window.__n.affinity = 1; window.__n.warmUntil = 1e9; }); await hold(false); }
+  else {
   await hold(false); await until(() => window.__game.bubbles.some((x) => x.who.id === window.__n.id)); await wait(350); await shot('1-called');
   await G(() => { const g = window.__game; g.stepSince = -1e9; g.take({ kind: 'npc', id: window.__n.id }); });
   if (keys) await p.keyboard.press('Shift');
@@ -46,11 +50,15 @@ const [dir, out, lang = 'en', W = 390, H = 844, keys = ''] = process.argv.slice(
     await pickOne(!bad); await until(() => window.__game.s.cover?.phase !== 'ask'); await wait(250); if (k < 2) await shot(`3-heard${k + 1}`);
   }
   await until(() => !window.__game.s.cover); await wait(400); await shot('4-believed');
+  }
   console.log(tag, 'vouch', JSON.stringify(await G(() => window.__game.s.vouch)));
-  await G(() => { const s = window.__game.s, h = window.__h[0], r = s.runner; Object.assign(h, { district: s.d, mode: 'patrol', pos: window.__city[s.d].grid.nearestWalkable({ x: r.pos.x + 5, y: r.pos.y + 3 }), path: [], suspicion: 0, blindUntil: 0 }); s.hunters = [h]; s.street.lullUntil = 0; r.oocUntil = 0; });
-  if (await until(() => !window.__game.s.vouch, 12000)) { await wait(500); await shot('5-vouched'); }
+  await G(() => { const s = window.__game.s, h = window.__h[0], r = s.runner; const gr = window.__city[s.d].grid;
+    // They come walking up to you from where they see you.
+    const from = [[9, 0], [0, 9], [-9, 0], [0, -9], [7, 0], [0, 7], [-7, 0], [0, -7]].map(([x, y]) => ({ x: r.pos.x + x, y: r.pos.y + y })).find((q) => gr.walkable(q) && gr.lineOfSight(q, r.pos)) ?? gr.nearestWalkable({ x: r.pos.x + 5, y: r.pos.y + 3 });
+    Object.assign(h, { district: s.d, mode: 'patrol', pos: from, path: gr.path(from, r.pos), suspicion: 0, blindUntil: 0 }); s.hunters = [h]; s.street.lullUntil = 0; r.oocUntil = 0; });
+  if (await until(() => !window.__game.s.vouch, 12000)) { await wait(300); await shot('5-greeted'); await until(() => window.__game.s.street.last?.kind === 'pass'); await wait(300); await shot('6-passed'); }
   await G(() => { const s = window.__game.s, n = window.__n; s.hunters = []; const gr = window.__city[s.d].grid; Object.assign(n, { pos: gr.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y - 3 }), path: [], idleUntil: 1e9, coverAt: 0, warmUntil: 0, hostileUntil: 1e9 }); s.callWarn = { npc: n.id, d: s.d, until: s.t + 20 }; window.__game.look(); });
-  await wait(500); console.log(tag, 'warn', JSON.stringify(await G(() => { const s = window.__game.s; return [s.callWarn, s.street, s.runner.queue.length, window.__n.pos, s.runner.pos, s.toasts.slice(-3).map((x) => x.say)]; }))); await shot('6-phone');
+  await wait(500); console.log(tag, 'warn', JSON.stringify(await G(() => { const s = window.__game.s; return [s.callWarn, s.street, s.runner.queue.length, window.__n.pos, s.runner.pos, s.toasts.slice(-3).map((x) => x.say)]; }))); await shot('7-phone');
   console.log(tag, 'errors', JSON.stringify(errs.slice(0, 5)));
   await b.close(); srv.close();
 })();

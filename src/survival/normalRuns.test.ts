@@ -22,9 +22,9 @@ import type { SimState } from './sim';
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
   [1, 1, 'caught', 1093, 1954287999, 102, 47, 0, 3],
   [2, 1, 'caught', 1680, 1129714033, 168, 210, 1, 6],
-  [3, 1, 'caught', 1420, 3123712944, 55, 25, 0, 3],
-  [4, 1, 'caught', 2055, 1271834323, 103, 15, 0, 6],
-  [5, 1, 'timeout', 2640, 4213129386, 134, 72, 1, 7],
+  [3, 1, 'timeout', 2640, 602117152, 115, 77, 1, 9],
+  [4, 1, 'caught', 1126, 1683370614, 52, 39, 0, 4],
+  [5, 1, 'timeout', 2640, 1700939306, 36, 110, 0, 6],
   [6, 1, 'caught', 1068, 3823735317, 149, 158, 0, 4],
   [7, 4, 'timeout', 6960, 2970357536, 105, 48, 2, 9],
   [11, 4, 'caught', 614, 1101238254, 51, 232, 0, 1],

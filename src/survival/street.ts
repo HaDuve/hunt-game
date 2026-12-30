@@ -313,6 +313,8 @@ export function watch(s: SimState, h: Hunter, sees: boolean, d: number, dt: numb
   if (c) {
     if (near) c.seenAt = s.t;
     c.slip ??= slipNow(s) ?? undefined;
+    // About to go wrong: whoever believed you greets you half-way through, and the hunter hears it.
+    if (c.slip && !c.known && near && s.t - c.since >= STREET.check / 2 && vouches(s)) c.known = speakUp(s);
     // Walking off mid-check is an answer too; losing sight of you while you play your part is none.
     if (s.t - c.seenAt > STREET.lost) { if (c.slip) verdict(s, h); else drop(s, h); return; }
     if (s.t - c.since >= STREET.check) verdict(s, h);
@@ -344,9 +346,9 @@ function drop(s: SimState, h: Hunter) {
   walkOn(s, h);
 }
 function verdict(s: SimState, h: Hunter) {
-  const st = s.street!, slip = h.check!.slip, row = inPart(s);
+  const st = s.street!, { slip, known: heard } = h.check!, row = inPart(s);
   st.checker = null; h.check = undefined; st.lullUntil = s.t + STREET.lull;
-  const known = (slip || !(row || inCompany(s))) && vouches(s);
+  const known = heard ?? ((slip || !(row || inCompany(s))) && vouches(s) ? speakUp(s) : null);
   if (known || (!slip && (row || inCompany(s)))) {
     st.fails = 0; st.tally.passes++;
     if (!row && s.talk) s.talk.checked = true;
@@ -354,7 +356,9 @@ function verdict(s: SimState, h: Hunter) {
     if (row && !known) st.stale.push({ place: row.place, at: { ...s.runner.pos } });
     st.last = { kind: 'pass', hunter: h.id, t: s.t };
     h.suspicion = 0; h.openUntil = s.t + STREET.opening;
-    says(s, h, known ? speakUp(s) : PASS_SAY[(h.id + st.tally.passes) % PASS_SAY.length]());
+    // Greeted by somebody they can hear, the hunter just walks on.
+    const say = known ? known.hunter : PASS_SAY[(h.id + st.tally.passes) % PASS_SAY.length]();
+    if (say) says(s, h, say);
     walkOn(s, h);
     return;
   }

@@ -9,7 +9,7 @@ export type Paint = {
   c: string; top?: string;
   /** Emissive colour at night (always on for actors); `on`: the hour a neon sign switches on (dressing.ts). */
   glow?: string; on?: number; /** Multiplies the glow; above 1 blooms. */ power?: number;
-  /** Sky sheen 0..1; wind sway 0..1. */
+  /** Sky sheen 0..1; wind sway 0..1 (below zero: left out of what water mirrors, props.ts fountain). */
   gloss?: number; sway?: number;
   /** Bevel radius; how much lighter the top bevel is (worn, sun-caught edges); brightness at the foot (baked occlusion). */
   r?: number; hi?: number; foot?: number;

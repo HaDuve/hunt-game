@@ -149,6 +149,9 @@ export function done() { owner = null; }
 /** Someone a bubble must not cover: you, and every hunter in sight. */
 export function keepClear(key: string, foot: P) { taken.push({ box: { x: foot.x - 9 * zoom, y: foot.y - 28 * zoom, w: 18 * zoom, h: 30 * zoom }, key, body: true }); }
 
+/** Something over a head no bubble may cover: a hunter's eye tells you how their check goes. */
+export function keepBox(key: string, box: Box) { taken.push({ box, key, body: true }); }
+
 const PILL = 'pill';
 /** A part of the frame something else covers (the action pill, decision 219): bubbles go round it. */
 export function reserve(box: Box) { taken.push({ box, key: PILL }); }

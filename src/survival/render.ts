@@ -26,7 +26,7 @@ import { OUT, type OnLadder } from './climb';
 import { CABLE_HANG, cableAt, climbAt, roofsOf, storeysAt as roofStoreys, overlook, seesAcross } from './roofs';
 import { artOn, drawGlyph, drawLabel, labelWidth, sayParts } from './icons';
 import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './radioLook';
-import { COVER } from './cover';
+import { COVER, attends } from './cover';
 import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, pieceSpot, pointing, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
@@ -1996,7 +1996,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // The one you're talking to turns to you and listens.
     // Whoever is calling you in holds the receiver to their ear, and faces you.
     const calls = s.callWarn?.npc === n.id && s.callWarn.d === s.d;
-    if (calls || s.cover?.npc === n.id) faceTo(a, n.pos, r.pos);
+    if (calls || s.cover?.npc === n.id || attends(s, n)) faceTo(a, n.pos, r.pos);
     // Whoever sits does so on the bench, a stool of the terrace or the grass (seat.ts), once they are there.
     const acts = actingPose(vk, calls ? 'phone' : sits && !(rest && seat?.ready) ? null : part?.act ?? null, a, now, seat?.still ? false : a.moving > 0.3), np = acts ?? partnerFor(n);
     const sat = onSeat(nk, acts, tileToCell(a), seat), cc = sat ?? tileToCell(a);
@@ -2473,7 +2473,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (drops.length) { float.spread(drops, 36 * worldText.k, { x: cx - hw, y: cy - hh }, { x: cx + hw, y: cy + hh }); for (const m of drops) float.arrow(ctx, m); }
   }
   if (dollhouse()) {
-    for (const h of drawnHunters) float.keepClear(`hunter${h.id}`, h);
+    for (const h of drawnHunters) { float.keepClear(`hunter${h.id}`, h); if (h.sign) float.keepBox(`hunter${h.id}`, h.sign); }
     float.talk(ctx);
   }
   void hour; void (null as unknown as Npc);

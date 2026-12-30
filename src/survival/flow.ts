@@ -215,7 +215,8 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   if (s.cover && !running) return [];
   const calls = s.callWarn?.npc === n.id, explain = running || canExplain(s, n);
   // Asked who you are (decision 335): your word against what they saw. With the phone in their hand there is nothing else to do.
-  const story = () => out.push(step('explain', 'ask', t('Explain'), calls ? t('Puts the phone away') : s.runner.look === 'hacker' ? t('Warms up to you') : t('Vouches for you later'), t('Wrong answers: hunters come'), 'neutral', act('explain'), { big: true }));
+  const asked = !calls && s.curious?.npc === n.id && s.t < s.curious.until;
+  const story = () => out.push(step('explain', 'ask', asked ? t('Answer') : t('Explain'), calls ? t('Puts the phone away') : s.runner.look === 'hacker' ? t('Warms up to you') : t('Covers for you once'), calls ? '' : t('Could call the corp'), 'neutral', act('explain'), { big: true }));
   if (calls && explain && !running) { story(); return out; }
   const talking = s.talk?.npc === n.id, cold = m === 'busy' || m === 'suspicious';
   if (running || (bagReady(s, n) && !outfitGood(s))) out.push(step('bag', 'shirt', t('Swap look'), '', changeLoss(s, n.loyal ? t('{0} may say no', who) : t('{0} may tell hunters', who)), 'neutral', act('bag')));
