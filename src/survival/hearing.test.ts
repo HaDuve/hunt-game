@@ -154,6 +154,28 @@ describe('traffic', () => {
       const by = [...heard].sort((a, b) => a.onScreen - b.onScreen); expect(by.at(-1)!.pan).toBeGreaterThan(by[0].pan + 0.3);
     }
   });
+  it('the hunters\' black car is heard as long as it drives near you, wherever it turns, and further away than any other', () => {
+    const { s, at, me } = scene(), wheels = new Wheels(), car = { id: 7, kind: 'corp', pos: at(-60, 21) } as Vehicle, heard: { x: number; gain: number; pace: number }[] = [];
+    s.traffic = { d: s.d, cars: [car], seq: 7, next: 1e9 };
+    let now = 0; const go = (dx: number, dy: number) => { car.pos = { x: car.pos.x + dx, y: car.pos.y + dy }; expect(wheels.next(s, now, 1000 / 60)).toEqual([]); const e = wheels.engine(s); if (e) heard.push({ x: car.pos.x - me.x, gain: e.place.gain, pace: e.pace }); now += 1000 / 60; };
+    for (let i = 0; i < 60 * 4; i++) go(15 / 60, 0);
+    // First heard on its way along the next street, 21 tiles over, where any other car is silent. Then it turns towards you: louder.
+    expect(heard.length).toBeGreaterThan(30); expect(drive(21)).toHaveLength(0);
+    const along = heard.at(-1)!; for (let i = 0; i < 60; i++) go(0, -15 / 60);
+    expect(heard.at(-1)!.gain).toBeGreaterThan(along.gain * 1.5);
+    // It brakes: its engine goes down. It stands: silence.
+    const fast = heard.at(-1)!.pace; for (let i = 0; i < 40; i++) go(0, -3 / 60); expect(heard.at(-1)!.pace).toBeLessThan(fast / 2);
+    car.stopUntil = Infinity; expect(wheels.engine(s)).toBeNull();
+  });
+  it('you hear its doors when it pulls up near you, once, and not when it stood there before you came', () => {
+    const { s, at } = scene(), wheels = new Wheels(), car = { id: 7, kind: 'corp', pos: at(6, 3) } as Vehicle;
+    s.traffic = { d: s.d, cars: [car], seq: 7, next: 1e9 };
+    const stops = () => Array.from({ length: 5 }, () => wheels.pullsUp(s).length).reduce((a, b) => a + b);
+    car.stopUntil = Infinity; expect(stops()).toBe(0);
+    car.stopUntil = undefined; expect(stops()).toBe(0);
+    car.stopUntil = Infinity; expect(stops()).toBe(1);
+    car.stopUntil = undefined; stops(); car.pos = at(60, 3); car.stopUntil = Infinity; expect(stops()).toBe(0);
+  });
   it('one that stays far away, stands still or drives off is not', () => { for (const got of [drive(25), drive(3, 0.01, -5, -4.9), drive(3, 9, 6, 30)]) { expect(got).toHaveLength(0); expect(got.heard).toEqual([]); } });
   it('the nearer it passes, the louder', () => { expect(drive(2)[0].place.gain).toBeGreaterThan(drive(10)[0].place.gain); });
 });

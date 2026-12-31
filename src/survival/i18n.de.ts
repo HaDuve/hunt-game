@@ -3217,7 +3217,7 @@ export const DE: Record<string, string> = {
   "Walking into their HQ": "In ihre Zentrale gehen",
   "The hunters’ HQ": "Die Zentrale der Jäger",
   "They start there, rest there and lock up hackers. It’s on your map.": "Dort starten sie, ruhen aus und sperren Hacker ein. Sie ist auf deiner Karte.",
-  "Their black car brings and fetches them. They see you from inside it.": "Ihr schwarzes Auto bringt und holt sie. Sie sehen dich auch von drinnen.",
+  "Their black car drives them. They see you from inside. Its engine is deep.": "Ihr schwarzes Auto fährt sie. Sie sehen dich auch von drinnen. Sein Motor brummt tief.",
   "Another hacker caught? Soon a hunter and the car are at the HQ.": "Ein anderer Hacker gefangen? Bald sind ein Jäger und das Auto an der Zentrale.",
   "Hungry and tired hunters go home for a break. Fewer are outside then.": "Hungrige und müde Jäger machen dort Pause. Dann sind weniger draußen.",
   "An operator sits at the screens and walks the rooms now and then.": "Jemand sitzt an den Bildschirmen und geht ab und zu durch die Räume.",

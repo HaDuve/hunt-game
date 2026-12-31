@@ -62,6 +62,36 @@ function sheet(file: string, sr: number, kbps: number, parts: Part[]): Spots {
   console.log(`${file}: ${parts.length} sounds, ${t.toFixed(0)} s, ${(statSync(join(OUT, file)).size / 1024).toFixed(0)} KB`);
   return at;
 }
+/** How loud a sound is to the ear: its loudest 0.4 seconds, weighed as in ITU-R BS.1770 (dB). */
+function loudOf(x: Float32Array[], sr: number) {
+  const n = Math.round(sr * 0.4); let top = 0;
+  const power = x.map((v) => {
+    let y = v;
+    for (const [f, q, shelf] of [[1682, 0.707, 4], [38, 0.5, 0]] as const) {
+      const w = (2 * Math.PI * f) / sr, c = Math.cos(w), al = Math.sin(w) / (2 * q), A = 10 ** (shelf / 40), m = 2 * Math.sqrt(A) * al, z = new Float32Array(y.length);
+      const [b0, b1, b2, a0, a1, a2] = shelf ? [A * (A + 1 + (A - 1) * c + m), -2 * A * (A - 1 + (A + 1) * c), A * (A + 1 + (A - 1) * c - m), A + 1 - (A - 1) * c + m, 2 * (A - 1 - (A + 1) * c), A + 1 - (A - 1) * c - m] : [(1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al];
+      for (let i = 0; i < y.length; i++) z[i] = (b0 * y[i] + b1 * (y[i - 1] ?? 0) + b2 * (y[i - 2] ?? 0) - a1 * (z[i - 1] ?? 0) - a2 * (z[i - 2] ?? 0)) / a0;
+      y = z;
+    }
+    return y.map((q) => q * q);
+  });
+  for (let i = 0, sum = 0; i < power[0].length; i++) { for (const p of power) sum += p[i] - (i >= n ? p[i - n] : 0); top = Math.max(top, sum / n / power.length); }
+  return 10 * Math.log10(top + 1e-12);
+}
+/** The same peak is not the same loudness: takes of one sound were up to 10 dB apart, and which one you got was chance. Each keeps a
+ *  third of its difference from the others, and all of them together stay as loud as they were (decision 353). */
+function level(parts: Part[]) {
+  for (const key of new Set(parts.map((p) => p.key))) {
+    const all = parts.filter((p) => p.key === key), loud = all.map((p) => loudOf(p.x, SR)), mean = 10 * Math.log10(loud.reduce((q, v) => q + 10 ** (v / 10), 0) / all.length);
+    // As loud as each can get without being cut off or sharp: the loudest stays within 3 dB of the one that can do least.
+    const most = all.map((p, i) => loud[i] + 20 * Math.log10(Math.min(0.95 / Math.max(...p.x.map(peakOf)), Math.max(1, db(HURTS - Math.max(...p.x.map((q) => bite(q, SR)))))))), cap = Math.min(...most) + 3;
+    if (all.length > 1) all.forEach((p, i) => {
+      const g = db(Math.min(mean + (loud[i] - mean) / 3, most[i], cap) - loud[i]);
+      p.x = p.x.map((q) => q.map((v) => v * g));
+    });
+  }
+  return parts;
+}
 /** How sharp a sound is: the loudest tenth of a second of it between 2 and 6 kHz (dBFS). */
 function bite(x: Float32Array, sr: number) {
   let y = x;
@@ -104,7 +134,7 @@ async function takes(cuts: Record<string, Cut | Cut[]>, wide: boolean) {
       parts.push({ key, x: done });
     });
   }
-  return parts;
+  return level(parts);
 }
 const foley = async () => sheet('foley.mp3', SR, 96, await takes(CUTS, false));
 const cues = async () => sheet('cues.mp3', SR, 192, await takes(CUES, true));
