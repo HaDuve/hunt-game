@@ -306,7 +306,7 @@ function leave(s: SimState) {
   const e = s.sweep!, st = s.stay!, n = s.npcs[e.npc], g = grid(s), r = s.runner, away = g.FLOOR.filter((p) => { const d = dist(p, st.door); return d >= 9 && d <= 16 && g.cellAt(p) === '.' && !g.lineOfSight(p, st.door); });
   toast(s, t('🐞 They heard you. The couch is off.')); over(s); s.stay = null; r.sleep = null;
   r.pos = away.length ? { ...away[Math.floor(rand(s) * away.length)] } : { ...st.door };
-  n.pos = { ...st.door }; n.path = []; n.inside = [s.t, s.t + 600];
+  n.pos = { ...st.door }; n.path = []; n.inside = [s.t, s.t + 600]; n.indoors = true;
   const h = huntersHere(s).filter((x) => x.mode === 'patrol' && !x.check).sort((a, b) => dist(a.pos, st.door) - dist(b.pos, st.door))[0];
   if (h) { h.mode = 'investigate'; h.target = { ...st.door }; h.repathAt = 0; h.giveUpAt = s.t + 60; h.path = []; }
 }

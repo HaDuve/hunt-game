@@ -560,7 +560,7 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
       const gr = grid(g.s), u = g as unknown as Inner;
       const me = gr.FLOOR.find((p) => gr.cellAt(p) === '.' && Array.from({ length: 25 }, (_, i) => i).every((i) => [-6, 0, 6].every((j) => Math.abs(j) > i || gr.walkable({ x: p.x + i, y: p.y + j }))))!;
       const ns = newPeople(at.length); g.s.npcs = ns; g.hover(null);
-      const put = () => { Object.assign(g.s.runner, { pos: { ...me }, path: [], queue: [], current: null }); ns.forEach((n, i) => { n.pos = { x: me.x + at[i][0], y: me.y + at[i][1] }; }); u.face = { x: 1, y: 0 }; };
+      const put = () => { Object.assign(g.s.runner, { pos: { ...me }, path: [], queue: [], current: null }); ns.forEach((n, i) => { n.pos = { x: me.x + at[i][0], y: me.y + at[i][1] }; n.path = []; n.work = n.cafe = n.park = { ...n.pos }; /* where they want to be: they don't walk off */ }); u.face = { x: 1, y: 0 }; };
       put(); clk.advance(200, g); put(); clk.advance(120, g);
       const ids = () => g.lookTargets().filter((x) => x.kind === 'npc').map((x) => (x as { id: number }).id);
       return { me, u, ns, ids };

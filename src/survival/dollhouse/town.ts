@@ -54,14 +54,14 @@ export class TownBuilder {
   boothAt: { x: number; y: number }[] = [];
   private binAt: { x: number; y: number }[] = [];
   private cafe = new Map<string, number>(); private pads = 0;
-  /** Walls that carry a ladder, a washing line, a neon sign or the backdoor: nothing else hangs there. */
+  /** Walls that carry a ladder, a washing line, a neon sign, the backdoor or a front door: nothing else hangs there. */
   private q: Quarter; private quiet = new Set<string>(); private peak = '';
-  private ladders = new Set<string>(); private lines = new Set<string>(); private dens = new Set<string>(); private signAt = new Map<string, Piece>();
+  private doorways = new Set<string>(); private ladders = new Set<string>(); private lines = new Set<string>(); private dens = new Set<string>(); private signAt = new Map<string, Piece>();
   constructor(private sc: Scene3D, private town: Town, private st: (x: number, y: number) => number, private pieces: readonly Piece[]) {
     this.q = quarter(town.kind);
     this.k.edge = this.thin.edge = [0.05, 0.062, 0.115];
     for (const l of sc.gear?.ladders ?? []) this.ladders.add(`${l.cell.x},${l.cell.y},${l.face === 'S' ? 0 : 1}`);
-    const w = sc.gear?.bare; if (w) this.ladders.add(`${w.x},${w.y},${w.face === 'S' ? 0 : 1}`);
+    for (const w of sc.gear?.bare ?? []) { const key = `${w.x},${w.y},${w.face === 'S' ? 0 : 1}`; this.ladders.add(key); this.doorways.add(key); }
     for (const l of sc.gear?.lines ?? []) { const key = `${l.x},${l.y},${l.face === 'S' ? 0 : 1}`; this.ladders.add(key); this.lines.add(key); }
     for (const p of pieces) if (p.kind === 'sign' && p.glow) { const key = `${p.cell},${p.x0 >= p.cell[0] + 1 ? 1 : 0}`; if (!this.ladders.has(key)) this.signAt.set(key, p); }
     // Roofs with a way on or off keep their middle clear; the landmark takes the tallest of the others.
@@ -148,6 +148,7 @@ export class TownBuilder {
           if (i > 0 && !bare && i !== board && fh > 0.42 && i === n - 1 && rnd(x, y, 72 + f) < 0.2) screen(k, 0.48, v0 + fh * 0.54, 0.62, fh * 0.6, x * 3 + y, this.q.signs);
           else if (i === board) wallSign(k, 0.5, v0 + fh * 0.52, sg!.glow!, sg!.on ?? 0, x * 7 + y, true, this.q.signs);
           else if (i === 0 && !f && this.town.rows[y + 1]?.[x] === 'S') { /* the metro's entrance stands against it: a window or a machine would come through its back wall */ }
+          else if (i === 0 && this.doorways.has(key)) { /* a door hangs here (actors.ts): a window would shine through it as it opens */ }
           else if (i === 0 && fh > 0.4 && !bare) this.groundFloor(b, f, fh, seed, trim, dark); else this.window(b, f, 0.5, v0 + fh * 0.24, 0.42, fh * 0.54, seed + i * 13, trim, i, bare);
         }
         if (sg && board < 0) wallSign(k, 0.93, H - 0.27, sg.glow!, sg.on ?? 0, x * 7 + y, false, this.q.signs, f);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth } from './city';
 import { SimState, huntersHere, newSim, tick } from './sim';
+import { doorAtStep } from './homes';
 import { TRANSIT, Walker, crowdFor, edgeFade, nextHop, pocketBehind, pocketEnd, sideTo, stepWalker, walkerFade, wayIn, wayOut } from './transit';
 import { gatePole } from './props';
 import { SCALE, VIEW, dist } from './world';
@@ -130,7 +131,7 @@ describe('hunters crossing districts', () => {
 });
 
 describe('passers-by', () => {
-  it('come in at the far end of one pocket (or up out of the metro, or out of a car) and leave by another (or the metro), keeping their distance from everyone', () => {
+  it('come in at the far end of one pocket (or up out of the metro, out of a car or a front door) and leave by another (or the metro, or home), keeping their distance from everyone', () => {
     const s = newSim(4);
     quiet(s);
     let seen = 0, closest = Infinity, fromMetro = 0, toMetro = 0;
@@ -144,8 +145,8 @@ describe('passers-by', () => {
         if (!ids.has(w.id)) {
           ids.add(w.id); seen++;
           // In by a road, or appearing where they step out (a metro exit, a car door) and fading in there.
-          if (w.from) { expect(w.born).toBeDefined(); if (metros.some((m) => dist(m, w.pos) < 6)) fromMetro++; } else expect(gateDepth(s.d, w.pos)).toBe(1);
-          if (w.metro) { toMetro++; expect(metros.some((m) => dist(m, w.exit) < 6)).toBe(true); } else { expect(gateDepth(s.d, w.exit)).toBe(1); if (w.to >= 0) expect(sideTo(s.d, w.to)).toBe(gateAt(s.d, w.exit)!.side); }
+          if (w.from) { expect(w.born).toBeDefined(); if (metros.some((m) => dist(m, w.pos) < 6)) fromMetro++; } else if (w.through) expect(doorAtStep(CITY[s.d], w.pos)).not.toBeNull(); else expect(gateDepth(s.d, w.pos)).toBe(1);
+          if (w.metro) { toMetro++; expect(metros.some((m) => dist(m, w.exit) < 6)).toBe(true); } else if (w.home) expect(doorAtStep(CITY[s.d], w.exit)).not.toBeNull(); else { expect(gateDepth(s.d, w.exit)).toBe(1); if (w.to >= 0) expect(sideTo(s.d, w.to)).toBe(gateAt(s.d, w.exit)!.side); }
         }
         expect(g.walkable(w.pos)).toBe(true);
         for (const o of [...(s.walkers ?? []).filter((x) => x !== w).map((x) => x.pos), s.runner.pos]) closest = Math.min(closest, dist(o, w.pos));

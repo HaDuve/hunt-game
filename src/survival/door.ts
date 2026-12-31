@@ -2,6 +2,7 @@
 // can see from the street can hold it, so there is no corner to learn by heart. What you know of it is in sim.ts (`doorLead`).
 import type { District } from './city';
 import { storiesAt } from './heights';
+import { homeWall } from './homes';
 import { roofsOf } from './roofs';
 import { washLines } from './washline';
 import { type Pos, cellOf, centre } from './world';
@@ -20,11 +21,11 @@ export function backdoor(rows: readonly string[], at: Pos, taken: (x: number, y:
   if (!wall(x, y)) return { x: x + 0.5, y: y + 1, nx: 0, ny: 1, shed: true };
   return f === 'E' ? { x: x + 1, y: y + 0.5, nx: 1, ny: 0 } : { x: x + 0.5, y: y + 1, nx: 0, ny: 1 };
 }
-/** Is that side of that house no place for the door: a ladder or a washing line hangs there, or the house is so low that the door would stand
+/** Is that side of that house no place for the door: somebody's front door is there, a ladder or a washing line hangs there, or the house is so low that the door would stand
  *  taller than its roof? */
 export function noDoorOn(d: District): (x: number, y: number, face: Face) => boolean {
   const R = roofsOf(d), lines = washLines(d);
-  return (x, y, f) => storiesAt(d, x, y) < DOOR_STOREYS || R.ladders.some((l) => l.cell.x === x && l.cell.y === y && l.face === f) || lines.some((l) => l.x === x && l.y === y && l.face === f);
+  return (x, y, f) => storiesAt(d, x, y) < DOOR_STOREYS || R.ladders.some((l) => l.cell.x === x && l.cell.y === y && l.face === f) || lines.some((l) => l.x === x && l.y === y && l.face === f) || homeWall(d, x, y, f);
 }
 const DOOR_STOREYS = 2;
 /** Every street tile of a district the backdoor can be beside: open street with a free house wall right next to it. */

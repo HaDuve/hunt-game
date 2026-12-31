@@ -10,7 +10,7 @@ import { dist } from './world';
 
 const step = (s: SimState) => { s.runner.needs = { thirst: 90, hunger: 90, energy: 90 }; tick(s, 0.25); };
 /** A friend on the street in the morning, a walk away from home, a drone after them, the runner beside them. */
-function scene(seed = 5, d?: number) {
+function scene(seed = 6, d?: number) {
   const s = newSim(seed);
   if (d !== undefined) { s.d = d; s.npcs = s.people[d]; }
   const g = CITY[s.d].grid, r = s.runner;

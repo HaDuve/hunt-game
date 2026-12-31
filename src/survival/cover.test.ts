@@ -1,6 +1,7 @@
 // Your cover story (decision 335): who asks, which answers fit, what a wrong one costs, and who speaks for you afterwards.
 import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
+import { doorAtStep } from './homes';
 import { COVER, answer, canExplain, startCover, vouches } from './cover';
 import { markOf, stepsOf, takeStep } from './flow';
 import { CALL, type Npc, type SimState, newSim, outfitKnown, sees, tick } from './sim';
@@ -153,19 +154,19 @@ describe('what it comes to', () => {
   const help = (s: SimState, away: () => void) => {
     s.vouch = { npc: s.npcs.findIndex((x) => x.role === 'local' && !x.fixer && !x.staff && !x.contact && !x.informant), d: s.d, look: s.runner.look, name: 'Robin' };
     away();
-    const was = s.street!.tally.passes, from = s.toasts.length, h = hunt(s); let seenAt = -1;
-    run(s, 60, () => { const c = s.coming; if (c && seenAt < 0) { seenAt = +sees(s).has(CITY[s.d].grid.key(s.npcs[c.npc].pos)); } return s.street!.tally.passes > was || h.mode === 'chase'; });
-    return { passed: s.street!.tally.passes - was, said: lines(s, from), seenAt };
+    const was = s.street!.tally.passes, from = s.toasts.length, h = hunt(s); let door = false;
+    run(s, 60, () => { const c = s.coming; if (c && s.npcs[c.npc].through) { door = true; expect(doorAtStep(CITY[s.d], s.npcs[c.npc].through!.at)).not.toBeNull(); expect(dist(s.npcs[c.npc].pos, s.runner.pos)).toBeGreaterThanOrEqual(COVER.door); } return s.street!.tally.passes > was || h.mode === 'chase'; });
+    return { passed: s.street!.tally.passes - was, said: lines(s, from), door };
   };
-  it('from the far end of the district they come round a corner you cannot see', () => {
+  it('from the far end of the district they come out of a front door near you', () => {
     const { s, n } = scene();
     const got = help(s, () => { n.pos = CITY[s.d].streets.reduce((a, p) => (dist(p, s.runner.pos) > dist(a, s.runner.pos) ? p : a)); });
-    expect(got).toEqual({ passed: 1, said: [['npc', 'Robin! Long day at the office?']], seenAt: 0 });
+    expect(got).toEqual({ passed: 1, said: [['npc', 'Robin! Long day at the office?']], door: true });
   });
   it('in another district they change places with a stranger there', () => {
     const { s } = scene(), app = () => s.people[s.vouch!.d][s.vouch!.npc].app; let me!: unknown;
     const got = help(s, () => { const o = s.d === 0 ? 1 : 0; s.vouch!.d = o; s.vouch!.npc = s.people[o].findIndex((x) => x.role === 'local' && !x.fixer && !x.staff && !x.contact && !x.informant); me = app(); });
-    expect(got).toEqual({ passed: 1, said: [['npc', 'Robin! Long day at the office?']], seenAt: 0 });
+    expect(got).toEqual({ passed: 1, said: [['npc', 'Robin! Long day at the office?']], door: true });
     expect(s.npcs.filter((x) => x.app === me).length).toBe(1);
   });
   it('in another outfit they stick to small talk', () => {

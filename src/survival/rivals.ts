@@ -155,7 +155,7 @@ export function turnBack(s: SimState) {
     if (!b.roof && !b.move) b.path = grid(s).path(b.pos, b.exit);
   }
   // Passers-by find another door to go in at.
-  for (const w of s.walkers ?? []) if (w.kind === 'npc') { const home = rpick(s, s.npcs)?.home; if (home) { w.exit = grid(s).nearestWalkable(home); w.path = []; w.metro = false; } }
+  for (const w of s.walkers ?? []) if (w.kind === 'npc') { const home = rpick(s, s.npcs)?.home; if (home) { w.exit = grid(s).nearestWalkable(home); w.path = []; w.metro = false; w.home = true; } }
 }
 /** A hacker bolts for a road out of your district: the one furthest from whoever is after them. */
 function bolt(s: SimState, x: Rival, from: Pos, away: Pos | null, why: RivalBody['why']) {

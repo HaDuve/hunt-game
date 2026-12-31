@@ -49,6 +49,7 @@ import { smokeFx } from './smoke';
 import { smokeSprites } from './smoke2d';
 import type { TitleScene } from './titleScene';
 import { edgeFade, walkerFade, walkerSink } from './transit';
+import { type Through, doorway, frontDoors, passing } from './homes';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { courierApp, courierSeed, crewAt, stowAt, vanRock } from './stowaway';
@@ -2005,6 +2006,28 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (L) sig.roadblock(L, b, passes, now, !!v.calm); else blocks.push(...plainBarrier(b, passes, (now / 420) % 1 < 0.58));
   }
   let doorBoxes: VehBox[] | null = null;
+  // Everybody's front doors (homes.ts), and whoever goes through one: it stands open for them, with the light of the house behind it.
+  const ajar = new Map<number, number>();
+  const throughDoor = (th: Through | undefined, pos: Pos) => {
+    const w = !lid && th && passing(th, s.t) ? doorway(d, th, pos, s.t) : null;
+    if (w) ajar.set(w.door.id, Math.max(ajar.get(w.door.id) ?? 0, w.open));
+    return w && { ...w, step: th!.at, alpha: L && wallStands(d, w.door.cell.x, w.door.cell.y) > 0.9 ? 1 : Math.min(1, w.k * 3) };
+  };
+  const homeward = new Map<object, NonNullable<ReturnType<typeof throughDoor>>>();
+  if (!s.travel) for (const m of [...s.npcs, ...(s.walkers ?? [])]) { const w = throughDoor(m.through, m.pos); if (w) homeward.set(m, w); }
+  if (!lid && !s.travel) {
+    const own = s.exit.d === s.d ? backdoorOf(s) : null, plain: VehBox[] = [];
+    more.fronts = [];
+    for (const q of frontDoors(d)) {
+      if (!inView(q.cell.x, q.cell.y) || (own && own.x === q.x && own.y === q.y)) continue;
+      const open = ajar.get(q.id) ?? 0, alpha = Math.max(0, wallStands(d, q.cell.x, q.cell.y) * 4 - 3);
+      if (alpha <= 0.02) continue;
+      if (!L) { if (alpha > 0.9) plain.push(...plainDoor(q, open, false)); continue; }
+      more.fronts.push({ ...q, open, alpha });
+      if (open > 0.02) L.floor('pool', q.x + q.nx * 0.3, q.y + q.ny * 0.3, 0, 0.4, PAL.bulb, 0.6 * open * alpha);
+    }
+    if (plain.length) doorBoxes = plain;
+  }
   // The backdoor itself, in the wall by the exit, from the moment you have seen it (endfilm.ts).
   if ((v.over ? r.clues >= shardsNeeded(s) : doorLead(s) === 'found') && s.exit.d === s.d && !s.travel && !lid) {
     const D = backdoorOf(s), open = doorOpen(film), way = exitOpen(s);
@@ -2012,7 +2035,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       more.door = { ...D, open, way };
       const spill = (k: number, out: number, q: number) => L.bit('glow', D.x + D.nx * out, D.y + D.ny * out, 0.02, q, '#fff0c4', k, 0, 1);
       if (open > 0.02) { spill(0.7 * open, 0.3, 0.5); spill(0.45 * open, 0.65, 0.6); L.bit('glow', D.x + D.nx * 0.12, D.y + D.ny * 0.12, 0.42, 0.55, '#fff0c4', 0.5 * open, 0, 1); }
-    } else doorBoxes = plainDoor(D, open, way);
+    } else doorBoxes = [...(doorBoxes ?? []), ...plainDoor(D, open, way)];
     if (nightK > 0.3 && open > 0.1) lights.push({ x: (D.x + D.nx * 0.5) * SCALE, y: (D.y + D.ny * 0.5) * SCALE, r: 8 * open, k: 1, kind: 'lamp' });
   }
   if (exitShown && !v.doorPill && inLid(s.exit.at)) {
@@ -2058,7 +2081,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const outlined = new Set(v.over ? [] : crowdOutlined(s).map((x) => x.id));
   for (const n of s.npcs) {
     if (s.stay?.npc === n.id) continue;
-    if (npcInBed(s, n)) continue; // gone in for the night
+    const thru = homeward.get(n) ?? null;
+    if ((n.indoors ?? npcInBed(s, n)) && thru?.way !== 'in') continue; // gone in for the night
     // Driving you (owner QA, Dec 2026): they get in with you, then they're in the car.
     const drives = s.onboard?.driver === n.id ? s.onboard : null;
     if (drives && drives.phase !== 'in') continue;
@@ -2066,13 +2090,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
     // The test is the roof as drawn, so a person never shows through it, and they go as soon as it closes (no fade-out hold).
     if (underRoof(d, n.pos)) { RS.fades.delete(`n${s.d}:${n.id}`); continue; }
-    const fa = fadeOf(`n${s.d}:${n.id}`, seen(n.pos), now, dtMs) * (drives ? boardAlpha(s, drives) : 1) * (n.inside && s.t < n.inside[0] ? Math.min(1, (n.inside[0] - s.t) / 2) : 1);
+    const fa = fadeOf(`n${s.d}:${n.id}`, seen(thru?.step ?? n.pos), now, dtMs) * (drives ? boardAlpha(s, drives) : 1) * (thru?.alpha ?? 1);
     if (fa <= 0) continue;
     const vk = `${s.d}:${n.id}`;
     stillInView.add(vk);
     if (!RS.inViewSince.has(vk)) RS.inViewSince.set(vk, now);
-    const staged = filmFolk(film, `n${n.id}`), nk = `n${s.d}:${n.id}`, part = npcPart(s, n), rest = L && part && !staged ? npcSeat(s, n.id) : null, sits = L && (part?.act === 'sit' || part?.act === 'cup');
-    const seat = staged || !L ? null : seatStep(nk, rest, glide(n), dtMs, false), a = animate(nk, staged?.pos ?? seat?.stand ?? glide(n), dtMs);
+    const staged = filmFolk(film, `n${n.id}`), nk = `n${s.d}:${n.id}`, part = npcPart(s, n), rest = L && part && !staged && !thru ? npcSeat(s, n.id) : null, sits = L && (part?.act === 'sit' || part?.act === 'cup');
+    const seat = staged || thru || !L ? null : seatStep(nk, rest, glide(n), dtMs, false), a = animate(nk, staged?.pos ?? thru?.pos ?? seat?.stand ?? glide(n), dtMs);
     // The one you're talking to turns to you and listens.
     // Whoever is calling you in holds the receiver to their ear, and faces you.
     const calls = s.callWarn?.npc === n.id && s.callWarn.d === s.d;
@@ -2096,13 +2120,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const p = toScreen(v, cc.x, cc.y);
         const gl = glowFor('npc', n.id), pick = !L ? undefined : gl ? { c: gl.col, k: gl.k } : outlined.has(n.id) ? { c: CROWD_OUTLINE.color, k: 0.2 } : undefined;
         people.push({ x: cc.x, y: cc.y, look: n.role, a, seed: hash(n.id, s.d, 1), o: { app: n.app, alpha: fa, pose: np, pick, perch: sat?.perch, yaw: sat?.yaw ?? seat?.yaw ?? (aim ? Math.atan2(aim.y - n.pos.y, aim.x - n.pos.x) : staged?.yaw) } });
-        if (fa > 0.5) drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
+        if (fa > 0.5 && !thru) drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, pose: np }, { ...gl, k: gl.k * fa }, now));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; float.over(`npc${n.id}`, p); f(); float.done(); ctx.restore(); });
         if (outlined.has(n.id) && !L) faded(() => crowdOutline(ctx, p.x, p.y, scale));
         if (n.contact && !v.wide) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, CONTACT, WORLD_SIGN.contact));
         if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, t('Fixer'), scale, NEON.magentaDeep, WORLD_SIGN.fixer));
-        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n) && s.tail?.npc !== n.id && !(n.inside && s.t < n.inside[0]) && !(s.bye?.film && n.asked !== undefined) && !(talkNow(s)?.npc === n.id && talkNow(s)!.answers.length)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
+        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n) && !thru && s.tail?.npc !== n.id && !(n.inside && s.t < n.inside[0]) && !(s.bye?.film && n.asked !== undefined) && !(talkNow(s)?.npc === n.id && talkNow(s)!.answers.length)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
     });
   }
@@ -2264,10 +2288,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // out down the road-out pocket under its sign (or into the metro). A hunter keeps their own key, so the hand-off is seamless.
   if (!s.travel) for (const w of s.walkers ?? []) {
     if (!inLid(w.pos) || underRoof(d, w.pos)) continue;
+    const thru = homeward.get(w) ?? null;
     const key = w.kind === 'hunter' ? `h${w.id}` : w.crew !== undefined ? `crew${w.crew}` : `p${w.id}`;
-    const fa = fadeOf(key, seen(w.pos), now, dtMs) * walkerFade(s.d, w);
+    const fa = fadeOf(key, seen(w.pos), now, dtMs) * walkerFade(s.d, w) * (thru?.alpha ?? 1);
     if (fa <= 0.01) continue;
-    const a = animate(key, glide(w), dtMs), cc = tileToCell(a), seed = w.kind === 'hunter' ? hash(w.id, 9, 2) : w.crew !== undefined ? courierSeed(w.app) : hash(w.id, 77, 4);
+    const a = animate(key, thru?.pos ?? glide(w), dtMs), cc = tileToCell(a), seed = w.kind === 'hunter' ? hash(w.id, 9, 2) : w.crew !== undefined ? courierSeed(w.app) : hash(w.id, 77, 4);
     const o = { app: w.app, nemesis: !!w.nemesis, alpha: fa }, sink = walkerSink(w);
     sprites.push({
       depth: cc.x + cc.y,
@@ -2276,7 +2301,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         people.push({ x: cc.x, y: cc.y, z: sink, look: w.look, a, seed, o: { ...o, pick: L && gl ? { c: gl.col, k: gl.k } : undefined } });
         if (w.kind !== 'npc') return;
         const p = toScreen(v, cc.x, cc.y);
-        if (fa > 0.5) drawnWalkers.push({ id: w.id, x: p.x, y: p.y });
+        if (fa > 0.5 && !thru) drawnWalkers.push({ id: w.id, x: p.x, y: p.y });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, w.look, a, seed, { app: w.app }, { ...gl, k: gl.k * fa }, now));
       },
     });
@@ -2957,7 +2982,7 @@ function* sceneSteps(d: District, door?: Backdoor): Steps<Scene3D> {
   }
   RS.REC = null; yield;
   const rf = roofsOf(d);
-  return { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, dens: rf.dens, lines: washLines(d), walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: door && !door.shed ? { x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' : 'S' } : undefined } };
+  return { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, dens: rf.dens, lines: washLines(d), walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: [...(door && !door.shed ? [{ x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' as const : 'S' as const }] : []), ...frontDoors(d).map((q) => ({ ...q.cell, face: q.face }))] } };
 }
 /**
  * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the
