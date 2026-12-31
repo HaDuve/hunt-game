@@ -18,9 +18,9 @@ export const tips = (): Tip[] => [
 ];
 /** The payment pages, in the order of `tips()`. */
 export const TIP_LINKS: readonly string[] = [
-  'https://buy.stripe.com/14AaEX56q6dwgmCfXG9IQ03',
-  'https://buy.stripe.com/28EcN5buOdFYc6m5j29IQ04',
-  'https://buy.stripe.com/aFa5kD56qatMdaq7ra9IQ05',
+  'https://buy.stripe.com/dRm00jcyS45o8UadPy9IQ06',
+  'https://buy.stripe.com/14A00jgP8fO63zQaDm9IQ07',
+  'https://buy.stripe.com/5kQ6oH1Ue0Tcdaq12M9IQ08',
 ];
 
 /** Who runs this, with an address: a German site that takes money has to say so. Same person, same address as on his website. */
