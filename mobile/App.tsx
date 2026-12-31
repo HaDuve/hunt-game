@@ -27,14 +27,14 @@ import { setLoadingTip } from './src/brand/ready';
 export default function App() {
   const [game, setGame] = useState<Game | null>(null);
   useEffect(() => {
-    // One rule from the guide on the loading screen, in the player's language.
-    setLoadingTip(loadingLine(Math.random()));
     void (async () => {
       // Chakra Petch + IBM Plex Mono; never rejects: on failure or timeout the system fonts stay (decision 155).
       const f = await loadFonts(); // (the store is loaded already: index.ts)
       if (!f.loaded) reportError(new Error(`fonts: ${f.reason}`), 'fonts');
       setupSound();
       const g = new Game(storage, undefined, finePointerNow(), startUi(Dimensions.get('window').width, Dimensions.get('window').height));
+      // One rule from the guide on the loading screen, in the player's language: the game has just set it.
+      setLoadingTip(loadingLine(Math.random()));
       // Window lost focus or the app went to the background: save and pause the run, and let the picture rest (its sound stops in setupSound).
       onAway((away) => { if (away) g.away(); else g.awake(); holdLoops(away); });
       onBrowserBack(() => g.back());

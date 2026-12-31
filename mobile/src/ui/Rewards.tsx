@@ -375,19 +375,21 @@ export function ModGoals() {
 
 // ---------- score and leaderboard ----------
 const GRADE_TONE: Record<string, string> = { S: T.amber, A: T.mint, B: T.cyan, C: T.ink2 };
+/** "0/3 shards · #2 all time" wraps at a dot, never inside one of its parts. */
+const whole = (s: string) => s.split(' · ').map((x) => x.replace(/ /g, '\u00a0')).join(' · ');
 /** The run on one line: the score, days and shards (amber where it beat your best), where it stands, and the way to the board. */
 export function ScoreLine({ days, shards, best }: { days: string; shards: string; best: { days?: number; shards?: number } }) {
   const g = useGameObj();
   const st = useGame((x) => x.standing && { ...x.standing.entry, best: x.standing.best, online: x.standing.online });
   if (!st) return null;
   const on = st.online;
-  const rank = on === 'off' ? t('Leaderboard offline') : on === 'sending' ? t('Posting…') : on === 'failed' ? t('Board unreachable. Your score posts next time.') : on === 'refused' ? t('The board did not accept this score.') : t('#{0} in 24 h · #{1} all time', num(on.day), num(on.all));
-  const part = (text: string, up?: number) => <Text style={{ color: up ? T.amber : T.ink2 }}>{` · ${text}`}</Text>;
+  const rank = on === 'off' ? t('Leaderboard offline') : on === 'sending' ? t('Posting…') : on === 'failed' ? t('Board unreachable. Your score posts next time.') : on === 'refused' ? t('The board did not accept this score.') : whole(t('#{0} in 24 h · #{1} all time', num(on.day), num(on.all)));
+  const part = (text: string, up?: number) => <Text style={{ color: up ? T.amber : T.ink2 }}>{` · ${whole(text)}`}</Text>;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), minHeight: u(TOUCH) }}>
       <View accessible accessibilityLabel={`${st.best ? t('NEW BEST') : t('SCORE')} ${num(st.score)}, ${t('{0} days', days)}, ${t('{0} shards', shards)}. ${rank}`} style={{ flex: 1 }}>
-        <Text style={[type.num('md', '700'), { color: T.ink2 }]}><Text style={[type.num('xl', '900'), tabular, { color: st.best ? T.amber : T.ink }]}>{num(st.score)}</Text>{` ${t('points')}`}{part(t('{0} days', days), best.days)}{part(t('{0} shards', shards), best.shards)}</Text>
-        <Text style={type.meta('sm')}>{st.best ? <Text style={{ color: T.amber }}>{`${t('NEW BEST')} · `}</Text> : null}{rank}</Text>
+        <Text style={[type.num('md', '700'), { color: T.ink2 }]}><Text style={[type.num('xl', '900'), tabular, { color: st.best ? T.amber : T.ink }]}>{num(st.score)}</Text>{`\u00a0${t('points')}`}{part(t('{0} days', days), best.days)}{part(t('{0} shards', shards), best.shards)}</Text>
+        <Text style={type.meta('sm')}>{st.best ? <Text style={{ color: T.amber }}>{`${whole(t('NEW BEST'))} · `}</Text> : null}{rank}</Text>
       </View>
       <Press accessibilityRole="button" accessibilityLabel={t('Leaderboard')} tip={t('Leaderboard')} onPress={() => g.openBoard()}
         style={(s) => ({ flexDirection: 'row', alignItems: 'center', gap: u(6), minHeight: u(TOUCH), paddingHorizontal: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: T.line, backgroundColor: (s as { hovered?: boolean }).hovered ? T.wellHi : 'transparent', cursor: 'pointer', ...(DOLL ? keycap({ hovered: (s as { hovered?: boolean }).hovered, pressed: s.pressed }) : null) } as never)}>

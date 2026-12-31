@@ -33,6 +33,7 @@ export function deviceLang(): Lang {
 /** Switch the language: every localized table is rewritten, then every listener hears it (the UI re-renders). */
 export function setLang(l: Lang) {
   if (l !== 'en' && l !== 'de') return;
+  if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = l; // a browser's screen reader speaks it
   if (l === lang) return;
   lang = l;
   for (const leaf of leaves) leaf.o[leaf.k] = tr(leaf.en);

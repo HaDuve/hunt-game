@@ -48,6 +48,17 @@ describe('the tokens', () => {
     expect(type.title('xl').lineHeight!).toBeGreaterThan(at1.lineHeight!);
     expect(font('base').fontSize).toBeCloseTo(FS.base * 1.3, 0);
   });
+  it('a headline has room for the dots of Ä, Ö and Ü, on iOS too', () => {
+    // The font's own numbers: how deep it goes under the line, and how high its Ü is.
+    const b = readFileSync(join(__dirname, '../assets/fonts/Anton-Regular.ttf')), at = (tag: string) => { for (let o = 12; ; o += 16) if (b.toString('latin1', o, o + 4) === tag) return b.readUInt32BE(o + 8); };
+    const em = b.readUInt16BE(at('head') + 18), deep = -b.readInt16BE(at('hhea') + 6) / em, dots = 1.053;
+    setUiScale(1);
+    for (const size of ['xl', 'xxl', 'd1', 'd2'] as const) {
+      const st = type.display(size), px = st.fontSize!;
+      expect(st.lineHeight! / px, size).toBeGreaterThanOrEqual(deep + dots - 0.02);
+      expect((st.lineHeight! + 2 * (st.marginVertical as number)) / px, size).toBeCloseTo(1.24, 1); // and takes no more of the page for it
+    }
+  });
   it('u() keeps hairlines and strings, rounds to half points', () => {
     setUiScale(1.15);
     expect(u(1)).toBe(1); expect(u('50%')).toBe('50%'); expect(u(undefined)).toBe(undefined);

@@ -268,10 +268,17 @@ export const monoFace = (weight: TextStyle['fontWeight'] = '700'): Pick<TextStyl
 export const displayFace = (weight: TextStyle['fontWeight'] = '900'): Pick<TextStyle, 'fontFamily' | 'fontWeight'> =>
   loaded(fonts.display, SYSTEM_FONTS.display) ? { fontFamily: fonts.display, fontWeight: 'normal' } : { fontFamily: fonts.display, fontWeight: weight };
 
+/** A line of the poster's letters, in font sizes. A shorter line cuts the dots off Ä, Ö and Ü: on iOS the whole line sits at the bottom
+ *  of its box, so the box needs the dots (1.06) plus the font's depth (0.33). */
+export const DISPLAY_LINE = 1.4;
+/** What a headline takes on the page: its box is higher than that, by the room for the dots. */
+export const displayRoom = (px: number, line: number): Pick<TextStyle, 'lineHeight' | 'marginVertical'> =>
+  ({ lineHeight: Math.round(px * DISPLAY_LINE), marginVertical: -Math.round(px * (DISPLAY_LINE - line)) / 2 });
+
 /** The type styles. Display: heavy, tight. Telemetry: mono caps, wide. Body: plain. Numbers: always tabular.
  *  Sizes are FS tokens; line height and tracking follow the size, so they scale with it. */
 export const type = {
-  display: (size: Fs | number = 'd1'): TextStyle => face(size, '900', fonts.display, SYSTEM_FONTS.display, { letterSpacing: u(0.3), lineHeight: Math.round(fsz(size) * 1.24), textTransform: 'uppercase' }),
+  display: (size: Fs | number = 'd1'): TextStyle => face(size, '900', fonts.display, SYSTEM_FONTS.display, { letterSpacing: u(0.3), ...displayRoom(fsz(size), 1.24), textTransform: 'uppercase' }),
   /** A sheet's name is in the poster's letters; a card's is too small for them. */
   title: (size: Fs | number = 'lg'): TextStyle => ((typeof size === 'number' ? size : FS[size]) >= FS.xl ? type.display(size) : font(size, '800', { letterSpacing: u(-0.1), lineHeight: Math.round(fsz(size) * 1.2) })),
   label: (size: Fs | number = 'md'): TextStyle => word(size, '700', { lineHeight: Math.round(fsz(size) * 1.25) }),
