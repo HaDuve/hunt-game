@@ -1,5 +1,7 @@
 // Decision 174: what hunters do once they lose sight of you. Prediction, backup roles, the widening search.
 import { describe, expect, it } from 'vitest';
+import { CITY } from './city';
+import { doorsOf } from './lookin';
 import { CARRY, PURSUIT, SEARCH, alongStreets, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
 import { CHASE_RUN, PING, SPEED, START, TAIL, pingReach, grid, huntHere, hunterRuns, huntersHere, inChase, newSim, runningOn, tick } from './sim';
 import { Grid, Pos, VIEW, dist } from './world';
@@ -165,6 +167,8 @@ describe('in the game: lose them, they hunt, then search (decision 176)', () => 
     run(s, 30, () => huntHere(s)?.phase === 'search');
     const hunt = huntHere(s)!;
     s.ping.next = s.t + 40;
+    // Every place near here has been looked into (lookin.ts): this is about the street.
+    h.lookIn = undefined; h.target = null; s.lookedIn = Object.fromEntries(doorsOf(CITY[s.d]).map(({ cell }) => [`${s.d}:${cell.x},${cell.y}`, 1e9]));
     let far = 0;
     for (let i = 0; i < 35 * 4; i++) {
       tick(s, 0.25);

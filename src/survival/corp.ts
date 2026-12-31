@@ -164,7 +164,7 @@ export function release(s: SimState, h: Hunter) {
 }
 /** On patrol, nothing on their mind. */
 function calm(h: Hunter) {
-  h.mode = 'patrol'; h.target = null; h.path = []; h.progress = 0; h.suspicion = 0; h.lead = null; h.role = undefined; h.tail = undefined; h.comb = undefined;
+  h.mode = 'patrol'; h.target = null; h.path = []; h.progress = 0; h.suspicion = 0; h.lead = null; h.role = undefined; h.tail = undefined; h.comb = undefined; h.lookIn = undefined;
   h.z = 0; h.tz = 0; h.climb = null; h.via = null; h.prey = undefined; h.still = undefined;
 }
 
