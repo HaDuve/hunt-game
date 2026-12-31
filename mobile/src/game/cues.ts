@@ -119,6 +119,8 @@ const RULES: Rule[] = localize([
   [/PING! Same block as the last one/u, warn('THEY SEARCH YOUR BLOCK')],
   [/^⚠️ Two pings in one place/u, warn('GET OUT OF THERE')],
   [/^⚠️ A hunter is about to look in here/u, warn('THEY LOOK IN HERE')],
+  [/^⚠️ A hunter is coming in here/u, warn('HUNTER COMING IN')],
+  [/^👀 A hunter looks round in here/u, warn('STAY CALM')],
   [/^🗑️ A hunter opens the lid|^🚪 A hunter forces/u, warn('FOUND! RUN')],
   [/PING! It hits your 🎭 decoy/u, good('DECOY HIT', true)],
   [/PING! Your jammer/u, good('WRONG STREET', true)],

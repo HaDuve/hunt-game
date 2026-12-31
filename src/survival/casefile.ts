@@ -82,6 +82,7 @@ export const LEADS: Record<string, { who: string; how: string }> = localize({
   'a ticket check': { who: 'A hunter on a ticket check', how: 'A ticket check led them to you' },
   'a car alarm': { who: 'A hunter looking into a car alarm', how: 'A car alarm led them to you' },
   'an alarm in a closed place': { who: 'A hunter answering an alarm', how: 'You set off an alarm in a closed place' },
+  'a round of the shelter beds': { who: 'A hunter checking the shelter beds', how: 'They were checking the beds in the shelter' },
   'a door left ajar': { who: 'A hunter looking into an open door', how: 'A door you left open led them to you' },
   'the racket at a fence': { who: 'A hunter who heard you at a fence', how: 'They heard you at a fence' },
   'sparks on a cable': { who: 'A hunter drawn by sparks on a cable', how: 'They saw the sparks of your cable ride' },

@@ -62,8 +62,8 @@ export function offLine(p: Pos, a: Pos, b: Pos): number {
   return dist(p, { x: a.x + x * k, y: a.y + y * k });
 }
 
-/** The rooms they walk into. Not the night shelter: nobody goes through its beds, and you are safe in one. */
-const ROOMS: ReadonlySet<Cell> = new Set<Cell>(['i', 'c', 'l', 'y']);
+/** The rooms they walk into, the night shelter with its beds too. */
+const ROOMS: ReadonlySet<Cell> = new Set<Cell>(['i', 'c', 'l', 'y', 'z']);
 
 /** Every hiding place at or between pings `a` and `b`. `blur`: how far beside the line one still counts (tiles). */
 export function combStops(c: District, a: Pos, b: Pos, blur: number): Stop[] {
