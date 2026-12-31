@@ -14,6 +14,8 @@ import { type Pos, dist } from './world';
 export const TAPES = {
   /** How near the shelf you stand to take them, and how far you may stray from whoever tells you about it (tiles). */
   reach: 5, range: 9,
+  /** This near a way in you are at it, and the GPS leads on through it (tiles). */
+  door: 4,
   /** Out of the HQ's own district, one friend in so many asks for the tapes, not for a bag. */
   odds: 0.4,
   /** How long they wait before they ask again after you walked off (game minutes). */
@@ -68,11 +70,12 @@ export function heistReply(s: SimState, i: number): boolean {
 }
 /** Still to be stolen for a friend. */
 export const heistOn = (s: SimState) => s.heist?.phase === 'go' && s.corp?.tapes === undefined;
-/** Where the GPS leads in the HQ's district: to the nearest way in, then to the shelf. */
+/** Where the GPS leads in the HQ's district: to the nearest way in, and from there to the shelf. Never to where you stand,
+ *  or "Walk on" would be over as it starts. */
 export function heistGoal(s: SimState): Pos | null {
   if (!heistOn(s) || s.corp!.d !== s.d || s.travel) return null;
-  const spots = spotsOf(s)!, me = s.runner.pos;
-  return inHq(s, me) && !onRoof(s) ? spots.tapes : spots.steps.reduce((a, b) => (dist(b, me) < dist(a, me) ? b : a));
+  const spots = spotsOf(s)!, me = s.runner.pos, way = spots.steps.reduce((a, b) => (dist(b, me) < dist(a, me) ? b : a));
+  return !onRoof(s) && (inHq(s, me) || dist(way, me) <= TAPES.door) ? spots.tapes : way;
 }
 /** You have the tapes and are still in there. */
 export const tapesOnYou = (s: SimState) => s.corp?.tapes !== undefined && s.corp.out === undefined;
