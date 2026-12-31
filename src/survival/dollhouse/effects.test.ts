@@ -7,7 +7,7 @@ import { newSim, useJoker } from '../sim';
 import { FxList } from './marks';
 import { hackToys } from './hacks';
 import { TOYS, toyMesh } from './toys';
-import { NEON } from '../neon';
+import { SIGN } from '../brand';
 import { STATE } from './marks';
 import { breathColour } from './signals';
 
@@ -62,6 +62,6 @@ describe('the ring under you', () => {
     expect(breathColour('hunted')).toBe(STATE.hunted);
     expect(breathColour('dodging')).toBe(STATE.dodging);
     expect(STATE.hunted).not.toBe(STATE.dodging);
-    for (const calm of ['safe', 'watched'] as const) expect(breathColour(calm)).toBe(NEON.cyan);
+    for (const calm of ['safe', 'watched'] as const) expect(breathColour(calm)).toBe(SIGN.cyan);
   });
 });

@@ -3,6 +3,7 @@
 // system emoji, so it looks the same on iOS, Android and web (#63). Game data still names things with emoji; `glyphOf`
 // turns a known one into its drawn glyph.
 // With the dollhouse look on, the same names and emoji draw the clay art of dollhouse/iconArt.ts instead (STYLE.md section 16).
+import { UI } from './brand';
 import { ART_LEADS, EDGE, ICON_ART, ROUND, TONE, artNameOf, clayRamp, CLAY_STOPS, type Layer } from './dollhouse/iconArt';
 import { PAL, dollhouse, dollhouseUI } from './dollhouse/look';
 
@@ -373,7 +374,7 @@ export function paintArt(ctx: Ctx, art: Layer[], tone: string) {
     const col = c === TONE ? tone : c;
     trace(ctx, d);
     if (k === 'flat') { ctx.fillStyle = col; ctx.fill(); continue; }
-    if (!bare && k !== 'line') { ctx.strokeStyle = PAL.ink; ctx.lineWidth = (k === 'tube' ? w : ROUND) + EDGE; ctx.stroke(); }
+    if (!bare && k !== 'line') { ctx.strokeStyle = UI.ink; ctx.lineWidth = (k === 'tube' ? w : ROUND) + EDGE; ctx.stroke(); }
     if (k !== 'clay') { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); continue; }
     let body: unknown = col;
     if (!bare && col[0] === '#') {

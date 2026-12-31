@@ -33,6 +33,8 @@ export const hunterName = (r: () => number) => HUNTER[Math.floor(r() * HUNTER.le
 // ---------- you (decision 131) ----------
 /** Your street handle for the next run, and the colour of your hoodie: chosen on the first briefing screen. */
 export const ALIASES = ['Vanta', 'Nyx', 'Wren', 'Halo', 'Kestrel', 'Zero', 'Echo', 'Juno', 'Onyx', 'Sable', 'Pixel', 'Drift', 'Jinx', 'Neon', 'Ghost', 'Hex'] as const;
+/** Who a new save starts as: Moth, the hacker on the poster. */
+export const START_HOOD = 7;
 /** The nine hackers to pick from (cast.ts), by their signature colour. `hood` indices point in here. None is coral (the hunters' colour). */
 export const HOODS: readonly { name: string; c: string }[] = HACKERS.map((h) => ({ name: h.name, c: h.c }));
 /** Indices past the roster (old or broken saves) fold onto the first hacker. */
@@ -206,7 +208,7 @@ export type Escapee = { alias: string; hood: number; run: number };
 export const LEAKS = 3;
 export const newMeta = (mode?: Meta['mode']): Meta => ({
   v: 1, ...(mode ? { mode } : null), runs: 0, wins: 0, unlocked: [...STARTER], perks: [], slots: 2, loadout: [],
-  starts: [], fresh: null, nemesis: null, contacts: [], offer: null, you: { alias: '', hood: 0 }, best: { days: 0, shards: 0 },
+  starts: [], fresh: null, nemesis: null, contacts: [], offer: null, you: { alias: '', hood: START_HOOD }, best: { days: 0, shards: 0 },
   crew: [], lastCrew: [], ng: 0,
 });
 export function parseMeta(raw: string | null): Meta {
@@ -214,7 +216,7 @@ export function parseMeta(raw: string | null): Meta {
     const m = raw ? (JSON.parse(raw) as Meta) : null;
     if (m && m.v === 1 && Array.isArray(m.unlocked)) {
       const out = { ...newMeta(), ...m };
-      if (!out.you || typeof out.you.alias !== 'string') out.you = { alias: '', hood: 0 };
+      if (!m.you || typeof m.you.alias !== 'string') out.you = { alias: '', hood: 0 };
       out.you = { ...out.you, hood: foldHood(out.you.hood) };
       if (!out.best || typeof out.best.days !== 'number') out.best = { days: 0, shards: 0 };
       if (!Array.isArray(out.crew)) out.crew = [];

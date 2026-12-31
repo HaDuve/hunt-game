@@ -16,14 +16,14 @@ import { SIGHT, roofReach, roomBox } from '../../src/survival/sight';
 import { RADAR_MIN } from '../src/game/radar';
 import { atPosts } from '../../src/survival/testkit';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
-import { LEAKS } from '../../src/survival/meta';
+import { LEAKS, RANKS, TRAITS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
 import { baseTw, headPartsFor, set3D, setLayerFactory, tileToCell, toScreen } from '../../src/survival/render';
 import { INTRO_SHOTS, RUN_PLACE, RUN_TAKES, type RunSet, introFrame, runFrame, runScene } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
 import { buildPortraitScene } from '../../src/survival/portraitGL';
-import { debriefTone, dossierData, flipPlan } from '../src/ui/debrief';
+import { debriefTone, flipPlan } from '../src/ui/debrief';
 import { BODY_TALL, CATCH, lockBox } from '../../src/survival/catch';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
@@ -1238,10 +1238,10 @@ describe('endings', () => {
       expect(meta.wins).toBe(kind === 'win' ? 1 : 0);
       g.toSpoils();
       expect(g.screen).toBe('spoils');
-      // #61: the spoils' pick flips in (or not, under reduced motion) and the nemesis dossier has its data.
+      // #61: the spoils' pick flips in (or not, under reduced motion) and the nemesis has a name, a rank and tricks to show.
       for (const reduced of [true, false]) expect(flipPlan(reduced, g.spoils!.cards.length)).toHaveLength(g.spoils!.cards.length);
       const nr = g.spoils!.settled.nemesis;
-      if (nr) { const dos = dossierData(nr.rec); expect(dos.rank).toBeTruthy(); expect(dos.traits).toHaveLength(nr.rec.traits.length); }
+      if (nr) { expect(nr.rec.name).toBeTruthy(); expect(RANKS[nr.rec.rank]).toBeTruthy(); expect(nr.rec.traits.every((k) => TRAITS[k])).toBe(true); }
       expect(g.spoils!.cards).toHaveLength(2); g.claimCard(0); expect(g.spoils!.got).toHaveLength(1);
       const seed = g.runSeed;
       g.nextRun();
@@ -1933,7 +1933,7 @@ describe('title, slots and finale in neon noir (#62)', () => {
   it('the title shows you in your hood: the head the renderer gets is the hooded hacker\'s, whatever you wore last', () => {
     const frames = spy3D();
     try {
-      g.s.runner.look = 'worker';
+      g.setHood(0); g.s.runner.look = 'worker';
       g.draw(ctx2D(), 1000);
       const hooded = headPartsFor(undefined, false, 'hacker', undefined);
       const heads = frames.at(-1)!.figs.heads.map((x) => x.parts);

@@ -58,7 +58,7 @@ export function StopList({ stops, leads, ends }: { stops: number[]; leads: StopL
             <Leads of={leads[i]} />
             <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', height: u(DOT.next) }}>
               {next ? <Leg /> : line}
-              <View style={{ width: size, height: size, borderRadius: r.pill, borderWidth: u(next ? 3 : 2), borderColor: next ? T.amber : MAP_INK.metro, backgroundColor: next ? MAP_INK.metro : T.sheet, opacity: next ? 1 : 0.6 }} />
+              <View style={{ width: size, height: size, borderRadius: r.pill, borderWidth: u(next ? 3 : 2), borderColor: next ? T.pick : MAP_INK.metro, backgroundColor: next ? MAP_INK.metro : T.sheet, opacity: next ? 1 : 0.6 }} />
               {ends ? <View style={{ flex: 1 }} /> : line}
             </View>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={word(next ? 'lg' : 'sm', next ? '800' : '700', { color: next ? T.ink : T.ink2, textAlign: 'center', paddingHorizontal: u(3) })}>{CITY[d].name}</Text>

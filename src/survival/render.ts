@@ -25,6 +25,7 @@ import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
 import { portraitRim } from './portrait3d';
 import { NEON } from './neon';
+import { BRAND, SIGN, UI } from './brand';
 import { LADDER_BAR, LADDER_NIGHT_GLOW, RUNG, ladderPieces } from './ladder';
 import { storiesAt } from './heights';
 import { type Backdoor, DOOR, type Film, FILM, backdoorOf, doorOpen, filmFolk, filmMe } from './endfilm';
@@ -1005,7 +1006,7 @@ const sweepFades = (now: number) => { for (const [k, f] of RS.fades) if (now - f
 
 // ---------- dead drops (key shards) ----------
 /** Where you're headed (a couch, the safehouse, a friend's car): its pin, route and rings share one gold (decision 138). */
-export const GPS = '#ffd646';
+export const GPS = SIGN.amber;
 /** The street route from `from` to the goal, re-planned only once you've moved off the last plan's start. */
 function gpsPath(s: SimState, from: Pos, to: Pos): Pos[] {
   const key = `${s.d}|${to.x},${to.y}`;
@@ -1204,7 +1205,7 @@ function pingGhost(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: nu
   ctx.restore();
 }
 /** The faint outline round a local whose outfit counts toward crowd cover: a thin cyan capsule round the body (#63). */
-export const CROWD_OUTLINE = { alpha: 0.5, width: 1.2, color: NEON.cyan };
+export const CROWD_OUTLINE = { alpha: 0.5, width: 1.2, color: SIGN.cyan };
 function crowdOutline(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number) {
   ctx.save();
   ctx.globalAlpha *= CROWD_OUTLINE.alpha; ctx.strokeStyle = CROWD_OUTLINE.color; ctx.lineWidth = CROWD_OUTLINE.width * scale;
@@ -1216,9 +1217,9 @@ function crowdOutline(ctx: CanvasRenderingContext2D, x: number, y: number, scale
  *  setting sets it (1 = as designed), so text in the city grows with the menus. */
 export const worldText = { k: 1 };
 /** A contact's green, on their name plate. */
-const CONTACT = '#1f7a4d';
+const CONTACT = BRAND.teal;
 /** Plate colours for the ranks: steel for the boss (the white kit's shadow side), bronze for elites. */
-export const RANK_PLATE = { boss: '#4c5566', elite: '#8a5a14' };
+export const RANK_PLATE = { boss: UI.plumMid, elite: '#8a5a14' };
 /** A name plate over someone who matters: your nemesis (red) or a contact (green). */
 function plate(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, bg: string, icon?: string) {
   if (dollhouse()) { float.tag(ctx, x, y, text, bg, icon); return; }
@@ -1231,28 +1232,23 @@ function plate(ctx: CanvasRenderingContext2D, x: number, y: number, text: string
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + ic / 2, y - h / 2 + 0.5);
   ctx.restore();
 }
+const POSTER_HUNTER = '#5b1a21', POSTER_YOU = '#165652';
 /** The portrait's spotlight backdrop (`bare` has none), under the 3D snapshot (#57). */
 export function portraitBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number, opts: { nemesis?: boolean; tint?: string; bare?: boolean } = {}, look: Look = 'hunter') {
   if (opts.bare) return;
-  // Friendly faces in the dollhouse look: a plum wall in lamplight, like the rooms round them.
-  const home = dollhouse() && look !== 'hunter' && !opts.nemesis;
+  // The brand's posters: one flat colour behind the head. Hunters stand on red, everybody else on teal.
+  if (dollhouse()) { ctx.fillStyle = opts.tint ?? (look === 'hunter' || opts.nemesis ? POSTER_HUNTER : POSTER_YOU); ctx.fillRect(0, 0, W, H); return; }
   const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
-  g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : home ? PAL.plumLight : '#24345a')); g.addColorStop(1, home ? PAL.plum : '#0c1020');
+  g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-}
-/** Who is coming: a head and shoulders in shadow on the backdrop, until the real picture is there (decision 358). */
-export function portraitShade(ctx: CanvasRenderingContext2D, W: number, H: number, opts: { bare?: boolean; full?: boolean } = {}) {
-  if (opts.bare || opts.full) return;
-  ctx.fillStyle = 'rgba(12,8,22,0.42)';
-  ctx.beginPath(); ctx.ellipse(W / 2, H * 0.4, H * 0.155, H * 0.2, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(W / 2, H * 1.04, H * 0.38, H * 0.4, 0, 0, Math.PI * 2); ctx.fill();
 }
 /** The neon rim round a framed portrait (NEON colours, #57), over the 3D snapshot. */
 export function portraitFrame(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, opts: { nemesis?: boolean; bare?: boolean } = {}) {
   if (opts.bare) return;
-  const rim = portraitRim(look, opts.nemesis), lw = Math.max(1.5, W * 0.025);
+  // A painted border doesn't glow; the light on the figure itself keeps its own colour (portraitRim).
+  const flat = dollhouse(), rim = !flat ? portraitRim(look, opts.nemesis) : look === 'hunter' || opts.nemesis ? BRAND.red : BRAND.bone, lw = Math.max(1.5, W * 0.025);
   ctx.save();
-  if (rim !== PAL.cream) { ctx.shadowColor = rim; ctx.shadowBlur = lw * 3; } // a painted trim doesn't glow
+  if (!flat) { ctx.shadowColor = rim; ctx.shadowBlur = lw * 3; }
   ctx.strokeStyle = rim; ctx.lineWidth = lw;
   ctx.beginPath(); ctx.rect(lw / 2, lw / 2, W - lw, H - lw); ctx.stroke();
   ctx.restore();
@@ -1340,7 +1336,7 @@ function badge(ctx: CanvasRenderingContext2D, x: number, y: number, text: string
   drawGlyph(ctx, text, x, y + r * 0.05, r * 1.35, '#000000', Math.max(1, r * 0.14));
 }
 /** The way out's own colour, on the street, the map and the console. */
-export const DOOR_COL = '#3ddc84';
+export const DOOR_COL = SIGN.mint;
 const tint = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a.toFixed(3)})`; };
 /** The world's fixed signs and badges, as glyph names. */
 export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', exitOpen: 'door', exitShut: 'lock', lift: 'car', reveal: 'ping', revealed: 'shield', chase: 'bang', look: 'ask', clue: 'signal', rival: 'walk', call: 'phone', contact: 'star', fixer: 'chat', card: 'shard', nemesis: 'skull', boss: 'crown', elite: 'rank' } as const;
@@ -1455,7 +1451,7 @@ function drawWatch(ctx: CanvasRenderingContext2D, v: View, at: Pos, rays: Float3
   const area = (most: number) => { rays.forEach((d, i) => { const a = (i / rays.length) * Math.PI * 2, off = Math.abs(Math.atan2(Math.sin(a - face), Math.cos(a - face))), q = Math.min(d, off <= VISION.half ? most : Math.min(most, VISION.round)) / SCALE, p = toScreen(v, at.x + Math.cos(a) * q, at.y + Math.sin(a) * q); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }); ctx.closePath(); };
   ctx.save(); ctx.lineWidth = 1.5;
   for (const z of [2, 1, 0] as const) {
-    ctx.fillStyle = ctx.strokeStyle = heat[z] <= 0 ? NEON.mint : heat[z] < 0.45 ? NEON.amber : NEON.danger;
+    ctx.fillStyle = ctx.strokeStyle = heat[z] <= 0 ? SIGN.mint : heat[z] < 0.45 ? SIGN.amber : SIGN.danger;
     // Each zone's own band only: the nearer one is left out.
     ctx.beginPath(); area(zones[z]); if (z) area(zones[z - 1]);
     ctx.globalAlpha = [0.3, 0.22, 0.14][z] * k; ctx.fill('evenodd');
@@ -1664,7 +1660,7 @@ function drawDrone(ctx: CanvasRenderingContext2D, v: View, s: SimState, me: { po
 function heatMeter(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, heat: number, now: number, doll = false) {
   if (heat < 0.25) return;
   const scale = v.tw / 64, k = Math.min(1, heat / 4), x = p.x - 22 * scale, y = p.y - 46 * scale, R = 8 * scale;
-  const colr = heat >= 2.5 ? NEON.danger : heat >= 1 ? '#ffb02e' : 'rgba(255,255,255,0.75)';
+  const colr = heat >= 2.5 ? SIGN.danger : heat >= 1 ? SIGN.amber : 'rgba(255,255,255,0.75)';
   if (doll) { sig.heatGauge(ctx, x, y, scale, k, heat >= 1 ? colr : '#8d8aa6', (gx, gy, size, c) => drawGlyph(ctx, 'drone', gx, gy, size, c, Math.max(1.1, 1.4 * scale))); return; }
   ctx.save();
   ctx.globalAlpha = heat >= 1 ? 0.8 + 0.2 * Math.sin(now / (heat >= 2.5 ? 140 : 400)) : 0.7;
@@ -2023,8 +2019,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (exitShown && !v.doorPill && inLid(s.exit.at)) {
     const cc = tileToCell(s.exit.at);
     // Locked, it says how long still: the hours are the thing to plan by.
-    if (L && !exitOpen(s)) sprites.push({ depth: cc.x + cc.y, draw: () => { const D = backdoorOf(s), p = toScreen(v, D.x, D.y); float.tag(ctx, p.x, p.y - 47 * scale, fmtLeft(doorIn(s)), '#ffb02e', WORLD_SIGN.exitShut); } });
-    else sprites.push({ depth: cc.x + cc.y, draw: () => { const D = backdoorOf(s), p = toScreen(v, D.x, D.y); badge(ctx, p.x, p.y - 47 * scale, exitOpen(s) ? WORLD_SIGN.exitOpen : WORLD_SIGN.exitShut, 13 * scale, exitOpen(s) ? DOOR_COL : '#ffb02e'); } });
+    if (L && !exitOpen(s)) sprites.push({ depth: cc.x + cc.y, draw: () => { const D = backdoorOf(s), p = toScreen(v, D.x, D.y); float.tag(ctx, p.x, p.y - 47 * scale, fmtLeft(doorIn(s)), SIGN.amber, WORLD_SIGN.exitShut); } });
+    else sprites.push({ depth: cc.x + cc.y, draw: () => { const D = backdoorOf(s), p = toScreen(v, D.x, D.y); badge(ctx, p.x, p.y - 47 * scale, exitOpen(s) ? WORLD_SIGN.exitOpen : WORLD_SIGN.exitShut, 13 * scale, exitOpen(s) ? DOOR_COL : SIGN.amber); } });
   }
   const overlays: (() => void)[] = [];
   // In each ping stands a white hologram of a hacker, never red: that is a hunter. The pin over it says what it is.
@@ -2106,7 +2102,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; float.over(`npc${n.id}`, p); f(); float.done(); ctx.restore(); });
         if (outlined.has(n.id) && !L) faded(() => crowdOutline(ctx, p.x, p.y, scale));
         if (n.contact && !v.wide) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, CONTACT, WORLD_SIGN.contact));
-        if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, t('Fixer'), scale, NEON.magentaDeep, WORLD_SIGN.fixer));
+        if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, t('Fixer'), scale, SIGN.magentaDeep, WORLD_SIGN.fixer));
         if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now) && moodShown(s, n) && s.tail?.npc !== n.id && !(n.inside && s.t < n.inside[0]) && !(s.bye?.film && n.asked !== undefined) && !(talkNow(s)?.npc === n.id && talkNow(s)!.answers.length)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
     });
@@ -2147,7 +2143,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       ctx.save();
       ctx.fillStyle = 'rgba(20,10,14,0.85)'; ctx.beginPath(); ctx.arc(p.x, y, R * pulse, 0, 7); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 3 * scale; ctx.beginPath(); ctx.arc(p.x, y, R, 0, 7); ctx.stroke();
-      ctx.strokeStyle = left < 0.35 ? NEON.danger : '#ffb02e'; ctx.lineCap = 'round';
+      ctx.strokeStyle = left < 0.35 ? SIGN.danger : SIGN.amber; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.arc(p.x, y, R, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke();
       drawGlyph(ctx, WORLD_SIGN.call, p.x, y + 0.5, 13 * scale, '#ffffff', Math.max(1.1, 1.5 * scale));
       ctx.restore();
@@ -2167,8 +2163,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!hunterSeen(h) && (rev || followed(h))) {
       // Reveal joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
-      if (L) people.push({ x: cc.x, y: cc.y, look: 'hunter', a: animate(`h${h.id}`, h.pos, 0), seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, holo: { c: NEON.danger, x: true } } });
-      overlays.push(() => { const p = toScreen(v, cc.x, cc.y); if (!L) figure(ctx, v, p, 'hunter', animate(`h${h.id}`, h.pos, 0), hash(h.id, 9, 2), { alpha: 0.55, app: h.app, nemesis: !!h.nemesis }); badge(ctx, p.x, p.y - 34 * scale, WORLD_SIGN.reveal, 6 * scale, NEON.danger); });
+      if (L) people.push({ x: cc.x, y: cc.y, look: 'hunter', a: animate(`h${h.id}`, h.pos, 0), seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, holo: { c: SIGN.danger, x: true } } });
+      overlays.push(() => { const p = toScreen(v, cc.x, cc.y); if (!L) figure(ctx, v, p, 'hunter', animate(`h${h.id}`, h.pos, 0), hash(h.id, 9, 2), { alpha: 0.55, app: h.app, nemesis: !!h.nemesis }); badge(ctx, p.x, p.y - 34 * scale, WORLD_SIGN.reveal, 6 * scale, SIGN.danger); });
       continue;
     }
     if (!staged && !hl.h && underRoof(d, h.pos)) { RS.fades.delete(`h${h.id}`); continue; }
@@ -2204,23 +2200,23 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         // with their rank's mark. Rookies carry none, so an officer reads at a glance.
         const rk = h.rank ?? 0, plates: [string, string, string][] = [];
         // In the radar view the ring round them carries the name (game.ts).
-        if (v.wide) { /* no plates */ } else if (h.nemesis) plates.push([h.name, '#a3141c', rk === 2 ? WORLD_SIGN.boss : rk === 1 ? WORLD_SIGN.elite : WORLD_SIGN.nemesis]);
+        if (v.wide) { /* no plates */ } else if (h.nemesis) plates.push([h.name, BRAND.boots, rk === 2 ? WORLD_SIGN.boss : rk === 1 ? WORLD_SIGN.elite : WORLD_SIGN.nemesis]);
         else if (rk === 2) plates.push([t('Boss {0}', h.name), RANK_PLATE.boss, WORLD_SIGN.boss]);
         else if (rk === 1) plates.push([t('Elite {0}', h.name), RANK_PLATE.elite, WORLD_SIGN.elite]);
-        if (h.card && !v.wide) plates.push([t('Keycard'), NEON.amberDeep, WORLD_SIGN.card]);
+        if (h.card && !v.wide) plates.push([t('Keycard'), SIGN.amberDeep, WORLD_SIGN.card]);
         plates.forEach(([tm, bg, ic], i) => faded(() => plate(ctx, p.x, p.y - (40 + 18 * i) * scale, tm, scale, bg, ic)));
         // Vision cone hint when alert.
         // After another hacker (decision 154): their alarm in that hacker's colour, so you can tell it isn't you they want.
         const prey = h.prey !== undefined ? s.rivals?.[h.prey] : undefined;
         if (street) faded(() => drawStreetSign(ctx, p.x, p.y - 42 * scale, scale, street, now + h.id * 300, !!v.calm));
         else if (L) {
-          if (prey || h.mode !== 'patrol') faded(() => sig.alertSign(ctx, p.x, signY, sg, prey || h.mode === 'chase' ? 'chase' : 'look', prey ? rivalColour(prey) : h.mode === 'chase' ? NEON.danger : NEON.amber, now + h.id * 300, !!v.calm));
+          if (prey || h.mode !== 'patrol') faded(() => sig.alertSign(ctx, p.x, signY, sg, prey || h.mode === 'chase' ? 'chase' : 'look', prey ? rivalColour(prey) : h.mode === 'chase' ? SIGN.danger : SIGN.amber, now + h.id * 300, !!v.calm));
           else if (h.suspicion > 5) faded(() => sig.eyeMeter(ctx, p.x, signY, sg, h.suspicion));
         } else if (prey) faded(() => badge(ctx, p.x, p.y - 34 * scale, WORLD_SIGN.chase, 6.5 * scale, rivalColour(prey)));
-        else if (h.mode !== 'patrol') faded(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, 6.5 * scale, h.mode === 'chase' ? NEON.danger : '#ffd646'));
+        else if (h.mode !== 'patrol') faded(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, 6.5 * scale, h.mode === 'chase' ? SIGN.danger : SIGN.amber));
         if (barUp && !L) faded(() => {
           ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale, 3 * scale);
-          ctx.fillStyle = h.suspicion >= 50 ? '#ffb02e' : '#ffe14d'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale * (h.suspicion / 100), 3 * scale);
+          ctx.fillStyle = h.suspicion >= 50 ? SIGN.amber : UI.bulb; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale * (h.suspicion / 100), 3 * scale);
         });
       },
     });
@@ -2315,7 +2311,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           vans.push({ kind: veh.kind, rider: veh.kind === 'bike' ? riderOf(veh.id) : undefined, x: cc.x, y: cc.y, dir: veh.dir, body, stripe, alpha: fa, lamp: nightK > 0.3 ? 1 : 0, hazard: alarm, seed: veh.id, rear: veh === myVan ? stow?.doors : 0, cab: crew?.cab, side: crew?.side, rock: veh === myVan && !v.calm ? vanRock(s.onboard!, s.t) : undefined });
         } else vehs3.push({ parts, alpha: fa });
         const p = toScreen(v, cc.x, cc.y), top = (VEH[veh.kind].tall ? 1.4 : 0.9) * v.tw * 0.2;
-        if (alarm) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa * (blink ? 1 : 0.55); plate(ctx, p.x, p.y - top - 10 * scale, t('ALARM'), scale, NEON.danger, 'bang'); ctx.restore(); });
+        if (alarm) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa * (blink ? 1 : 0.55); plate(ctx, p.x, p.y - top - 10 * scale, t('ALARM'), scale, SIGN.danger, 'bang'); ctx.restore(); });
         else if (s.t - veh.honkAt < TRAFFIC_LOOK.honk) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - top - 10 * scale, t('HONK!'), scale, '#c98a12'); ctx.restore(); });
       },
     });
@@ -2399,7 +2395,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (inBin && !s.stay && !v.scene && !v.over) {
           const bc = cellOf(inBin), b = { x: bc.x + 0.5, y: bc.y + 0.5 };
           if (L) sig.binDisc(L, b, me.h, danger, now, !!v.calm);
-          else overlays.push(() => { const q = toScreen(v, b.x, b.y); ctx.strokeStyle = danger === 'hunted' ? NEON.danger : danger === 'safe' ? '#3ddc84' : '#ffb02e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(q.x, q.y, 27 * scale, 13.5 * scale, 0, 0, 7); ctx.stroke(); });
+          else overlays.push(() => { const q = toScreen(v, b.x, b.y); ctx.strokeStyle = danger === 'hunted' ? SIGN.danger : danger === 'safe' ? SIGN.mint : SIGN.amber; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(q.x, q.y, 27 * scale, 13.5 * scale, 0, 0, 7); ctx.stroke(); });
         }
         overlays.push(() => {
           if (pillow) snore(ctx, toScreen(v, pillow.x + 0.16, pillow.y), v.tw * 0.05, scale, now, !!v.calm);
@@ -2554,7 +2550,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       const roof = skyAt(v, p.x), sky = Math.max(roof, slot), side = v.plates && roof === v.top ? v.plates.w : 0;
       const q: float.Say = { key: b.who.kind === 'runner' ? 'runner' : `${b.who.kind}${b.who.id}`, foot: lifted(v, cc, up1), say: b.say, alpha: fade, view: { x: side, y: sky, w: v.w - 2 * side, h: v.bottom - sky }, now };
       if (hu && (b.tone === 'catch' || sayParts(b.say).radio)) float.radio(ctx, q, radioLookFor(hu, b.tone), hu.name ? callsign(hu.name, hu.id) : null, now - (b.at ?? -1e9), !!v.calm, hu.id);
-      else float.speech(ctx, q, hu ? NEON.danger : rv ? rivalColour(rv) : b.who.kind === 'runner' ? RS.runnerHood : n?.contact ? CONTACT : n?.fixer ? NEON.magentaDeep : undefined);
+      else float.speech(ctx, q, hu ? SIGN.danger : rv ? rivalColour(rv) : b.who.kind === 'runner' ? RS.runnerHood : n?.contact ? CONTACT : n?.fixer ? SIGN.magentaDeep : undefined);
       continue;
     }
     if (hu && (b.tone === 'catch' || sayParts(b.say).radio)) {
@@ -2569,8 +2565,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const bodyInView = (h: Hunter) => { const c = tileToCell(anims.get(`h${h.id}`) ?? h.pos), q = toScreen(v, c.x, c.y), y = q.y - 14 * scale; return q.x > 0 && q.x < v.w && y > v.top && y < v.bottom; };
     const marks: { p: Pos; cell?: { x: number; y: number }; icon: string; col: string }[] = [];
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: WORLD_SIGN.reveal, col: PAL.ping });
-    for (const h of huntersHere(s)) if ((rev || followed(h)) && (v.wide || !hunterSeen(h))) marks.push({ p: h.pos, icon: rev ? WORLD_SIGN.revealed : 'drone', col: NEON.danger });
-    if (!v.wide) for (const h of huntersHere(s)) if (h.mode !== 'patrol' && hunterSeen(h) && !bodyInView(h)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
+    for (const h of huntersHere(s)) if ((rev || followed(h)) && (v.wide || !hunterSeen(h))) marks.push({ p: h.pos, icon: rev ? WORLD_SIGN.revealed : 'drone', col: SIGN.danger });
+    if (!v.wide) for (const h of huntersHere(s)) if (h.mode !== 'patrol' && hunterSeen(h) && !bodyInView(h)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? SIGN.danger : SIGN.amber });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: WORLD_SIGN.clue, col: SHARD });
     // The backdoor: the middle of its search area, and once you have seen it the door, as soon as you hold the key to it.
     if (s.exit.d === s.d && (doorLead(s) === 'signal' || (doorLead(s) === 'found' && r.clues >= shardsNeeded(s)))) marks.push({ p: doorLead(s) === 'found' ? s.exit.at : s.exit.hint!, icon: WORLD_SIGN.exitOpen, col: DOOR_COL });
@@ -2670,7 +2666,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
   for (const p of people) {
     if (p.look !== 'hunter') continue;
     const q = toScreen(v, p.x, p.y), k = (now / 900 + p.seed) % 1, al = p.o.alpha ?? 1;
-    ctx.save(); ctx.globalAlpha = al * (1 - k) * 0.9; ctx.strokeStyle = NEON.danger; ctx.lineWidth = 2.5;
+    ctx.save(); ctx.globalAlpha = al * (1 - k) * 0.9; ctx.strokeStyle = SIGN.danger; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.ellipse(q.x, q.y, (10 + 26 * k) * scale * 2, (5 + 13 * k) * scale * 2, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
@@ -2765,7 +2761,7 @@ function sight3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): 
   if (easeSight(RS.sightBuf!, RS.sightWant!, dt)) RS.sightRev++;
 }
 /** The danger red as `r,g,b` for rgba() strings. */
-const dangerRGB = [1, 3, 5].map((i) => parseInt(NEON.danger.slice(i, i + 2), 16)).join(',');
+const dangerRGB = [1, 3, 5].map((i) => parseInt(SIGN.danger.slice(i, i + 2), 16)).join(',');
 const NEON_CYCLE = ['#22e6ff', '#ff3fd0', '#ffb02e', '#3dff9a'];
 /** A district's static scene as the 3D renderer builds it (tests read the boxes props draw: what you see is what you get). */
 export const staticScene = (d: District): Scene3D => scene3D(d);

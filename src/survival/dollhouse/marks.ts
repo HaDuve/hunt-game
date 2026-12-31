@@ -6,8 +6,7 @@
 // `FxList` is the plain list render.ts and hacks.ts fill each frame; `Marks3D` puts it on the GPU. Nothing here allocates per frame
 // once the buffers exist.
 import * as THREE from 'three';
-import { NEON } from '../neon';
-import { PAL } from './look';
+import { SIGN, UI } from '../brand';
 import { TOYS, toyMesh, type Toy } from './toys';
 import { AREA_RAYS } from '../watchArea';
 import { SIGHT_GLSL } from '../sight';
@@ -268,7 +267,7 @@ export class Marks3D {
       // Wire and cloth have no inside to hide an ink hull.
       if (t !== 'cage' && t !== 'chute' && t !== 'hoop' && t !== 'coil') this.toys[t].push(put(g, new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: IN_WORLD.has(t) ? 0.0045 : 0.0125 } }, vertexShader: TOY_V, fragmentShader: HULL_F, side: THREE.BackSide }), 6));
     }
-    const wash = mat(AREA_V, AREA_F, 1, false); wash.uniforms.uRed = { value: lin(NEON.danger) }; wash.uniforms.uWary = { value: lin(PAL.amber) }; wash.uniforms.uCalm = { value: lin(PAL.mint) };
+    const wash = mat(AREA_V, AREA_F, 1, false); wash.uniforms.uRed = { value: lin(SIGN.danger) }; wash.uniforms.uWary = { value: lin(UI.amber) }; wash.uniforms.uCalm = { value: lin(UI.mint) };
     this.areas = put(this.areaMesh(), wash, 1.5);
     const n = MAX_FAN * (FAN_PTS + 1) * 2, g = new THREE.BufferGeometry(), idx: number[] = [];
     for (const [name, w] of [['position', 3], ['aFan', 4], ['aAir', 1]] as const) { const b = new THREE.BufferAttribute(new Float32Array(n * w), w); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, b); }
@@ -320,4 +319,4 @@ export class Marks3D {
   dispose() { for (const o of this.group.children as THREE.Mesh[]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } this.group.clear(); }
 }
 /** Status colours of whatever marks you: safe, watched, hunted. */
-export const STATE = { safe: PAL.mint, watched: PAL.amber, dodging: PAL.amber, hunted: NEON.danger } as const;
+export const STATE = { safe: UI.mint, watched: UI.amber, dodging: UI.amber, hunted: SIGN.danger } as const;

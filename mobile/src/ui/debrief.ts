@@ -1,9 +1,8 @@
-// Debrief, choose-your-edge, dossier, wanted stars and radio flashes: the decisions behind them, pure (no React, no theme)
+// Debrief, choose-your-edge, wanted stars and radio flashes: the decisions behind them, pure (no React, no theme)
 // so they unit-test on their own (#61). Colours are theme token names, resolved in the components.
-import { RANKS, TRAITS, type Trait } from '../../../src/survival/meta';
 import type { Meaning } from './slamPlan';
 import { sayParts } from '../../../src/survival/icons';
-import { localize, t } from '../../../src/survival/i18n';
+import { localize } from '../../../src/survival/i18n';
 
 export type DebriefKind = 'win' | 'caught' | 'collapsed' | 'late';
 export type DebriefTone = {
@@ -37,18 +36,6 @@ export type CardFlip = { flip: boolean; delay: number; ms: number };
 export function flipPlan(reducedMotion: boolean, n: number, base = 0): CardFlip[] {
   return Array.from({ length: n }, (_, i) => reducedMotion ? { flip: false, delay: 0, ms: 0 } : { flip: true, delay: base + i * FLIP_STAGGER, ms: FLIP_MS });
 }
-/** The glow on a picked card lasts this long, and is a still ring under reduced motion. */
-export const GLOW_MS = 900;
-export const glowMs = (reducedMotion: boolean) => (reducedMotion ? 0 : GLOW_MS);
-
-// ---------- nemesis dossier ----------
-export type DossierData = { file: string; rank: string; rankN: number; of: number; caught: number; traits: { key: Trait; name: string; icon: string }[] };
-/** The dossier's lines: a file number from the name, the rank, how often they got you, and every trait by name. */
-export function dossierData(n: { name: string; rank: number; traits: Trait[]; caught: number }): DossierData {
-  let h = 0; for (const c of n.name) h = (h * 31 + c.charCodeAt(0)) % 9000;
-  return { file: t('FILE {0}', String(1000 + h)), rank: RANKS[n.rank], rankN: n.rank + 1, of: RANKS.length, caught: n.caught, traits: n.traits.map((key) => ({ key, name: TRAITS[key].name, icon: TRAITS[key].icon })) };
-}
-
 // ---------- wanted stars ----------
 export const STARS = 3;
 export type StarView = { lit: boolean; glow: boolean };

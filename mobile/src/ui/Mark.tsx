@@ -13,12 +13,12 @@ import type { GameMark } from '../game/game';
 import { besideCard } from '../game/dayGoal';
 import type { Box } from '../../../src/survival/dollhouse/bubbles';
 import type { ChatNow, Note, Seen } from '../../../src/survival/flow';
-import { PAL } from '../../../src/survival/dollhouse/look';
+import { UI as PAL } from '../../../src/survival/brand';
 import { t } from '../../../src/survival/i18n';
 import { breathe, pop, shrinkIn } from './anim';
 import { PadGlyph, usePadPrompts } from './glyphs';
 import { Icon } from './Icon';
-import { A, FS, IC, RAW, T, font, r, u, useViewport } from './theme';
+import { DOLL, A, FS, IC, RAW, T, font, r, u, useViewport } from './theme';
 import { useGame, useGameObj } from './useGame';
 import { PILL_BESIDE, clearOfMe, dodge, meets, running, type Slot } from '../game/pill';
 
@@ -50,7 +50,7 @@ function ChatDot({ c }: { c: ChatNow }) {
   const tone = c.last ? T.danger : T.mint;
   return (
     <Pressable accessibilityLabel={[t('Chatting'), c.stage, c.on && c.next, c.on && c.risk].filter(Boolean).join('. ')} focusable={false}
-      style={{ borderRadius: r.pill, backgroundColor: A.bg(0.93), padding: u(4), boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` }}>
+      style={{ borderRadius: r.pill, backgroundColor: A.bg(0.93), padding: u(4), boxShadow: DOLL ? `0 ${u(3)}px 0 ${A.black(0.45)}` : `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` }}>
       <View style={{ width: u(SIZE), height: u(SIZE), alignItems: 'center', justifyContent: 'center' }}>
         <Svg width={u(SIZE)} height={u(SIZE)} viewBox={`0 0 ${SIZE} ${SIZE}`} style={{ position: 'absolute', left: 0, top: 0 }}>
           <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill={PAL.ink} stroke={tone} strokeOpacity={0.25} strokeWidth={3} />
@@ -68,7 +68,7 @@ function ChatDot({ c }: { c: ChatNow }) {
 function StayDot({ m, onPress }: { m: NonNullable<MarkView['stay']>; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${m.word}. + ${m.gain}`} focusable={false} onPress={onPress} hitSlop={6}
-      style={{ borderRadius: r.pill, backgroundColor: A.bg(0.93), padding: u(4), boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` }}>
+      style={{ borderRadius: r.pill, backgroundColor: A.bg(0.93), padding: u(4), boxShadow: DOLL ? `0 ${u(3)}px 0 ${A.black(0.45)}` : `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` }}>
       <View style={{ width: u(SIZE), height: u(SIZE), alignItems: 'center', justifyContent: 'center' }}>
         <Ring tone={T.mint} p={m.left} />
         <Icon e={m.icon} size={IC.xl} color={T.ink} />
@@ -118,7 +118,7 @@ export function MarkPill({ m, onPress, small, onHold }: { m: MarkView; onPress?:
     <Pressable accessibilityRole={tells ? 'text' : onPress ? 'button' : 'alert'} accessibilityLiveRegion={tells ? 'polite' : onPress ? 'none' : 'assertive'} accessibilityLabel={says} disabled={!onPress || tells} onPress={onPress} hitSlop={small ? 8 : 6} focusable={false}
       onPressIn={() => onHold?.(true)} onPressOut={() => onHold?.(false)} onHoverIn={() => onHold?.(true)} onHoverOut={() => onHold?.(false)}
       onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-      style={({ pressed }) => [{ cursor: onPress && !tells ? 'pointer' : 'default' } as never, { borderRadius: rad, borderWidth: small ? 0 : u(BORDER), borderColor: m.going ? `${tone}40` : tone, backgroundColor: plate ? A.bg(0.93) : T.dangerWell, boxShadow: plate ? `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` : 'none', transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+      style={({ pressed }) => [{ cursor: onPress && !tells ? 'pointer' : 'default' } as never, { borderRadius: rad, borderWidth: small ? 0 : u(BORDER), borderColor: m.going ? `${tone}40` : tone, backgroundColor: plate ? A.bg(0.93) : T.dangerWell, boxShadow: plate ? (DOLL ? `0 ${u(3)}px 0 ${A.black(0.45)}` : `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}`) : 'none', transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
       <View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(8) }, small ? null : { padding: u(4), paddingRight: u(14) }]}>
         <View style={{ width: u(SIZE), height: u(SIZE), alignItems: 'center', justifyContent: 'center' }}>
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: u(SIZE), height: u(SIZE) }, m.runs && p === null ? breathe() : null]}>

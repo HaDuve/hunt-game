@@ -11,7 +11,7 @@ import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import { IC, Ic, T, icz, u, uiScale, useUiScale } from './theme';
 import { GLYPHS, artOf, glyphOf, fadeOf, isDark, isSign, splitIcons, splitLead } from '../../../src/survival/icons';
 import { CLAY_STOPS, EDGE, ROUND, TONE, clayRamp, type Layer } from '../../../src/survival/dollhouse/iconArt';
-import { PAL } from '../../../src/survival/dollhouse/look';
+import { UI as PAL } from '../../../src/survival/brand';
 
 export { GLYPHS, glyphOf, splitLead, IC };
 
@@ -50,9 +50,9 @@ function Clay({ art, color }: { art: Layer[]; color: string }) {
 
 /** One icon. `e` is an emoji the game uses or a glyph name. `size`: an icon token (IC), or a size worked out in design points;
  *  either way it scales with the Interface size setting. */
-export const Icon = memo(function Icon({ e, size: token = 'lg', color = T.ink, weight = 1.8, style }: { e: string; size?: Ic | number; color?: string; weight?: number; style?: TextStyle }) {
+export const Icon = memo(function Icon({ e, size: token = 'lg', color = T.ink, weight = 1.8, mono, style }: { e: string; size?: Ic | number; color?: string; weight?: number; /** The one-colour glyph, for keys and settings: the clay art is for things in the city. */ mono?: boolean; style?: TextStyle }) {
   useUiScale(); // redraw when the setting changes (memo alone would keep the old size)
-  const g = glyphOf(e), art = clayFor(e, color);
+  const g = glyphOf(e), art = mono && g ? null : clayFor(e, color);
   const size = u(icz(token));
   const big = art && !isSign(art) ? size * GROW : size, spill = (size - big) / 2;
   if (art) return <View style={[{ width: size, height: size }, style as never]} pointerEvents="none"><Svg width={big} height={big} viewBox={ART_BOX} style={{ position: 'absolute', left: spill, top: spill }}><Clay art={art} color={color} /></Svg></View>;

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { A, font, grad, r, RAW, T, monoFace, type, u, uiScale, useViewport } from './theme';
+import { A, font, grad, r, RAW, T, monoFace, type, u, uiScale, useViewport, word, shadow } from './theme';
 import { Icon } from './Icon';
 import { beat as beatAnim, binShort, dayIn, goalsIn, headIn, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted, spottedStill } from './anim';
 import Portrait from './Portrait';
@@ -17,7 +17,8 @@ import { POP_TONE } from './Rewards';
 import { readable } from './readable';
 import type { LockBox } from '../../../src/survival/catch';
 import { RADIO_LOOKS, type RadioLook } from '../../../src/survival/radioLook';
-import { dollhouse, PAL } from '../../../src/survival/dollhouse/look';
+import { UI as PAL } from '../../../src/survival/brand';
+import { dollhouse } from '../../../src/survival/dollhouse/look';
 import { RADIO_BODY } from '../../../src/survival/dollhouse/bubbles';
 import { t } from '../../../src/survival/i18n';
 import { BARS } from '../../../src/survival/story';
@@ -36,7 +37,7 @@ const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as c
 function Crest({ icon, color }: { icon: string; color: string }) {
   if (DOLL_FX) return <Medal icon={icon} tone={color} />;
   return (
-    <View style={{ width: u(38), height: u(38), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: color, borderRadius: u(r.sm), boxShadow: `0 0 14px ${color}` } as never}>
+    <View style={{ width: u(38), height: u(38), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: color, borderRadius: u(r.sm), boxShadow: DOLL_FX ? undefined : `0 0 14px ${color}` } as never}>
       <Icon e={icon} size="xl" color={color} weight={2} />
     </View>
   );
@@ -138,13 +139,13 @@ export function Effects({ h, hud }: { h: number; hud: number }) {
       {/* A scene opens with its bars in place; they slide away when it is over, and slide in where a scene grows out of play (a catch). */}
       {(['top', 'bottom'] as const).map((side) => <View key={side} style={{ position: 'absolute', left: 0, right: 0, [side]: 0, height: u(h * bars), backgroundColor: DOLL_FX ? PAL.ink : RAW.black, transitionProperty: 'height', transitionDuration: e.film ? 0 : 600 } as never} />)}
       {e.loc ? (
-        <Animated.View key={e.loc.id} style={[{ position: 'absolute', left: u(18), bottom: u(h * 0.11 + 16), gap: u(2), padding: u(LOC_CARD.pad), borderRadius: u(LOC_CARD.radius), backgroundColor: LOC_CARD.bg }, DOLL_FX ? { ...director(e.loc.color), paddingHorizontal: u(14) } : null, loc]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(7) }}><View style={{ width: u(14), height: u(2), backgroundColor: e.loc.color }} /><Text style={type.tele('sm', readable(e.loc.color))}>{e.loc.small}</Text></View>
+        <Animated.View key={e.loc.id} style={[{ position: 'absolute', left: u(18), bottom: u(h * 0.11 + 16), gap: u(2), padding: u(LOC_CARD.pad), borderRadius: u(LOC_CARD.radius), backgroundColor: LOC_CARD.bg }, DOLL_FX ? { ...director(), paddingHorizontal: u(14) } : null, loc]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(7) }}>{DOLL_FX ? null : <View style={{ width: u(14), height: u(2), backgroundColor: e.loc.color }} />}<Text style={DOLL_FX ? word('md', '700', { color: readable(e.loc.color) }) : type.tele('sm', readable(e.loc.color))}>{e.loc.small}</Text></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
             <Crest icon={e.loc.crest} color={e.loc.color} />
-            <Text style={font('d1', '900', { letterSpacing: u(0.6), color: LOC_CARD.text, textShadowColor: e.loc.color, textShadowRadius: u(14), textShadowOffset: { width: 0, height: 0 } })}>{e.loc.title}</Text>
+            <Text style={DOLL_FX ? type.display('d1') : font('d1', '900', { letterSpacing: u(0.6), color: LOC_CARD.text, textShadowColor: e.loc.color, textShadowRadius: u(14), textShadowOffset: { width: 0, height: 0 } })}>{e.loc.title}</Text>
           </View>
-          <Text style={font('md', '600', { color: RAW.xc9d0ea, textShadowColor: RAW.black, textShadowRadius: u(8), textShadowOffset: { width: 0, height: u(2) } })}>{e.loc.sub}</Text>
+          <Text style={DOLL_FX ? type.body('md') : font('md', '600', { color: RAW.xc9d0ea, textShadowColor: RAW.black, textShadowRadius: u(8), textShadowOffset: { width: 0, height: u(2) } })}>{e.loc.sub}</Text>
         </Animated.View>
       ) : null}
       <RadioFlash top={Math.max(u(h * 0.2), slot + u(LANE.h * 2 + LANE.gap + 26))} />
@@ -204,7 +205,7 @@ function LaneLines({ lines, top, reduced }: { lines: LaneLine[]; top: number; re
       {lines.map((l) => {
         const tone = POP_TONE[l.tone], ink = l.danger ? RAW.white : tone;
         return (
-          <Animated.View key={l.id} style={[{ height: u(LANE.h), maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: u(7), paddingHorizontal: u(13), borderRadius: u(LANE.h / 2), borderWidth: 2, borderColor: l.danger ? T.danger : `${tone}88`, backgroundColor: l.danger ? T.dangerDeep : A.bg(0.93), boxShadow: `0 ${u(3)}px ${u(10)}px ${A.black(0.4)}` }, reduced ? null : slideIn]}>
+          <Animated.View key={l.id} style={[{ height: u(LANE.h), maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: u(7), paddingHorizontal: u(13), borderRadius: u(LANE.h / 2), backgroundColor: l.danger ? T.dangerDeep : T.bg, boxShadow: shadow.hud }, reduced ? null : slideIn]}>
             {l.icon ? <Icon e={l.icon} size="sm" color={ink} weight={2.2} /> : null}
             <Text numberOfLines={1} style={font('base', '800', { color: ink, flexShrink: 1, letterSpacing: u(0.4) })}>{l.n > 1 ? `${l.text} ×${l.n}` : l.text}</Text>
           </Animated.View>
@@ -224,7 +225,7 @@ function Headline({ b, top }: { b: Beat; top: number }) {
   const size = Math.min(28, Math.round(28 * 15 / Math.max(15, b.title.length + (b.pips ? 7 : 0))));
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top, alignItems: 'center', opacity: 0 }, headIn(headMs(b))]}>
-      <View onLayout={slot} accessibilityLabel={words ? `${b.title}. ${words}` : b.title} style={[{ minHeight: u(under ? 64 : HEAD_H - 8), maxWidth: '96%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(18), borderRadius: u(16), backgroundColor: A.bg(0.93), borderWidth: 2, borderColor: color, boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` }]}>
+      <View onLayout={slot} accessibilityLabel={words ? `${b.title}. ${words}` : b.title} style={[{ minHeight: u(under ? 64 : HEAD_H - 8), maxWidth: '96%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(18), borderRadius: u(r.md), backgroundColor: T.bg, borderWidth: 2, borderColor: b.meaning === 'danger' ? T.danger : T.bg, boxShadow: shadow.hud }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12) }}>
           <Slam text={b.title} meaning={b.meaning} size={size} spacing={0.5} />
           {b.pips ? <View style={{ marginTop: u(-6) }}><Pips n={b.pips.n} of={b.pips.of} color={color} /></View> : null}
@@ -242,7 +243,7 @@ function Pips({ n, of, color }: { n: number; of: number; color: string }) {
   return (
     <View style={{ flexDirection: 'row', gap: u(8), marginTop: u(6) }}>
       {Array.from({ length: of }, (_, i) => (
-        <View key={i} style={[{ width: u(22), height: u(6), borderRadius: u(3), borderWidth: 1, borderColor: i < n ? color : A.white(0.6), backgroundColor: i < n ? color : A.void(0.65) }, i === n - 1 ? { boxShadow: `0 0 12px ${color}` } : null, DOLL_FX ? stud(i < n, i === n - 1, color) : null]} />
+        <View key={i} style={[{ width: u(22), height: u(6), borderRadius: u(3), borderWidth: 1, borderColor: i < n ? color : A.white(0.6), backgroundColor: i < n ? color : A.void(0.65) }, i === n - 1 ? { boxShadow: DOLL_FX ? undefined : `0 0 12px ${color}` } : null, DOLL_FX ? stud(i < n, i === n - 1, color) : null]} />
       ))}
     </View>
   );
@@ -259,21 +260,21 @@ function BeatCard({ b, h, hud }: { b: Beat; h: number; hud: number }) {
   // The sizes are set for the English word; a longer one (ENTKOMMEN) shrinks to the same width.
   const fit = Math.min(1, (END_LETTERS[b.kind] ?? b.title.length) / b.title.length);
   const title = <Slam text={b.title} meaning={b.meaning} size={Math.round(st.size * fit)} spacing={st.spacing * fit} />;
-  const kicker = <Text style={[font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) }), DOLL_FX && b.kind === 'caughtby' ? stickerText(12, T.ink2) : null]}>{b.kicker}</Text>;
+  const kicker = <Text style={[DOLL_FX ? font('md', '700', { color: T.ink2 }) : font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) }), DOLL_FX && b.kind === 'caughtby' ? stickerText(12, T.ink2) : null]}>{b.kicker}</Text>;
   if (b.kind === 'caughtby') {
     return (
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: u(wordTop(h, 0.2, 268)), flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: u(14), opacity: 0 }, beside(h), beatStay]}>
-        {b.hunter ? <Portrait look="hunter" app={b.hunter.app as Appearance} nemesis={b.hunter.nemesis} w={96} h={118} radius={14} ring={`0 0 0 2px ${T.coral}, 0 0 40px ${T.coral}88`} /> : null}
+        {b.hunter ? <Portrait look="hunter" app={b.hunter.app as Appearance} nemesis={b.hunter.nemesis} w={96} h={118} radius={r.sm} ring={DOLL_FX ? `0 0 0 3px ${T.coral}` : `0 0 0 2px ${T.coral}, 0 0 40px ${T.coral}88`} /> : null}
         <View>{kicker}{title}<Text style={[font('xl', '800'), DOLL_FX ? stickerText(20, T.ink) : null]}>{b.sub}</Text></View>
       </Animated.View>
     );
   }
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: u(b.kind === 'win' ? wordTop(h, 0.24, 245) : Math.max(h * 0.24, hud / uiScale() + 12)), alignItems: 'center', gap: u(2), opacity: 0 }, b.kind === 'win' && h < 500 ? { alignItems: 'flex-start', paddingLeft: u(40) } : null, stay ? beatStay : beatAnim]}>
-      <View style={DOLL_FX ? board(color) : { alignItems: 'center', gap: u(2) }}>
+      <View style={DOLL_FX ? board() : { alignItems: 'center', gap: u(2) }}>
         {kicker}{title}
         {b.pips ? <Pips n={b.pips.n} of={b.pips.of} color={color} /> : null}
-      {b.sub ? <Text style={[font('md', '600', { color: RAW.xe3e8ff, paddingHorizontal: u(20), textAlign: 'center', textShadowColor: RAW.black, textShadowRadius: u(10) }), DOLL_FX ? { paddingHorizontal: 0, marginTop: u(6) } : null]}>{b.sub}</Text> : null}
+      {b.sub ? <Text style={[font('md', '600', { color: RAW.xe3e8ff, paddingHorizontal: u(20), textAlign: 'center', textShadowColor: RAW.black, textShadowRadius: u(10) }), DOLL_FX ? { paddingHorizontal: 0, marginTop: u(6), textShadowRadius: 0 } : null]}>{b.sub}</Text> : null}
       </View>
     </Animated.View>
   );
@@ -289,16 +290,16 @@ function DayCardView({ d, hud }: { d: DayCard; hud: number }) {
   const slot = { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'center', opacity: 0 } as const;
   return (
     <View accessibilityLabel={`${d.title}. ${d.goals.join('. ')}`} style={{ position: 'absolute', left: 0, right: 0, top }}>
-      <Animated.View style={[slot, dayIn(DAY_HEAD_MS)]}><View onLayout={reach} style={DOLL_FX ? board(color) : { alignItems: 'center', gap: u(2) }}>
-        <Text style={font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) })}>{d.kicker}</Text>
-        <Slam text={d.title} meaning={meaning} size={46} spacing={5.5} />
-        {d.pips ? <Pips n={d.pips.n} of={d.pips.of} color={color} /> : null}
+      <Animated.View style={[slot, dayIn(DAY_HEAD_MS)]}><View onLayout={reach} style={DOLL_FX ? board() : { alignItems: 'center', gap: u(2) }}>
+        {DOLL_FX ? null : <Text style={font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) })}>{d.kicker}</Text>}
+        <Slam text={d.title} meaning={meaning} size={46} spacing={DOLL_FX ? 1 : 5.5} />
+        {d.pips && !DOLL_FX ? <Pips n={d.pips.n} of={d.pips.of} color={color} /> : null}
       </View></Animated.View>
-      <Animated.View style={[slot, goalsIn(DAY_GOALS_MS, DAY_HEAD_MS)]}><View onLayout={reach} style={[{ paddingVertical: u(10), paddingHorizontal: u(16), gap: u(6), borderRadius: u(r.md), borderWidth: 1, borderColor: last ? `${T.mint}66` : A.white(0.18), borderLeftWidth: 3, borderLeftColor: last ? T.mint : T.cyan, maxWidth: '90%' }, grad(`linear-gradient(135deg, ${last ? A.mint(0.16) : A.cyan(0.12)}, ${A.sheet(0.92)} 60%)`), DOLL_FX ? director(last ? T.mint : T.cyan) : null]}>
-        <Text style={type.tele('xs', last ? T.mint : T.cyan)}>{last ? t('The way out') : t('Today')}</Text>
+      <Animated.View style={[slot, goalsIn(DAY_GOALS_MS, DAY_HEAD_MS)]}><View onLayout={reach} style={[{ paddingVertical: u(10), paddingHorizontal: u(16), gap: u(6), borderRadius: u(r.md), borderWidth: 1, borderColor: last ? `${T.mint}66` : A.white(0.18), borderLeftWidth: 3, borderLeftColor: last ? T.mint : T.cyan, maxWidth: '90%' }, DOLL_FX ? director() : grad(`linear-gradient(135deg, ${last ? A.mint(0.16) : A.cyan(0.12)}, ${A.sheet(0.92)} 60%)`)]}>
+        <Text style={DOLL_FX ? type.title('lg') : type.tele('xs', last ? T.mint : T.cyan)}>{last ? t('The way out') : t('Today')}</Text>
         {d.goals.map((g, i) => (
           <Animated.View key={i} style={[{ flexDirection: 'row', alignItems: 'center', gap: u(10), opacity: 0 }, binShort(DAY_HEAD_MS + 150 + i * 180)]}>
-            <View style={{ width: u(7), height: u(7), borderRadius: u(2), backgroundColor: last ? T.mint : T.cyan, transform: [{ rotate: '45deg' }] }} />
+            <View style={{ width: u(7), height: u(7), backgroundColor: DOLL_FX || last ? T.mint : T.cyan, transform: [{ rotate: '45deg' }] }} />
             <Text style={font('lg', '700', { color: RAW.xe3e8ff })}>{g}</Text>
           </Animated.View>
         ))}

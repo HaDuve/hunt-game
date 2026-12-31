@@ -3,7 +3,7 @@
 // React components read this state and call its methods; nothing here imports React Native, so it is
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
 import { CAT } from '../../../src/survival/names';
-import { NEON } from '../../../src/survival/neon';
+import { BRAND, SIGN } from '../../../src/survival/brand';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
 import { FILM, backdoorOf, endFilm, filmFocus, filmMe } from '../../../src/survival/endfilm';
 import { artOn, drawGlyph, drawLabel, labelWidth } from '../../../src/survival/icons';
@@ -974,7 +974,7 @@ export class Game {
   private glowsNow(now: number): Glow[] {
     const s = this.s, out: Glow[] = [];
     if (!this.started || this.screen !== 'none' || s.result || s.travel || inputLocked(s) || this.overview) return out;
-    const W = NEON.rim;
+    const W = SIGN.rim;
     const hm = this.shown(now), tm = hm?.hover || hm?.step.tells ? null : hm?.on;
     if (tm?.kind === 'npc') out.push({ kind: 'npc', id: tm.id, col: W, k: 0.9 });
     else if (tm?.kind === 'spot') out.push({ kind: 'spot', p: tm.p, shape: this.shapeOf(tm.ref), col: W, k: 0.9 });
@@ -984,14 +984,14 @@ export class Game {
     const h = this.hoverHit();
     // A piece in a room from outside glows by itself, not its whole room.
     if (h && !(h.kind === 'spot' && !h.obj && tm?.kind === 'spot' && tm.ref?.piece)) {
-      if (h.kind === 'hunter') out.push({ kind: 'hunter', id: h.id, col: NEON.danger, k: 1 });
+      if (h.kind === 'hunter') out.push({ kind: 'hunter', id: h.id, col: SIGN.danger, k: 1 });
       else if (h.kind === 'rival') { const x = s.rivals?.[h.id]; if (x) out.push({ kind: 'rival', id: h.id, col: rivalColour(x), k: h.reach ? 1 : 0.5 }); }
       else if (h.kind === 'npc' || h.kind === 'walker' || h.kind === 'guest') out.push({ kind: h.kind, id: h.id, col: W, k: h.reach ? 1 : 0.45 });
       else out.push({ kind: 'spot', p: h.p, shape: h.obj ? silhouette(this.view, h.obj) : undefined, col: W, k: h.reach ? 1 : 0.45 });
     }
     // The open backdoor glows green once you're close, so it reads as the way out; with the mark on it, it has the mark's rim.
     const door = canEscape(s) && dist(s.runner.pos, s.exit.at) < 12 && !this.onDoor(hm) ? this.doorHere() : null;
-    if (door) out.push({ kind: 'spot', p: s.exit.at, shape: silhouette(this.view, door), col: '#3ddc84', k: 1 });
+    if (door) out.push({ kind: 'spot', p: s.exit.at, shape: silhouette(this.view, door), col: SIGN.mint, k: 1 });
     return out;
   }
   /** A waypoint set by pressing the city map (owner, Dec 2026): a district and the exact spot pressed in it (`at`), plus
@@ -3404,19 +3404,19 @@ export class Game {
     }
     if (o.kind === 'radio') {
       rings.forEach((q, i) => this.ring(ctx, q, q.color, q.label, i + 7, now, a, q.size));
-      for (const q of signals) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), NEON.cyan, a);
+      for (const q of signals) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), SIGN.cyan, a);
       this.radarRings(ctx, now, a); ctx.restore(); return;
     }
     // Names only: what they are doing is on the card, in numbers.
     if (revealing(s)) for (const h of huntersHere(s)) {
       const c = tileToCell(h.pos);
-      ring(toScreen(view, c.x, c.y), h.nemesis ? '#ff3bd4' : '#ff3b4f', h.name);
+      ring(toScreen(view, c.x, c.y), h.nemesis ? SIGN.magenta : SIGN.danger, h.name);
     }
     const rc = tileToCell(s.runner.pos);
-    ring(toScreen(view, rc.x, rc.y), '#3ddc84', t('YOU'));
+    ring(toScreen(view, rc.x, rc.y), SIGN.mint, t('YOU'));
     // You last, so nothing lies over you; your name gets its place first, the others make room.
     rings.forEach((q, i) => this.ring(ctx, q, q.color, '', i, now, a, q.size));
-    const named = [...[...rings].reverse().map((q) => ({ ...q, y: q.y - 6, R: 20 * q.size })), ...signals.map((q) => ({ ...q, label: t('SHARD SIGNAL'), color: NEON.cyan as string }))].map((q) => ({ ...q, w: q.label.length * 8 + 6 }));
+    const named = [...[...rings].reverse().map((q) => ({ ...q, y: q.y - 6, R: 20 * q.size })), ...signals.map((q) => ({ ...q, label: t('SHARD SIGNAL'), color: SIGN.cyan as string }))].map((q) => ({ ...q, w: q.label.length * 8 + 6 }));
     const at = placeLabels(named, view.w);
     for (let i = named.length - 1; i >= 0; i--) if (named[i].label) this.ringLabel(ctx, at[i], named[i].label, named[i].color, a);
     ctx.restore();
@@ -3426,7 +3426,7 @@ export class Game {
   private radarRings(ctx: CanvasRenderingContext2D, now: number, a: number) {
     const s = this.s, view = this.view, wide = view.wide ?? view, area = { x: 6, y: wide.top, w: view.w - 12, h: wide.bottom - wide.top }, R = 20;
     const spot = (at: Pos) => { const c = tileToCell(at), p = toScreen(view, c.x, c.y); return { x: p.x, y: p.y - 6 }; };
-    const all = [{ ...spot(s.runner.pos), color: '#3ddc84', label: t('YOU'), i: 99 }, ...huntersHere(s).map((h, i) => ({ ...spot(h.pos), color: h.nemesis ? '#ff3bd4' : '#ff3b4f', label: h.nemesis || h.rank ? h.name.toUpperCase() : '', i }))]
+    const all = [{ ...spot(s.runner.pos), color: SIGN.mint, label: t('YOU'), i: 99 }, ...huntersHere(s).map((h, i) => ({ ...spot(h.pos), color: h.nemesis ? SIGN.magenta : SIGN.danger, label: h.nemesis || h.rank ? h.name.toUpperCase() : '', i }))]
       .filter((r) => r.x > area.x && r.x < area.x + area.w && r.y > area.y && r.y < area.y + area.h);
     const at = radarLabels(all.map((r) => ({ x: r.x, y: r.y, r: R, w: r.label ? shots.nameWidth(ctx, r.label) : 0 })), shots.NAME_H, area);
     all.forEach((r, n) => {
@@ -3446,7 +3446,7 @@ export class Game {
     ctx.globalAlpha = a;
     if (dollhouse()) { if (label) float.tag(ctx, p.x, y - R - 5, label, color); return; }
     ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(21,16,28,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
     ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
   }
   private ringLabel(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, label: string, color: string, a: number) {
@@ -3454,13 +3454,13 @@ export class Game {
     ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     if (dollhouse()) { shots.ringName(ctx, p.x, p.y, label, color); return; }
     ctx.font = '800 11px system-ui, -apple-system, sans-serif';
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, p.y);
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(21,16,28,0.85)'; ctx.strokeText(label, p.x, p.y);
     ctx.fillStyle = color; ctx.fillText(label, p.x, p.y);
   }
   /** Every shard signal in this district, outlined at its true size, so a zoom-out never loses it; says where, for its name. */
   private signalRings(ctx: CanvasRenderingContext2D, a: number): { x: number; y: number; R: number }[] {
     const s = this.s, view = this.view;
-    const areas = s.clues.filter((c) => c.d === s.d && c.known).map((c) => ({ hint: c.hint, r: c.r, col: NEON.cyan as string }));
+    const areas = s.clues.filter((c) => c.d === s.d && c.known).map((c) => ({ hint: c.hint, r: c.r, col: SIGN.cyan as string }));
     if (s.exit.d === s.d && doorLead(s) === 'signal') areas.push({ hint: s.exit.hint!, r: s.exit.r!, col: DOOR_COL });
     return areas.map((c) => {
       const h = tileToCell(c.hint), p = toScreen(view, h.x, h.y), R = c.r / SCALE;
@@ -3513,8 +3513,8 @@ export class Game {
     ctx.save();
     ctx.globalAlpha = Math.min(1, u * 6) * (1 - Math.max(0, (u - 0.7) / 0.3));
     ctx.font = `900 ${Math.round(size)}px system-ui, -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = Math.max(4, size * 0.06); ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, view.w / 2, cy);
-    ctx.fillStyle = go ? '#3ddc84' : '#fff'; ctx.fillText(label, view.w / 2, cy);
+    ctx.lineWidth = Math.max(4, size * 0.06); ctx.strokeStyle = 'rgba(21,16,28,0.85)'; ctx.strokeText(label, view.w / 2, cy);
+    ctx.fillStyle = go ? SIGN.mint : '#fff'; ctx.fillText(label, view.w / 2, cy);
     ctx.restore();
   }
   /** The arrival shot's overlay: out of the dark, then your ring as the camera lands on you (no words). */
@@ -3524,17 +3524,17 @@ export class Game {
     const k = Math.min(1, (now - a.t0) / (a.under ? UP_MS : ARRIVE_MS)), view = this.view;
     ctx.save();
     if (a.under) {
-      ctx.globalAlpha = Math.min(1, (1 - k) / 0.6); ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, view.w, view.h); ctx.restore();
+      ctx.globalAlpha = Math.min(1, (1 - k) / 0.6); ctx.fillStyle = BRAND.ink; ctx.fillRect(0, 0, view.w, view.h); ctx.restore();
       return;
     }
     const marks = Math.min(1, Math.max(0, (k - 0.25) / 0.15)) * (1 - Math.max(0, (k - 0.85) / 0.15));
     if (marks > 0) {
-      for (const q of this.signalRings(ctx, marks)) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), NEON.cyan, marks);
+      for (const q of this.signalRings(ctx, marks)) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), SIGN.cyan, marks);
       const at = tileToCell(this.s.runner.pos);
-      this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', '', 99, now, marks);
+      this.ring(ctx, toScreen(view, at.x, at.y), SIGN.mint, '', 99, now, marks);
     }
     const fade = Math.max(0, 1 - k / 0.3);
-    if (fade > 0) { ctx.globalAlpha = fade * 0.92; ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, view.w, view.h); }
+    if (fade > 0) { ctx.globalAlpha = fade * 0.92; ctx.fillStyle = BRAND.ink; ctx.fillRect(0, 0, view.w, view.h); }
     ctx.restore();
   }
   /** The departure shot's compass: which way you're heading and where, then a fade into the map. */
@@ -3542,12 +3542,12 @@ export class Game {
     const d = this.departFx;
     // Underground there is no street to see: dark from the last stair until you come up again.
     if (this.s.travel?.loop && (!d || d.under)) {
-      ctx.save(); ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, this.view.w, this.view.h); ctx.restore();
+      ctx.save(); ctx.fillStyle = BRAND.ink; ctx.fillRect(0, 0, this.view.w, this.view.h); ctx.restore();
       return;
     }
     // The last step down: dark before the street behind you is put away.
     const o = this.s.onboard, sunk = o?.mode === 'subway' && o.phase === 'in' ? (onboardK(this.s, o) - 0.9) / 0.09 : 0;
-    if (sunk > 0) { ctx.save(); ctx.globalAlpha = Math.min(1, sunk); ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, this.view.w, this.view.h); ctx.restore(); }
+    if (sunk > 0) { ctx.save(); ctx.globalAlpha = Math.min(1, sunk); ctx.fillStyle = BRAND.ink; ctx.fillRect(0, 0, this.view.w, this.view.h); ctx.restore(); }
     if (!d) return;
     const k = Math.min(1, (now - d.t0) / DEPART_MS), view = this.view;
     const show = this.plain ? 0 : Math.min(1, Math.max(0, (k - 0.25) / 0.2)) * (1 - Math.max(0, (k - 0.85) / 0.15));
@@ -3556,9 +3556,9 @@ export class Game {
     // Where you set off from, and the shard signals here, stay marked until the fade (playtest feedback).
     const marks = Math.min(1, k / 0.15) * (1 - Math.min(1, Math.max(0, (k - 0.6) / 0.15)));
     if (marks > 0) {
-      for (const q of this.signalRings(ctx, marks)) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), NEON.cyan, marks);
+      for (const q of this.signalRings(ctx, marks)) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), SIGN.cyan, marks);
       const at = this.s.travel ? tileToCell(this.s.travel.at) : tileToCell(this.s.runner.pos);
-      this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', this.plain ? '' : t('YOU'), 99, now, marks);
+      this.ring(ctx, toScreen(view, at.x, at.y), SIGN.mint, this.plain ? '' : t('YOU'), 99, now, marks);
       ctx.globalAlpha = 1;
     }
     if (show > 0 && dollhouse()) {
@@ -3566,24 +3566,24 @@ export class Game {
       shots.compass(ctx, cx, cy, R + 4, -Math.PI / 2 + (want + Math.PI / 2) * swing + (this.reducedMotion ? 0 : Math.sin(now / 90) * 0.06 * (1 - swing)), show, ['N', 'E', 'S', 'W'], d.label);
     } else if (show > 0) {
       ctx.globalAlpha = show;
-      ctx.fillStyle = 'rgba(10,8,24,0.72)'; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,214,70,0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(21,16,28,0.72)'; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(246,178,60,0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.stroke();
       // Ticks for N/E/S/W, then the needle swinging round to your heading.
       ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '700 9px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('N', cx, cy - R + 2); ctx.fillText('S', cx, cy + R - 2); ctx.fillText('W', cx - R + 3, cy); ctx.fillText('E', cx + R - 3, cy);
       const want = Math.atan2(d.screenDir.y, d.screenDir.x), swing = ease(Math.min(1, Math.max(0, (k - 0.25) / 0.35)));
       const ang = -Math.PI / 2 + (want + Math.PI / 2) * swing + Math.sin(now / 90) * 0.06 * (1 - swing);
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
-      ctx.fillStyle = '#ffd646'; ctx.beginPath(); ctx.moveTo(R - 6, 0); ctx.lineTo(-8, -7); ctx.lineTo(-3, 0); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = SIGN.amber; ctx.beginPath(); ctx.moveTo(R - 6, 0); ctx.lineTo(-8, -7); ctx.lineTo(-3, 0); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
       ctx.restore();
       ctx.font = '800 15px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(8,10,18,0.9)'; ctx.fillStyle = '#fff';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(21,16,28,0.9)'; ctx.fillStyle = '#fff';
       if (artOn()) { ctx.textAlign = 'left'; drawLabel(ctx, d.label, cx - labelWidth(ctx, d.label, 15) / 2, cy + R + 32, cy + R + 27, 15, true); }
       else { ctx.strokeText(d.label, cx, cy + R + 32); ctx.fillText(d.label, cx, cy + R + 32); }
     }
     // Fade to the map.
     const fade = Math.max(0, (k - 0.7) / 0.3);
-    if (fade > 0) { ctx.globalAlpha = fade * 0.92; ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, view.w, view.h); }
+    if (fade > 0) { ctx.globalAlpha = fade * 0.92; ctx.fillStyle = BRAND.ink; ctx.fillRect(0, 0, view.w, view.h); }
     ctx.restore();
   }
   private reticle(ctx: CanvasRenderingContext2D, now: number) {
@@ -3596,7 +3596,7 @@ export class Game {
     if (dollhouse()) { shots.lockOn(ctx, p.x, y, R, a, k > 0.92, [k > 0.92 ? t('TARGET LOCKED') : t('ACQUIRING {0}%', Math.round(e * 100)), `${(c.x * 7.31).toFixed(2)}N ${(c.y * 3.17).toFixed(2)}E`], view.w); return; }
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.strokeStyle = k > 0.92 ? '#ff3b4f' : '#3ddc84'; ctx.lineWidth = 2;
+    ctx.strokeStyle = k > 0.92 ? SIGN.danger : SIGN.mint; ctx.lineWidth = 2;
     const L = R * 0.35;
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       ctx.beginPath(); ctx.moveTo(p.x + sx * R, y + sy * (R - L)); ctx.lineTo(p.x + sx * R, y + sy * R); ctx.lineTo(p.x + sx * (R - L), y + sy * R); ctx.stroke();
@@ -3605,7 +3605,7 @@ export class Game {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(p.x - R - 6, y); ctx.moveTo(p.x + R + 6, y); ctx.lineTo(view.w, y);
     ctx.moveTo(p.x, view.top); ctx.lineTo(p.x, y - R - 6); ctx.moveTo(p.x, y + R + 6); ctx.lineTo(p.x, view.h); ctx.stroke();
     ctx.globalAlpha = a;
-    ctx.fillStyle = k > 0.92 ? '#ff3b4f' : '#3ddc84'; ctx.font = '700 10px ui-monospace, monospace';
+    ctx.fillStyle = k > 0.92 ? SIGN.danger : SIGN.mint; ctx.font = '700 10px ui-monospace, monospace';
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.fillText(k > 0.92 ? t('TARGET LOCKED') : t('ACQUIRING {0}%', Math.round(e * 100)), p.x + R + 8, y - R + 10);
     ctx.fillText(`${(c.x * 7.31).toFixed(2)}N ${(c.y * 3.17).toFixed(2)}E`, p.x + R + 8, y - R + 23);
@@ -3626,7 +3626,7 @@ export class Game {
         grd.addColorStop(0, 'rgba(60,0,0,0)');
         grd.addColorStop(1, `rgba(60,0,0,${0.55 * k})`);
         ctx.fillStyle = grd; ctx.fillRect(0, 0, view.w, view.h);
-        ctx.strokeStyle = `rgba(255,60,60,${k})`; ctx.lineWidth = 3;
+        ctx.strokeStyle = `rgba(238,58,48,${k})`; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.ellipse(p.x, p.y - 6, R * 0.55, R * 0.32, 0, 0, 7); ctx.stroke();
         ctx.restore();
         }
@@ -3639,11 +3639,11 @@ export class Game {
     if (dollhouse()) { shots.spotlight(ctx, view.w, view.h, p.x, p.y, R, k, now, false); return; }
     ctx.save();
     const grd = ctx.createRadialGradient(p.x, p.y - 12, R * 0.7, p.x, p.y - 12, R * 1.6);
-    grd.addColorStop(0, 'rgba(6,10,22,0)');
-    grd.addColorStop(1, `rgba(6,10,22,${0.62 * k})`);
+    grd.addColorStop(0, 'rgba(21,16,28,0)');
+    grd.addColorStop(1, `rgba(21,16,28,${0.62 * k})`);
     ctx.fillStyle = grd;
     ctx.fillRect(0, 0, view.w, view.h);
-    ctx.strokeStyle = `rgba(255,214,70,${0.9 * k})`;
+    ctx.strokeStyle = `rgba(246,178,60,${0.9 * k})`;
     ctx.lineWidth = 2.5;
     ctx.setLineDash([7, 6]);
     ctx.lineDashOffset = -now / 50;

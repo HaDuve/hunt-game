@@ -2,7 +2,7 @@
 // line glyphs in ../icons.ts. Pure data, so the UI (react-native-svg) and the world (2D canvas, 3D sign sprites) draw the
 // same picture. `artOf` finds the art for a glyph name or an emoji; icons.ts draws it whenever the look is on.
 import { blend } from '../neon';
-import { PAL as P } from './look';
+import { DUSK, RAIN, UI as P } from '../brand';
 
 /** A layer's colour: a hex, or `tone` for the simple signs that take the caller's colour. */
 export type Paint = string;
@@ -30,7 +30,8 @@ const O = (x: number, y: number, r: number) => E(x, y, r, r);
 const B = (x: number, y: number, w: number, h: number, r = 0.8) => `M${n2(x + r)} ${y}h${n2(w - 2 * r)}a${r} ${r} 0 0 1 ${r} ${r}v${n2(h - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${r}h${n2(2 * r - w)}a${r} ${r} 0 0 1 ${-r} ${-r}v${n2(2 * r - h)}a${r} ${r} 0 0 1 ${r} ${-r}z`;
 
 // Colours beyond the palette's roles are blends of it, so the icons stay in the family.
-const SKIN = blend(P.woodLight, P.cream, 0.45), PINK = blend(P.magenta, P.cream, 0.38), VIOLET = '#7d55d6', DENIM = blend('#4f86d9', P.steel, 0.2), WATER = blend(P.cyan, '#4f86d9', 0.35), BLUSH = blend(PINK, P.clay, 0.3);
+const ROSE = '#ff7a63'; // hearts, cheeks, the theatre mask
+const SKIN = blend(P.woodLight, P.cream, 0.45), PINK = blend(ROSE, P.cream, 0.38), VIOLET = DUSK, DENIM = blend(RAIN, P.steel, 0.35), WATER = RAIN, BLUSH = blend(PINK, P.clay, 0.3);
 /** The violet metal of the city, lifted so it stands off a dark panel. */
 const MAUVE = blend(P.plumLight, P.steelLight, 0.42);
 const HEART = 'M12 20C6 16 3.5 12.8 3.5 9.3A4.4 4.4 0 0 1 12 7.4a4.4 4.4 0 0 1 8.5 1.9C20.5 12.8 18 16 12 20z';
@@ -82,7 +83,7 @@ export const ICON_ART: Record<string, Layer[]> = {
   station: [clay(B(2.6, 10.6, 18.8, 10, 1), P.creamShade), clay('M1.8 11L12 4.2L22.2 11z', P.teal), flat('M5 14.6a2 2 0 0 1 4 0v6H5zM15 14.6a2 2 0 0 1 4 0v6h-4z', P.room), clay(O(12, 12.4, 3.4), P.cream), line('M12 10.6v2l1.4 1', P.ink, 1.3)],
   yards: [line('M2 21h20', P.steelLight, 1.8), clay(B(3, 5, 7, 12, 1), P.clay), flat(B(4.8, 7, 3.6, 3.8, 0.6), P.glassDark), clay(B(9, 10, 12, 7, 2.4), MAUVE), clay('M15.6 10V6h3.4v4z', MAUVE), flat('M9.6 13.2h11.4v1.4H9.6z', P.amber), clay(O(6.4, 17.8, 2.1), P.plum), clay(O(12.4, 18.2, 1.7), P.plum), clay(O(17.6, 18.2, 1.7), P.plum)],
   suburbs: [tube('M18.6 20.4v-6', P.wood, 2.2), clay(O(18.4, 11.4, 3.2), P.leaf), clay('M3.8 11.4v9.2h11v-9.2L9.3 6.6z', P.cream), clay('M1.8 12l7.5-7l7.5 7l-1.2 1.3L9.3 7.6L3 13.3z', P.teal), flat(B(7.6, 14.6, 3.4, 6, 0.5), P.room), line('M15.6 20.6h6', P.leafLight, 1.8)],
-  strip: [tube('M19.6 13V7.4', P.steelLight, 1.8), clay(O(19.8, 6, 1.7), PINK), clay(B(3, 3, 14.4, 18, 3), P.magenta), clay(B(5.2, 8, 10, 6, 1), P.cream), flat(O(7.6, 11, 1.2), P.amber), flat('M10.2 9.2v3.6M10.2 9.2z' + B(9.4, 9.8, 1.7, 2.4, 0.4), P.clay), flat(O(13, 11, 1.2), P.amber), line('M7 5.6h6.4', P.amber, 1.6), flat(B(6.4, 16.6, 7.6, 2, 0.8), P.ink)],
+  strip: [tube('M19.6 13V7.4', P.steelLight, 1.8), clay(O(19.8, 6, 1.7), PINK), clay(B(3, 3, 14.4, 18, 3), ROSE), clay(B(5.2, 8, 10, 6, 1), P.cream), flat(O(7.6, 11, 1.2), P.amber), flat('M10.2 9.2v3.6M10.2 9.2z' + B(9.4, 9.8, 1.7, 2.4, 0.4), P.clay), flat(O(13, 11, 1.2), P.amber), line('M7 5.6h6.4', P.amber, 1.6), flat(B(6.4, 16.6, 7.6, 2, 0.8), P.ink)],
   civic: [clay(B(4.2, 10, 3, 8), P.cream), clay(B(10.5, 10, 3, 8), P.cream), clay(B(16.8, 10, 3, 8), P.cream), clay('M12 3L2.4 9.6h19.2z', P.creamShade), flat(O(12, 7.4, 1.2), P.teal), clay(B(2.4, 18, 19.2, 3, 0.8), P.creamShade)],
   underpass: [clay('M2.2 7h19.6v13.4H2.2z', MAUVE), flat('M4.6 20.4v-4.4a7.4 6.8 0 0 1 14.8 0v4.4z', P.ink), flat('M10.2 12h3.6l3.6 8.4H6.6z', P.plumLight), line('M12 13.4v1.2M12 16v1.5M12 18.8v1.6', P.bulb, 1.3), clay(B(1.8, 4.4, 20.4, 4, 1), P.steelLight), flat('M4.4 5.8h3v1.3h-3zM10.5 5.8h3v1.3h-3zM16.6 5.8h3v1.3h-3z', P.amber)],
   road: [clay('M8.6 3h6.8L20.4 21H3.6z', MAUVE), flat('M11.2 4.6h1.6l.2 3h-2zM10.9 10h2.2l.3 3.6h-2.8zM10.5 16h3l.3 3.6h-3.6z', P.bulb), line('M7.6 5L4.2 19.6M16.4 5l3.4 14.6', P.cream, 1)],
@@ -141,7 +142,7 @@ export const ICON_ART: Record<string, Layer[]> = {
   // ---------- dock and chrome ----------
   log: [clay(B(4.4, 3, 15.2, 18.4, 1.8), P.cream), line('M7.8 9h8.4M7.8 12.6h8.4M7.8 16.2h5', P.plumLight, 1.5), clay(B(8.4, 1.8, 7.2, 3.6, 1.2), P.wood)],
   map: [clay('M3 6.4l6-2.6v14.4l-6 2.6z', P.leafLight), clay('M9 3.8l6 2.6v14.4l-6-2.6z', P.cream), clay('M15 6.4l6-2.6v14.4l-6 2.6z', P.tealLight), line('M4.6 15.4c2.4-3 4-1 6-3s1.6-3.4 4.4-3.4', P.clay, 1.6), clay('M17.6 14.2c-1.4-1.6-2.2-2.8-2.2-4a2.2 2.2 0 0 1 4.4 0c0 1.2-.8 2.4-2.2 4z', P.amber)],
-  joker: [clay('M4.4 7.4l2.4-.8v14.2h9.4l-.6 1.2H4.4z', P.plumLight), clay(B(7, 2.6, 12.4, 17, 1.8), P.cream), clay('M13.2 6l3 5.1l-3 5.1l-3-5.1z', P.magenta)],
+  joker: [clay('M4.4 7.4l2.4-.8v14.2h9.4l-.6 1.2H4.4z', P.plumLight), clay(B(7, 2.6, 12.4, 17, 1.8), P.cream), clay('M13.2 6l3 5.1l-3 5.1l-3-5.1z', ROSE)],
   hack: [clay(B(1.8, 3, 20.4, 18, 2.6), VIOLET), clay(B(4.2, 5.4, 15.6, 13.2, 1.4), P.ink), line('M6.8 8.2l4 3.8l-4 3.8M12.6 16h4.8', P.amber, 2.3)],
   mod: [clay('M4.2 5.2a2 2 0 0 1 2-2h11.6a2 2 0 0 1 2 2v11.4h-2.2v4H6.4v-4H4.2z', P.tealLight), flat('M7.8 17.2h1.6v3H7.8zM11.2 17.2h1.6v3h-1.6zM14.6 17.2h1.6v3h-1.6z', P.amber), clay(B(7, 6.8, 10, 6.6, 1), P.cream), flat('M12.8 7.4l-3 3h2l-.8 2.6l3.2-3.2h-2z', P.clay), line('M9 5h6', P.tealDark, 1.2)],
   implant: [tube('M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3', P.amber, 2), clay(O(12, 12, 7.8), P.steelLight), clay(O(12, 12, 4.7), P.plum), flat(O(12, 12, 3.4), P.cyan), flat(O(12, 12, 1.6), P.ink), flat(O(13.3, 10.6, 0.8), '#ffffff'), line('M6.6 9.6l1.2.6M17.4 14.4l-1.2-.6M9.6 17.4l.6-1.2M14.4 6.6l-.6 1.2', P.plumLight, 1.2)],
@@ -152,11 +153,11 @@ export const ICON_ART: Record<string, Layer[]> = {
   mute: [clay('M3 9h3.8l5.4-4.6v15.2L6.8 15H3z', P.steel), tube('M15.8 9.4l5 5.2M20.8 9.4l-5 5.2', P.clay, 2.4)],
   music: [tube('M8.6 17.6V5.6l11-2.2v12', VIOLET, 2.6), line('M8.8 8.6l10.6-2.1', VIOLET, 2.4), clay(E(6.2, 17.8, 2.9, 2.3), P.cyan), clay(E(17.2, 15.8, 2.9, 2.3), P.cyan)],
   bulb: [clay('M12 2.4a7 7 0 0 0-4.2 12.6c.6.5 1 1.2 1 2h6.4c0-.8.4-1.5 1-2A7 7 0 0 0 12 2.4z', P.bulb), gloss('M7.8 9.4c.2-2 1.2-3.2 2.8-3.8'), line('M10.4 11.4l1.6 1.4l1.6-1.4M12 12.8V16', P.room, 1.3), clay(B(8.8, 17.4, 6.4, 4, 1), P.steel)],
-  pad: [clay('M7.2 6.4h9.6a5 5 0 0 1 4.9 4.2l.9 5.4a2.9 2.9 0 0 1-5 2.3L15.2 16H8.8l-2.4 2.3a2.9 2.9 0 0 1-5-2.3l.9-5.4a5 5 0 0 1 4.9-4.2z', MAUVE), line('M7.4 8.8v4M5.4 10.8h4', P.cream, 1.7), flat(O(15.2, 11.8, 1.2), P.cyan), flat(O(17.8, 9.6, 1.2), P.magenta)],
+  pad: [clay('M7.2 6.4h9.6a5 5 0 0 1 4.9 4.2l.9 5.4a2.9 2.9 0 0 1-5 2.3L15.2 16H8.8l-2.4 2.3a2.9 2.9 0 0 1-5-2.3l.9-5.4a5 5 0 0 1 4.9-4.2z', MAUVE), line('M7.4 8.8v4M5.4 10.8h4', P.cream, 1.7), flat(O(15.2, 11.8, 1.2), P.cyan), flat(O(17.8, 9.6, 1.2), ROSE)],
   mouse: [clay('M12 2.8a6.2 6.2 0 0 1 6.2 6.2v6a6.2 6.2 0 0 1-12.4 0V9A6.2 6.2 0 0 1 12 2.8z', P.steelLight), line('M6 10.4h12M12 3v7', P.steel, 1.3), clay(B(10.9, 5.4, 2.2, 3.8, 1.1), P.cyan)],
   keys: [clay(B(1.8, 6, 20.4, 12.4, 2), MAUVE), flat(B(4.2, 8.2, 2.8, 2.6, 0.5) + B(8.3, 8.2, 2.8, 2.6, 0.5) + B(12.4, 8.2, 2.8, 2.6, 0.5) + B(16.5, 8.2, 3.3, 2.6, 0.5) + B(4.2, 12.8, 2.8, 2.6, 0.5) + B(17, 12.8, 2.8, 2.6, 0.5), P.cream), flat(B(8.3, 12.8, 7.4, 2.6, 0.5), P.cyan)],
   tap: [tube('M5 5.6a5.6 5.6 0 0 1 9.6-.6', P.cyan, 1.7), clay('M8.6 13V6.8a1.7 1.7 0 0 1 3.4 0v4.6l5.4 1.2a2.6 2.6 0 0 1 2 2.8l-.8 5.8h-8.2l-4.8-5.4a1.7 1.7 0 0 1 2.4-2.4z', SKIN), line('M12.2 11.8v2.4M15 12.6v2', P.wood, 1)],
-  stick: [clay(B(3.6, 15.4, 16.8, 5.8, 2), MAUVE), tube('M12 15.4V9.6', P.steelLight, 2.6), clay(O(12, 6.2, 3.7), P.cyan), gloss('M10 5.8c.3-.9.9-1.3 1.6-1.5'), flat(O(17.2, 18.2, 1), P.magenta)],
+  stick: [clay(B(3.6, 15.4, 16.8, 5.8, 2), MAUVE), tube('M12 15.4V9.6', P.steelLight, 2.6), clay(O(12, 6.2, 3.7), P.cyan), gloss('M10 5.8c.3-.9.9-1.3 1.6-1.5'), flat(O(17.2, 18.2, 1), ROSE)],
   hand: [clay('M7.6 13.4V6a1.5 1.5 0 0 1 3 0V4.3a1.5 1.5 0 0 1 3 0V5.6a1.5 1.5 0 0 1 3 0V9a1.5 1.5 0 0 1 2.8.4v5.4c0 4-2.6 6.6-6 6.6c-2.8 0-4.4-1.2-5.6-3.2L3.6 13a1.6 1.6 0 0 1 2.6-1.8z', SKIN), line('M10.6 6.2v5M13.6 6v5.2M16.6 8.6v3', P.wood, 1)],
   bye: [tube('M3 8a7 7 0 0 1 2.6-3.8M21.4 15.6a7 7 0 0 1-2.2 4', P.cyan, 1.6), clay('M8.4 14.2L5.2 8.4a1.5 1.5 0 0 1 2.6-1.5L7 5.3a1.5 1.5 0 0 1 2.6-1.5l.6 1.1a1.5 1.5 0 0 1 2.6-1.4l1.6 2.9a1.5 1.5 0 0 1 2.6-1.1l2.4 4.4c1.9 3.5 1 7-2 8.7c-2.5 1.4-4.5 1-6.6-.2l-5.8-3.3a1.6 1.6 0 0 1 1.4-2.8z', SKIN), line('M9.8 5.2l2.4 4.4M12.8 4.4l2.3 4.4', P.wood, 1)],
   // ---------- verbs ----------
@@ -170,7 +171,7 @@ export const ICON_ART: Record<string, Layer[]> = {
   phone: [clay('M4.4 3.6h3.4a1.2 1.2 0 0 1 1.1.8l1.3 3.6a1.2 1.2 0 0 1-.4 1.3L8 10.6a12 12 0 0 0 5.4 5.4l1.3-1.8a1.2 1.2 0 0 1 1.3-.4l3.6 1.3a1.2 1.2 0 0 1 .8 1.1v3.4a1.4 1.4 0 0 1-1.4 1.4C10.4 21 3 13.6 3 5a1.4 1.4 0 0 1 1.4-1.4z', P.clay), tube('M14 3.8a6.6 6.6 0 0 1 6.2 6.2M14 7.4a3 3 0 0 1 2.6 2.6', P.cyan, 1.7)],
   board: [clay(B(2.6, 4, 18.8, 15.4, 1.6), P.wood), flat(B(4.6, 6, 14.8, 11.4, 0.6), P.woodLight), clay('M6.2 7.8h5.2v6.6H6.2z', P.cream), clay('M13.4 9.2l4.4-.6l.6 5.4l-4.4.6z', P.tealLight), flat(O(8.8, 8.2, 1.1), P.clay), flat(O(15.8, 9.2, 1.1), P.amber)],
   shirt: [clay(SHIRT, P.tealLight), line('M8.6 14h6.8', P.cream, 1.8), line('M8.2 10v2M15.8 10v2', P.teal, 1.1)],
-  jacket: [clay('M8 3.4L3.2 6L2.4 17.4h3.4V21h12.4v-3.6h3.4L20.8 6L16 3.4l-4 3z', VIOLET), flat('M8.4 3.8L12 7.2l3.6-3.4l-1.2 4L12 10l-2.4-2.2z', P.magenta), line('M12 10v10.4M6 9.6v7M18 9.6v7', P.ink, 1.1), line('M3 15.6h2.4M18.6 15.6H21M7 18.6h3M14 18.6h3', P.cyan, 1.3)],
+  jacket: [clay('M8 3.4L3.2 6L2.4 17.4h3.4V21h12.4v-3.6h3.4L20.8 6L16 3.4l-4 3z', VIOLET), flat('M8.4 3.8L12 7.2l3.6-3.4l-1.2 4L12 10l-2.4-2.2z', ROSE), line('M12 10v10.4M6 9.6v7M18 9.6v7', P.ink, 1.1), line('M3 15.6h2.4M18.6 15.6H21M7 18.6h3M14 18.6h3', P.cyan, 1.3)],
   box: [clay('M3.6 8.6h16.8v10.8a1.4 1.4 0 0 1-1.4 1.4H5a1.4 1.4 0 0 1-1.4-1.4z', P.woodLight), clay(B(2.4, 4.2, 19.2, 5, 1), P.wood), flat('M10.2 4.2h3.6v9.4l-1.8-1.2l-1.8 1.2z', P.cream), line('M15.6 17.4h2.6', P.woodDark, 1.4)],
   croissant: [clay('M2.6 17.4c-.8-3 .6-6.6 3.2-8.6l3.4 5.4c-1.2.6-1.8 1.6-2 3c-.8 1.9-3.9 2-4.6.2z', P.wood), clay('M21.4 17.4c.8-3-.6-6.6-3.2-8.6l-3.4 5.4c1.2.6 1.8 1.6 2 3c.8 1.9 3.9 2 4.6.2z', P.wood), clay('M5.6 9C7 7 9 6 11 5.8l-.6 7.6c-.8 0-1.4.2-2 .6z', P.woodLight), clay('M18.4 9C17 7 15 6 13 5.8l.6 7.6c.8 0 1.4.2 2 .6z', P.woodLight), clay('M9.8 5.2c1.4-.5 3-.5 4.4 0l-.8 8.6h-2.8z', blend(P.woodLight, P.bulb, 0.45))],
   tapwater: [clay('M3.4 8.6h9.8a5 5 0 0 1 5 5v1.2h-4.6v-.8a1 1 0 0 0-1-1H3.4z', P.steelLight), tube('M8.6 8V5', P.steel, 2.4), tube('M5.8 4.4h5.6', P.clay, 2.4), clay('M15.9 17c1.2 1.5 1.8 2.3 1.8 3a1.8 1.8 0 0 1-3.6 0c0-.7.6-1.5 1.8-3z', WATER)],
@@ -181,7 +182,7 @@ export const ICON_ART: Record<string, Layer[]> = {
   news: [clay('M17 8.6h4.6v9.4a2.4 2.4 0 0 1-2.4 2.4H17z', P.creamShade), clay('M2.4 4h15.2v16.4H4.8a2.4 2.4 0 0 1-2.4-2.4z', P.cream), flat(B(5, 6.4, 10, 2.6, 0.4), P.plum), flat(B(5, 11, 4.4, 4.6, 0.4), P.tealLight), line('M11.2 11.8H15M11.2 14.8H15M5.4 17.8H15', P.plumLight, 1.2)],
   slots: [clay(B(3.4, 3, 17.2, 5.2, 1.4), P.steelLight), clay(B(3.4, 9.4, 17.2, 5.2, 1.4), P.steel), clay(B(3.4, 15.8, 17.2, 5.2, 1.4), MAUVE), flat(O(6.8, 5.6, 1.1), P.mint), flat(O(6.8, 12, 1.1), P.amber), flat(O(6.8, 18.4, 1.1), P.cyan), line('M12 5.6h5.6M12 12h5.6M12 18.4h5.6', P.ink, 1.3)],
   trash: [clay('M5 7.6h14l-1 12.6a1.2 1.2 0 0 1-1.2 1.1H7.2A1.2 1.2 0 0 1 6 20.2z', P.steel), line('M9.2 11v7M12 11v7M14.8 11v7', P.plum, 1.4), tube('M9.2 5V3.6h5.6V5', P.steelLight, 1.8), clay(B(3, 5, 18, 3.2, 1), P.steelLight)],
-  crown: [clay('M4.4 18L2.6 7.6l5.2 4L12 4.6l4.2 7l5.2-4L19.6 18z', P.amber), clay(B(4, 17.2, 16, 3.6, 0.9), P.room), flat(O(12, 14, 1.5), P.magenta), flat(O(7.6, 14.6, 1) + O(16.4, 14.6, 1), P.cyan), clay(O(12, 4, 1.2), P.bulb)],
+  crown: [clay('M4.4 18L2.6 7.6l5.2 4L12 4.6l4.2 7l5.2-4L19.6 18z', P.amber), clay(B(4, 17.2, 16, 3.6, 0.9), P.room), flat(O(12, 14, 1.5), ROSE), flat(O(7.6, 14.6, 1) + O(16.4, 14.6, 1), P.cyan), clay(O(12, 4, 1.2), P.bulb)],
   soup: [line('M9 2.6c-1.2 1.5 1.2 2.5 0 4.2M14 2.6c-1.2 1.5 1.2 2.5 0 4.2', P.steelLight, 1.8), clay('M2.8 11h18.4c0 5-4 8.2-9.2 8.2S2.8 16 2.8 11z', P.clay), clay(E(12, 10.8, 9.2, 2.5), P.room), flat(O(8.6, 10.6, 0.9) + O(14.6, 11.2, 0.9), P.leafLight), clay(B(8.2, 18.8, 7.6, 2.4, 0.8), P.clayDark)],
   bed: [tube('M3.2 5v15.4M20.8 13v7.4', P.woodDark, 2.4), clay(B(3.4, 14.6, 17.2, 4, 0.8), P.wood), clay(B(4.8, 9.4, 6, 4.4, 1.6), P.cream), clay('M10 10.4h8.4a2.8 2.8 0 0 1 2.8 2.8v3H10z', DENIM)],
   coffee: [line('M8.2 2.4c-1.1 1.3 1.1 2.2 0 3.8M12.6 2.4c-1.1 1.3 1.1 2.2 0 3.8', P.steelLight, 1.7), tube('M16.4 11h1.8a2.7 2.7 0 0 1 0 5.4H16', P.cream, 2.2), clay('M3.6 8.6h13.2v6.4a5 5 0 0 1-5 5H8.6a5 5 0 0 1-5-5z', P.cream), flat('M4.2 9h12v1.8h-12z', P.woodDark), flat('M10.2 17c-1.7-1.1-2.5-2-2.5-3a1.3 1.3 0 0 1 2.5-.5a1.3 1.3 0 0 1 2.5.5c0 1-.8 1.9-2.5 3z', P.tealLight)],
@@ -191,7 +192,7 @@ export const ICON_ART: Record<string, Layer[]> = {
   // ---------- faces ----------
   smile: face(P.leafLight, ...eyes(), cheeks, flat('M7.6 13.8h8.8a4.4 4.4 0 0 1-8.8 0z', P.ink)),
   neutral: face(P.bulb, ...eyes(10.4, 3.4, 1.4, 1.9), line('M8.4 15.8h7.2', P.ink, 1.9)),
-  love: face(PINK, flat('M8.4 13c-1.9-1.3-2.7-2.3-2.7-3.5a1.5 1.5 0 0 1 2.7-.7a1.5 1.5 0 0 1 2.7.7c0 1.2-.8 2.2-2.7 3.5zM15.6 13c-1.9-1.3-2.7-2.3-2.7-3.5a1.5 1.5 0 0 1 2.7-.7a1.5 1.5 0 0 1 2.7.7c0 1.2-.8 2.2-2.7 3.5z', P.magenta), flat('M8.2 15h7.6a3.8 3.4 0 0 1-7.6 0z', P.ink)),
+  love: face(PINK, flat('M8.4 13c-1.9-1.3-2.7-2.3-2.7-3.5a1.5 1.5 0 0 1 2.7-.7a1.5 1.5 0 0 1 2.7.7c0 1.2-.8 2.2-2.7 3.5zM15.6 13c-1.9-1.3-2.7-2.3-2.7-3.5a1.5 1.5 0 0 1 2.7-.7a1.5 1.5 0 0 1 2.7.7c0 1.2-.8 2.2-2.7 3.5z', ROSE), flat('M8.2 15h7.6a3.8 3.4 0 0 1-7.6 0z', P.ink)),
   suspect: face(P.amber, ...eyes(11.4, 3.4, 1.250, 1.2), brows('M6.6 9.4l4-.4M13.4 7.4c1-1 2.6-1.2 4-.4'), mouth('M9 16.4l5.6-1.2')),
   angry: face(P.danger, ...eyes(11.8, 3.4, 1.2, 1.3), brows('M6.4 8.4l4 2M17.6 8.4l-4 2'), mouth('M8.6 17c1.8-1.9 5-1.9 6.8 0')),
   sleepy: [...face(blend(VIOLET, P.steelLight, 0.5), shut(12), open(16.4, 1.5, 1.4)), tube('M16 2.8h4.6L16 7.8h4.6', P.steelLight, 1.8)],
@@ -210,7 +211,7 @@ export const ICON_ART: Record<string, Layer[]> = {
   noface: [...face(P.steelLight, flat(E(8.6, 10.6, 1.2, 1.6) + E(15.4, 10.6, 1.2, 1.6), P.steel), line('M9.4 15.6h5.2', P.steel, 1.6)), line('M4.4 13.6h6.6M12.8 7.4h6.4M9 18.2h7', P.cyan, 1.5)],
   // ---------- hacks, mods, implants, finds ----------
   pen: [clay('M4 16.4L15.8 4.6l3.6 3.6L7.6 20l-4.6 1z', P.amber), clay('M14.2 6.2l2.2-2.2a1.4 1.4 0 0 1 2 0l1.6 1.6a1.4 1.4 0 0 1 0 2l-2.2 2.2z', P.clay), flat('M4 16.6L7.4 20L3 21z', P.cream)],
-  mask: [clay('M2.6 5.4c6 1.6 12.8 1.6 18.8 0v6.2c0 5.2-4 9-9.4 9s-9.4-3.8-9.4-9z', P.magenta), flat('M12 6.6v14c-4.8-.2-8-3.8-8-9V6.2c2.6.4 5.2.5 8 .4z', PINK), flat('M5.8 10.2c1.5-1.2 3.2-1 4.4.6c-1.5 1.2-3.2 1-4.4-.6zM18.2 10.2c-1.5-1.2-3.2-1-4.4.6c1.5 1.2 3.2 1 4.4-.6z', P.ink), mouth('M8.4 15c1.9 2.2 5.3 2.2 7.2 0')],
+  mask: [clay('M2.6 5.4c6 1.6 12.8 1.6 18.8 0v6.2c0 5.2-4 9-9.4 9s-9.4-3.8-9.4-9z', ROSE), flat('M12 6.6v14c-4.8-.2-8-3.8-8-9V6.2c2.6.4 5.2.5 8 .4z', PINK), flat('M5.8 10.2c1.5-1.2 3.2-1 4.4.6c-1.5 1.2-3.2 1-4.4-.6zM18.2 10.2c-1.5-1.2-3.2-1-4.4.6c1.5 1.2 3.2 1 4.4-.6z', P.ink), mouth('M8.4 15c1.9 2.2 5.3 2.2 7.2 0')],
   blackout: [clay('M12 2.6a7 7 0 0 0-4.2 12.6c.6.5 1 1.2 1 2h6.4c0-.8.4-1.5 1-2A7 7 0 0 0 12 2.6z', P.steelLight), flat('M12 3.6v13h2.6c.1-.9.6-1.6 1.2-2.1A6.2 6.2 0 0 0 12 3.6z', P.steel), clay(B(8.8, 17.6, 6.4, 4, 1), P.woodLight), tube('M4.6 18.6L19.4 4', P.clay, 1.9)],
   dark: [...disc(blend(VIOLET, P.plumLight, 0.35)), flat('M12 3.2a8.8 8.8 0 0 1 0 17.6a11.5 11.5 0 0 0 0-17.6z', P.steelLight), flat(O(8, 9, 0.8) + O(6.8, 13.6, 0.7), P.bulb)],
   smoke: [clay(O(17.6, 14.6, 3.8), P.steel), clay(CLOUD, P.steelLight), gloss('M7.6 10c.8-2 2-3 3.8-3.2', 1.5), line('M8 15.6c1.2.8 2.6.8 3.8 0', P.steel, 1.4)],
@@ -221,9 +222,9 @@ export const ICON_ART: Record<string, Layer[]> = {
   burner: [clay(B(6, 2.4, 12, 19.2, 2.6), MAUVE), clay(B(8, 5.2, 8, 10.6, 0.8), P.cyan), flat(B(9.6, 7, 4.8, 1.6, 0.4) + B(9.6, 10, 3.2, 1.6, 0.4), P.ink), flat(O(12, 18.6, 1.2), P.cream), gloss('M13.4 13.8l1.6-2')],
   bag: [tube('M8.8 5.6L9.4 3.2h5.2L15.2 5.6', P.wood, 2), clay('M5 11a7 6.4 0 0 1 14 0v8.4a1.8 1.8 0 0 1-1.8 1.8H6.8A1.8 1.8 0 0 1 5 19.4z', P.tealLight), line('M12 5.4v5', P.teal, 1.3), clay(B(7.4, 12.8, 9.2, 6, 1.2), P.cream), line('M7.8 15h8.4', P.creamShade, 1.3), clay(B(10.8, 14, 2.4, 2.6, 0.5), P.clay)],
   jeans: [clay('M5.4 3.2h13.2l1.4 17.6h-5.8L12 10.6l-2.2 10.2H4z', DENIM), flat('M5.2 3.2h13.6l.2 2.8H5z', blend(DENIM, P.ink, 0.35)), flat(B(10.9, 3.6, 2.2, 2, 0.4), P.amber)],
-  chip: [tube('M9 2.6v3M15 2.6v3M9 18.4v3M15 18.4v3M2.6 9h3M2.6 15h3M18.4 9h3M18.4 15h3', P.amber, 1.7), clay(B(5.4, 5.4, 13.2, 13.2, 1.8), P.tealLight), clay(B(8.8, 8.8, 6.4, 6.4, 0.9), P.cream), flat(O(12, 12, 1.4), P.magenta)],
-  brain: [clay('M11.6 4.4a3.4 3.4 0 0 0-5.8 1.8a3.6 3.6 0 0 0-2.6 5.4a3.8 3.8 0 0 0 2 6.2a3.6 3.6 0 0 0 6.4 1.6z', PINK), clay('M12.4 4.4a3.4 3.4 0 0 1 5.8 1.8a3.6 3.6 0 0 1 2.6 5.4a3.8 3.8 0 0 1-2 6.2a3.6 3.6 0 0 1-6.4 1.6z', PINK), line('M6.4 9.6c1.4-.6 2.6 0 3 1.2M6.6 14.6c1.2.6 2.4.2 3-.8M17.6 9.6c-1.4-.6-2.6 0-3 1.2M17.4 14.6c-1.2.6-2.4.2-3-.8', blend(P.magenta, P.ink, 0.35), 1.4)],
-  shoe: [clay('M2.8 7.4c1.6.8 3 .6 4.2-.8l5.2 4.6l5.6 1.4a4 4 0 0 1 3.4 4v.8H2.8z', P.cyan), line('M9.6 11.4l1.4-1.6M12 13l1.2-1.6', P.cream, 1.5), flat('M2.8 9.4c1.4 1 2.2 3 2 6.4h-2z', P.magenta), clay(B(2.2, 16.4, 19.8, 3.4, 1.5), P.cream)],
+  chip: [tube('M9 2.6v3M15 2.6v3M9 18.4v3M15 18.4v3M2.6 9h3M2.6 15h3M18.4 9h3M18.4 15h3', P.amber, 1.7), clay(B(5.4, 5.4, 13.2, 13.2, 1.8), P.tealLight), clay(B(8.8, 8.8, 6.4, 6.4, 0.9), P.cream), flat(O(12, 12, 1.4), ROSE)],
+  brain: [clay('M11.6 4.4a3.4 3.4 0 0 0-5.8 1.8a3.6 3.6 0 0 0-2.6 5.4a3.8 3.8 0 0 0 2 6.2a3.6 3.6 0 0 0 6.4 1.6z', PINK), clay('M12.4 4.4a3.4 3.4 0 0 1 5.8 1.8a3.6 3.6 0 0 1 2.6 5.4a3.8 3.8 0 0 1-2 6.2a3.6 3.6 0 0 1-6.4 1.6z', PINK), line('M6.4 9.6c1.4-.6 2.6 0 3 1.2M6.6 14.6c1.2.6 2.4.2 3-.8M17.6 9.6c-1.4-.6-2.6 0-3 1.2M17.4 14.6c-1.2.6-2.4.2-3-.8', blend(ROSE, P.ink, 0.35), 1.4)],
+  shoe: [clay('M2.8 7.4c1.6.8 3 .6 4.2-.8l5.2 4.6l5.6 1.4a4 4 0 0 1 3.4 4v.8H2.8z', P.cyan), line('M9.6 11.4l1.4-1.6M12 13l1.2-1.6', P.cream, 1.5), flat('M2.8 9.4c1.4 1 2.2 3 2 6.4h-2z', ROSE), clay(B(2.2, 16.4, 19.8, 3.4, 1.5), P.cream)],
   ticket: [clay('M2.6 6.6h18.8v3.6a2 2 0 0 0 0 3.8v3.6H2.6V14a2 2 0 0 0 0-3.8z', P.amber), line('M15.6 7.4v1.6M15.6 11.2v1.6M15.6 15v1.6', P.wood, 1.5), flat('M9 8.4l1.1 2.3l2.5.3l-1.8 1.7l.5 2.5L9 14l-2.3 1.2l.5-2.5L5.4 11l2.5-.3z', P.clay)],
   card: [clay(B(2.4, 5, 19.2, 14.4, 2), P.steelLight), flat('M2.6 7.4h18.8v2.4H2.6z', P.clay), clay(B(5, 11.6, 5, 5.6, 0.7), P.cream), flat(O(7.5, 13.4, 1.1) + 'M5.6 17c0-2.6 3.8-2.6 3.8 0z', P.plum), line('M12.6 12.8h6M12.6 15.8h4', P.plumLight, 1.4)],
   terminal: [clay(B(3.4, 2.6, 17.2, 18.8, 2), P.tealLight), clay(B(6, 5.2, 12, 7, 0.9), P.ink), line('M8 7.2l1.7 1.5L8 10.2M11.6 10.2h3.6', P.mint, 1.4), flat(O(7.6, 15.6, 1) + O(10.8, 15.6, 1) + O(7.6, 18.6, 1) + O(10.8, 18.6, 1), P.cream), tube('M15.8 15.2v3.4', P.amber, 2)],
@@ -237,11 +238,11 @@ export const ICON_ART: Record<string, Layer[]> = {
   syringe: [tube('M3 21l3.4-3.4', P.steelLight, 1.5), clay('M5.8 15.4L14 7.2l2.8 2.8l-8.2 8.2H5.8z', P.glass), flat('M6.4 15.8l4.2-4.2l2.8 2.8l-3.2 3.2H6.4z', P.mint), tube('M12.8 5.8l5.4 5.4', P.steelLight, 2.2), tube('M16.6 7.4l2.6-2.6M17.2 2.8l4 4', P.cream, 2.2)],
   can: [clay('M6.4 5.4h11.2v13.2H6.4z', P.clay), flat('M6 9h12v6H6z', P.cream), flat(E(12, 12, 2.2, 1.7), P.leaf), clay(B(5.6, 3, 12.8, 3.2, 1.2), P.steelLight), clay(B(5.6, 17.8, 12.8, 3.2, 1.2), P.steelLight)],
   drink: [tube('M12.6 7l1.4-4.6h3.4', P.clay, 1.8), clay('M6 8.6h12l-1.4 11.2a1.6 1.6 0 0 1-1.6 1.4H9a1.6 1.6 0 0 1-1.6-1.4z', P.amber), flat('M6.7 12h10.6l-.5 4H7.2z', P.cream), clay(B(4.6, 6.2, 14.8, 3, 1.1), P.cream)],
-  pill: [clay('M4.8 12.8l8-8a4.5 4.5 0 0 1 6.4 6.4l-8 8a4.5 4.5 0 0 1-6.4-6.4z', P.cream), flat('M8.8 8.8l4-4a4.5 4.5 0 0 1 6.4 6.4l-4 4z', P.magenta), gloss('M13.8 6.6c.8-.6 1.8-.6 2.6-.2', 1.3), gloss('M6.4 14.6l3-3', 1.3)],
+  pill: [clay('M4.8 12.8l8-8a4.5 4.5 0 0 1 6.4 6.4l-8 8a4.5 4.5 0 0 1-6.4-6.4z', P.cream), flat('M8.8 8.8l4-4a4.5 4.5 0 0 1 6.4 6.4l-4 4z', ROSE), gloss('M13.8 6.6c.8-.6 1.8-.6 2.6-.2', 1.3), gloss('M6.4 14.6l3-3', 1.3)],
   ice: [clay('M12 2.6l8.4 4.6v9.6L12 21.4l-8.4-4.6V7.2z', blend(P.glass, '#ffffff', 0.25)), flat('M12 3.8l6.8 3.8L12 11.4L5.2 7.6z', '#e8f8ff'), flat('M12 12.6v7.6l-7.2-4V8.6z', P.glass), gloss('M14.4 14.8l3.6-2'), gloss('M14.4 17.6l2-1.1')],
   tape: [clay(B(2.2, 4.8, 19.6, 14.4, 2), MAUVE), clay(B(4.6, 7, 14.8, 6.6, 1), P.amber), flat(O(8.2, 10.3, 1.9) + O(15.8, 10.3, 1.9), P.ink), flat(O(8.2, 10.3, 0.8) + O(15.8, 10.3, 0.8), P.cream), flat('M7.4 19l1.2-3.2h6.8l1.2 3.2z', P.steel)],
   clover: [tube('M12.4 12.4c.4 3.4 1.8 6 4.2 8.6', P.leafDark, 2.2), clay(O(8.2, 7.4, 3.7), P.leaf), clay(O(15.8, 7.4, 3.7), P.leaf), clay(O(8.2, 14.4, 3.7), P.leaf), clay(O(15.8, 14.4, 3.7), P.leaf), flat(O(12, 10.9, 2.7), P.leaf), line('M8.4 7.6l7.2 6.6M15.6 7.6l-7.2 6.6', P.leafLight, 1.4)],
-  gem: [clay('M12 2.2L20.6 12L12 21.8L3.4 12z', P.magenta), flat('M12 3.4V12H4.6z', blend(P.magenta, '#ffffff', 0.55)), flat('M12 3.4V12h7.4z', PINK), flat('M12 12h7.4L12 20.6z', blend(P.magenta, P.ink, 0.28))],
+  gem: [clay('M12 2.2L20.6 12L12 21.8L3.4 12z', ROSE), flat('M12 3.4V12H4.6z', blend(ROSE, '#ffffff', 0.55)), flat('M12 3.4V12h7.4z', PINK), flat('M12 12h7.4L12 20.6z', blend(ROSE, P.ink, 0.28))],
   diamond: [clay('M6.4 4h11.2l4 5.6L12 20.8L2.4 9.6z', P.cyan), flat('M6.4 4L8.4 9.6H2.4zM17.6 4l-2 5.6h6z', blend(P.cyan, '#ffffff', 0.35)), flat('M8.4 9.6L12 4l3.6 5.6z', blend(P.cyan, '#ffffff', 0.7)), line('M8.4 9.6L12 20l3.6-10.4', blend(P.cyan, P.ink, 0.25), 1)],
   ghost: [clay(GHOST, P.cream), flat(E(9.2, 10.6, 1.3, 1.8) + E(14.8, 10.6, 1.3, 1.8), P.ink), flat(E(12, 14.8, 1.3, 1.1), P.ink), cheeks],
   hug: [clay(O(7.8, 6.8, 2.9), SKIN), clay(O(16.2, 6.8, 2.9), blend(P.wood, P.woodLight, 0.4)), clay('M2.8 20.6v-4.8a5 5 0 0 1 10 0v4.8z', P.tealLight), clay('M11.2 20.6v-4.8a5 5 0 0 1 10 0v4.8z', P.clay), tube('M6 15.8c2.8 2 6 2 9 .4', P.tealLight, 2.3)],
@@ -251,7 +252,7 @@ export const ICON_ART: Record<string, Layer[]> = {
   butter: [clay('M2.6 12.6L8 8h13.4v6L16 18.6H2.6z', P.amber), flat('M3.6 12.4L8.4 8.6h12L16 12.4z', P.bulb), line('M16 13v5', P.room, 1.2), clay(B(1.6, 18, 20.8, 2.8, 1.2), P.cream)],
   blood: [clay(DROP, P.clay), gloss('M8.4 14.8c.1 1.7 1 2.8 2.6 3.2', 1.5), line('M12.6 10.8v5M10.1 13.3h5', P.cream, 1.7)],
   ear: [clay('M6 10.4A6.6 6.6 0 0 1 19 9.6c.2 3-1.4 4.4-2.8 6c-1 1.3-.6 5.6-4.4 5.6c-2.4 0-3.6-1.6-3.6-3.4', SKIN), line('M9.2 10.4c0-4 6.6-4.2 6.6-.4c0 2.8-3 2.6-3 5', P.wood, 1.7), tube('M2.4 7.6c-.5 1.9-.5 3.9 0 5.8', P.cyan, 1.7)],
-  care: [clay('M12 11.4C8.4 9 6.8 7.2 6.8 5.2a2.7 2.7 0 0 1 5.2-1a2.7 2.7 0 0 1 5.2 1c0 2-1.6 3.8-5.2 6.2z', P.magenta), clay('M2.6 11.6a1.5 1.5 0 0 1 2.8-.4l2 3.4l3.4 1.6v5H7.6C4.4 19.4 2.8 16 2.6 11.6zM21.4 11.6a1.5 1.5 0 0 0-2.8-.4l-2 3.4l-3.4 1.6v5h3.2c3.2-1.8 4.8-5.2 5-9.6z', SKIN)],
+  care: [clay('M12 11.4C8.4 9 6.8 7.2 6.8 5.2a2.7 2.7 0 0 1 5.2-1a2.7 2.7 0 0 1 5.2 1c0 2-1.6 3.8-5.2 6.2z', ROSE), clay('M2.6 11.6a1.5 1.5 0 0 1 2.8-.4l2 3.4l3.4 1.6v5H7.6C4.4 19.4 2.8 16 2.6 11.6zM21.4 11.6a1.5 1.5 0 0 0-2.8-.4l-2 3.4l-3.4 1.6v5h3.2c3.2-1.8 4.8-5.2 5-9.6z', SKIN)],
   // A second heart: a small one beating beside yours, its wires plugged in.
   heart2: [tube('M7.6 7.6V3.4M11.6 7V2.8', P.steelLight, 1.8), clay('M9.6 20.4C5 17 2.8 14.3 2.8 11.4A3.7 3.7 0 0 1 9.6 9.6a3.7 3.7 0 0 1 6.8 1.8C16.4 14.3 14.2 17 9.6 20.4z', P.clay), gloss('M5.4 11.6c.1-1 .6-1.7 1.5-1.9', 1.4), clay('M17.2 13.4c-2.5-1.9-3.7-3.3-3.7-4.9a2 2 0 0 1 3.7-1a2 2 0 0 1 3.7 1c0 1.6-1.2 3-3.7 4.9z', PINK)],
   headset: [tube('M4.8 13.4V12a7.2 7.2 0 0 1 14.4 0v1.4', P.steelLight, 2.4), tube('M18.8 18.6c-.4 1.8-2.2 2.4-4.6 2.4', P.steel, 1.7), clay(B(2.6, 12.2, 5, 7.6, 1.8), P.tealLight), clay(B(16.4, 12.2, 5, 7.6, 1.8), P.tealLight), clay(O(13, 20.8, 1.5), P.amber)],
@@ -287,7 +288,7 @@ export const ICON_ART: Record<string, Layer[]> = {
   nogo: [clay(O(12, 12, 9.2), P.clay), flat(B(6, 9.9, 12, 4.2, 1.2), P.cream), gloss('M6.3 8.2c.9-1.6 2-2.5 3.6-3')],
   horn: [clay('M8.8 9.4L16.4 5v13l-7.6-4.4z', P.amber), clay(E(16.4, 11.5, 2, 6.5), P.bulb), clay(B(2.4, 8.8, 6.8, 5.6, 2.4), P.clay), line('M5.6 14.6v4.2h2.8', P.steelLight, 2), tube('M20.6 8.4c.9 2 .9 4.2 0 6.2', P.cyan, 1.7)],
   calm: [clay('M2.6 19.4c1-2.8 4.4-3.4 6.8-3.4h5.2c2.4 0 5.8.6 6.8 3.4c-3 2-15.8 2-18.8 0z', P.tealLight), tube('M8.4 11.8l-3.6 4.6M15.6 11.8l3.6 4.6', SKIN, 2), clay('M8.2 10.6h7.6l-1 6.6H9.2z', P.cream), clay(O(12, 6, 3.2), SKIN), flat('M8.7 5.8a3.3 3.3 0 0 1 6.6 0c-2 .6-4.6.6-6.6 0z', P.woodDark), clay(O(12, 2.5, 1), P.woodDark)],
-  bar: [clay('M7 3h7.4a1.8 1.8 0 0 0 3 1.8V13H7z', P.woodDark), line('M12 3.6v9M7.6 8h9.2', P.wood, 1.5), clay('M5.6 11.2l2.2 1.6l2.1-1.6l2.1 1.6l2.1-1.6l2.1 1.6l2.2-1.6v8.6a1.4 1.4 0 0 1-1.4 1.4H7a1.4 1.4 0 0 1-1.4-1.4z', P.magenta), flat(B(8, 15, 8, 3, 0.8), P.cream)],
+  bar: [clay('M7 3h7.4a1.8 1.8 0 0 0 3 1.8V13H7z', P.woodDark), line('M12 3.6v9M7.6 8h9.2', P.wood, 1.5), clay('M5.6 11.2l2.2 1.6l2.1-1.6l2.1 1.6l2.1-1.6l2.1 1.6l2.2-1.6v8.6a1.4 1.4 0 0 1-1.4 1.4H7a1.4 1.4 0 0 1-1.4-1.4z', ROSE), flat(B(8, 15, 8, 3, 0.8), P.cream)],
   turtle: [tube('M7 17.4v2.2M14.6 17.4v2.2', P.leafLight, 2.8), clay('M16.4 13.4c.4-2.6 5.2-2.8 5.4 0c0 2-1.8 2.8-5 2.8z', P.leafLight), clay('M2.4 16.2a7.6 8 0 0 1 15.2 0z', P.leaf), line('M10 9.2v6.6M6 11.6l1.2 4M14 11.6l-1.2 4', P.leafDark, 1.3), flat(O(19.8, 13, 0.7), P.ink)],
   wilt: [tube('M8.4 17c-.8-6-.4-12.6 4-13c2.6-.2 3.8 1.4 4 3.6', P.leaf, 2.4), clay(E(13.2, 12.4, 2, 3.4), PINK), clay(E(19.2, 12.4, 2, 3.4), PINK), clay(E(16.2, 13.4, 2.2, 3.8), PINK), clay(E(16.2, 9.2, 3.3, 2), P.leaf), clay('M3.4 16.2h10l-1.4 5H4.8z', P.clay)],
   repeat: [tube('M4 11.4a7.4 7.4 0 0 1 13-3.8M20 12.6a7.4 7.4 0 0 1-13 3.8', P.cyan, 2.6), clay('M18.8 3.6v5.8H13zM5.2 20.4v-5.8H11z', P.cyan)],
@@ -307,11 +308,11 @@ export const ART_LEADS = Object.keys(EMOJI_ART);
 /** The art name for an emoji (no variation selector), before the shared emoji table is asked. */
 export const artNameOf = (e: string): string | undefined => EMOJI_ART[e];
 
-/** The three stops of a clay body, top to foot, in every renderer: sun-worn edge, the colour itself, baked shade. */
-export const CLAY_STOPS = [0, 0.3, 0.62, 1] as const;
+/** A body is two flat colours with a hard edge between them, as on the poster: itself, and its foot in shade. */
+export const CLAY_STOPS = [0, 0.66, 0.66, 1] as const;
 const ramps = new Map<string, readonly string[]>();
 export function clayRamp(c: string): readonly string[] {
   let r = ramps.get(c);
-  if (!r) ramps.set(c, (r = [blend(c, '#ffffff', 0.34), c, c, blend(c, P.ink, 0.3)]));
+  if (!r) ramps.set(c, (r = [c, c, blend(c, P.ink, 0.24), blend(c, P.ink, 0.24)]));
   return r;
 }

@@ -150,6 +150,8 @@ export function startNative3D(gl: GL, width: number, env: SkiaEnv): Running3D {
  * (expo-gl contexts are heavy, and a lineup asks for four). On any failure the context is destroyed and the next look starts afresh.
  */
 let portraitQueue: Promise<unknown> = Promise.resolve();
+/** The faces still to draw; the picked one goes first. */
+const portraitJobs: (() => Promise<void>)[] = [];
 let headless: { gl: GL; r: import('three').WebGLRenderer } | null = null;
 async function headlessGL() {
   if (headless) return headless;
@@ -169,7 +171,7 @@ async function dropHeadless() {
   try { h.r.dispose(); } catch { /* already gone */ }
   try { await (require('expo-gl') as { GLView: { destroyContextAsync(gl: GL): Promise<boolean> } }).GLView.destroyContextAsync(h.gl); } catch { /* already gone */ }
 }
-export function renderPortraitNative(m: import('../../../src/survival/portrait3d').PortraitModel, w: number, h: number): Promise<Uint8Array | null> {
+export function renderPortraitNative(m: import('../../../src/survival/portrait3d').PortraitModel, w: number, h: number, first = false): Promise<Uint8Array | null> {
   if (!has3D) return Promise.resolve(null);
   const run = async (): Promise<Uint8Array | null> => {
     try {
@@ -193,7 +195,9 @@ export function renderPortraitNative(m: import('../../../src/survival/portrait3d
       } finally { r.setRenderTarget(null); rt.dispose(); }
     } catch { await dropHeadless(); return null; }
   };
-  const p = portraitQueue.then(run, run);
-  portraitQueue = p;
-  return p;
+  return new Promise((done) => {
+    const job = () => run().then(done);
+    if (first) portraitJobs.unshift(job); else portraitJobs.push(job);
+    portraitQueue = portraitQueue.then(() => portraitJobs.shift()?.());
+  });
 }

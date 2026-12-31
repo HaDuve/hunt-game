@@ -1,16 +1,17 @@
 // What a hunter thinks of you in the street test (street.ts), as one sign over their head: a check with its ring filling,
 // an opening with its ring running out, or the icon of what gave you away. Colour and icon both say which.
+import { SIGN } from './brand';
 import type { Hunter } from './sim';
 import { drawGlyph } from './icons';
-import { NEON, NOIR } from './neon';
+import { NOIR } from './neon';
 import { SLIP_ICON, STREET } from './street';
 
 export type StreetSign = { kind: 'check' | 'opening' | 'slip'; icon: string; col: string; /** How full the ring is, or null for none. */ k: number | null };
 /** The sign over hunter `h` at time `t`, or null: then the usual signs show (looking for you, chasing). */
 export function streetSign(h: Hunter, t: number): StreetSign | null {
-  if (h.check) return { kind: 'check', icon: 'eye', col: h.check.slip ? NEON.danger : NEON.amber, k: Math.min(1, (t - h.check.since) / STREET.check) };
-  if (h.openUntil !== undefined && t < h.openUntil && h.mode !== 'chase') return { kind: 'opening', icon: 'hide', col: NEON.mint, k: (h.openUntil - t) / STREET.opening };
-  if (h.slip && t < h.slip.until) return { kind: 'slip', icon: SLIP_ICON[h.slip.k], col: NEON.danger, k: null };
+  if (h.check) return { kind: 'check', icon: 'eye', col: h.check.slip ? SIGN.danger : SIGN.amber, k: Math.min(1, (t - h.check.since) / STREET.check) };
+  if (h.openUntil !== undefined && t < h.openUntil && h.mode !== 'chase') return { kind: 'opening', icon: 'hide', col: SIGN.mint, k: (h.openUntil - t) / STREET.opening };
+  if (h.slip && t < h.slip.until) return { kind: 'slip', icon: SLIP_ICON[h.slip.k], col: SIGN.danger, k: null };
   return null;
 }
 /** Draw it with its middle at (x, y); `s` is the world's scale. */
