@@ -108,10 +108,7 @@ const RULES: Rule[] = localize([
   [/^🎒 They saw the swap/u, warn('THEY SAW IT')],
   [/^🎒 (The bag has to wait|Too late)/u, no('THE BAG HAS TO WAIT')],
   // The hunters' HQ and car (decision 338).
-  [/^🚘 They take .* to the cells/u, warn('OFF TO THEIR HQ')],
   [/^🚘 Their car has seen you/u, warn('THEIR CAR SEES YOU')],
-  [/^🚘 .*pulls up/u, warn('HUNTERS DROPPED OFF')],
-  [/^🏢 .*needs a break/u, good('HUNTER ON A BREAK')],
   [/^🚨 They found the empty shelf/u, warn('THEFT NOTICED')],
   [/^📼 You have the tapes/u, good('TAPES! GET OUT', true)],
   [/^📼 Out with the tapes/u, good('CAMERAS FORGET YOU', true)],

@@ -99,7 +99,8 @@ describe('a hacker they caught', () => {
     const x = s.rivals!.find((q) => q.caught === null)!, was = s.toasts.length;
     x.d = s.d; x.at = { ...CITY[s.d].streets[5] }; x.caught = s.t;
     expect(takeIn(s, x.id)).toBe(true);
-    expect(s.toasts.slice(was).some((q) => q.text.includes(CITY[s.corp!.d].name))).toBe(true);
+    // The map says it, no message does (decision 362).
+    expect(s.toasts.slice(was).some((q) => q.text.startsWith('🚘'))).toBe(false);
     const h = s.hunters.find((q) => q.holds === x.id)!;
     expect(onDuty(h)).toBe(false); expect(onTheirWay(s)).toEqual({ id: x.id, car: false });
     let rode = false;
@@ -115,7 +116,7 @@ describe('breaks', () => {
     const h = huntersHere(s).find((q) => !q.op && q.mode === 'patrol')!, post = postOf(h);
     for (const q of s.hunters) if (q.needs) q.needs = { hunger: 90, energy: 90 };
     h.needs = { hunger: 5, energy: 60 };
-    run(s, 200, () => h.base?.why === 'rest'); expect(h.district).toBe(s.corp!.d); expect(onDuty(h)).toBe(false);
+    run(s, 200, () => h.base?.why === 'rest'); expect(s.toasts.some((q) => q.text.startsWith('🏢') && q.text.includes(h.name))).toBe(false); expect(h.district).toBe(s.corp!.d); expect(onDuty(h)).toBe(false);
     run(s, 300, () => h.district === post && !h.road && !h.base); expect(h.district).toBe(post); expect(h.needs!.hunger).toBeGreaterThan(80);
   });
   it('never too many at once', () => {
