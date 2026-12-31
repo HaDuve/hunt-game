@@ -235,6 +235,7 @@ const VERT_FAC = `
   float fK = aCell.x < 0.0 ? 1.0 : texture2D(uFac, aCell.xy).r;
   // 3 and up (dollhouse look): the trim of a lowered block, sitting on it at (z - 3) times its height; gone while the block stands. From 10 up: the same, but only while enough wall is left to carry it.
   if (aCell.z > 2.9) { bool tall = aCell.z > 9.9; float H = aCell.z - (tall ? 10.0 : 3.0); transformed.y = fK < 0.02 || fK >= 0.97 || (tall && H * fK < 0.42) ? -500.0 : transformed.y + H * fK; }
+  else if (aCell.z < -0.5) { if (fK >= 0.02 && fK < 0.97) transformed.y = -500.0; } // the inside of a place: not while its roof is on its way down, or lies low on it
   else if (fK < 0.02 || (aCell.z > 0.5 && fK < 0.97 && aCell.z < 1.5) || (aCell.z > 1.5 && fK < 0.45)) transformed.y -= 500.0; else transformed.y *= fK;`;
 /**
  * Lamp and neon light at a point. Street lamps stand on a regular lattice, so the nearest one is found with arithmetic.
@@ -1133,7 +1134,7 @@ export class Renderer3D {
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     // Dollhouse casters are the faces you see (chunks), so they are pulled a hair inside the surface they
     // would otherwise shade; the tops of lowered blocks cast nothing (the map can lag a moving wall by a few frames).
-    const inset = doll ? 'transformed -= normal * 0.015; if (aCell.x >= 0.0 && fK < 0.97 ) transformed.y -= normal.y > 0.9 ? 500.0 : 0.22;' : '';
+    const inset = doll ? 'transformed -= normal * 0.015; if (aCell.x >= 0.0 && aCell.z > -0.5 && fK < 0.97 ) transformed.y -= normal.y > 0.9 ? 500.0 : 0.22;' : '';
     depth.onBeforeCompile = (sh) => {
       sh.uniforms.uFac = this.U.uFac;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCell; uniform sampler2D uFac;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_FAC}${inset}`);

@@ -74,6 +74,11 @@ export function roomDoorCell(rows: string[], x: number, y: number): Pos | null {
   for (const [dx, dy] of N4) if (rows[y + dy]?.[x + dx] === 'd') { const r = doorRoom(rows, x + dx, y + dy); if (r && r[0] === -dx && r[1] === -dy) return { x: x + dx, y: y + dy }; }
   return null;
 }
+/** The other half of a room building: a room's door cell, or the room behind a door. Null for anything else. */
+export function otherHalf(rows: string[], x: number, y: number): Pos | null {
+  const r = doorRoom(rows, x, y);
+  return r ? { x: x + r[0], y: y + r[1] } : roomDoorCell(rows, x, y);
+}
 /** The open sides of a room building's cell (decision 137), as a bitmask of N=1, E=2, S=4, W=8: a room only toward
  *  its door, a door toward its room and the way it faces. 15 (no walls) for any other cell. */
 export function openSides(rows: string[], x: number, y: number): number {
