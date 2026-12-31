@@ -11,6 +11,7 @@ import { useTapAndPinch } from './gestures';
 import { MOUSE_HOLD } from '../game/game';
 import { PINCH_STEP, WheelReader } from '../game/zoom';
 import { set3DProblem } from './No3D';
+import { worldDrawn } from '../brand/ready';
 
 export default function GameCanvas({ width, height }: { width: number; height: number }) {
   const g = useGameObj();
@@ -40,6 +41,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
       const want = cssFilter(f);
       if (want !== css) { c.style.filter = want; c3.style.filter = want; css = want; }
       g.draw(ctx, now);
+      worldDrawn();
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); stop3D?.(); };

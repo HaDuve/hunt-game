@@ -20,10 +20,14 @@ import { holdLoops, onAway } from './src/platform/away';
 import { onBrowserBack } from './src/platform/browserBack';
 import { finePointerNow } from './src/ui/pointerMode';
 import { No3D } from './src/ui/No3D';
+import { loadingLine } from './src/game/guide';
+import { setLoadingTip } from './src/brand/ready';
 
 export default function App() {
   const [game, setGame] = useState<Game | null>(null);
   useEffect(() => {
+    // One rule from the guide on the loading screen, in the player's language.
+    setLoadingTip(loadingLine(Math.random()));
     void (async () => {
       // Chakra Petch + IBM Plex Mono; never rejects: on failure or timeout the system fonts stay (decision 155).
       await loadFonts(); // (the store is loaded already: index.ts)

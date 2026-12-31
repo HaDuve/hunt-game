@@ -5,6 +5,7 @@ import { Platform, Text, View } from 'react-native';
 import { t } from '../../../src/survival/i18n';
 import { Btn } from './kit';
 import { T, font, u } from './theme';
+import { setReady } from '../brand/ready';
 
 /** Why there is no 3D: `browser` (no WebGL 2 here), `update` (a store build made before 3D: no expo-gl), `failed` (the GPU
  *  would not start, or the context was lost). */
@@ -16,6 +17,7 @@ const subs = new Set<(r: No3DReason | null) => void>();
 export function set3DProblem(r: No3DReason | null) {
   if (r === reason) return;
   reason = r;
+  if (r) setReady(); // no picture will come: show the message, not the loading screen
   for (const f of subs) f(r);
 }
 export const no3DReason = () => reason;
