@@ -102,7 +102,7 @@ export function gesture(seed: number, now: number) {
 const V = `
   attribute vec3 color; attribute vec3 aGlow; attribute vec2 aMat; attribute float aBone; attribute float aSlot; attribute float aRow; attribute vec2 aAlso;
   uniform sampler2D uBones; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uSun; uniform vec3 uBounce; uniform vec3 uSunDir; uniform sampler2D uMask;
-  varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying vec3 vTone; varying float vMark; varying float vHatch; varying float vLight;`;
+  varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying vec3 vTone; varying float vMark; varying float vHatch; varying float vLight; varying float vAcross;`;
 
 /** How tall and broad each trade stands: a wall of a Heavy, a lanky Sniper, a stocky Flamer. */
 const BUILDS: Record<(typeof HUNTER_KITS)[number]['key'], [number, number]> = { rifle: [1.12, 1.18], heavy: [1.17, 1.46], runner: [1.08, 1.02], trench: [1.2, 1.16], handler: [1.05, 1.14], flamer: [1.04, 1.36], sniper: [1.24, 1.04], blade: [1.16, 1.08], desk: [1.02, 1] };
@@ -187,6 +187,8 @@ export class Actors {
           vRim = rimC * (0.12 + 0.5 * uNight) + uSky * 0.22 + city * 0.4;
           vEmis = aGlow * tint * (0.6 + 0.75 * uNight) * misc.y;
           vGloss = aMat.x; vMark = aMat.y; vHatch = dot(wp - foot.xyz, vec3(0.42426, 0.8, -0.42426)) * ${(1 / (U * 0.62)).toFixed(2)}; vFade = misc.x; vClip = wp.y - misc.z;
+          // Slanted across the picture itself, however deep: everything one behind the other gets the same line.
+          vAcross = dot(wp - foot.xyz, vec3(0.25, 0.61237, -0.75));
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
           // Loose strands of hair are cut out of a picture: passes that draw plain shapes leave them out.
           if (aUv.z > 1.5 && uPlain > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -213,12 +215,22 @@ export class Actors {
         }`,
     });
     this.mat = mat;
-    // The same bodies again, only where something stands in front of them: solid, a little dimmed, with a lit contour.
+    // The same bodies again, only where something stands in front of them. You: solid, a little dimmed, with a lit contour. Hunters: thin
+    // red lines with the wall between them, thinner as they fade; solid, they seemed to stand on the house (decision 355). One flat
+    // colour, so arms over a chest don't show. The scene's alpha is left to the comic ink (post3d.ts INK). A projection stays solid.
     const ghost = new THREE.ShaderMaterial({
-      uniforms: { ...mat.uniforms, uPlain: { value: 1 } }, vertexShader: mat.vertexShader, depthWrite: false, depthFunc: THREE.GreaterDepth, side: THREE.FrontSide,
-      fragmentShader: `varying float vLight; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; uniform float uNight;
+      uniforms: { ...mat.uniforms, uPlain: { value: 1 }, uLines: { value: 0 } }, vertexShader: mat.vertexShader, depthWrite: false, depthFunc: THREE.GreaterDepth, side: THREE.FrontSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      fragmentShader: `varying float vLight; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying float vAcross; uniform float uNight; uniform vec3 uTone; uniform float uLines;
         void main() {
-          if (vClip < 0.0 || vFade < 0.5) discard;
+          if (vClip < 0.0) discard;
+          if (uLines > 0.5 && vHolo < 0.5) {
+            if (fract(vAcross * 30.0) > 0.4 * min(vFade, 1.0)) discard;
+            gl_FragColor = vec4(uTone * (0.55 + 0.45 * uNight) * vLight, 1.0);
+            #include <colorspace_fragment>
+            return;
+          }
+          if (vFade < 0.5) discard;
           float f = 1.0 - max(dot(normalize(vN), vec3(0.61237, 0.5, 0.61237)), 0.0);
           gl_FragColor = vec4(vCol * (0.35 + 0.5 * vAmb) + vRim * (0.1 + 2.2 * smoothstep(0.72, 0.9, f)) + vEmis * 0.8, 1.0); gl_FragColor.rgb *= vLight;
           #include <colorspace_fragment>
@@ -259,7 +271,7 @@ export class Actors {
     this.pool.frustumCulled = false; this.pool.renderOrder = 2; this.pool.visible = false; this.group.add(this.pool);
   }
   dispose() { for (const m of Object.values(this.meshes)) { for (const w of m.mats) w.dispose(); m.body.geometry.dispose(); m.xray?.geometry.dispose(); m.pick?.geometry.dispose(); } for (const m of [this.mat, this.ghost, ...this.rims, this.pickMat, this.pool.material as THREE.Material]) m.dispose(); this.pool.geometry.dispose(); this.tex.dispose(); }
-  /** The model of one kind, built the first time it is needed. You and the hunters get two more passes: seen through cover, and the contour. */
+  /** The model of one kind, built the first time it is needed. You and the hunters get two more passes: behind cover, and the contour. */
   private model(k: Kind | Half): Model | null {
     const have = this.meshes[k]; if (have) return have;
     let who: Scan | null, base: (readonly [string, THREE.BufferAttribute])[], index: THREE.BufferAttribute;
@@ -273,13 +285,13 @@ export class Actors {
       const { all } = made; who = made.who; base = Object.entries(all.a).map(([n, a]) => [n, new THREE.BufferAttribute(a, a.length / all.n)] as const); index = new THREE.BufferAttribute(all.index, 1);
     }
     // One material per person: the same program with their own picture.
-    const mats: THREE.ShaderMaterial[] = [], worn = (m: THREE.ShaderMaterial) => { const c = new THREE.ShaderMaterial({ uniforms: { ...m.uniforms, ...dyeUniforms(who) }, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, depthWrite: m.depthWrite, depthFunc: m.depthFunc }); mats.push(c); return c; };
+    const mats: THREE.ShaderMaterial[] = [], worn = (m: THREE.ShaderMaterial) => { const c = new THREE.ShaderMaterial({ uniforms: { ...m.uniforms, ...dyeUniforms(who) }, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, depthWrite: m.depthWrite, depthFunc: m.depthFunc, blending: m.blending, blendSrc: m.blendSrc, blendDst: m.blendDst }); c.blendSrcAlpha = m.blendSrcAlpha; c.blendDstAlpha = m.blendDstAlpha; mats.push(c); return c; };
     const set = () => { const g = new THREE.InstancedBufferGeometry(), rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); for (const [n, a] of base) g.setAttribute(n, a); g.setIndex(index); rows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', rows); g.instanceCount = 0; return { g, rows }; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; this.group.add(o); return o; };
     const own = set(), room = k === 'home' || k === 'flat', skin = worn(this.mat); if (room) skin.uniforms.uHatch = { value: 0 }; // hatching is for people: across a whole wall it is only stripes
     const out: Model = { who, mats, body: add(own.g, skin, room ? 1 : 6), rows: own.rows, n: 0, seen: 0, picked: 0 };
     out.body.layers.enable(MIRRORED);
-    if (SEEN(k)) { const x = set(); out.xray = add(x.g, worn(this.ghost), 5); out.line = add(x.g, worn(this.rims[HUNT(k) ? 1 : 0]), 4); out.xrows = x.rows; }
+    if (SEEN(k)) { const x = set(); const seen = worn(this.ghost); seen.uniforms.uLines = { value: HUNT(k) ? 1 : 0 }; seen.uniforms.uTone = { value: new THREE.Color(NEON.danger) }; out.xray = add(x.g, seen, 5); out.line = add(x.g, worn(this.rims[HUNT(k) ? 1 : 0]), 4); out.xrows = x.rows; }
     return (this.meshes[k] = out);
   }
   /** The lit contour of whoever is picked out: made for a model the first time someone wearing it is. */

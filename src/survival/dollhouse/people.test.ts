@@ -1,11 +1,12 @@
 // The people themselves: the scans, the gear drawn on them, and that everyone is dressed for what they do.
+import type * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { newPerson, type Appearance } from '../meta';
 import { CITIZENS, HACKERS } from '../cast';
 import { PLACES } from '../places';
 import { portraitKey } from '../portrait3d';
 import { defaultSetup, newSim } from '../sim';
-import { modelOf, posed, type Person } from './actors';
+import { Actors, modelOf, posed, type Person } from './actors';
 import { AT_WORK, CAST, FOLKS, castOf, cut, faceOf, unmasked, type Folk } from './casting';
 import { PHONE_DETAIL } from './clay';
 import { load, scan, type FolkKey, type Scan } from './folk';
@@ -30,6 +31,13 @@ describe('people', () => {
       expect(Math.max(...ys), name).toBeGreaterThan(26); expect(Math.max(...ys), name).toBeLessThan(31);
       expect(Math.abs(Math.max(...zs) + Math.min(...zs)), name).toBeLessThan(1.6);
     }
+  });
+  it('behind a house a hunter is thin red lines, not a body standing on it; you stay solid (decision 355)', () => {
+    const at = { a: { x: 3, y: 3, phase: 0, face: 1 as const, moving: 0 }, x: 3, y: 3, seed: 0.3 }, A = new Actors({}, 'vec3 cityLight(vec3 p, vec3 n) { return vec3(0.0); }');
+    const lines = (p: Person) => { A.update([p], [], 0); return A.group.children.filter((o) => o.visible && o.renderOrder === 5).map((o) => ((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uLines.value); };
+    expect(lines({ ...at, look: 'hunter', o: { app: app() } })).toEqual([1]);
+    expect(lines({ ...at, look: 'hacker', o: { me: true } })).toEqual([0]);
+    A.dispose();
   });
   it('officers take their helmets off: a woman or a man as their look says, a dozen faces, a whole head on a body without one', () => {
     const faces = new Set<FolkKey>();

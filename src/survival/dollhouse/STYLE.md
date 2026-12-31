@@ -85,7 +85,7 @@ When a roof lifts, back walls stand tall (0.38), front walls are knee-high (0.10
 
 A block that sinks out of the way keeps a cream rim, roof seams and one flat fitting, like the lid of a toy house.
 
-You, and any hunter you can already see, show through whatever stands in front, in slightly dimmed colours with a lit outline. In an outfit you keep your own head: only the clothes change. Lamps and parasols thin out while anyone stands behind them.
+You show through whatever stands in front, in slightly dimmed colours with a lit outline. A hunter you can already see shows there only as thin red lines, with the wall between them: solid, they looked as if they stood on the house. In an outfit you keep your own head: only the clothes change. Lamps and parasols thin out while anyone stands behind them.
 
 ## 9. Never
 
