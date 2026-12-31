@@ -469,7 +469,7 @@ export function stayMark(s: SimState): Mark | null {
   if (!i || !c) return null;
   const kind = placeAt(district(s), c), left = idleLeft(s), out = (icon: string, word: string, gain: string, loss = ''): Mark => ({ step: step('up', icon, word, gain, loss, 'cover', null, { runs: true }), left: 0, progress: left });
   switch (i.verb) {
-    case 'browse': if (kind === 'arcade') return out('pad', t('Move on'), t('Players cover you')); if (kind === 'ticketHall') return out('board', t('Move on'), t('Travellers cover you')); return out(i.piece === 'magazines' ? 'news' : 'cart', t('Move on'), t('Shoppers cover you'));
+    case 'browse': if (kind === 'arcade') return out('pad', t('Stop browsing'), t('Players cover you')); if (kind === 'ticketHall') return out('board', t('Stop browsing'), t('Travellers cover you')); return out(i.piece === 'magazines' ? 'news' : 'cart', t('Stop browsing'), t('Shoppers cover you'));
     case 'watch': return out('eye', t('Get up'), t('You see the street'), t('They see you up close'));
     case 'crowd': return i.piece === 'floor' ? out('music', t('Stop dancing'), t('The crowd covers you')) : out('book', t('Get up'), t('The crowd covers you'));
     case 'restroom': return out('restroom', t('Unlock'), t('Hunters can’t see you'), left === null ? '' : t('Ring empty: they knock'));
