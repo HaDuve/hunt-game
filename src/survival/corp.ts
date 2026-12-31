@@ -353,7 +353,8 @@ function allOut(s: SimState, k: CorpHooks) {
   });
   car.aboard = [];
   if (!v || !out.length || !job) return;
-  if (job.why === 'crew' || job.why === 'post') toast(s, t('🚘 The hunters\' car pulls up. {0} get{1} out.', out.length, out.length === 1 ? 's' : ''), v.pos, { kind: 'hunter', id: out[0].id }, job.why === 'crew' ? t('Out! Spread out!') : undefined);
+  // No message about it (decision 362): you see the car, or hear them.
+  if (job.why === 'crew') toast(s, '', v.pos, { kind: 'hunter', id: out[0].id }, t('Out! Spread out!'));
 }
 /** They have seen you from the car: everybody free here comes, and whoever is in it gets out. */
 function lookOut(s: SimState, dt: number, k: CorpHooks) {
@@ -385,7 +386,6 @@ export function takeIn(s: SimState, id: number, by?: Hunter): boolean {
   const c = s.corp, x = s.rivals?.[id];
   if (!c || !x) return false;
   const h = by ?? s.hunters.filter((q) => q.district === x.d && onDuty(q) && q.mode === 'patrol' && !q.climb && !hz(q)).sort((a, b) => dist(a.pos, x.at) - dist(b.pos, x.at))[0];
-  const hq = CITY[c.d].name;
   if (!h) { c.cells.push(id); return true; }
   release(s, h); calm(h);
   h.holds = id; h.blindUntil = Infinity;
@@ -395,7 +395,6 @@ export function takeIn(s: SimState, id: number, by?: Hunter): boolean {
     c.jobs.unshift({ why: 'fetch', ids: [h.id], from: h.district, to: c.d, born: s.t, pick: { ...h.pos } });
     say(s, deskOn(s), RADIO.fetch);
   }
-  toast(s, t('🚘 They take {0} to the cells in {1}. Their car will be there soon.', x.name, hq));
   return true;
 }
 /** Whoever a hunter holds stands or walks right behind them. */

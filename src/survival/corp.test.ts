@@ -99,7 +99,8 @@ describe('a hacker they caught', () => {
     const x = s.rivals!.find((q) => q.caught === null)!, was = s.toasts.length;
     x.d = s.d; x.at = { ...CITY[s.d].streets[5] }; x.caught = s.t;
     expect(takeIn(s, x.id)).toBe(true);
-    expect(s.toasts.slice(was).some((q) => q.text.includes(CITY[s.corp!.d].name))).toBe(true);
+    // The map says it, no message does (decision 362).
+    expect(s.toasts.slice(was).some((q) => q.text.startsWith('🚘'))).toBe(false);
     const h = s.hunters.find((q) => q.holds === x.id)!;
     expect(onDuty(h)).toBe(false); expect(onTheirWay(s)).toEqual({ id: x.id, car: false });
     let rode = false;

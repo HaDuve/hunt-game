@@ -37,10 +37,8 @@ describe('world cues (log overlays removed, QA round Dec 2026)', () => {
     expect(toastCue('🛡️ The whole crew follows the ping: 6 more hunters are coming in.')).toMatchObject({ word: 'WHOLE CREW COMING', tone: 'bad' });
     expect(toastCue('🚧 Speedhunt over. It was after Byte. The roads are open.')?.word).toBe('ROADS OPEN');
   });
-  it('the hunters\' HQ and car: who is off to the cells, who saw you, who is gone for a while', () => {
-    expect(toastCue('🚘 They take Byte to the cells in Downtown. Their car will be there soon.')).toMatchObject({ word: 'OFF TO THEIR HQ', big: true });
+  it('the hunters\' HQ and car: who saw you, who is gone for a while', () => {
     expect(toastCue('🚘 Their car has seen you. Get out of sight!')?.word).toBe('THEIR CAR SEES YOU');
-    expect(toastCue('🚘 The hunters\' car pulls up. 3 get out.')?.word).toBe('HUNTERS DROPPED OFF');
     expect(toastCue('🏢 Kane needs a break and heads for the HQ. One less on your streets.')).toMatchObject({ word: 'HUNTER ON A BREAK', tone: 'good' });
     expect(toastCue('📼 A corp data dump. You learn a lot.')).toBeNull();
     expect(toastCue('📼 Out with the tapes. No camera knows you any more.')?.word).toBe('CAMERAS FORGET YOU');
