@@ -18,7 +18,7 @@ import * as sfx from '../../../src/survival/audio';
 import { snapUi, type Controls } from '../game/game';
 import { ControlsLegend } from './Controls';
 import { touchMode, type ControlMode } from '../game/controlMode';
-import { LANGS, LANG_NAME, t, localize, type Lang } from '../../../src/survival/i18n';
+import { LANGS, LANG_NAME, percent, t, localize, type Lang } from '../../../src/survival/i18n';
 
 // Each control scheme is its picture plus one line on how it plays, and each button or key sits beside the icon and the name
 // of what it does (decision 153 brings back the words decision 141 cut: the icons alone were guesses).
@@ -156,7 +156,7 @@ export const Toggle = ({ label, sub, on, onPress, icon }: { label: string; /** W
     <Icon e={icon} size="md" color={on ? ON : T.muted} />
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text style={type.label('base')}>{label}</Text>
-      {sub ? <Text style={type.meta('sm')}>{sub}</Text> : null}
+      {sub ? <Text style={[type.meta('sm'), { color: T.ink2 }]}>{sub}</Text> : null}
     </View>
     <View style={{ width: u(30), height: u(18), borderRadius: u(9), padding: u(2), backgroundColor: on ? (DOLL ? T.mint : T.cyan) : DOLL ? A.black(0.4) : A.white(0.14), alignItems: on ? 'flex-end' : 'flex-start' }}>
       <View style={{ width: u(14), height: u(14), borderRadius: u(7), backgroundColor: on ? T.bg : T.ink2 }} />
@@ -176,7 +176,7 @@ function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => v
   const capped = v > cap + 0.001;
   // the − and + buttons move to the next tenth, so they land on round sizes
   const step = (dir: 1 | -1) => onPick(dir > 0 ? Math.floor(size * 10 + 1e-6) / 10 + 0.1 : Math.ceil(size * 10 - 1e-6) / 10 - 0.1);
-  const label = `${Math.round(v * 100)}%`;
+  const label = percent(Math.round(v * 100));
   return (
     <View style={{ gap: u(10) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
@@ -247,10 +247,10 @@ function Volume({ icon, label, level, onSet, autoFocus }: { icon: string; label:
       <Icon e={icon} size="md" color={v ? ON : T.muted} />
       <View style={{ width: u(54) }}>
         <Text style={type.label('base')} numberOfLines={1}>{label}</Text>
-        <Text style={type.tele('micro', T.ink2)}>{v ? `${Math.round(v * 100)}%` : t('Off')}</Text>
+        <Text style={type.tele('micro', T.ink2)}>{v ? percent(Math.round(v * 100)) : t('Off')}</Text>
       </View>
       <SizeStep e="minus" label={t('{0} quieter', label)} disabled={level <= 0} autoFocus={autoFocus && level > 0} onPress={() => step(-1)} />
-      <Track label={label} text={v ? `${Math.round(v * 100)}%` : t('Off')} v={v} min={0} max={1} snap={(x) => Math.round(Math.min(1, Math.max(0, x)) * 10) / 10}
+      <Track label={label} text={v ? percent(Math.round(v * 100)) : t('Off')} v={v} min={0} max={1} snap={(x) => Math.round(Math.min(1, Math.max(0, x)) * 10) / 10}
         onDrag={(x) => { if (x !== null && x !== drag) onSet(x, false); setDrag(x); }} onSet={(x) => onSet(x, true)} onStep={step} />
       <SizeStep e="plus" label={t('{0} louder', label)} disabled={level >= 1} autoFocus={autoFocus && level <= 0} onPress={() => step(1)} />
     </View>

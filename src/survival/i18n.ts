@@ -17,6 +17,8 @@ let lang: Lang = 'en';
 const subs = new Set<(l: Lang) => void>();
 
 export const getLang = (): Lang => lang;
+/** "60%", in German "60 %". */
+export const percent = (n: number) => `${n}${lang === 'de' ? '\u00a0%' : '%'}`;
 
 /** The device's language, when we can read it: German devices start in German, every other one in English. */
 export function deviceLang(): Lang {

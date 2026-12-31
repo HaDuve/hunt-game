@@ -76,7 +76,7 @@ const DOOR_FX: Record<PlaceKind, string> = {
 /** The sound of the door at `p`. Null for a garden: its way in is an arch without a door. */
 export const doorFx = (d: District, p: Pos) => { const c = roomCell(d.grid, p), kind = c && placeAt(d, c); return kind ? DOOR_FX[kind] : null; };
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
-export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'carSplash' | 'steer' | 'hush' | 'music' | 'rain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk' | 'hover' | 'chirp'>;
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'carSplash' | 'engine' | 'pullUp' | 'steer' | 'hush' | 'music' | 'rain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk' | 'hover' | 'chirp'>;
 export type MusicState = Audio.MusicState;
 
 /** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
@@ -357,7 +357,7 @@ export class Presenter {
     this.heardAt = now;
     this.snd.ear(this.host.started ? earOf(s) : 'away');
     const still = this.host.speed === 0 || this.host.paused();
-    if (!live) { this.feet.clear(); this.wheels.clear(); this.near.clear(); this.box = 'out'; this.snd.hush(0); return; }
+    if (!live) { this.feet.clear(); this.wheels.clear(); this.near.clear(); this.box = 'out'; this.snd.hush(0); this.snd.engine(null); return; }
     if (dt < 250) for (const f of this.feet.next(s, now, dt)) {
       this.snd.footfall({ boots: f.boots, run: f.run, ground: groundAt(grid(s).cellAt(f.pos) as string), place: f.place, puddle: this.puddle(f.pos) });
       // Under a lid, boots this close go through the tin into your hands: with the sound off, you still know.
@@ -365,7 +365,10 @@ export class Presenter {
     }
     if (dt < 250) for (const w of this.wheels.next(s, now, dt)) this.snd.pass(w);
     for (const w of this.wheels.sides(s, now)) this.snd.steer(w);
+    const motor = still ? null : this.wheels.engine(s);
+    this.snd.engine(motor?.place ?? null, motor?.pace);
     if (dt < 250) for (const w of this.wheels.splashes(s, now, (p) => this.puddle(p))) this.snd.carSplash(w);
+    for (const at of this.wheels.pullsUp(s)) this.snd.pullUp(at);
     this.lidMoves(!r.hiding ? 'out' : r.peek != null ? 'peek' : 'shut', now);
     const d = nearestHunter(s)?.d ?? 99;
     if (!still) this.distance(now, d);
