@@ -114,6 +114,8 @@ export class Stage3D {
   /** Dollhouse look: seen close, so cut finer than the street; the renderer lowers it for phones. */
   detail = 1.35;
   constructor(private tex: { surface: () => { width: number; height: number; getContext(k: '2d', o?: unknown): CanvasRenderingContext2D | null }; texture: (s: never) => THREE.Texture; refresh: (tm: THREE.Texture, s: never) => void }) { this.build(); }
+  /** Have the set ready before the first run opens in it. */
+  warm(): boolean { if (this.doll === dollhouse()) return false; this.dispose(); this.build(); return true; }
   private build() {
     this.doll = dollhouse();
     const P = this.doll ? withDetail(this.detail, hideoutParts) : stageParts(), mk = () => new THREE.MeshBasicMaterial({ vertexColors: true });

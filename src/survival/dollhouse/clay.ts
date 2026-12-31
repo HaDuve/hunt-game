@@ -2,6 +2,7 @@
 // shading recipe and one set of vertex attributes. Shapes are merged into the district's single static mesh (props, café) or
 // into an actor's instanced mesh (people, vehicles), so detail costs vertices, never draw calls.
 import * as THREE from 'three';
+import { drain, type Steps } from '../work';
 
 export type V3 = [number, number, number];
 export type Paint = {
@@ -216,25 +217,29 @@ export class Clay {
     for (const i of m.idx) this.idx.push(i0 + i);
   }
   /** Append to the district's static mesh. The world camera never turns, so triangles facing away from it are left out: that
-   *  halves the vertices. Shadows then come from the faces that are left (render3d.ts draws them double-sided). */
-  /** `both`: keep the faces turned away too, for a piece that swings (a booth's door). */
-  into(g: GeoSink, both = false) {
-    const P = this.pos, map = new Int32Array(P.length / 3).fill(-1), out: number[] = [];
+   *  halves the vertices. Shadows then come from the faces that are left (render3d.ts draws them double-sided).
+   *  `both`: keep the faces turned away too, for a piece that swings (a booth's door). */
+  into(g: GeoSink, both = false) { drain(this.pour(g, both)); }
+  /** `into` in slices: a whole town is a few hundred thousand corners. */
+  *pour(g: GeoSink, both = false): Steps {
+    const P = this.pos, N = this.nor, C = this.col, G = this.glow, L = this.cells, M = this.mat, O = this.on, I = this.idx, map = new Int32Array(P.length / 3).fill(-1);
     let n = g.pos.length / 3;
-    for (let t = 0; t < this.idx.length; t += 3) {
-      const [a, b, c] = [this.idx[t] * 3, this.idx[t + 1] * 3, this.idx[t + 2] * 3];
+    for (let t = 0; t < I.length; t += 3) {
+      if (t % 6144 === 6141) yield;
+      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
       const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
       if (!both && (uy * vz - uz * vy) * 0.61237 + (uz * vx - ux * vz) * 0.5 + (ux * vy - uy * vx) * 0.61237 <= 0) continue;
       for (let j = 0; j < 3; j++) {
-        const i = this.idx[t + j];
+        const i = I[t + j];
         if (map[i] < 0) {
           map[i] = n++;
-          for (const [to, from, w] of [[g.pos, P, 3], [g.nor, this.nor, 3], [g.col, this.col, 3], [g.alt, this.col, 3], [g.glow, this.glow, 3], [g.cell, this.cells, 3], [g.mat, this.mat, 2], [g.on, this.on, 1]] as [number[], number[], number][]) for (let q = 0; q < w; q++) to.push(from[i * w + q]);
+          const q = i * 3;
+          g.pos.push(P[q], P[q + 1], P[q + 2]); g.nor.push(N[q], N[q + 1], N[q + 2]); g.col.push(C[q], C[q + 1], C[q + 2]); g.alt.push(C[q], C[q + 1], C[q + 2]);
+          g.glow.push(G[q], G[q + 1], G[q + 2]); g.cell.push(L[q], L[q + 1], L[q + 2]); g.mat.push(M[i * 2], M[i * 2 + 1]); g.on.push(O[i]);
         }
-        out.push(map[i]);
+        g.idx.push(map[i]);
       }
     }
-    for (const i of out) g.idx.push(i);
   }
   get tris() { return this.idx.length / 3; }
 }

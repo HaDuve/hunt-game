@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { useGameObj } from './useGame';
 import { setLayerFactory } from '../../../src/survival/render';
-import { start3D } from '../../../src/survival/host3d';
+import { peopleLate, start3D } from '../../../src/survival/host3d';
 import { NONE, cssFilter, filterTarget, stepFilter } from './canvasFilter';
 import { useTapAndPinch } from './gestures';
 import { MOUSE_HOLD } from '../game/game';
@@ -41,7 +41,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
       const want = cssFilter(f);
       if (want !== css) { c.style.filter = want; c3.style.filter = want; css = want; }
       g.draw(ctx, now);
-      worldDrawn();
+      worldDrawn(peopleLate());
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); stop3D?.(); };

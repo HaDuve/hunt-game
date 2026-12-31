@@ -7,7 +7,7 @@ vi.mock('react-native', async () => (await import('./rn-mock')).rn());
 vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reanimated());
 vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 
-import { FRAMES, isReady, loadingTip, onLoading, resetReady, setLoadingTip, setReady, worldDrawn } from '../src/brand/ready';
+import { FRAMES, PEOPLE_MS, isReady, loadingTip, onLoading, progress, resetReady, setLoadingTip, setProgress, setReady, worldDrawn } from '../src/brand/ready';
 import { BRAND } from '../src/brand/colors';
 import { LINE, MOTH, STACK } from '../src/brand/logoPaths';
 import { guide, loadingLine } from '../src/game/guide';
@@ -20,11 +20,23 @@ const png = (p: string) => { const b = read(p); expect(b.toString('latin1', 1, 4
 describe('the loading screen', () => {
   beforeEach(resetReady);
   it('goes once the city has been drawn a few times, and says so once', () => {
-    const f = vi.fn(); const off = onLoading(f);
+    const f = vi.fn(); const off = onLoading(() => { if (isReady()) f(); });
     for (let i = 0; i < FRAMES - 1; i++) worldDrawn();
     expect(isReady()).toBe(false); expect(f).not.toHaveBeenCalled();
     worldDrawn(); worldDrawn(); setReady();
     expect(isReady()).toBe(true); expect(f).toHaveBeenCalledTimes(1); off();
+  });
+  it('waits a little for the people on the street, but not for ever', () => {
+    for (let i = 0; i < FRAMES * 3; i++) worldDrawn(2, 1000);
+    expect(isReady()).toBe(false);
+    worldDrawn(1, 1000 + PEOPLE_MS + 1); expect(isReady()).toBe(true);
+    resetReady(); for (let i = 0; i < FRAMES * 3; i++) worldDrawn(2, 1000);
+    worldDrawn(0, 1100); expect(isReady()).toBe(true);
+  });
+  it('the bar only ever goes forward, and is full when it goes', () => {
+    setProgress(0.5); setProgress(0.3); expect(progress()).toBe(0.5);
+    setProgress(0.7); expect(progress()).toBe(0.7); expect(isReady()).toBe(false);
+    setReady(); expect(progress()).toBe(1);
   });
   it('makes way for the message when 3D cannot start', async () => {
     const { set3DProblem } = await import('../src/ui/No3D');

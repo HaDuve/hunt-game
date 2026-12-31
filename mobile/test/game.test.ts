@@ -1834,7 +1834,7 @@ describe('title, slots and finale in neon noir (#62)', () => {
   /** A stand-in 3D renderer that records every frame the world hands it (what the title actually asks the GPU to draw). */
   const spy3D = () => {
     const frames: { rain?: number; wet?: number; hour: number; nightK: number; figs: { heads: { parts: unknown }[] } }[] = [];
-    set3D({ frame: (_sc: unknown, f: never) => { frames.push(f); }, sceneDpr: () => 1, figEveryMs: 0, groundRes: 8 } as never);
+    set3D({ frame: (_sc: unknown, f: never) => { frames.push(f); }, sceneDpr: () => 1, figEveryMs: 0, groundRes: 8, ready: () => true, prepare: function* () {}, warm: () => false } as never);
     return frames;
   };
   // The world is always drawn in 3D: every test here gets the stand-in renderer.

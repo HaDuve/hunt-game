@@ -20,17 +20,17 @@ export type Scan = {
   art: THREE.Texture; mask: THREE.Texture;
 };
 
-const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', CODE = Object.fromEntries([...ABC].map((c, i) => [c, i]));
+const CODE = new Uint8Array(128); [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'].forEach((c, i) => { CODE[c.charCodeAt(0)] = i; });
 /** Base64 to bytes, without `atob` (not every host has it). Pure. */
 export function bytes(s: string): Uint8Array {
-  const n = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0, out = new Uint8Array((s.length / 4) * 3 - n);
-  for (let i = 0, o = 0; i < s.length; i += 4) { const v = (CODE[s[i]] << 18) | (CODE[s[i + 1]] << 12) | ((CODE[s[i + 2]] ?? 0) << 6) | (CODE[s[i + 3]] ?? 0); out[o++] = v >> 16; if (o < out.length) out[o++] = (v >> 8) & 255; if (o < out.length) out[o++] = v & 255; }
+  const n = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0, out = new Uint8Array((s.length / 4) * 3 - n), at = (i: number) => CODE[s.charCodeAt(i)];
+  for (let i = 0, o = 0; i < s.length; i += 4, o += 3) { const v = (at(i) << 18) | (at(i + 1) << 12) | (at(i + 2) << 6) | at(i + 3); out[o] = v >> 16; out[o + 1] = v >> 8; out[o + 2] = v; } // past the end nothing is written
   return out;
 }
-/** Turns WebP bytes into a texture, top row first. Browsers do it themselves; the phone build brings its own (gl3d.ts). */
-type Decode = (webp: Uint8Array, w: number, h: number) => Promise<THREE.Texture>;
+/** Turns a WebP picture (base64) into a texture, top row first. Browsers do it themselves; the phone build brings its own (gl3d.ts). */
+type Decode = (webp: string, w: number, h: number) => Promise<THREE.Texture>;
 const inBrowser: Decode = async (webp) => {
-  const t = new THREE.Texture(await createImageBitmap(new Blob([webp as Uint8Array<ArrayBuffer>], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+  const t = new THREE.Texture(await createImageBitmap(new Blob([bytes(webp) as Uint8Array<ArrayBuffer>], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
   t.flipY = false; return t;
 };
 let decode: Decode = inBrowser;
@@ -38,8 +38,8 @@ export const setDecoder = (d: Decode | null) => { decode = d ?? inBrowser; };
 const flat = () => { const t = new THREE.DataTexture(new Uint8Array([160, 160, 160, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; };
 
 /** The mesh of a baked person. Pure. */
-export function unpack(b: Baked): Scan {
-  const d = unzlibSync(bytes(b.mesh)), n = b.v, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 3), bone = new Uint8Array(n), also = new Float32Array(n * 2), slot = new Uint8Array(n), idx = new Uint32Array(b.t * 3);
+export function unpack(b: Baked, d = unzlibSync(bytes(b.mesh))): Scan {
+  const n = b.v, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 3), bone = new Uint8Array(n), also = new Float32Array(n * 2), slot = new Uint8Array(n), idx = new Uint32Array(b.t * 3);
   let o = 0;
   /** One run of differences (bake.py `planes`): low bytes, then high ones if there are any. */
   const run = (wide: boolean, put: (i: number, v: number) => void) => { for (let i = 0, v = 0; i < n; i++) { const u = d[o + i] | (wide ? d[o + n + i] << 8 : 0); v += u & 1 ? -((u + 1) >> 1) : u >> 1; put(i, v); } o += wide ? n * 2 : n; };
@@ -62,13 +62,20 @@ export function unpack(b: Baked): Scan {
 }
 const here = new Map<FolkKey, Scan>(), coming = new Map<FolkKey, Promise<Scan>>();
 /** The person if they have arrived; asking sends for them. */
-export function scan(k: FolkKey): Scan | null { const s = here.get(k); if (!s) void load(k).catch(() => {}); return s ?? null; }
+export function scan(k: FolkKey): Scan | null { const s = here.get(k); if (!s) { wanted.add(k); void load(k).catch(() => {}); } return s ?? null; }
+const wanted = new Set<FolkKey>();
+/** How many people that were asked for by name are still on their way. */
+export const late = () => { for (const k of wanted) if (here.has(k)) wanted.delete(k); return wanted.size; };
+/** Has this person arrived? Asking sends for nobody. */
+export const arrived = (k: FolkKey) => here.has(k);
+const breath = () => new Promise<void>((f) => setTimeout(f, 0));
 export function load(k: FolkKey): Promise<Scan> {
   let p = coming.get(k); if (p) return p;
   p = FOLK[k]().then(async ({ default: b }) => {
-    const s = unpack(b);
+    // Unpacked in three goes with a frame between them: a phone takes a frame for each.
+    const packed = bytes(b.mesh); await breath(); const d = unzlibSync(packed); await breath(); const s = unpack(b, d); await breath();
     // Without its picture a person still shows, in plain dyed cloth.
-    try { const [art, mask] = await Promise.all([decode(bytes(b.art), b.w, b.h), decode(bytes(b.mask), b.w >> 1, b.h >> 1)]); for (const t of [art, mask]) { t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; } s.art = art; s.mask = mask; } catch { /* plain */ }
+    try { const [art, mask] = await Promise.all([decode(b.art, b.w, b.h), decode(b.mask, b.w >> 1, b.h >> 1)]); for (const t of [art, mask]) { t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; } s.art = art; s.mask = mask; } catch { /* plain */ }
     here.set(k, s); return s;
   });
   // Offline, or a chunk that a new release took away: try again, but not every frame.

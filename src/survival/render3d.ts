@@ -25,6 +25,7 @@ import { COVER, GLASS, GLASS_GLSL, type Glass } from './glass';
 import { SIGHT, SIGHT_GLSL, overRoom, type RoomBox } from './sight';
 import { TownBuilder, type Town } from './dollhouse/town';
 import { outlineDetail, outlineRooms } from './dollhouse/outline';
+import { drain, inside, type Steps } from './work';
 import { PAL } from './dollhouse/look';
 import { withDetail } from './dollhouse/clay';
 import { Actors, probe, type Extras, type Person, type Van } from './dollhouse/actors';
@@ -74,8 +75,20 @@ export function freePart(o: THREE.Mesh | THREE.Points | THREE.Sprite) {
   if (!(o instanceof THREE.Sprite)) o.geometry.dispose();
   // The ground's shader has its picture in a uniform, not in `map`.
   if (o.userData.ownMap) (mat.map ?? mat.uniforms?.map?.value as THREE.Texture | null | undefined)?.dispose();
-  mat.dispose();
+  // Materials every district wears stay: dropping the last one drops its shaders, and the next district would compile them all again.
+  if (!mat.userData.kept) mat.dispose();
 }
+type SignAt = { s: THREE.Sprite; cell?: [number, number]; size: number; place?: PlaceKind; /** 0 there, 1 stepped back (`inFront`), in between see-through (`signCovers`). */ away: number };
+type Tile = { m: THREE.Mesh; u0: number; u1: number; v0: number; v1: number; /** Mirrored in the street: from `m0`, hanging down, up to `g1`. */ m0: number; g1: number };
+type Booths = { mesh: THREE.Mesh; at: ReturnType<TownBuilder['booths']>; pos: Float32Array; nor: Float32Array; moved: ReturnType<TownBuilder['booths']>[number] | null; key: string };
+type Lids = { mesh: THREE.Mesh; at: Map<number, { v0: number; n: number; x0: number; z0: number; x1: number; z1: number }>; base: Float32Array; lifted: number; key: string };
+/** A district built off stage: all that `put` needs to swap it in within one frame. */
+type Built = {
+  sc: Scene3D; group: THREE.Group; map: THREE.Texture; avg: THREE.Color; facData: Uint8Array<ArrayBuffer>;
+  fac: THREE.DataTexture; fog: THREE.DataTexture; sight: THREE.DataTexture; glass: THREE.DataTexture; detail: THREE.DataTexture; refl: THREE.Texture;
+  signs: SignAt[]; tiles: Tile[];
+  lids: Lids | null; booths: Booths | null; tapes: THREE.Mesh | null; halos: THREE.Points; dressL: DressLight[]; fountains: { x: number; y: number }[];
+};
 export function setHost3D(h: Partial<typeof host3D>) { Object.assign(host3D, h); }
 /** What a host can change about the renderer. The native host passes its own GL context and turns MSAA and HDR off for a start. */
 export type Opts3D = {
@@ -197,16 +210,10 @@ class Geo {
     }
     for (const k of I) this.idx.push(i0 + k);
   }
-  build() {
+  build() { return drain(this.steps()); }
+  *steps(): Steps<THREE.BufferGeometry> {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('aAlt', new THREE.Float32BufferAttribute(this.alt, 3));
-    g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.glow, 3));
-    g.setAttribute('aCell', new THREE.Float32BufferAttribute(this.cell, 3));
-    g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.mat, 2));
-    g.setAttribute('aOn', new THREE.Float32BufferAttribute(this.on, 1));
+    for (const [n, a, k] of [['position', this.pos, 3], ['normal', this.nor, 3], ['color', this.col, 3], ['aAlt', this.alt, 3], ['aGlow', this.glow, 3], ['aCell', this.cell, 3], ['aMat', this.mat, 2], ['aOn', this.on, 1]] as const) { g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); yield; }
     g.setIndex(this.idx);
     return g;
   }
@@ -367,14 +374,14 @@ export class Renderer3D {
   private cur: Scene3D | null = null;
   private facData = new Uint8Array(1);
   private fogKey = ''; private sightRev = -1;
-  private signs: { s: THREE.Sprite; cell?: [number, number]; size: number; place?: PlaceKind; /** 0 there, 1 stepped back (`inFront`), in between see-through (`signCovers`). */ away: number }[] = [];
+  private signs: SignAt[] = [];
   private halos: THREE.Points | null = null;
   /** The camera tapes in the hunters' HQ (town.ts `tapes`): off the shelf once you have them. */
   private tapes: THREE.Mesh | null = null;
   /** The phone booths' doors and receivers in one mesh (town.ts `booths`), as they rest, and which booth is not at rest. */
-  private booths: { mesh: THREE.Mesh; at: ReturnType<TownBuilder['booths']>; pos: Float32Array; nor: Float32Array; moved: ReturnType<TownBuilder['booths']>[number] | null; key: string } | null = null;
+  private booths: Booths | null = null;
   /** Every dumpster lid in one mesh; per lid its first vertex, vertex count and footprint, and its resting positions. */
-  private lids: { mesh: THREE.Mesh; at: Map<number, { v0: number; n: number; x0: number; z0: number; x1: number; z1: number }>; base: Float32Array; lifted: number; key: string } | null = null;
+  private lids: Lids | null = null;
   private figMesh: THREE.Mesh; private figTex: THREE.Texture | null = null; private figPos = new Float32Array(MAXP * 3); private figUV = new Float32Array(MAXP * 2);
   private figShadow: THREE.Mesh;
   /** Detailed heads (#53): every part of every head shares one unit sphere and one unit box, drawn as two instanced meshes. */
@@ -659,7 +666,15 @@ export class Renderer3D {
     });
   }
 
-  private townMat() { const m = this.world('static'); m.userData.town = true; return m; }
+  /** Materials that every district wears. They are made once and stay, so a new district finds its shaders ready. */
+  private keep = new Map<string, THREE.Material>();
+  private kept<M extends THREE.Material>(k: string, make: () => M): M {
+    let m = this.keep.get(k) as M | undefined;
+    if (!m) { m = make(); m.userData.kept = true; m.userData.as = k; this.keep.set(k, m); }
+    return m;
+  }
+  /** `as`: the town's own mesh is drawn after what stands before it (`chunks`), the small parts are not. */
+  private townMat(as: 'town' | 'part') { return this.kept(as, () => { const m = this.world('static'); m.userData.town = true; return m; }); }
 
   private radial() {
     const c = host3D.surface(); c.width = c.height = 64;
@@ -668,8 +683,8 @@ export class Renderer3D {
     x.fillStyle = g; x.fillRect(0, 0, 64, 64);
     return host3D.texture(c);
   }
-  private glyph(text: string, disc?: string) {
-    const doll = !!this.cur?.town, k = `${text}|${disc ?? ''}|${doll ? 1 : 0}`;
+  private glyph(text: string, disc: string | undefined, doll: boolean) {
+    const k = `${text}|${disc ?? ''}|${doll ? 1 : 0}`;
     let t = this.texCache.get(k);
     if (t) return t;
     const c = host3D.surface(); c.width = c.height = 96;
@@ -694,7 +709,7 @@ export class Renderer3D {
    * Baked once per district on the CPU, 8 texels per cell: ambient occlusion (building feet, corners, under props and trees),
    * sky occlusion (streets between tall buildings are darker) and where puddles form. Returns the sky-occlusion lookup for wall vertices.
    */
-  private bakeDetail(sc: Scene3D, stAt: Map<number, number>) {
+  private *bakeDetail(sc: Scene3D, stAt: Map<number, number>): Steps<{ detail: THREE.DataTexture; skyAt: (x: number, z: number) => number }> {
     const { CW, CH } = sc, W = CW * DS, H = CH * DS, occ = new Float32Array(W * H), hgt = new Float32Array(W * H), surf = sc.surf;
     const fill = (a: Float32Array, x0: number, y0: number, x1: number, y1: number, v: number) => {
       const i0 = Math.max(0, Math.round(x0 * DS)), i1 = Math.min(W, Math.max(Math.round(x1 * DS), Math.round(x0 * DS) + 1)), j0 = Math.max(0, Math.round(y0 * DS)), j1 = Math.min(H, Math.max(Math.round(y1 * DS), Math.round(y0 * DS) + 1));
@@ -709,27 +724,27 @@ export class Renderer3D {
     for (const b of sc.balls) if (b.z < 0.6) fill(occ, b.x - b.rx * 0.8, b.y - b.rx * 0.8, b.x + b.rx * 0.8, b.y + b.rx * 0.8, 0.7);
     for (const t of sc.trees) fill(occ, t.x - 0.13, t.y - 0.13, t.x + 0.13, t.y + 0.13, 1);
     for (const l of sc.lamps) fill(occ, l.x - 0.06, l.y - 0.06, l.x + 0.06, l.y + 0.06, 0.8);
-    blur(occ, W, H, 2); blur(hgt, W, H, 9);
+    yield; blur(occ, W, H, 2); yield; blur(hgt, W, H, 9); yield;
     const data = new Uint8Array(W * H * 4);
-    for (let j = 0; j < H; j++)
+    for (let j = 0; j < H; j++) {
+      if (j % 32 === 31) yield;
       for (let i = 0; i < W; i++) {
         const k = j * W + i, x = (i + 0.5) / DS, y = (j + 0.5) / DS, s = surf ? surf[Math.floor(y) * CW + Math.floor(x)] : stAt.has(Math.floor(y) * CW + Math.floor(x)) ? 3 : 1;
         data[k * 4] = Math.round(255 * (1 - 0.45 * sstep(0, 0.8, occ[k])) * (1 - 0.22 * hgt[k]));
         data[k * 4 + 1] = Math.round(255 * puddleDepth(x, y, s));
         data[k * 4 + 3] = 255;
       }
-    this.U.uDetail.value?.dispose();
+    }
     const tx = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
     tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.needsUpdate = true;
-    this.U.uDetail.value = tx;
-    return (x: number, z: number) => 1 - 0.22 * hgt[Math.min(H - 1, Math.max(0, Math.round(z * DS))) * W + Math.min(W - 1, Math.max(0, Math.round(x * DS)))];
+    return { detail: tx, skyAt: (x: number, z: number) => 1 - 0.22 * hgt[Math.min(H - 1, Math.max(0, Math.round(z * DS))) * W + Math.min(W - 1, Math.max(0, Math.round(x * DS)))] };
   }
 
   /**
    * What a wet street mirrors at night, drawn once per district top-down: every lamp, neon sign and lit window as a streak
    * stretched toward the camera (where its mirror image lands for this fixed camera). The ground reads it once per pixel when wet.
    */
-  private bakeRefl(sc: Scene3D, wins: { x: number; z: number; h: number; c: string }[]) {
+  private bakeRefl(sc: Scene3D, wins: { x: number; z: number; h: number; c: string }[], dressL: readonly DressLight[]): THREE.Texture {
     const c = host3D.surface(); c.width = sc.CW * RS; c.height = sc.CH * RS;
     const x = c.getContext('2d')!;
     x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
@@ -756,16 +771,15 @@ export class Renderer3D {
     for (const n of sc.neon) streak(n.x, n.y, 0.4, n.color, 0.34, 0.8, 0.9);
     for (const w of wins) streak(w.x, w.z, w.h, w.c, 0.12, 0.5 + w.h * 0.5, 0.36);
     // Dressing signs and billboards (capped by NIGHT_LOOK.dressStreaks) smear down the wet street too.
-    for (const l of this.dressL) streak(l.x, l.z, l.y, l.color, 0.3, 0.9, 0.7);
-    this.U.uRefl.value?.dispose();
+    for (const l of dressL) streak(l.x, l.z, l.y, l.color, 0.3, 0.9, 0.7);
     const t = host3D.texture(c);
     t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
-    this.U.uRefl.value = t;
+    return t;
   }
 
   /** The water in the fountains: a thin mirror over the basins the town's mesh already holds. */
-  private basins() {
-    const m = new THREE.Mesh(basinGeometry(this.fountains), new THREE.ShaderMaterial({
+  private basins(fountains: Built['fountains']) {
+    const m = new THREE.Mesh(basinGeometry(fountains), this.kept('basin', () => new THREE.ShaderMaterial({
       uniforms: this.U, transparent: true, depthWrite: false,
       // The picture's alpha is the ink's (post3d.ts): left as it is.
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
@@ -778,8 +792,8 @@ export class Renderer3D {
           gl_FragColor = vec4(c, 0.6);
           #include <colorspace_fragment>
         }`,
-    }));
-    m.frustumCulled = false; m.renderOrder = 1.5; this.district.add(m);
+    })));
+    m.frustumCulled = false; m.renderOrder = 1.5; return m;
   }
   /** What the water in view mirrors (water.ts), drawn before the street that shows it. */
   private reflect(f: Frame3D) {
@@ -812,6 +826,8 @@ export class Renderer3D {
     if (!this.marks3) { this.marks3 = new Marks3D(this.U); this.scene.add(this.marks3.group); }
     this.marked = true; this.marks3.list.clear(); return this.marks3.list;
   }
+  /** One thing that will be needed soon, made while nobody is steering: the hideout's set, then the people who have arrived. False when there is nothing left. */
+  warm(): boolean { return this.stage.warm() || (!!this.cur?.town && (this.actors ??= this.makeActors()).warm()); }
   private marks3: Marks3D | null = null; private marked = false;
 
   /** Roof gear (decision 174), merged into the static mesh: ladders up the walls, masts with cables slung downhill between
@@ -868,21 +884,53 @@ export class Renderer3D {
       }
     }
   }
-  /** Build one district as a handful of meshes. Called when you enter a district. */
-  private build(sc: Scene3D) { withDetail(this.detail, () => this.make(sc)); }
-  private make(sc: Scene3D) {
+  /** The next district, built off stage and waiting (`prepare`). */
+  private staged: Built | null = null;
+  /** Is this scene on stage, or ready to go on? */
+  ready(key: string) { return this.cur?.key === key || this.staged?.sc.key === key; }
+  /** Build a district off stage in slices, down to its pictures on the graphics chip: showing it then costs no more than a frame. */
+  *prepare(sc: Scene3D): Steps {
+    if (this.ready(sc.key)) return;
+    this.dropStaged();
+    const b = yield* inside((f) => withDetail(this.detail, f), this.make(sc));
+    // The big pictures travel one by one instead of all in the first frame.
+    for (const t of [b.map, b.refl, b.detail]) { yield; this.r.initTexture(t); }
+    this.dropStaged(); this.staged = b;
+  }
+  private dropStaged() {
+    const b = this.staged; if (!b) return; this.staged = null;
+    for (const o of b.group.children) freePart(o as THREE.Mesh);
+    for (const t of [b.fac, b.fog, b.sight, b.glass, b.detail, b.refl]) t.dispose();
+  }
+  /** Put a district on stage: the one that waits there, or built on the spot. */
+  private show(sc: Scene3D) {
+    if (this.staged?.sc.key !== sc.key) drain(this.prepare(sc));
+    const b = this.staged!, U = this.U; this.staged = null;
     this.cur = sc; outlineDetail(this.detail); outlineRooms(sc.town?.rooms ?? []);
     this.fx.build(fxSceneFrom(sc));
-    for (const c of this.cutters) { c.plain.dispose(); c.cut.dispose(); }
-    this.paneMat?.dispose(); this.paneDepth?.dispose(); this.paneMat = this.paneDepth = null; this.panes = [];
-    this.cutters = [];
-    for (const o of [...this.district.children]) {
-      this.district.remove(o);
-      freePart(o as THREE.Mesh);
-    }
-    this.signs = []; this.tiles = []; this.fogKey = ''; this.facSet.clear(); this.neonAt = 0; this.near = [];
+    this.panes = []; this.cutters = [];
+    for (const o of [...this.district.children]) { this.district.remove(o); freePart(o as THREE.Mesh); }
+    for (const t of [U.uFac, U.uFog, U.uSight, U.uGlass, U.uDetail, U.uRefl]) t.value?.dispose();
+    for (const o of [...b.group.children]) this.district.add(o);
+    U.uFac.value = b.fac; U.uFog.value = b.fog; U.uSight.value = b.sight; U.uGlass.value = b.glass; U.uDetail.value = b.detail; U.uRefl.value = b.refl;
+    U.uGlassK.value = 0; U.uGrid.value.set(sc.CW, sc.CH);
+    this.facData = b.facData; this.gAvg.copy(b.avg); this.signs = b.signs; this.tiles = b.tiles; this.lids = b.lids; this.booths = b.booths; this.tapes = b.tapes; this.halos = b.halos; this.dressL = b.dressL; this.fountains = b.fountains;
+    this.fogKey = ''; this.facSet.clear(); this.neonAt = 0; this.near = []; this.sightRev = -1;
+    // Wear the cutting material for the first frame, so its shader is ready before you first walk into a room.
+    this.cutOn = true;
+    // The shadow camera hugs the district, so depth precision goes where the geometry is.
+    const R = Math.hypot(sc.CW, sc.CH) / 2 + 2;
+    this.sun.target.position.set(sc.CW / 2, 0, sc.CH / 2);
+    const sc2 = this.sun.shadow.camera;
+    sc2.left = -R; sc2.right = R; sc2.top = R; sc2.bottom = -R; sc2.near = 80 - R - 3; sc2.far = 80 + R + 3; sc2.updateProjectionMatrix();
+    this.dirSet = false; this.maskDirty = true; this.lightDirty = true;
+    sc.neon.slice(0, BAKE_N).forEach((n, i) => { this.bakeU.uBakeP.value[i].set(n.x, 0.45, n.y); this.bakeU.uBakeC.value[i].copy(col(n.color)).multiplyScalar(1.5); });
+    for (let i = sc.neon.length; i < BAKE_N; i++) this.bakeU.uBakeC.value[i].setRGB(0, 0, 0);
+  }
+  /** Build one district as a handful of meshes, off stage: nothing here may touch what is on screen. It yields between pieces, with how far it is. */
+  private *make(sc: Scene3D): Steps<Built> {
+    const group = new THREE.Group(), tiles: Tile[] = [];
     const { CW, CH } = sc, signs = [...sc.signs];
-    this.U.uGrid.value.set(CW, CH);
     // Ground: the 2D renderer's own ground tiles, painted top-down into a texture. One vertex per cell, so cloud shadows cost nothing per pixel.
     const gt = host3D.texture(sc.ground);
     gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy());
@@ -893,34 +941,29 @@ export class Renderer3D {
     ground.receiveShadow = true; ground.userData.ownMap = true; ground.frustumCulled = false;
     // Drawn after everything that stands on it, so what is hidden is never shaded (DRAW). `Less`: where a floor lies exactly on it, the floor stays.
     ground.renderOrder = DRAW.ground; (ground.material as THREE.Material).depthFunc = THREE.LessDepth;
-    this.district.add(ground);
+    group.add(ground); yield 0.03;
     // The ground's average colour tints the light it bounces onto the walls.
     const ad = host3D.pixels(sc.ground, 4, 4); let ar = 0, ag = 0, ab = 0;
     for (let i = 0; i < 64; i += 4) { ar += ad[i]; ag += ad[i + 1]; ab += ad[i + 2]; }
-    this.gAvg.setRGB(ar / 4080, ag / 4080, ab / 4080, THREE.SRGBColorSpace);
+    const avg = new THREE.Color().setRGB(ar / 4080, ag / 4080, ab / 4080, THREE.SRGBColorSpace);
     // Height factors (walls down) and fog of war, one texel per cell and per half cell.
-    this.facData = new Uint8Array(CW * CH).fill(255);
-    this.U.uFac.value?.dispose(); this.U.uFog.value?.dispose();
-    const fac = new THREE.DataTexture(this.facData, CW, CH, THREE.RedFormat); fac.needsUpdate = true;
-    const fog = new THREE.DataTexture(new Uint8Array(CW * CH * 4).fill(255), CW * 2, CH * 2, THREE.RedFormat);
-    fog.magFilter = fog.minFilter = THREE.LinearFilter; fog.needsUpdate = true;
-    this.U.uFac.value = fac; this.U.uFog.value = fog;
-    this.U.uSight.value?.dispose(); this.sightRev = -1;
-    const sight = new THREE.DataTexture(new Uint8Array(CW * CH * 4).fill(255), CW * 2, CH * 2, THREE.RedFormat);
-    sight.magFilter = sight.minFilter = THREE.LinearFilter; sight.needsUpdate = true; this.U.uSight.value = sight;
-    this.U.uGlass.value?.dispose(); this.U.uGlassK.value = 0;
-    const glass = new THREE.DataTexture(new Uint8Array(CW * CH), CW, CH, THREE.RedFormat); glass.needsUpdate = true; this.U.uGlass.value = glass;
+    const facData = new Uint8Array(CW * CH).fill(255);
+    const fac = new THREE.DataTexture(facData, CW, CH, THREE.RedFormat); fac.needsUpdate = true;
+    const soft = () => { const t = new THREE.DataTexture(new Uint8Array(CW * CH * 4).fill(255), CW * 2, CH * 2, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+    const fog = soft(), sight = soft(), glass = new THREE.DataTexture(new Uint8Array(CW * CH), CW, CH, THREE.RedFormat); glass.needsUpdate = true;
 
     const g = new Geo();
     const stAt = new Map<number, number>();
     for (const b of sc.blds) stAt.set(b.y * CW + b.x, b.st);
     const st = (cx: number, cy: number) => (sc.town && (cx < 0 || cx >= CW) ? 0 : stAt.get(cy * CW + cx) ?? 0);
-    const skyAt = this.bakeDetail(sc, stAt);
+    const { detail, skyAt } = yield* this.bakeDetail(sc, stAt);
     const wins: { x: number; z: number; h: number; c: string }[] = [];
     const WARM = col('#ffd774'), CYAN = col('#5fe9ff'), PINK = col('#ff5fd2'), TINT = ['#ffd774', '#5fe9ff', '#ff5fd2'];
     const mul = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
     const doll = sc.town ? new TownBuilder(sc, sc.town, st, dressDistrict(sc)) : null;
+    let nth = 0;
     for (const b of sc.blds) {
+      yield 0.06 + 0.4 * (nth++ / sc.blds.length);
       const { x, y } = b, h = b.st * SH, cell: [number, number, number] = [(x + 0.5) / CW, (y + 0.5) / CH, 0], hide: [number, number, number] = [cell[0], cell[1], 1];
       // Weathering: every block and every cell is a touch lighter or darker than its neighbours.
       const tone = 0.94 + 0.09 * rnd(x >> 2, y >> 2, 91) + 0.04 * rnd(x, y, 92);
@@ -1085,7 +1128,7 @@ export class Renderer3D {
     // Props: every box the 2D prop functions draw, at the same place, size and colour; those standing on the ground get a darker foot.
     const lg = new Geo(), lidAt = new Map<number, { v0: number; n: number; x0: number; z0: number; x1: number; z1: number }>();
     if (doll) {
-      doll.interior(); doll.hqRooms(); doll.street(); doll.leftovers(sc.boxes); wins.push(...doll.wins);
+      yield* doll.interior(); yield* doll.hqRooms(); yield 0.52; yield* doll.street(); yield 0.6; doll.leftovers(sc.boxes); wins.push(...doll.wins);
       for (const l of doll.lids(lg)) lidAt.set(l.y * 4096 + l.x, { v0: l.v0, n: l.n, x0: l.x + 0.23, z0: l.y + 0.36, x1: l.x + 0.9, z1: l.y + 0.84 });
     } else for (const b of sc.boxes) {
       if (b.lid) {
@@ -1122,62 +1165,67 @@ export class Renderer3D {
       const c = col(d.color);
       g.box(d.x0, d.y0, d.z0, d.x1, d.y1, d.z1, c, c, o);
     }
-    this.dressL = dressLights(dressed);
-    this.fountains = doll ? fxSceneFrom(sc).fountains : [];
-    if (this.fountains.length) this.basins();
+    const dressL = dressLights(dressed), fountains = doll ? fxSceneFrom(sc).fountains : [];
+    if (fountains.length) group.add(this.basins(fountains));
+    yield;
     if (sc.gear) this.roofGear(g, sc.gear, CW, CH, st, doll);
-    doll?.k.into(g);
-    this.bakeRefl(sc, wins);
-    const geo = g.build();
-    const mesh = new THREE.Mesh(geo, this.townMat());
+    yield 0.64;
+    if (doll) yield* doll.k.pour(g);
+    yield 0.74;
+    const refl = this.bakeRefl(sc, wins, dressL); yield 0.78;
+    const geo = yield* g.steps(); yield 0.83;
+    const mesh = new THREE.Mesh(geo, this.townMat('town'));
     mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
-    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     // Dollhouse casters are the faces you see (chunks), so they are pulled a hair inside the surface they
     // would otherwise shade; the tops of lowered blocks cast nothing (the map can lag a moving wall by a few frames).
-    const inset = doll ? 'transformed -= normal * 0.015; if (aCell.x >= 0.0 && aCell.z > -0.5 && fK < 0.97 ) transformed.y -= normal.y > 0.9 ? 500.0 : 0.22;' : '';
-    depth.onBeforeCompile = (sh) => {
-      sh.uniforms.uFac = this.U.uFac;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCell; uniform sampler2D uFac;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_FAC}${inset}`);
-    };
+    const depth = this.kept(doll ? 'depth doll' : 'depth', () => {
+      const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), inset = doll ? 'transformed -= normal * 0.015; if (aCell.x >= 0.0 && aCell.z > -0.5 && fK < 0.97 ) transformed.y -= normal.y > 0.9 ? 500.0 : 0.22;' : '';
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uFac = this.U.uFac;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCell; uniform sampler2D uFac;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_FAC}${inset}`);
+      };
+      return m;
+    });
     mesh.customDepthMaterial = depth;
-    if (doll) this.chunks(mesh, CW, CH, 7, DRAW.town); else { mesh.layers.enable(MIRRORED); this.district.add(mesh); }
+    if (doll) yield* this.chunks(mesh, CW, CH, 7, DRAW.town, group, tiles); else { mesh.layers.enable(MIRRORED); group.add(mesh); }
+    yield 0.93;
     if (doll) {
-      const tg = new Geo(); doll.thin.into(tg);
-      const tm = new THREE.Mesh(tg.build(), this.world('static', undefined, true, true)); tm.customDepthMaterial = depth; this.chunks(tm, CW, CH, 3, DRAW.thin);
+      const tg = new Geo(); yield* doll.thin.pour(tg); yield;
+      const tm = new THREE.Mesh(tg.build(), this.kept(`thin ${this.fxOn}`, () => this.world('static', undefined, true, true))); tm.customDepthMaterial = depth; yield* this.chunks(tm, CW, CH, 3, DRAW.thin, group, tiles);
     }
-    // Wear the cutting material for the first frame, so its shader is ready before you first walk into a room.
-    this.cutters = []; this.cutOn = true;
-    this.lids = null;
+    yield 0.96;
+    let lids: Lids | null = null, booths: Booths | null = null, tapes: THREE.Mesh | null = null;
     if (lidAt.size) {
-      const lm = new THREE.Mesh(lg.build(), this.townMat());
+      const lm = new THREE.Mesh(lg.build(), this.townMat('part'));
       lm.castShadow = lm.receiveShadow = true; lm.frustumCulled = false;
       lm.customDepthMaterial = depth; if (doll) lm.renderOrder = DRAW.lids;
-      lm.layers.enable(MIRRORED); this.district.add(lm);
-      this.lids = { mesh: lm, at: lidAt, base: Float32Array.from(lg.pos), lifted: -1, key: '' };
+      lm.layers.enable(MIRRORED); group.add(lm);
+      lids = { mesh: lm, at: lidAt, base: Float32Array.from(lg.pos), lifted: -1, key: '' };
     }
-    this.booths = null;
     if (doll) {
       const bg = new Geo(), at = doll.booths(bg);
       if (at.length) {
-        const bm = new THREE.Mesh(bg.build(), this.townMat());
+        const bm = new THREE.Mesh(bg.build(), this.townMat('part'));
         bm.castShadow = bm.receiveShadow = true; bm.frustumCulled = false; bm.customDepthMaterial = depth; bm.renderOrder = DRAW.booths;
-        bm.layers.enable(MIRRORED); this.district.add(bm);
-        this.booths = { mesh: bm, at, pos: Float32Array.from(bg.pos), nor: Float32Array.from(bg.nor), moved: null, key: '' };
+        bm.layers.enable(MIRRORED); group.add(bm);
+        booths = { mesh: bm, at, pos: Float32Array.from(bg.pos), nor: Float32Array.from(bg.nor), moved: null, key: '' };
       }
     }
-    this.tapes = null;
+    yield;
     if (doll) {
       const tg = new Geo();
-      if (doll.tapes(tg)) { const m = (this.tapes = new THREE.Mesh(tg.build(), this.townMat())); m.frustumCulled = false; m.customDepthMaterial = depth; m.renderOrder = DRAW.booths; this.district.add(m); }
+      if (doll.tapes(tg)) { const m = (tapes = new THREE.Mesh(tg.build(), this.townMat('part'))); m.frustumCulled = false; m.customDepthMaterial = depth; m.renderOrder = DRAW.booths; group.add(m); }
     }
     // Signs: icon billboards, pulled a little toward the camera so their own wall never clips them.
+    const signAt: SignAt[] = [];
     for (const s of signs) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glyph(s.text, s.disc), transparent: true }));
+      yield;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glyph(s.text, s.disc, !!sc.town), transparent: true }));
       const k = SIGN_PULL;
       sp.position.set(s.x + KY * k, s.z + 0.5 * k, s.y + KY * k);
       const w = (s.size * 1.35) / KX; sp.scale.set(w, w, 1); sp.layers.enable(MIRRORED);
-      this.district.add(sp);
-      this.signs.push({ s: sp, cell: s.cell, size: s.size, place: s.place, away: 0 });
+      group.add(sp);
+      signAt.push({ s: sp, cell: s.cell, size: s.size, place: s.place, away: 0 });
     }
     // Halos: one point sprite per lamp head and neon sign, drawn additively at night.
     const hp: number[] = [], hc: number[] = [];
@@ -1186,17 +1234,9 @@ export class Renderer3D {
     const hg = new THREE.BufferGeometry();
     hg.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3));
     hg.setAttribute('color', new THREE.Float32BufferAttribute(hc, 3));
-    this.halos = new THREE.Points(hg, new THREE.PointsMaterial({ map: this.radial(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: false, size: 40 }));
-    this.halos.frustumCulled = false; this.halos.userData.ownMap = true;
-    this.district.add(this.halos);
-    // The shadow camera hugs the district, so depth precision goes where the geometry is.
-    const R = Math.hypot(CW, CH) / 2 + 2;
-    this.sun.target.position.set(CW / 2, 0, CH / 2);
-    const sc2 = this.sun.shadow.camera;
-    sc2.left = -R; sc2.right = R; sc2.top = R; sc2.bottom = -R; sc2.near = 80 - R - 3; sc2.far = 80 + R + 3; sc2.updateProjectionMatrix();
-    this.dirSet = false; this.maskDirty = true; this.lightDirty = true;
-    sc.neon.slice(0, BAKE_N).forEach((n, i) => { this.bakeU.uBakeP.value[i].set(n.x, 0.45, n.y); this.bakeU.uBakeC.value[i].copy(col(n.color)).multiplyScalar(1.5); });
-    for (let i = sc.neon.length; i < BAKE_N; i++) this.bakeU.uBakeC.value[i].setRGB(0, 0, 0);
+    const halos = new THREE.Points(hg, this.kept('halo', () => new THREE.PointsMaterial({ map: this.radial(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: false, size: 40 })));
+    halos.frustumCulled = false; group.add(halos);
+    return { sc, group, map: gt, avg, facData, fac, fog, sight, glass, detail, refl, signs: signAt, tiles, lids, booths, tapes, halos, dressL, fountains };
   }
 
   /** The town's meshes with their two materials: the plain one, and the one that keeps clear of the room you are in and of the glass. */
@@ -1204,7 +1244,6 @@ export class Renderer3D {
   private cutOn = false;
   /** The glass: the same tiles once more over everything else, nearest first, so only the front of a building is in it. */
   private panes: { m: THREE.Mesh; of: THREE.Mesh }[] = [];
-  private paneMat: THREE.ShaderMaterial | null = null; private paneDepth: THREE.ShaderMaterial | null = null;
   private glass(f: Frame3D, sc: Scene3D) {
     const U = this.U, q = f.stage ? null : f.glass ?? null, to = q ? 1 : 0, k = U.uGlassK.value + (to - U.uGlassK.value) * (f.calm ? 1 : 1 - Math.exp(-f.dt / GLASS.ms));
     U.uGlassK.value = Math.abs(to - k) < 0.01 ? to : k;
@@ -1216,7 +1255,7 @@ export class Renderer3D {
     const on = U.uGlassK.value > 0;
     if (on && !this.panes.length) {
       // The first pass only finds the nearest surface: two layers of glass would let you see into the building.
-      const mat = (this.paneMat = this.world('static', undefined, false, false, false, true)), depth = (this.paneDepth = this.world('static', undefined, false, false, false, true)); depth.colorWrite = false; mat.depthWrite = false;
+      const pane = () => this.world('static', undefined, false, false, false, true), mat = this.kept('pane', pane), depth = this.kept('pane depth', pane); depth.colorWrite = false; mat.depthWrite = false;
       this.tiles.forEach((t, i) => {
         if (!(t.m.material as THREE.Material).userData.town && !this.cutters.some((c) => c.m === t.m)) return;
         [depth, mat].forEach((q, n) => { const m = new THREE.Mesh(t.m.geometry, q); m.renderOrder = DRAW.glass + n + i * 0.001; m.matrixAutoUpdate = false; this.district.add(m); this.panes.push({ m, of: t.m }); });
@@ -1232,7 +1271,7 @@ export class Renderer3D {
         const m = o as THREE.Mesh, plain = m.material as THREE.Material;
         if (!m.isMesh || !plain.userData.town) return;
         let cut = cuts.get(plain);
-        if (!cut) { cut = this.world('static', undefined, false, false, true); cut.depthFunc = plain.depthFunc; cut.shadowSide = plain.shadowSide; cut.side = plain.side; cuts.set(plain, cut); }
+        if (!cut) { cut = this.kept(`cut ${plain.userData.as}`, () => this.world('static', undefined, false, false, true)); cut.depthFunc = plain.depthFunc; cut.shadowSide = plain.shadowSide; cut.side = plain.side; cuts.set(plain, cut); }
         this.cutters.push({ m, plain, cut }); m.material = cut;
       });
       return;
@@ -1259,7 +1298,7 @@ export class Renderer3D {
 
   frame(sc: Scene3D, f: Frame3D) {
     this.beforeGL?.();
-    if (this.cur?.key !== sc.key) this.build(sc);
+    if (this.cur?.key !== sc.key) this.show(sc);
     const t = performance.now(), gap = t - this.last;
     this.last = t;
     if (gap < 250) {
@@ -1435,7 +1474,7 @@ export class Renderer3D {
   }
 
   /** The town's tiles and the box each can fill on screen (world units across and up, from the world's origin). */
-  private tiles: { m: THREE.Mesh; u0: number; u1: number; v0: number; v1: number; /** Mirrored in the street: from `m0`, hanging down, up to `g1`. */ m0: number; g1: number }[] = [];
+  private tiles: Tile[] = [];
   /** Only tiles in view are drawn; a frame that redraws the shadow map needs them all, for the shadows that fall into view. */
   private cullTiles(f: Frame3D, all: boolean, mirror = false) {
     const c: THREE.OrthographicCamera = mirror ? this.mirror.cam : this.cam, u = (f.camX - f.camY) * KX, v = -(f.camX + f.camY) * 0.35355;
@@ -1444,9 +1483,10 @@ export class Renderer3D {
   /** Dollhouse look: the same static mesh drawn as up to N x N tiles, so the ones off screen cost nothing. They share one set of buffers.
    *  Tiles, and the faces in them, run from near to far, so the GPU shades little that ends up hidden. That is the building order
    *  backwards; with `Less` for `LessEqual`, faces that touch still come out in the order they were built, to the pixel. */
-  private chunks(whole: THREE.Mesh, CW: number, CH: number, N: number, order: number) {
+  private *chunks(whole: THREE.Mesh, CW: number, CH: number, N: number, order: number, group: THREE.Group, out: Tile[]): Steps {
     const src = whole.geometry, P = src.getAttribute('position').array, cell = src.getAttribute('aCell').array, I = src.index!.array, tiles: number[][] = Array.from({ length: N * N }, () => []);
     for (let i = I.length - 3; i >= 0; i -= 3) {
+      if (i % 24576 === 0) yield;
       // Faces turned from the camera are never seen; without them the double-sided shadow pass leaves no fringe on lowered walls.
       const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
       if ((uy * vz - uz * vy) * KY + (uz * vx - ux * vz) * 0.5 + (ux * vy - uy * vx) * KY <= 0) continue;
@@ -1456,6 +1496,7 @@ export class Renderer3D {
     const mat = whole.material as THREE.Material; mat.shadowSide = THREE.DoubleSide; mat.depthFunc = THREE.LessDepth;
     for (const t of tiles.reverse()) {
       if (!t.length) continue;
+      yield;
       const g = new THREE.BufferGeometry();
       for (const n of Object.keys(src.attributes)) g.setAttribute(n, src.getAttribute(n));
       g.setIndex(t);
@@ -1469,7 +1510,7 @@ export class Renderer3D {
       }
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 0.1);
       const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = whole.customDepthMaterial; m.renderOrder = order; m.layers.enable(MIRRORED);
-      this.district.add(m); this.tiles.push({ m, ...box });
+      group.add(m); out.push({ m, ...box });
     }
   }
   /** Swing the door of the booth you use, on its left post out over the pavement, and take the receiver off its hook. */

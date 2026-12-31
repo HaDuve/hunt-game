@@ -56,13 +56,13 @@ function raster(layer: Surface2D, w: number, h: number, keep?: { surf?: SkSurfac
  * previous frame has been drawn: at most one frame is in flight, and all of the frame's JS work before its GL calls
  * (the simulation, the 2D overlays, building the figure sheet) overlaps the GPU work of the last one.
  */
-export type Running3D = { stop(): void; present(): void };
+export type Running3D = { stop(): void; present(): void; /** People in the picture who are still on their way (folk.ts). */ late(): number };
 
 /** Phones unpack the pictures on real people (dollhouse/folk.ts) with Skia, at half size: a person is 80 points tall in the street. */
 function hostPeople() {
   const { setDecoder } = require('../../../src/survival/dollhouse/folk') as typeof import('../../../src/survival/dollhouse/folk'), THREE = require('three') as typeof import('three');
   setDecoder(async (webp, w, h) => {
-    const img = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(webp)), W = w >> 1, H = h >> 1, surf = Skia.Surface.Make(W, H);
+    const img = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBase64(webp)), W = w >> 1, H = h >> 1, surf = Skia.Surface.Make(W, H);
     if (!img || !surf) throw new Error('no picture');
     // Straight copy, top row first, averaged down.
     surf.getCanvas().drawImageRectOptions(img, { x: 0, y: 0, width: w, height: h }, { x: 0, y: 0, width: W, height: H }, FilterMode.Linear, MipmapMode.Linear); surf.flush();
@@ -134,9 +134,11 @@ export function startNative3D(gl: GL, width: number, env: SkiaEnv): Running3D {
   hostLook(() => r.canDollhouse());
   set3D(r);
   // Everybody in the city, one by one while the menus are up.
-  hostPeople(); const early = setTimeout(() => void (require('../../../src/survival/dollhouse/folk') as typeof import('../../../src/survival/dollhouse/folk')).gather(60), 1500);
+  const folk = require('../../../src/survival/dollhouse/folk') as typeof import('../../../src/survival/dollhouse/folk');
+  hostPeople(); const early = setTimeout(() => void folk.gather(60), 1500);
   return {
     stop() { clearTimeout(early); set3D(null); hostLook(null); try { r.dispose(); r.r.dispose(); } catch { /* the context may already be gone */ } },
+    late: () => folk.late(),
     present() { if (!drew) return; drew = false; gl.endFrameEXP(); inFlight = true; },
   };
 }
@@ -173,6 +175,8 @@ export function renderPortraitNative(m: import('../../../src/survival/portrait3d
     try {
       const { drawModel, awaited } = require('../../../src/survival/portraitGL') as typeof import('../../../src/survival/portraitGL');
       hostPeople(); await awaited(m);
+      // A frame between two portraits: a screen full of faces opens at once, and they come in one after the other.
+      await new Promise<void>((f) => requestAnimationFrame(() => f()));
       const { r, gl } = await headlessGL();
       const THREE = require('three') as typeof import('three');
       // The context's own framebuffer reads back as zeros on some devices: draw into an explicit render target.

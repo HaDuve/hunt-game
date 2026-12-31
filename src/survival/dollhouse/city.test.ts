@@ -11,6 +11,7 @@ import { hideoutParts } from './hideout';
 import { landmark } from './landmarks';
 import { TownBuilder } from './town';
 import { CITY } from '../city';
+import { drain } from '../work';
 import { setLayerFactory, staticScene } from '../render';
 import { chooseLook, dollhouse, hostLook, lookOffered, setDollhouse } from './look';
 import { CAST } from './casting';
@@ -45,7 +46,7 @@ describe('dollhouse city', () => {
     setLayerFactory(() => ({ width: 0, height: 0, getContext: () => blank }) as never);
     setDollhouse(true);
     const sc = staticScene(CITY[0]), doll = new TownBuilder(sc, sc.town!, () => 0, []), g = { pos: [], nor: [], col: [], alt: [], glow: [], cell: [], mat: [], on: [], idx: [] } as Parameters<TownBuilder['lids']>[0];
-    doll.street();
+    drain(doll.street());
     const lids = doll.lids(g);
     expect(lids.length).toBe(CITY[0].grid.rows.join('').split('b').length - 1);
     let next = 0;

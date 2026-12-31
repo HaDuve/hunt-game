@@ -31,6 +31,8 @@
   "devDependencies": {
     "@types/react": "~19.3.0",
     "@types/three": "^0.170.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -43,7 +45,8 @@
     "test": "cd .. && vitest run",
     "bundle": "expo export -p android -p ios -p web --output-dir dist",
     "release": "bash scripts/release.sh",
-    "release:ios": "bash scripts/release.sh --ios"
+    "release:ios": "bash scripts/release.sh --ios",
+    "lint": "expo lint"
   },
   "private": true
 }

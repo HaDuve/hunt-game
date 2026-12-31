@@ -1,7 +1,7 @@
 // A portrait of the figure (decisions 80, 82; #57): a cached off-screen snapshot of the real 3D figure on the spotlight backdrop.
-// There is no 2D figure any more: if a snapshot fails, the backdrop and frame show on their own.
+// Until it is there a shadow stands in for it; if it fails, the backdrop and frame show on their own.
 import { useEffect, useRef } from 'react';
-import { Look, portraitBackdrop, portraitFrame } from '../../../src/survival/render';
+import { Look, portraitBackdrop, portraitFrame, portraitShade } from '../../../src/survival/render';
 import { PORTRAIT_PX, PortraitCache, portraitRequest } from '../../../src/survival/portrait3d';
 import type { Appearance } from '../../../src/survival/meta';
 import { RAW, u } from './theme';
@@ -22,29 +22,41 @@ function can3D(): boolean {
   return webgl;
 }
 
-/** Draw the portrait on `ctx` (W×H css px): the 3D snapshot on its backdrop and frame; without one, backdrop and frame only. Never throws.
- *  `again`: called once the person in it has arrived, to draw it then. */
-export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app: Appearance | undefined, o: { nemesis?: boolean; bare?: boolean; full?: boolean; hood?: string; rim?: string; cctv?: boolean; unmasked?: boolean }, again?: () => void) {
-  try {
-    const req = portraitRequest(look, app, o, can3D(), snaps.failed);
-    if (req.source === '3d') {
-      const px = o.full ? PORTRAIT_PX.full : PORTRAIT_PX.head;
-      // Imported on first use: the three.js scene is only loaded once a portrait asks for it.
-      const { awaited, renderPortraitCanvas } = require('../../../src/survival/portraitGL') as typeof import('../../../src/survival/portraitGL');
-      const wait = snaps.has(req.key) ? null : awaited(req.model);
-      if (wait) wait.then(again, () => {});
-      const snap = wait ? null : snaps.get(req.key, () => renderPortraitCanvas(req.model, px.w * 2, px.h * 2));
-      if (snap) {
-        portraitBackdrop(ctx, W, H, o, look);
-        const sh = H, sw = H * (snap.width / snap.height);
-        ctx.drawImage(snap, (W - sw) / 2, 0, sw, sh);
-        portraitFrame(ctx, W, H, look, o);
-        return;
-      }
-    }
-  } catch { /* any 3D failure: the empty frame below */ }
+type Opts = { nemesis?: boolean; bare?: boolean; full?: boolean; hood?: string; rim?: string; cctv?: boolean; unmasked?: boolean };
+const FADE_MS = 240;
+/** Portraits are drawn one per frame, so a screen full of faces opens at once and they come in one after the other. */
+const queue: (() => void)[] = [];
+let busy = false;
+function next() {
+  const job = queue.shift(); if (!job) { busy = false; return; }
+  try { job(); } finally { requestAnimationFrame(next); }
+}
+function enqueue(job: () => void) { queue.push(job); if (!busy) { busy = true; requestAnimationFrame(next); } }
+
+/** The snapshot of this look: at once if it is there, else once the people in it have arrived and its turn has come. Null: no picture on this device. */
+function snapshot(req: ReturnType<typeof portraitRequest>, full: boolean): HTMLCanvasElement | null | Promise<HTMLCanvasElement | null> {
+  if (req.source !== '3d') return null;
+  const hit = snaps.peek(req.key); if (hit) return hit;
+  // Imported on first use: the three.js scene is only loaded once a portrait asks for it.
+  const { awaited, renderPortraitCanvas } = require('../../../src/survival/portraitGL') as typeof import('../../../src/survival/portraitGL');
+  const px = full ? PORTRAIT_PX.full : PORTRAIT_PX.head;
+  const draw = () => new Promise<HTMLCanvasElement | null>((done) => enqueue(() => {
+    let c: HTMLCanvasElement | null = null;
+    try { c = snaps.get(req.key, () => renderPortraitCanvas(req.model, px.w * 2, px.h * 2)); } finally { done(c); }
+  }));
+  // The people did not arrive (offline): the shadow goes, and the next screen with this face tries again.
+  return (awaited(req.model) ?? Promise.resolve()).then(draw, () => null);
+}
+
+/** Backdrop, person and frame. `k`: how much of the person is there; the rest is their shadow. Never throws. */
+function paint(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, o: Opts, snap: HTMLCanvasElement | null, k: number) {
   ctx.clearRect(0, 0, W, H);
-  try { portraitBackdrop(ctx, W, H, o, look); portraitFrame(ctx, W, H, look, o); } catch { /* nothing to show */ }
+  try {
+    portraitBackdrop(ctx, W, H, o, look);
+    if (k < 1) { ctx.globalAlpha = 1 - k; portraitShade(ctx, W, H, o); ctx.globalAlpha = 1; }
+    if (snap) { const sw = H * (snap.width / snap.height); ctx.globalAlpha = k; ctx.drawImage(snap, (W - sw) / 2, 0, sw, H); ctx.globalAlpha = 1; }
+    portraitFrame(ctx, W, H, look, o);
+  } catch { /* nothing to show */ }
 }
 
 /** `w` × `h` in design points: drawn at the Interface size's screen size, so it stays sharp. */
@@ -55,13 +67,18 @@ export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12
     const c = ref.current; if (!c) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-    const ctx = c.getContext('2d')!;
+    const ctx = c.getContext('2d')!, o: Opts = { nemesis, bare, full, hood, rim, cctv, unmasked };
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    let live = true;
-    const paint = () => { if (!live) return; ctx.clearRect(0, 0, w, h); paintPortrait(ctx, w, h, look, app, { nemesis, bare, full, hood, rim, cctv, unmasked }, paint); };
-    paint();
-    return () => { live = false; };
+    let raf = 0, live = true;
+    const got = snapshot(portraitRequest(look, app, o, can3D(), snaps.failed), !!full);
+    if (!(got instanceof Promise)) { paint(ctx, w, h, look, o, got, 1); return; }
+    paint(ctx, w, h, look, o, null, 0);
+    void got.then((snap) => {
+      let t0 = 0;
+      const step = (now: number) => { t0 ||= now; const k = Math.min(1, (now - t0) / FADE_MS); paint(ctx, w, h, look, o, snap, k); if (k < 1) raf = requestAnimationFrame(step); };
+      if (live) raf = requestAnimationFrame(step);
+    });
+    return () => { live = false; cancelAnimationFrame(raf); };
   }, [look, app, nemesis, w, h, bare, full, hood, rim, cctv, unmasked]);
   return <canvas ref={ref} style={{ width: w, height: h, borderRadius: u(radius), display: 'block', boxShadow: ring, flex: 'none', ...(fade ? FADE : null) }} />;
 }
