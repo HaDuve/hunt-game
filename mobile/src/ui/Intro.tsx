@@ -113,7 +113,7 @@ export function IntroShots({ now, next, skip, insets }: {
       {/* The last beat says the goal once, on its card. */}
       <LinePlate line={f.id === 'plan' ? null : f.line} tv={t('CRIME FORECAST')} bottom={insets.bottom} />
       <View pointerEvents="none" style={{ position: 'absolute', bottom: u(26 + insets.bottom), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: u(6), zIndex: 2 }}>
-        {Array.from({ length: f.count }, (_, k) => <View key={k} style={{ width: u(22), height: u(3), borderRadius: u(1), backgroundColor: k < f.shot ? T.ink : k === f.shot ? T.amber : A.white(0.22) }} />)}
+        {Array.from({ length: f.count }, (_, k) => <View key={k} style={{ width: u(22), height: u(3), borderRadius: u(1), backgroundColor: k < f.shot ? T.ink : k === f.shot ? T.pick : A.white(0.22) }} />)}
       </View>
       {last ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), bottom: u(44 + insets.bottom), alignItems: 'center', zIndex: 3 }}>

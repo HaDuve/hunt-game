@@ -237,7 +237,7 @@ export function useFocusable(opts: { press: () => void; autoFocus?: boolean; onF
 }
 
 /** The ring: a gold outline that follows the button's corners, plus a soft glow. */
-export const RING: ViewStyle = { outlineWidth: 3, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: 2, boxShadow: `0 0 0 1px ${T.void}, 0 0 18px ${RAW.amberFocus}` } as ViewStyle;
+export const RING: ViewStyle = { outlineWidth: 3, outlineColor: T.pick, outlineStyle: 'solid', outlineOffset: 2, boxShadow: `0 0 0 1px ${T.void}` } as ViewStyle;
 
 type PressProps = PressableProps & {
   autoFocus?: boolean; onFocusPad?: () => void; padPress?: () => void; noFocus?: boolean; noRing?: boolean; level?: number;

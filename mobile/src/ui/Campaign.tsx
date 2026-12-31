@@ -24,7 +24,7 @@ import { GoalTrack } from './GoalTrack';
 import { t, localize } from '../../../src/survival/i18n';
 
 /** Dollhouse: the front page is real newsprint, warm paper with dark ink. */
-const PAPER = { ...grad(`linear-gradient(180deg, ${T.ink}, ${DP.cream} 60%, ${DP.creamShade})`), borderColor: DP.creamShade, borderRadius: 8, boxShadow: `0 10px 22px ${A.black(0.45)}` } as const;
+const PAPER = { backgroundColor: DP.cream, borderColor: DP.creamShade, borderRadius: 8, boxShadow: `0 10px 22px ${A.black(0.45)}` } as const;
 type Insets = { insets: { top: number; bottom: number } };
 const hoodOf = (i: number) => (HOODS[i] ?? HOODS[0]).c;
 
@@ -57,17 +57,17 @@ export function SlotPicker({ insets }: Insets) {
 }
 
 function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boolean; onPick: () => void; onErase: () => void }) {
-  const num = <Text style={[type.tele('md', s.active ? T.amber : T.muted), { width: u(14) }]}>{s.i + 1}</Text>;
+  const num = <Text style={[type.tele('md', s.active ? T.pick : T.muted), { width: u(14) }]}>{s.i + 1}</Text>;
   if (s.empty) {
     return (
       <Press accessibilityRole="button" accessibilityLabel={t('Slot {0}, empty: new game', s.i + 1)} accessibilityState={{ selected: s.active }} onPress={onPick}
-        style={(ps) => [{ flexDirection: 'row', alignItems: 'center', gap: u(12), minHeight: u(84), paddingHorizontal: u(14), borderRadius: u(r.md), borderWidth: 1.5, borderStyle: 'dashed', borderColor: s.active ? T.amber : (ps as { hovered?: boolean }).hovered ? `${T.cyan}88` : T.lineHi, backgroundColor: s.active ? `${T.amber}0d` : 'transparent' }, DOLL ? { backgroundColor: A.sheet((ps as { hovered?: boolean }).hovered ? 1 : 0.93), borderWidth: 2 } : null]}>
+        style={(ps) => [{ flexDirection: 'row', alignItems: 'center', gap: u(12), minHeight: u(84), paddingHorizontal: u(14), borderRadius: u(r.md), borderWidth: 1.5, borderStyle: 'dashed', borderColor: s.active ? T.pick : (ps as { hovered?: boolean }).hovered ? `${T.cyan}88` : T.lineHi, backgroundColor: s.active ? `${T.pick}0d` : 'transparent' }, DOLL ? { backgroundColor: A.sheet((ps as { hovered?: boolean }).hovered ? 1 : 0.93), borderWidth: 2 } : null]}>
         {num}
-        <View style={{ width: u(44), height: u(44), borderRadius: u(22), alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: s.active ? `${T.amber}88` : T.line }}>
-          <Icon e="plus" size="lg" color={s.active ? T.amber : T.ink2} />
+        <View style={{ width: u(44), height: u(44), borderRadius: u(22), alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: s.active ? `${T.pick}88` : T.line }}>
+          <Icon e="plus" size="lg" color={s.active ? T.pick : T.ink2} />
         </View>
         <Text style={type.label('base')}>{t('New save')}</Text>
-        {s.active ? <View style={{ marginLeft: 'auto' }}><Badge tone="amber" solid icon="check" /></View> : null}
+        {s.active ? <View style={{ marginLeft: 'auto' }}><Badge tone="pick" solid icon="check" /></View> : null}
       </Press>
     );
   }
@@ -80,9 +80,9 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
     <View>
       <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: s.active }} onPress={onPick} disabled={erasing}
         style={(ps) => [{ minHeight: u(104), paddingRight: u(62), borderRadius: u(r.sm), borderWidth: 1, borderLeftWidth: DOLL ? 1 : 3, overflow: 'hidden',
-          borderColor: erasing ? T.danger : s.active ? T.amber : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, borderLeftColor: erasing ? T.danger : hood,
-          boxShadow: s.active && !erasing ? `0 0 0 3px ${T.amber}22, 0 10px 30px ${A.black(0.45)}` : `0 8px 22px ${A.black(0.4)}` },
-          grad(`linear-gradient(120deg, ${hood}1f, ${A.sheet(0.96)} 45%)`), DOLL ? { backgroundColor: DP.plum, borderWidth: 2, borderColor: erasing ? T.danger : s.active ? T.amber : DP.ink, borderLeftColor: undefined, borderRadius: u(r.md), boxShadow: shadow.lift, ...grad(`linear-gradient(120deg, ${hood}55, ${DP.plumMid} 38%, ${DP.plum})`) } : null, erasing ? { opacity: 0.5, filter: 'grayscale(1)' } : null,
+          borderColor: erasing ? T.danger : s.active ? T.pick : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, borderLeftColor: erasing ? T.danger : hood,
+          boxShadow: s.active && !erasing ? `0 0 0 3px ${T.pick}22, 0 10px 30px ${A.black(0.45)}` : `0 8px 22px ${A.black(0.4)}` },
+          DOLL ? null : grad(`linear-gradient(120deg, ${hood}1f, ${A.sheet(0.96)} 45%)`), DOLL ? { backgroundColor: DP.plum, borderWidth: 2, borderColor: erasing ? T.danger : s.active ? T.pick : DP.ink, borderLeftColor: undefined, borderRadius: u(r.md), boxShadow: shadow.lift } : null, erasing ? { opacity: 0.5, filter: 'grayscale(1)' } : null,
           { transform: [{ translateY: u(ps.pressed ? 1.5 : 0) }] }] as never}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12), paddingVertical: u(10), paddingLeft: u(12) }}>
           <Portrait look="hacker" hood={hood} w={52} h={64} radius={4} ring={`0 0 0 1.5px ${hood}88`} />
@@ -93,7 +93,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
               {picked ? <ModeBadge custom={s.custom} /> : null}
               {s.leaks >= LEAKS ? <Text style={type.tele('micro', T.mint)}>{t('Leaked')}</Text> : null}
             </View>
-            {s.run !== null ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}><Icon e="play" size="xs" color={T.amber} /><Text numberOfLines={1} style={font('md', '700', { color: T.amber })}>{t('Continue: {0}', runClock(s.run))}</Text></View> : null}
+            {s.run !== null ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}><Icon e="play" size="xs" color={T.pick} /><Text numberOfLines={1} style={font('md', '700', { color: T.pick })}>{t('Continue: {0}', runClock(s.run))}</Text></View> : null}
             {/* Each record explains itself: hover (or tap) for a mini card. */}
             <GoalTrack crew={s.crew} ng={s.ng} wins={s.wins} size="sm" />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: u(10) }}>
@@ -105,7 +105,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
         </View>
       </Press>
       <View style={{ position: 'absolute', right: u(10), top: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', gap: u(6) }}>
-        {s.active && !erasing ? <Badge tone="amber" solid icon="check" /> : null}
+        {s.active && !erasing ? <Badge tone="pick" solid icon="check" /> : null}
         {erasing ? null : <IconBtn icon="trash" label={t('Erase slot {0}', s.i + 1)} onPress={onErase} size={TOUCH} dim />}
       </View>
     </View>
@@ -136,7 +136,7 @@ export function Finale({ insets }: Insets) {
       {/* city screens (#62): one per copy out, each showing the leak in the crew's colour */}
       <Animated.View style={[{ flexDirection: 'row', gap: u(8), opacity: 0 }, fadeIn(150)]} accessible accessibilityLabel={t('{0} city screens show the leak', e.crew.length)}>
         {e.crew.map((c, i) => (
-          <View key={i} style={{ flex: 1, height: u(54), borderRadius: u(DOLL ? 14 : 4), borderWidth: DOLL ? 3 : 1.5, borderColor: `${hoodOf(c.hood)}aa`, backgroundColor: DOLL ? T.void : A.black(0.7), overflow: 'hidden', alignItems: 'center', justifyContent: 'center', boxShadow: `0 0 16px ${hoodOf(c.hood)}44` }}>
+          <View key={i} style={{ flex: 1, height: u(54), borderRadius: u(DOLL ? 14 : 4), borderWidth: DOLL ? 3 : 1.5, borderColor: `${hoodOf(c.hood)}aa`, backgroundColor: DOLL ? T.void : A.black(0.7), overflow: 'hidden', alignItems: 'center', justifyContent: 'center', boxShadow: DOLL ? undefined : `0 0 16px ${hoodOf(c.hood)}44` }}>
             <Icon e="news" size="xl" color={hoodOf(c.hood)} />
             <View pointerEvents="none" style={[fill, grad(`repeating-linear-gradient(0deg, ${A.black(0.35)} 0px, ${A.black(0.35)} 1px, transparent 1px, transparent 3px)`)]} />
             <Animated.View style={[{ position: 'absolute', left: u(4), top: u(4), width: u(5), height: u(5), borderRadius: u(3), backgroundColor: T.danger }, blink(1000, 0.2)]} />
@@ -144,7 +144,7 @@ export function Finale({ insets }: Insets) {
         ))}
       </Animated.View>
       {/* the front page: the one headline, the crew who carried it out */}
-      <Animated.View style={[{ gap: u(10), padding: u(12), borderRadius: u(4), borderWidth: 1, borderColor: T.lineHi, opacity: 0 }, grad(`linear-gradient(180deg, ${A.ink(0.08)}, ${A.sheet(0.96)} 70%)`), DOLL ? PAPER : null, fadeIn(100)]}>
+      <Animated.View style={[{ gap: u(10), padding: u(12), borderRadius: u(4), borderWidth: 1, borderColor: T.lineHi, opacity: 0 }, DOLL ? PAPER : grad(`linear-gradient(180deg, ${A.ink(0.08)}, ${A.sheet(0.96)} 70%)`), fadeIn(100)]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), borderBottomWidth: 1, borderBottomColor: DOLL ? DP.creamShade : T.lineHi, paddingBottom: u(6) }}>
           <Text style={type.tele('xs', DOLL ? DP.woodDark : T.muted)}>{t('City Herald')}</Text>
           <View style={{ flex: 1 }} />
@@ -186,7 +186,7 @@ export function Finale({ insets }: Insets) {
       </Animated.View>
       {/* The epilogue: the last words of the game, as far as the player knows (decision 182). */}
       <Animated.View accessible accessibilityLabel={t('{0} The end.', epilogue(e.ng - 1, e.nemesis?.name ?? null).join(' '))}
-        style={[{ gap: u(8), padding: u(14), borderRadius: u(r.md), borderWidth: 1, borderColor: T.lineHi, alignItems: 'center', opacity: 0 }, grad(`linear-gradient(180deg, ${A.mint(0.06)}, ${A.sheet(0.96)} 70%)`), DOLL ? { borderWidth: 2, borderColor: DP.ink, boxShadow: shadow.lift, ...grad(`linear-gradient(180deg, ${DP.plumMid}, ${DP.plum})`) } : null, dealIn(2200)]}>
+        style={[{ gap: u(8), padding: u(14), borderRadius: u(r.md), borderWidth: 1, borderColor: T.lineHi, alignItems: 'center', opacity: 0 }, DOLL ? { borderWidth: 2, borderColor: DP.ink, backgroundColor: DP.plum, boxShadow: shadow.lift } : grad(`linear-gradient(180deg, ${A.mint(0.06)}, ${A.sheet(0.96)} 70%)`), dealIn(2200)]}>
         {epilogue(e.ng - 1, e.nemesis?.name ?? null).map((l, i) => (
           <Text key={i} style={[font('md', i === 2 ? '800' : '500', { color: i === 2 ? T.ink : T.ink2, textAlign: 'center' })]}>{l}</Text>
         ))}
@@ -231,7 +231,7 @@ function Twist({ insets, e }: Insets & { e: Ending }) {
     <CoverScroll kind="twist" insets={insets} backdrop={<FigureArt look="hunter" tone={T.danger} />}
       footer={<Animated.View style={[{ opacity: 0 }, dealIn(2200)]}><Btn tier="primary" size="lg" autoFocus icon="crown" label={t('New Game+{0}', e.ng > 1 ? ` ${e.ng}` : '')} onPress={() => g.startNewGamePlus()} /></Animated.View>}>
       {/* the hijacked feed: a red bar, scanlines, the corp's three lines */}
-      <Animated.View style={[{ borderRadius: u(DOLL ? r.md : 4), borderWidth: DOLL ? 3 : 1.5, borderColor: `${T.danger}aa`, overflow: 'hidden', backgroundColor: A.black(0.72), boxShadow: `0 0 26px ${A.dangerDeep(0.5)}` }, glitchCut]}>
+      <Animated.View style={[{ borderRadius: u(DOLL ? r.md : 4), borderWidth: DOLL ? 3 : 1.5, borderColor: `${T.danger}aa`, overflow: 'hidden', backgroundColor: A.black(0.72), boxShadow: DOLL ? undefined : `0 0 26px ${A.dangerDeep(0.5)}` }, glitchCut]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), backgroundColor: T.danger, paddingHorizontal: u(10), paddingVertical: u(6) }}>
           <Animated.View style={[{ width: u(8), height: u(8), borderRadius: u(4), backgroundColor: T.ink }, blink(700, 0.15)]} />
           <Text style={type.tele('sm', T.ink)}>{t('Signal hijacked')}</Text>
@@ -248,7 +248,7 @@ function Twist({ insets, e }: Insets & { e: Ending }) {
       <Animated.View style={[{ alignSelf: 'center', maxWidth: '100%', opacity: 0 }, slam(2000)]}><Slam text={h.slam.toUpperCase()} meaning="danger" size={34} spacing={1} maxWidthFit /></Animated.View>
       {/* the reveal: New Game+, named for the first time, with what changes */}
       <Animated.View accessibilityLabel={t('New Game+{0}: some locals are on your side, some inform for the corp, your crew runs with you, and the leak starts over.', e.ng > 1 ? ` ${e.ng}` : '')}
-        style={[{ gap: u(10), padding: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: `${T.amber}55`, ...leftEdge(T.amber), opacity: 0 }, grad(`linear-gradient(135deg, ${A.amber(0.10)}, ${A.sheet(0.96)} 60%)`), dealIn(2100)]}>
+        style={[{ gap: u(10), padding: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: `${T.amber}55`, ...leftEdge(T.amber), opacity: 0 }, DOLL ? { backgroundColor: DP.plum } : grad(`linear-gradient(135deg, ${A.amber(0.10)}, ${A.sheet(0.96)} 60%)`), dealIn(2100)]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
           <Icon e="crown" size="lg" color={T.amber} />
           <Text style={[type.tele('md', T.amber), { flex: 1 }]}>{t('New Game+{0}', e.ng > 1 ? ` ${e.ng}` : '')}</Text>

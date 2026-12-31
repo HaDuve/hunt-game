@@ -31,7 +31,7 @@ const meta = (o) => JSON.stringify({
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
     p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-    await p.goto(srv.url); await p.waitForFunction(() => window.__game);
+    await p.goto(srv.url); await p.waitForFunction(() => window.__game && !document.getElementById('boot')); // the loading screen is gone
     const G = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
     return { p, G, wait, shot: async (n, ms = 900) => { await wait(ms); await p.screenshot({ path: `${out}/${n}.png` }); } };
   };

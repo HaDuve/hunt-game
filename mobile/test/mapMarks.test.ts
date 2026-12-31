@@ -90,7 +90,7 @@ describe('the start point on the deploy map', () => {
     const card = MARK_CARD.start(CITY[g.setup.start].name, '08:00') as { title: string; sub: string; tone: string };
     expect(card.title).toBe('Start point');
     expect(card.sub).toContain(CITY[g.setup.start].name);
-    expect(card.tone).toBe(T.amber);
+    expect(card.tone).toBe(T.mint);
   });
 });
 

@@ -1,11 +1,11 @@
-// The in-game HUD's parts in the dollhouse look (STYLE.md, "HUD"): a moulded plum console with sunk wells, chunky keys that
-// press in, and neon only where the city wants something. The console and its parts serve the classic look too, in its own
-// surfaces. Colours come from the look's palette (src/survival/dollhouse/look.ts).
+// The in-game HUD's parts in the dollhouse look (STYLE.md, "HUD"): an ink console with darker wells, flat keys that
+// press in, and colour only where the city wants something. The console and its parts serve the classic look too.
+// Colours come from the brand (src/survival/brand.ts).
 import { useEffect, type ReactNode } from 'react';
 import { Text, View, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
-import { PAL } from '../../../src/survival/dollhouse/look';
+import { UI as PAL } from '../../../src/survival/brand';
 import { A, glass, grad, keycap, mix, r, T, tint, type, u, wellBox } from './theme';
 import { clayPlate } from './kit';
 import { blink } from './anim';
@@ -14,7 +14,7 @@ import { Icon } from './Icon';
 import { starPoints, starViews } from './debrief';
 
 /** Corner sizes, in design points: keys and tiles, small insets. */
-export const HR = { key: r.sm, well: 10 } as const;
+export const HR = { key: r.sm, well: 6 } as const;
 
 /** The inside of a console plate. */
 export const consolePad = () => ({ paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) });
@@ -30,17 +30,12 @@ export const hudKey = ({ hov, down, tone, lit }: KeyState = {}, radius: number =
 /** The round plate an icon sits on. */
 export const token = (size: number, tone?: string): ViewStyle => ({
   width: u(size), height: u(size), borderRadius: u(size / 2), alignItems: 'center', justifyContent: 'center', backgroundColor: T.bg,
-  borderWidth: 1.5, borderColor: tone ?? T.lineHi, boxShadow: `inset 0 ${u(2)}px ${u(3)}px ${A.black(0.35)}`,
+  borderWidth: 1.5, borderColor: tone ?? T.lineHi,
 });
 
-/** The thumb stick: a sunk plum dish, and a cream cap moulded like the city's trims. `held`: a thumb is on it. */
-export const stickBase = (held: boolean): ViewStyle => ({
-  ...grad(`radial-gradient(circle, ${tint(PAL.ink, held ? 0.7 : 0.5)} 40%, ${tint(PAL.plum, held ? 0.75 : 0.55)} 100%)`), borderColor: held ? PAL.plumLight : tint(PAL.plumLight, 0.7),
-  boxShadow: `inset 0 ${u(3)}px ${u(6)}px ${tint(PAL.ink, 0.6)}, 0 ${u(3)}px 0 ${tint(PAL.ink, 0.6)}`,
-});
-export const stickCap = (): ViewStyle => ({
-  ...grad(`radial-gradient(circle at 42% 32%, ${PAL.cream}, ${PAL.creamShade})`), borderWidth: 1.5, borderColor: PAL.ink, boxShadow: `inset 0 ${u(-2)}px 0 ${tint(PAL.woodDark, 0.35)}, 0 ${u(3)}px 0 ${PAL.ink}`,
-});
+/** The thumb stick: a dark dish and a bone cap, both flat. `held`: a thumb is on it. */
+export const stickBase = (held: boolean): ViewStyle => ({ backgroundColor: tint(PAL.ink, held ? 0.72 : 0.5), borderColor: held ? PAL.cream : tint(PAL.cream, 0.4) });
+export const stickCap = (): ViewStyle => ({ backgroundColor: PAL.cream, borderWidth: 2, borderColor: PAL.ink, boxShadow: `0 ${u(3)}px 0 ${PAL.ink}` });
 
 const ACircle = Animated.createAnimatedComponent(Circle);
 const RING = 28, RW = 3, RR = (RING - RW) / 2, RL = 2 * Math.PI * RR;
@@ -66,7 +61,7 @@ export function NeedGauge({ n }: { n: NeedOut }) {
         <NeedRing k={n.v / 100} tone={tone} /><Icon e={n.icon} size="md" color={tone} />
       </View>
       {n.v > NEED_LOW ? null : <View style={{ flex: 1, marginLeft: u(-7) }}>
-        {n.left ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(8), boxShadow: `0 0 ${u(12)}px ${u(2)}px ${T.danger}` }, blink(900, 0.3)]} /> : null}
+        {n.left ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(8), boxShadow: `0 0 0 ${u(3)}px ${T.danger}` }, blink(900, 0.3)]} /> : null}
         <View style={[well(8), { height: u(18), padding: u(2.5), paddingLeft: u(8), overflow: 'hidden' }]}>
           <Fill k={n.left ? 1 : n.v / 100} tone={tone} ticks={!n.left} to={n.to === undefined ? undefined : n.to / 100} />
           {n.left ? <View style={{ position: 'absolute', left: u(6), right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Text numberOfLines={1} style={[type.num('md', '900'), { color: T.bg }]}>{n.left}</Text></View> : null}
@@ -80,19 +75,17 @@ export function NeedGauge({ n }: { n: NeedOut }) {
 export function OutfitBadge({ icon, state, size = 36 }: { icon: string; state: Hidden; size?: number }) {
   const tone = HIDDEN_TONE[state], lit = state === 'in' || state === 'known';
   return (
-    <View style={[token(size, tone), { borderWidth: 2.5 }, lit ? { boxShadow: `0 0 ${u(10)}px ${tone}` } : null]}>
+    <View style={[token(size, tone), { borderWidth: 2.5 }, lit ? { backgroundColor: mix(T.bg, tone, 0.28) } : null]}>
       <Icon e={icon} size={Math.round(size * 0.6)} color={tone} />
       {state === 'stale' ? <View style={{ position: 'absolute', right: u(-5), bottom: u(-4) }}><Icon e="hourglass" size="md" color={T.amber} /></View> : null}
     </View>
   );
 }
-/** The liquid in a tube: the tone, a gloss line along the top, quarter marks. */
+/** What is in a tube: the tone, quarter marks. */
 export function Fill({ k, tone, ticks, to }: { k: number; tone: string; ticks?: boolean; to?: number }) {
   return (
     <View style={{ flex: 1, alignSelf: 'stretch' }}>
-      <Animated.View style={[{ height: '100%', width: `${Math.round(Math.max(0, Math.min(1, k)) * 100)}%`, borderRadius: u(6), overflow: 'hidden', transitionProperty: 'width', transitionDuration: 450 }, grad(`linear-gradient(180deg, ${mix(tone, PAL.cream, 0.3)} 0%, ${tone} 45%, ${mix(tone, PAL.ink, 0.28)} 100%)`)]}>
-        <View style={{ position: 'absolute', left: u(3), right: u(3), top: u(1.5), height: u(2), borderRadius: u(1), backgroundColor: tint(PAL.cream, 0.55) }} />
-      </Animated.View>
+      <Animated.View style={[{ height: '100%', width: `${Math.round(Math.max(0, Math.min(1, k)) * 100)}%`, borderRadius: u(6), overflow: 'hidden', transitionProperty: 'width', transitionDuration: 450 }, { backgroundColor: tone }]} />
       {to !== undefined && to > k ? <View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, left: `${Math.round(k * 100)}%`, width: `${Math.round((to - k) * 100)}%`, borderRadius: u(6), borderWidth: 1, borderColor: T.mint }, grad(`repeating-linear-gradient(115deg, ${tint(T.mint, 0.7)} 0px, ${tint(T.mint, 0.7)} 4px, ${tint(T.mint, 0.2)} 4px, ${tint(T.mint, 0.2)} 8px)`)]} /> : null}
       {ticks ? [25, 50, 75].map((x) => <View key={x} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: `${x}%`, width: u(1.5), backgroundColor: tint(PAL.ink, 0.45) }} />) : null}
     </View>
@@ -121,7 +114,7 @@ export function Cell({ children, glow, last, slim }: { children: ReactNode; glow
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: u(3), height: u(28), paddingHorizontal: u(slim ? 4 : 6) },
       last ? null : { borderRightWidth: 1.5, borderRightColor: PAL.plum },
-      glow ? { backgroundColor: glow, borderRadius: u(HR.well - 2), boxShadow: `0 0 ${u(12)}px ${tint(glow, 0.6)}` } : null]}>
+      glow ? { backgroundColor: glow, borderRadius: u(HR.well - 2) } : null]}>
       {children}
     </View>
   );

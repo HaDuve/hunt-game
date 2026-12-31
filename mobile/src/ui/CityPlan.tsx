@@ -165,7 +165,7 @@ export const plateAt = (id: number, W: number, H: number) => {
 /** "You" on a city map (QA, Dec 2026): a drop pin whose tip sits on the exact spot, a hex head with the hacker's visor
  *  in it, and lock-on brackets round the spot. The same mark for where a run starts (the deploy map) and where you are
  *  (the in-run map, and riding between districts); it replaced the glowing dot. Its words come from the card on hover. */
-export function YouPin({ x, y, tone = T.amber, s = 1 }: { x: number; y: number; tone?: string; s?: number }) {
+export function YouPin({ x, y, tone = T.mint, s = 1 }: { x: number; y: number; tone?: string; s?: number }) {
   const hex = (r: number, cy: number) => [0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 3 * i; return `${i ? 'L' : 'M'}${(r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`; }).join('') + 'Z';
   return (
     <G transform={`translate(${x},${y}) scale(${s})`}>
@@ -186,7 +186,7 @@ export const YOU_GLOW = 46;
 /** The light you stand in on the in-run map (owner feedback: hard to find): the plan under it dims and an amber pool with a
  *  hot middle glows on top, so it stands out on an amber district too. Goes under the names and icons, so they stay readable.
  *  `dim` off on a trip, where the light passes over names and the route. */
-export function YouGlow({ x, y, tone = T.amber, dim = true }: { x: number; y: number; tone?: string; dim?: boolean }) {
+export function YouGlow({ x, y, tone = T.mint, dim = true }: { x: number; y: number; tone?: string; dim?: boolean }) {
   return (
     <G>
       <Defs>
@@ -208,7 +208,7 @@ export function YouGlow({ x, y, tone = T.amber, dim = true }: { x: number; y: nu
 }
 /** You on the in-run map: the pin, with "You are here" on a tag in the same colour. `tag` is the tag's centre (`youTagAt`); null: the pin
  *  alone, on a map that shows something else first. */
-export function YouHere({ x, y, tag, tone = T.amber }: { x: number; y: number; tag: { x: number; y: number } | null; tone?: string }) {
+export function YouHere({ x, y, tag, tone = T.mint }: { x: number; y: number; tag: { x: number; y: number } | null; tone?: string }) {
   const text = youTagText(), w = youTagWidth(text);
   return (
     <G>

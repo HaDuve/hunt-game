@@ -38,14 +38,14 @@ export function GoalTrack({ crew, ng, wins = 0, size = 'md', fresh, label = true
             {i > 0 ? <View style={{ width: u(wire), height: u(size === 'sm' ? 1.5 : 2), backgroundColor: wireLit ? T.mint : T.lineHi, opacity: wireLit ? 0.9 : 0.6 }} /> : null}
             {n.kind === 'copy' ? (
               <Animated.View style={[{ width: u(d), height: u(d), borderRadius: u(size === 'sm' ? 3 : 5), alignItems: 'center', justifyContent: 'center', borderWidth: size === 'sm' ? 1 : 1.5 },
-                lit ? { backgroundColor: col, borderColor: col, boxShadow: `0 0 ${size === 'sm' ? 6 : 12}px ${col}77` } : { borderColor: n.state === 'next' ? `${T.mint}cc` : T.lineHi, borderStyle: 'dashed', ...(DOLL ? { ...well(size === 'sm' ? 3 : 6), borderStyle: 'solid' } : null) },
+                lit ? { backgroundColor: col, borderColor: col, boxShadow: DOLL ? undefined : `0 0 ${size === 'sm' ? 6 : 12}px ${col}77` } : { borderColor: n.state === 'next' ? `${T.mint}cc` : T.lineHi, borderStyle: 'dashed', ...(DOLL ? { ...well(size === 'sm' ? 3 : 6), borderStyle: 'solid' } : null) },
                 fresh && lit && i === copies - 1 ? popChip : null, n.state === 'next' && size !== 'sm' ? blink(1600, 0.45) : null]}>
                 {lit && size !== 'sm' ? <Icon e="check" size={size === 'lg' ? 'sm' : 'xs'} color={T.void} weight={3} /> : null}
               </Animated.View>
             ) : (
               // The end: a stamped plate, lit once the third copy is out.
               <View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(4), height: u(d), paddingHorizontal: u(size === 'sm' ? 3 : 7), borderRadius: u(size === 'sm' ? 3 : 4), borderWidth: size === 'sm' ? 1 : 1.5 },
-                n.state === 'done' ? { borderColor: T.amber, backgroundColor: A.amber(0.18), boxShadow: `0 0 14px ${A.amber(0.35)}` } : { borderColor: `${T.amber}88` }]}>
+                n.state === 'done' ? { borderColor: T.amber, backgroundColor: A.amber(0.18), boxShadow: DOLL ? undefined : `0 0 14px ${A.amber(0.35)}` } : { borderColor: `${T.amber}88` }]}>
                 <Icon e="news" size={size === 'lg' ? 'sm' : 'xs'} color={T.amber} />
                 {size !== 'sm' ? <Text style={type.tele(size === 'lg' ? 'xs' : 'micro', T.amber)}>{c.end}</Text> : null}
               </View>

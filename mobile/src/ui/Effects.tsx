@@ -17,7 +17,8 @@ import { POP_TONE } from './Rewards';
 import { readable } from './readable';
 import type { LockBox } from '../../../src/survival/catch';
 import { RADIO_LOOKS, type RadioLook } from '../../../src/survival/radioLook';
-import { dollhouse, PAL } from '../../../src/survival/dollhouse/look';
+import { UI as PAL } from '../../../src/survival/brand';
+import { dollhouse } from '../../../src/survival/dollhouse/look';
 import { RADIO_BODY } from '../../../src/survival/dollhouse/bubbles';
 import { t } from '../../../src/survival/i18n';
 import { BARS } from '../../../src/survival/story';
@@ -36,7 +37,7 @@ const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as c
 function Crest({ icon, color }: { icon: string; color: string }) {
   if (DOLL_FX) return <Medal icon={icon} tone={color} />;
   return (
-    <View style={{ width: u(38), height: u(38), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: color, borderRadius: u(r.sm), boxShadow: `0 0 14px ${color}` } as never}>
+    <View style={{ width: u(38), height: u(38), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: color, borderRadius: u(r.sm), boxShadow: DOLL_FX ? undefined : `0 0 14px ${color}` } as never}>
       <Icon e={icon} size="xl" color={color} weight={2} />
     </View>
   );
@@ -242,7 +243,7 @@ function Pips({ n, of, color }: { n: number; of: number; color: string }) {
   return (
     <View style={{ flexDirection: 'row', gap: u(8), marginTop: u(6) }}>
       {Array.from({ length: of }, (_, i) => (
-        <View key={i} style={[{ width: u(22), height: u(6), borderRadius: u(3), borderWidth: 1, borderColor: i < n ? color : A.white(0.6), backgroundColor: i < n ? color : A.void(0.65) }, i === n - 1 ? { boxShadow: `0 0 12px ${color}` } : null, DOLL_FX ? stud(i < n, i === n - 1, color) : null]} />
+        <View key={i} style={[{ width: u(22), height: u(6), borderRadius: u(3), borderWidth: 1, borderColor: i < n ? color : A.white(0.6), backgroundColor: i < n ? color : A.void(0.65) }, i === n - 1 ? { boxShadow: DOLL_FX ? undefined : `0 0 12px ${color}` } : null, DOLL_FX ? stud(i < n, i === n - 1, color) : null]} />
       ))}
     </View>
   );
@@ -263,7 +264,7 @@ function BeatCard({ b, h, hud }: { b: Beat; h: number; hud: number }) {
   if (b.kind === 'caughtby') {
     return (
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: u(wordTop(h, 0.2, 268)), flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: u(14), opacity: 0 }, beside(h), beatStay]}>
-        {b.hunter ? <Portrait look="hunter" app={b.hunter.app as Appearance} nemesis={b.hunter.nemesis} w={96} h={118} radius={14} ring={`0 0 0 2px ${T.coral}, 0 0 40px ${T.coral}88`} /> : null}
+        {b.hunter ? <Portrait look="hunter" app={b.hunter.app as Appearance} nemesis={b.hunter.nemesis} w={96} h={118} radius={14} ring={DOLL_FX ? `0 0 0 3px ${T.coral}` : `0 0 0 2px ${T.coral}, 0 0 40px ${T.coral}88`} /> : null}
         <View>{kicker}{title}<Text style={[font('xl', '800'), DOLL_FX ? stickerText(20, T.ink) : null]}>{b.sub}</Text></View>
       </Animated.View>
     );

@@ -11,7 +11,7 @@ import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import { IC, Ic, T, icz, u, uiScale, useUiScale } from './theme';
 import { GLYPHS, artOf, glyphOf, fadeOf, isDark, isSign, splitIcons, splitLead } from '../../../src/survival/icons';
 import { CLAY_STOPS, EDGE, ROUND, TONE, clayRamp, type Layer } from '../../../src/survival/dollhouse/iconArt';
-import { PAL } from '../../../src/survival/dollhouse/look';
+import { UI as PAL } from '../../../src/survival/brand';
 
 export { GLYPHS, glyphOf, splitLead, IC };
 

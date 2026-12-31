@@ -7,9 +7,8 @@ import type { Threat } from '../simCore';
 import { SCALE, type Pos } from '../world';
 import { rnd } from '../hackFx';
 import { BOOTH } from '../props';
-import { NEON } from '../neon';
 import { type FxList, STATE, STOREY } from './marks';
-import { PAL } from './look';
+import { SIGN, UI } from '../brand';
 
 type XY = { x: number; y: number };
 const cell = (p: Pos): XY => ({ x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) / SCALE });
@@ -27,7 +26,7 @@ export function binDisc(L: FxList, at: XY, h: number, state: Threat, now: number
   L.floor('ring', at.x, at.y, h * STOREY, 0.62 + (calm ? 0 : 0.015 * Math.sin(now / 350)), STATE[state], 1, 1.6, 0.2);
 }
 /** The colour of your breath: your cover's while hunters are after you, cyan on a sprint with nobody about. */
-export const breathColour = (state: Threat) => (state === 'safe' || state === 'watched' ? NEON.cyan : STATE[state]);
+export const breathColour = (state: Threat) => (state === 'safe' || state === 'watched' ? SIGN.cyan : STATE[state]);
 /** The same ring as your breath while you run: an arc that empties from the top, and the empty ring blinks once you are winded. */
 export function breathRing(L: FxList, at: XY, h: number, breath: number, winded: boolean, state: Threat, now: number, calm: boolean) {
   L.floor('gauge', at.x, at.y, h * STOREY, 0.33, breathColour(state), 1, breath, winded ? (calm ? 0.45 : 0.45 + 0.45 * Math.sin(now / 110)) : 0, -Math.PI * 0.75);
@@ -47,9 +46,9 @@ const blinkOn = (now: number, calm: boolean) => (calm || (now / 420) % 1 < 0.58 
  *  1 the phone's screen flickers, 2 code climbs all the glass and the crown lamp turns cyan, 3 the lamp blinks alarm red. */
 export function boothHack(L: FxList, b: XY, floor: number, now: number, calm: boolean, step = 1) {
   if (step > 1) {
-    const { a, b: e } = BOOTH, red = step > 2, lamp = red ? NEON.danger : NEON.cyan, on = red ? blinkOn(now, calm) : 1, f = e + 0.04;
+    const { a, b: e } = BOOTH, red = step > 2, lamp = red ? SIGN.danger : SIGN.cyan, on = red ? blinkOn(now, calm) : 1, f = e + 0.04;
     const cols = [0.2, 0.5, 0.8].map((u) => a + (e - a) * u);
-    code(L, [...cols.map((u) => ({ x: b.x + u, y: b.y + e + 0.02 })), ...cols.map((u) => ({ x: b.x + e + 0.02, y: b.y + u }))], 0.2, 0.78, 5, now, calm, red ? NEON.danger : NEON.cyan);
+    code(L, [...cols.map((u) => ({ x: b.x + u, y: b.y + e + 0.02 })), ...cols.map((u) => ({ x: b.x + e + 0.02, y: b.y + u }))], 0.2, 0.78, 5, now, calm, red ? SIGN.danger : SIGN.cyan);
     // The crown: both lit faces in the lamp's colour, its glow round the roof and on the pavement.
     for (const u of [0.15, 0.38, 0.62, 0.85].map((q) => a + (e - a) * q)) { L.bit('block', b.x + u, b.y + f, 0.855, 0.03, lamp, on, 0.46, 1.5, 1); L.bit('block', b.x + f, b.y + u, 0.855, 0.03, lamp, on, -0.46, 1.5, 1); }
     L.bit('glow', b.x + 0.62, b.y + 0.62, 0.92, 0.5, lamp, 0.85 * on, 0, 1, 1);
@@ -58,16 +57,16 @@ export function boothHack(L: FxList, b: XY, floor: number, now: number, calm: bo
 
   const sx = b.x + 0.5, sy = b.y + 0.43, q = calm ? 0.5 : 0.5 + 0.5 * Math.sin(now / 90);
   // The phone's little screen flickers and throws bits of code up the glass.
-  L.bit('glow', sx, sy, floor + 0.52, 0.17 + 0.03 * q, NEON.cyan, 0.6 + 0.25 * q, 0, 1, 1);
-  if (!calm) for (let i = 0; i < 5; i++) { const t = (now / 900 + i / 5) % 1, u = Math.sin(i * 2.4 + Math.floor(now / 900 + i / 5) * 1.7); L.bit('spark', sx + u * 0.11, sy + 0.02, floor + 0.46 + t * 0.26, 0.022, i % 2 ? NEON.magenta : NEON.cyan, Math.sin(t * Math.PI), t * 2, 1, 1); }
+  L.bit('glow', sx, sy, floor + 0.52, 0.17 + 0.03 * q, SIGN.cyan, 0.6 + 0.25 * q, 0, 1, 1);
+  if (!calm) for (let i = 0; i < 5; i++) { const t = (now / 900 + i / 5) % 1, u = Math.sin(i * 2.4 + Math.floor(now / 900 + i / 5) * 1.7); L.bit('spark', sx + u * 0.11, sy + 0.02, floor + 0.46 + t * 0.26, 0.022, i % 2 ? SIGN.magenta : SIGN.cyan, Math.sin(t * Math.PI), t * 2, 1, 1); }
 }
 /** The same three stages at a computer or a lectern indoors: `at` its screen (cells), `h` the screen's height. */
 export function deskHack(L: FxList, at: XY, h: number, now: number, calm: boolean, step: number) {
-  const q = calm ? 0.5 : 0.5 + 0.5 * Math.sin(now / 90), red = step > 2, col = red ? NEON.danger : NEON.cyan, on = red ? blinkOn(now, calm) : 1;
+  const q = calm ? 0.5 : 0.5 + 0.5 * Math.sin(now / 90), red = step > 2, col = red ? SIGN.danger : SIGN.cyan, on = red ? blinkOn(now, calm) : 1;
   const side = (r: number): XY => ({ x: at.x + RX * r, y: at.y + RY * r });
   if (step === 1) {
     L.bit('glow', at.x, at.y, h, 0.24 + 0.04 * q, col, 0.7 + 0.3 * q, 0, 1, 1);
-    if (!calm) for (let i = 0; i < 5; i++) { const t = (now / 900 + i / 5) % 1, p = side(Math.sin(i * 2.4) * 0.15); L.bit('spark', p.x, p.y, h + t * 0.3, 0.03, i % 2 ? NEON.magenta : NEON.cyan, Math.sin(t * Math.PI), t * 2, 1, 1); }
+    if (!calm) for (let i = 0; i < 5; i++) { const t = (now / 900 + i / 5) % 1, p = side(Math.sin(i * 2.4) * 0.15); L.bit('spark', p.x, p.y, h + t * 0.3, 0.03, i % 2 ? SIGN.magenta : SIGN.cyan, Math.sin(t * Math.PI), t * 2, 1, 1); }
     return;
   }
   code(L, [-0.27, -0.16, -0.05, 0.06, 0.17, 0.28].map(side), h - 0.04, h + 0.5, 5, now, calm, col, 0.038);
@@ -78,13 +77,13 @@ export function deskHack(L: FxList, at: XY, h: number, now: number, calm: boolea
 /** The ping took your decoy: its hologram flares once in its own magenta. `u` 0..1 through the flash. */
 export function decoyHit(L: FxList, c: XY, u: number) {
   const k = 1 - u;
-  L.bit('glow', c.x, c.y, 0.34, 0.45 + 0.6 * u, NEON.magenta, k, 0, 1, 1);
-  L.floor('pool', c.x, c.y, 0, 0.9, NEON.magenta, k); L.floor('shock', c.x, c.y, 0, 0.35 + 1.1 * Math.sqrt(u), NEON.magenta, k, 4, 0.2);
+  L.bit('glow', c.x, c.y, 0.34, 0.45 + 0.6 * u, SIGN.magenta, k, 0, 1, 1);
+  L.floor('pool', c.x, c.y, 0, 0.9, SIGN.magenta, k); L.floor('shock', c.x, c.y, 0, 0.35 + 1.1 * Math.sqrt(u), SIGN.magenta, k, 4, 0.2);
 }
 /** The walk you tapped: cream stepping stones and a ring where it ends. */
 export function walkPath(L: FxList, path: readonly Pos[], h: number) {
-  for (let i = 3; i < path.length - 2; i += 4) { const c = cell(path[i]); L.floor('dot', c.x, c.y, h * STOREY, 0.045, PAL.cream, 0.95); }
-  const e = cell(path[path.length - 1]); L.floor('ring', e.x, e.y, h * STOREY, 0.17, PAL.cream, 1, 2.2, 0.3);
+  for (let i = 3; i < path.length - 2; i += 4) { const c = cell(path[i]); L.floor('dot', c.x, c.y, h * STOREY, 0.045, UI.cream, 0.95); }
+  const e = cell(path[path.length - 1]); L.floor('ring', e.x, e.y, h * STOREY, 0.17, UI.cream, 1, 2.2, 0.3);
 }
 /** The GPS route: gold arrows along the streets, rolling toward the goal. `room`: how many may still be drawn. `onward`: it
  *  leads out of the district, so the arrows run to its very end instead of stopping short of a pin. */
@@ -105,25 +104,25 @@ export function goalPin(L: FxList, c: XY, now: number, pin: boolean) {
   if (pin) L.toy('pin', c.x + 0.612, c.y + 0.612, 0.62 + 0.06 * Math.abs(Math.sin(now / 380)), GOLD, 1, 0, 1.4);
 }
 /** Stay with them: the leash round your host, from gold to red as you near its edge. */
-export function leash(L: FxList, c: XY, r: number, k: number, now: number) { L.floor('dashes', c.x, c.y, 0, r, k > 0.5 ? NEON.danger : GOLD, 0.7 + 0.3 * k, Math.max(12, Math.round(r * 14)), now / 9000); }
+export function leash(L: FxList, c: XY, r: number, k: number, now: number) { L.floor('dashes', c.x, c.y, 0, r, k > 0.5 ? SIGN.danger : GOLD, 0.7 + 0.3 * k, Math.max(12, Math.round(r * 14)), now / 9000); }
 /** A ping, on you or on another hacker: a fat white ring where it landed, and a ripple running out to it. */
 export function pingRing3(L: FxList, c: XY, r: number, fade: number, now: number, calm = false) {
   const u = (now / 2600) % 1;
-  L.floor('ring', c.x, c.y, 0, r, PAL.ping, 0.7 + 0.3 * fade, 5, 0.1);
-  if (!calm) L.floor('shock', c.x, c.y, 0, r * (0.35 + 0.65 * u), PAL.ping, 0.7 * fade * (1 - u), 2, 0.05);
+  L.floor('ring', c.x, c.y, 0, r, UI.ping, 0.7 + 0.3 * fade, 5, 0.1);
+  if (!calm) L.floor('shock', c.x, c.y, 0, r * (0.35 + 0.65 * u), UI.ping, 0.7 * fade * (1 - u), 2, 0.05);
 }
 /** A rumoured shard (or, in its own colour, the backdoor): the search area with a radar arm turning in it. */
-export function signalArea(L: FxList, c: XY, r: number, now: number, col: string = NEON.cyan) { L.floor('wedge', c.x, c.y, 0, r, col, 0.95, 1.1, 0, now / 1400); }
+export function signalArea(L: FxList, c: XY, r: number, now: number, col: string = SIGN.cyan) { L.floor('wedge', c.x, c.y, 0, r, col, 0.95, 1.1, 0, now / 1400); }
 /** A shard in its case at the kerb. */
 export function shardCase(L: FxList, c: XY, k: number, now: number, seed: number) {
   const u = (now / 1600 + seed) % 1, bob = 0.03 * Math.sin(now / 420 + seed * 9);
-  L.floor('pool', c.x, c.y, 0, 0.55, NEON.cyan, k); L.floor('ring', c.x, c.y, 0, 0.2 + 0.26 * u, NEON.cyan, k * (1 - u), 1.6, 0.2);
-  L.toy('case', c.x, c.y, 0, NEON.cyan, k, 0.35, 1); L.toy('shard', c.x, c.y, 0.42 + bob, NEON.cyan, k, now / 900 + seed * 6, 1.25); L.bit('glow', c.x, c.y, 0.42 + bob, 0.3, NEON.cyan, 0.45 * k);
+  L.floor('pool', c.x, c.y, 0, 0.55, SIGN.cyan, k); L.floor('ring', c.x, c.y, 0, 0.2 + 0.26 * u, SIGN.cyan, k * (1 - u), 1.6, 0.2);
+  L.toy('case', c.x, c.y, 0, SIGN.cyan, k, 0.35, 1); L.toy('shard', c.x, c.y, 0.42 + bob, SIGN.cyan, k, now / 900 + seed * 6, 1.25); L.bit('glow', c.x, c.y, 0.42 + bob, 0.3, SIGN.cyan, 0.45 * k);
 }
 /** The corp's drone over the roofs, its lamp cone and the pool it searches with: cream while it looks, red once it has you. */
 export function drone3(L: FxList, dr: Drone, base: number, now: number) {
-  const c = cell(dr.pos), y = base * STOREY, lock = dr.phase === 'lock', col = lock ? NEON.danger : PAL.bulb, up = y + 7 * STOREY + 0.05 * Math.sin(now / 330), R = (16 / SCALE) * 0.70711 * (lock ? 0.35 : 1), k = lock ? 0.75 + 0.25 * Math.sin(now / 90) : 0.85;
-  L.toy('drone', c.x, c.y, up, lock ? NEON.danger : NEON.cyan, 1, now / 2600, 1.25, 0.08 * Math.sin(now / 410));
+  const c = cell(dr.pos), y = base * STOREY, lock = dr.phase === 'lock', col = lock ? SIGN.danger : UI.bulb, up = y + 7 * STOREY + 0.05 * Math.sin(now / 330), R = (16 / SCALE) * 0.70711 * (lock ? 0.35 : 1), k = lock ? 0.75 + 0.25 * Math.sin(now / 90) : 0.85;
+  L.toy('drone', c.x, c.y, up, lock ? SIGN.danger : SIGN.cyan, 1, now / 2600, 1.25, 0.08 * Math.sin(now / 410));
   if (dr.phase === 'leave') return;
   L.floor('pool', c.x, c.y, y, R * 1.15, col, k); L.floor(lock ? 'corners' : 'ring', c.x, c.y, y, R, col, k, lock ? 4 : 4.2, 0.1, now / 1500);
   // The cone: soft slices of light, wider toward the ground.
@@ -139,7 +138,7 @@ function spy3(L: FxList, c: XY, up: number, face: number, eye: string, mine: num
   for (let i = 0; i < 4; i++) {
     const [x, z] = FANS[i], dx = (x * cs + z * sn) * 0.32 * S, dy = (z * cs - x * sn) * 0.32 * S, next = !calm && mine > i && mine < i + 1 && Math.sin(now / 160) > 0.6;
     // The lean of the body carries its fans: right on the screen is x - y.
-    L.toy('fan', c.x + dx, c.y + dy, up + 0.05 * S - Math.tan(lean) * (dx - dy) * Math.SQRT1_2, mine >= i + 1 || next ? NEON.mint : NEON.danger, kFan, calm ? 0.4 : now / 24 + i, S, lean);
+    L.toy('fan', c.x + dx, c.y + dy, up + 0.05 * S - Math.tan(lean) * (dx - dy) * Math.SQRT1_2, mine >= i + 1 || next ? SIGN.mint : SIGN.danger, kFan, calm ? 0.4 : now / 24 + i, S, lean);
   }
 }
 /** Smooth 0..1. */
@@ -159,12 +158,12 @@ export function tail3(L: FxList, e: Tail, t: number, me: XY, rays: Float32Array,
   const dt = Math.max(1, now - flown.t), jolt = Math.max(0, 1 - (now - flown.at) / 700), want = dt > 300 ? 0 : Math.max(-0.22, Math.min(0.22, (((c.x - c.y) - (flown.x - flown.y)) / dt) * 90));
   flown.lean += (want - flown.lean) * Math.min(1, dt / 250); flown.x = c.x; flown.y = c.y; flown.t = now;
   const sway = calm ? 0 : jolt * 0.35 * Math.sin((now - flown.at) / 55), up = HANG + (1 - u) * 1.6 + (calm ? 0 : 0.04 * Math.sin(now / 330) - 0.12 * jolt * Math.abs(Math.sin((now - flown.at) / 150)));
-  const eye = mine ? NEON.mint : blink ? PAL.cream : NEON.danger;
+  const eye = mine ? SIGN.mint : blink ? UI.cream : SIGN.danger;
   if (!mine) { const h = 0.5 + 0.5 * e.sure; L.watch(c.x, c.y, rays, 1 / SCALE, [TAIL.sight, TAIL.sight, TAIL.sight], [h, h, h], e.face, u * u); }
   if (e.phase === 'go') {
-    L.floor(on ? 'ring' : 'dashes', c.x, c.y, 0, TAIL.ring / SCALE, on ? NEON.mint : NEON.cyan, on ? 0.95 : 0.75, on ? 3 : 18, on ? 0.12 : now / 9000);
-    L.floor('dashes', c.x, c.y, 0, TAIL.hole / SCALE, on ? NEON.mint : NEON.cyan, 0.5, 9, 0);
-    if (on) for (let i = 0; i < 5; i++) { const v = ((calm ? 0 : now / 900) + i / 5) % 1; L.bit('spark', me.x + (c.x - me.x) * v, me.y + (c.y - me.y) * v, 0.45 + (up - 0.45) * v, 0.055, NEON.mint, 1, 0, 1, 1); }
+    L.floor(on ? 'ring' : 'dashes', c.x, c.y, 0, TAIL.ring / SCALE, on ? SIGN.mint : SIGN.cyan, on ? 0.95 : 0.75, on ? 3 : 18, on ? 0.12 : now / 9000);
+    L.floor('dashes', c.x, c.y, 0, TAIL.hole / SCALE, on ? SIGN.mint : SIGN.cyan, 0.5, 9, 0);
+    if (on) for (let i = 0; i < 5; i++) { const v = ((calm ? 0 : now / 900) + i / 5) % 1; L.bit('spark', me.x + (c.x - me.x) * v, me.y + (c.y - me.y) * v, 0.45 + (up - 0.45) * v, 0.055, SIGN.mint, 1, 0, 1, 1); }
   }
   L.floor('pool', c.x, c.y, 0, 0.3, '#140c22', 0.5 * u);
   // Glass where it hangs in front of you.
@@ -177,11 +176,11 @@ export function tail3(L: FxList, e: Tail, t: number, me: XY, rays: Float32Array,
  *  goes white once. `to`: that hunter. The door your friend goes in at stands in light. */
 export function bye3(L: FxList, b: Bye, t: number, me: XY, to: XY | null, rays: Float32Array | null, now: number, calm: boolean) {
   const since = t - b.t, u = Math.min(1, since / TAIL.bye), v = ease(u), c = cell(b.at);
-  if (b.door) { const d = cell(b.door), k = Math.min(1, since / 2) * Math.max(0, 1 - since / (TAIL.bye * 2)); L.floor('pool', d.x, d.y, 0, 0.9, PAL.bulb, k); L.bit('glow', d.x, d.y, 0.4, 0.6, PAL.bulb, 0.7 * k); }
+  if (b.door) { const d = cell(b.door), k = Math.min(1, since / 2) * Math.max(0, 1 - since / (TAIL.bye * 2)); L.floor('pool', d.x, d.y, 0, 0.9, UI.bulb, k); L.bit('glow', d.x, d.y, 0.4, 0.6, UI.bulb, 0.7 * k); }
   if (b.film && rays && since < 1.6) L.watch(c.x, c.y, rays, 1 / SCALE, [TAIL.sight, TAIL.sight, TAIL.sight], [1, 1, 1], b.face, 1 - since / 1.6);
   if (b.film && since < 2) L.bit('glow', c.x + Math.cos(b.face) * 0.3, c.y + Math.sin(b.face) * 0.3, HANG, calm ? 0.5 : 1.3, '#ffffff', 1 - since / 2);
   if (u >= 1) return;
-  const col = b.mine ? NEON.mint : NEON.danger, fans = b.mine ? 4 : 0;
+  const col = b.mine ? SIGN.mint : SIGN.danger, fans = b.mine ? 4 : 0;
   if (b.how === 'hand') { spy3(L, { x: c.x + (me.x - c.x) * v, y: c.y + (me.y - c.y) * v }, HANG + (0.5 - HANG) * v, b.face, col, fans, 1 - ease((u - 0.8) / 0.2), 1 - 0.65 * v, 0, now, calm); return; }
   // Far off it goes until it is out of the picture, never through a wall: it climbs first.
   const w = ease(Math.max(0, (since - (b.film ? 1.2 : 0)) / (TAIL.bye - (b.film ? 1.2 : 0)))), way = to ? Math.atan2(to.y - c.y, to.x - c.x) : b.face, far = to ? Math.min(7, Math.hypot(to.x - c.x, to.y - c.y)) : 6;
@@ -190,12 +189,12 @@ export function bye3(L: FxList, b: Bye, t: number, me: XY, to: XY | null, rays: 
 }
 /** Your friend's drone over the hunter it follows for you. */
 export function tailing(L: FxList, c: XY, now: number, calm: boolean) {
-  const up = HANG + (calm ? 0 : 0.04 * Math.sin(now / 330)), face = Math.PI / 4 + (calm ? 0 : 0.5 * Math.sin(now / 1700)); spy3(L, c, up, face, NEON.mint, 4, 1, 0.85, 0, now, calm); L.bit('glow', c.x, c.y, up, 0.35, NEON.mint, 0.5);
+  const up = HANG + (calm ? 0 : 0.04 * Math.sin(now / 330)), face = Math.PI / 4 + (calm ? 0 : 0.5 * Math.sin(now / 1700)); spy3(L, c, up, face, SIGN.mint, 4, 1, 0.85, 0, now, calm); L.bit('glow', c.x, c.y, up, 0.35, SIGN.mint, 0.5);
 }
 /** A road, metro or van the hunters have shut (speedHunt.ts): a striped barrier across it, its lamps blinking red.
  *  `c`: its middle and the way its planks run. `open`: it lets you through, and its lamps are mint. */
 export function roadblock(L: FxList, c: { x: number; y: number; ax: number; ay: number }, open: boolean, now: number, calm: boolean) {
-  const S = 4.2, on = blinkOn(now, calm), lamp = open ? NEON.mint : NEON.danger;
+  const S = 4.2, on = blinkOn(now, calm), lamp = open ? SIGN.mint : SIGN.danger;
   L.toy('barrier', c.x, c.y, 0, lamp, 1, Math.atan2(-c.ay, c.ax), S);
   for (const d of [-0.076 * S, 0.076 * S]) L.bit('glow', c.x + c.ax * d, c.y + c.ay * d, 0.111 * S, 0.2, lamp, 0.9 * on, 0, 1, 1);
 }
@@ -229,7 +228,7 @@ export function alertSign(ctx: CanvasRenderingContext2D, x: number, y: number, s
     ctx.closePath();
   };
   ctx.lineJoin = 'round'; ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = 3 * s; plate(R, 1.4 * s); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = PAL.cream; plate(R); ctx.fill(); ctx.fillStyle = col; plate(R * 0.84); ctx.fill();
+  ctx.fillStyle = UI.cream; plate(R); ctx.fill(); ctx.fillStyle = col; plate(R * 0.84); ctx.fill();
   // The mark itself, drawn (never a font): stem and dot, or hook and dot.
   ctx.strokeStyle = kind === 'chase' ? '#fff4e2' : INK; ctx.fillStyle = ctx.strokeStyle; ctx.lineCap = 'round'; ctx.lineWidth = (kind === 'chase' ? 2.1 : 2.5) * s;
   ctx.beginPath(); if (kind === 'chase') { ctx.moveTo(0, -2.4 * s); ctx.lineTo(0, 0.8 * s); } else { ctx.arc(0, -1.9 * s, 2.3 * s, Math.PI, Math.PI * 2.35); ctx.lineTo(0, 1.3 * s); } ctx.stroke();
@@ -237,11 +236,11 @@ export function alertSign(ctx: CanvasRenderingContext2D, x: number, y: number, s
 }
 /** How sure a patrolling hunter is getting (0..100): an eye that opens as it fills, yellow then amber. */
 export function eyeMeter(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, susp: number) {
-  const k = Math.min(1, susp / 100), W = 9.5 * s, H = (2 + 4.2 * Math.min(1, k * 1.5)) * s, c = susp >= 50 ? PAL.amber : '#ffe98a';
+  const k = Math.min(1, susp / 100), W = 9.5 * s, H = (2 + 4.2 * Math.min(1, k * 1.5)) * s, c = susp >= 50 ? UI.amber : UI.bulb;
   const lid = (w: number, h: number) => { ctx.beginPath(); ctx.moveTo(-w, 0); ctx.quadraticCurveTo(0, -h * 1.9, w, 0); ctx.quadraticCurveTo(0, h * 1.9, -w, 0); ctx.closePath(); };
   ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round';
   ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = 4.4 * s; lid(W, H); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#4c3f68'; ctx.strokeStyle = PAL.cream; ctx.lineWidth = 1.3 * s; lid(W, H); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = UI.plumMid; ctx.strokeStyle = UI.cream; ctx.lineWidth = 1.3 * s; lid(W, H); ctx.fill(); ctx.stroke();
   // Fills from the left like a gauge, so the number still reads.
   ctx.save(); lid(W, H); ctx.clip(); ctx.fillStyle = c; ctx.fillRect(-W, -H * 2, W * 2 * k, H * 4); ctx.restore();
   ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(0, 0, Math.min(2.7 * s, H * 0.85), 0, 7); ctx.fill(); ctx.fillStyle = '#fff4e2'; ctx.beginPath(); ctx.arc(-0.9 * s, -0.8 * s, 0.75 * s, 0, 7); ctx.fill();
@@ -249,7 +248,7 @@ export function eyeMeter(ctx: CanvasRenderingContext2D, x: number, y: number, s:
 }
 /** Roof heat: a small round gauge with a clay rim that fills amber, then red. */
 export function heatGauge(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, k: number, col: string, glyph: (x: number, y: number, size: number, c: string) => void) {
-  const R = 8.6 * s; ctx.save(); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, y + 1.2 * s, R + 2.6 * s, 0, 7); ctx.fill(); ctx.fillStyle = PAL.cream; ctx.beginPath(); ctx.arc(x, y, R + 1.2 * s, 0, 7); ctx.fill(); ctx.fillStyle = PAL.plum; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
+  const R = 8.6 * s; ctx.save(); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, y + 1.2 * s, R + 2.6 * s, 0, 7); ctx.fill(); ctx.fillStyle = UI.cream; ctx.beginPath(); ctx.arc(x, y, R + 1.2 * s, 0, 7); ctx.fill(); ctx.fillStyle = UI.plum; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
   ctx.fillStyle = col; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; glyph(x, y, 11 * s, '#fff4e2'); ctx.restore();
 }
 /** The thing in reach: a hairline cream rim with an ink edge round its outline, no blur (HANNES, Dec 2026: 80% thinner). */
@@ -260,7 +259,7 @@ export function rimOutline(ctx: CanvasRenderingContext2D, shape: XY[][], col: st
 }
 
 /** A laundry bag's trim, by whose it is: warm colours, because the people who live here own them. */
-const TRIMS = [PAL.clay, PAL.teal, PAL.amber, PAL.leaf, '#d98aa8'];
+const TRIMS = [UI.clay, UI.teal, UI.amber, UI.leaf, '#d98aa8'];
 const trimOf = (who: number) => TRIMS[(who + 1) % TRIMS.length];
 /** The bag waiting on a laundromat's floor. */
 export function laundryBag(L: FxList, at: XY, who: number, k: number) {
@@ -285,7 +284,7 @@ export function bagAtHip(L: FxList, at: XY, face: number, who: number, k: number
 }
 
 /** How warm your phone is, from far off to right at the bug. */
-const WARM = ['#7f93b8', '#5fb4d6', NEON.cyan, '#7ff0c8', NEON.mint] as const;
+const WARM = ['#7f93b8', '#5fb4d6', SIGN.cyan, '#7ff0c8', SIGN.mint] as const;
 /** Looking for the bug in a friend's home (bugHunt.ts), in the room at cell `o`: the rings your phone sends out, faster and brighter the
  *  closer you are, the light from outside with the glow in the window before it, the robot on its round, and the router if there is one.
  *  `lit`: it is on you. */
@@ -294,19 +293,19 @@ export function sweep3(L: FxList, o: XY, e: Sweep, t: number, light: { pts: XY[]
   if (e.phase === 'hunt') {
     if (u < 1) for (let i = 0; i <= (e.level > 2 ? 1 : 0); i++) { const v = Math.max(0, u - i * 0.22); L.floor('ring', me.x, me.y, 0.03, 0.07 + v * (0.12 + 0.045 * e.level), col, (1 - u) * (0.55 + 0.11 * e.level), 2 + 0.6 * e.level, 0); }
     L.bit('glow', me.x, me.y, 0.2, 0.05 + 0.02 * e.level, col, (1 - u) * 0.9);
-    if (e.look) L.floor('gauge', me.x, me.y, 0.03, 0.12, NEON.cyan, 1, Math.min(1, (t - e.look.since) / (e.look.at === 'close' || e.look.at === 'loud' ? SWEEP.act : SWEEP.look)), 0, -Math.PI * 0.75);
+    if (e.look) L.floor('gauge', me.x, me.y, 0.03, 0.12, SIGN.cyan, 1, Math.min(1, (t - e.look.since) / (e.look.at === 'close' || e.look.at === 'loud' ? SWEEP.act : SWEEP.look)), 0, -Math.PI * 0.75);
   }
-  if (near > 0) { const w = WINDOWS[e.win].mid, k = near * (calm ? 0.8 : 0.7 + 0.3 * Math.sin(now / 90)); L.bit('glow', o.x + w.x, o.y + w.y, 0.3, 0.26, PAL.cream, k); L.bit('glow', o.x + w.x, o.y + w.y, 0.3, 0.12, '#ffffff', k); }
+  if (near > 0) { const w = WINDOWS[e.win].mid, k = near * (calm ? 0.8 : 0.7 + 0.3 * Math.sin(now / 90)); L.bit('glow', o.x + w.x, o.y + w.y, 0.3, 0.26, UI.cream, k); L.bit('glow', o.x + w.x, o.y + w.y, 0.3, 0.12, '#ffffff', k); }
   // The curtain, once you drew it, and the news.
-  if (e.shut) L.toy('drape', o.x + 0.54, o.y + 0.092, 0.14, PAL.clay, 1, 0, 1);
+  if (e.shut) L.toy('drape', o.x + 0.54, o.y + 0.092, 0.14, UI.clay, 1, 0, 1);
   if (t < e.tv) { const k = calm ? 0.8 : 0.75 + 0.15 * Math.sin(now / 170) + 0.1 * Math.sin(now / 67); L.toy('screen', o.x + 1.33, o.y + 0.15, 0.145, '#9fd8ff', 1, 0, 1); L.bit('glow', o.x + 1.33, o.y + 0.2, 0.2, 0.3, '#7fc0ff', 0.7 * k); }
-  if (light) { const pts = light.pts.map((p) => ({ x: o.x + p.x, y: o.y + p.y })); L.beam(pts, 1.5 * light.k); L.beam(pts, light.k); if (lit) L.floor('ring', me.x, me.y, 0.03, 0.1, NEON.danger, 1, 3, 0); }
+  if (light) { const pts = light.pts.map((p) => ({ x: o.x + p.x, y: o.y + p.y })); L.beam(pts, 1.5 * light.k); L.beam(pts, light.k); if (lit) L.floor('ring', me.x, me.y, 0.03, 0.1, SIGN.danger, 1, 3, 0); }
   // The first one comes over to your hand and goes out.
-  if (e.got1) { const v = (t - e.got1.since) / 4, a = e.got1.at; if (v < 1) { const w = v * v * (3 - 2 * v), x = o.x + a.x + (e.me.x - a.x) * w, y = o.y + a.y + (e.me.y - a.y) * w, h = 0.14 + 0.16 * Math.sin(v * Math.PI) + 0.08 * v; L.bit('spark', x, y, h, 0.03, NEON.danger, 1 - v ** 4); L.bit('glow', x, y, h, 0.12, NEON.danger, 1 - v ** 4); } }
+  if (e.got1) { const v = (t - e.got1.since) / 4, a = e.got1.at; if (v < 1) { const w = v * v * (3 - 2 * v), x = o.x + a.x + (e.me.x - a.x) * w, y = o.y + a.y + (e.me.y - a.y) * w, h = 0.14 + 0.16 * Math.sin(v * Math.PI) + 0.08 * v; L.bit('spark', x, y, h, 0.03, SIGN.danger, 1 - v ** 4); L.bit('glow', x, y, h, 0.12, SIGN.danger, 1 - v ** 4); } }
   // The bug itself, once you have it: a red lamp that still blinks.
   const at = e.bug === 'robot' ? e.robot : PLACE[e.bug].at, to = e.phase === 'found' ? me : null;
-  if (to) { const k = calm || Math.sin(now / 130) > -0.2 ? 1 : 0.3; L.bit('spark', to.x + 0.05, to.y + 0.05, 0.3, 0.026, NEON.danger, 1); L.bit('glow', to.x + 0.05, to.y + 0.05, 0.3, 0.075, NEON.danger, k); L.bit('spark', o.x + at.x, o.y + at.y, 0.12, 0.02, NEON.danger, 0.5 * k); }
+  if (to) { const k = calm || Math.sin(now / 130) > -0.2 ? 1 : 0.3; L.bit('spark', to.x + 0.05, to.y + 0.05, 0.3, 0.026, SIGN.danger, 1); L.bit('glow', to.x + 0.05, to.y + 0.05, 0.3, 0.075, SIGN.danger, k); L.bit('spark', o.x + at.x, o.y + at.y, 0.12, 0.02, SIGN.danger, 0.5 * k); }
   const [a, b] = [e.robot, e.look?.at === 'robot' ? 0 : now / 500];
-  L.toy('robot', o.x + a.x, o.y + a.y, e.look?.at === 'robot' ? 0.05 : 0.02, NEON.mint, 1, calm ? 0 : Math.sin(b) * 0.5, 1);
-  if (e.router) L.toy('router', o.x + PLACE.router.at.x, o.y + PLACE.router.at.y, 0.015, calm || Math.sin(now / 110) > 0 ? NEON.mint : NEON.cyan, 1, 0, 1);
+  L.toy('robot', o.x + a.x, o.y + a.y, e.look?.at === 'robot' ? 0.05 : 0.02, SIGN.mint, 1, calm ? 0 : Math.sin(b) * 0.5, 1);
+  if (e.router) L.toy('router', o.x + PLACE.router.at.x, o.y + PLACE.router.at.y, 0.015, calm || Math.sin(now / 110) > 0 ? SIGN.mint : SIGN.cyan, 1, 0, 1);
 }

@@ -123,7 +123,7 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
           {DOLL_FX ? (
             <LevelCoin hit={hit} wide={l.bonus}>
               <Text style={[type.display(l.bonus ? 'xxl' : 'big'), tabular, stickerText(l.bonus ? 40 : 72, T.ink)]}>{l.bonus ? t('BONUS') : String(l.level)}</Text>
-              <Text style={[type.tele('md', T.ink), { position: 'absolute', bottom: u(-46), width: u(320), textAlign: 'center', fontSize: u(26) }, stickerText(26, T.amber)]}>{l.bonus ? t('CREW JOBS DONE') : t('LEVEL UP')}</Text>
+              <Text style={[type.display('d1'), { position: 'absolute', bottom: u(-50), width: u(320), textAlign: 'center' }, stickerText(30, T.pick)]}>{l.bonus ? t('CREW JOBS DONE') : t('LEVEL UP')}</Text>
             </LevelCoin>
           ) : (
             <Animated.View style={[{ alignItems: 'center', gap: u(2) }, lvlNum(Math.max(0, hit - 160))]}>
@@ -227,8 +227,8 @@ function Neon({ tone, size, legendary, at }: { tone: string; size: number; legen
 
 /** Dollhouse: an implant is a fat enamel badge, its rim in the rarity's colour. */
 const medal = (tone: string, on: boolean, rarity: number) => ({
-  ...grad(`radial-gradient(circle at 40% 28%, ${mix(DP.plumLight, tone, on ? 0.35 : 0.15)}, ${mix(DP.plum, tone, on ? 0.3 : 0.14)} 78%)`), borderWidth: 4, borderColor: rarity || on ? tone : DP.steel,
-  boxShadow: `0 0 0 2px ${DP.ink}, ${on || rarity >= 2 ? `0 0 ${on ? 22 : 14}px ${tone}77, ` : ''}0 7px 12px ${A.black(0.4)}, inset 0 3px 0 ${A.white(0.3)}, inset 0 -5px 0 ${A.black(0.28)}`,
+  backgroundColor: mix(DP.plum, tone, on ? 0.34 : 0.14), borderWidth: 4, borderColor: rarity || on ? tone : DP.steel,
+  boxShadow: `0 0 0 2px ${DP.ink}, ${on ? `0 0 0 5px ${T.pick}, ` : ''}0 7px 0 ${DP.ink}`,
 });
 type Card = { key: SkillKey; rarity: Rarity; text: string; held: boolean; lit: number; rank: { from: number; to: number; max: number } };
 /** What the chosen implant does, always in the same place under the three (overlay audit, 3), and the button that installs
@@ -254,7 +254,7 @@ function PickStrip({ c, quiet, onInstall }: { c: Card | null; quiet: boolean; on
           </View>
         </> : <Text style={font('md', '700', { color: T.muted, textAlign: 'center' })}>{quiet ? '' : t('Tap one to see what it does')}</Text>}
       </View>
-      <Btn tier="primary" size="lg" sound="none" noFocus disabled={!c} onPress={onInstall} textStyle={label.length > 20 ? { fontSize: fsz('base'), letterSpacing: u(0.4) } : undefined}>{label}</Btn>
+      <Btn tier="primary" size="lg" sound="none" noFocus disabled={!c} onPress={onInstall} textStyle={label.length > 20 ? DOLL ? { ...type.display(label.length > 28 ? 14 : 17), color: T.actInk } : { fontSize: fsz('base'), letterSpacing: u(0.4) } : undefined}>{label}</Btn>
     </View>
   );
 }
@@ -389,7 +389,7 @@ export function ScoreLine({ days, shards, best }: { days: string; shards: string
       </View>
       <Press accessibilityRole="button" accessibilityLabel={t('Leaderboard')} tip={t('Leaderboard')} onPress={() => g.openBoard()}
         style={(s) => ({ flexDirection: 'row', alignItems: 'center', gap: u(6), minHeight: u(TOUCH), paddingHorizontal: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: T.line, backgroundColor: (s as { hovered?: boolean }).hovered ? T.wellHi : 'transparent', cursor: 'pointer', ...(DOLL ? keycap({ hovered: (s as { hovered?: boolean }).hovered, pressed: s.pressed }) : null) } as never)}>
-        <Icon e="crown" size="md" color={T.amber} /><Text style={type.label('md')}>{t('Board')}</Text>
+        <Icon e="crown" size="md" color={T.pick} /><Text style={type.label('md')}>{t('Board')}</Text>
       </Press>
     </View>
   );
@@ -412,8 +412,8 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
           <View style={{ flexDirection: 'row', gap: u(6) }}>
             {tabs.map((tm) => (
               <Press key={tm.k} accessibilityRole="tab" accessibilityState={{ selected: b.kind === tm.k }} accessibilityLabel={tm.label} onPress={() => g.openBoard(tm.k)} autoFocus={b.kind === tm.k}
-                style={{ flex: 1, height: u(TOUCH), alignItems: 'center', justifyContent: 'center', borderRadius: u(r.sm), borderWidth: 1, borderColor: b.kind === tm.k ? T.amber : T.line, backgroundColor: b.kind === tm.k ? `${T.amber}1c` : T.well, cursor: 'pointer', ...(DOLL ? keycap({ on: b.kind === tm.k }) : null) } as never}>
-                <Text style={[type.label('md'), { color: b.kind === tm.k ? (DOLL ? T.ink : T.amber) : T.ink2 }]}>{tm.label}</Text>
+                style={{ flex: 1, height: u(TOUCH), alignItems: 'center', justifyContent: 'center', borderRadius: u(r.sm), borderWidth: 1, borderColor: b.kind === tm.k ? T.pick : T.line, backgroundColor: b.kind === tm.k ? `${T.pick}1c` : T.well, cursor: 'pointer', ...(DOLL ? keycap({ on: b.kind === tm.k }) : null) } as never}>
+                <Text style={[type.label('md'), { color: b.kind === tm.k ? (DOLL ? T.ink : T.pick) : T.ink2 }]}>{tm.label}</Text>
               </Press>
             ))}
           </View>
@@ -435,9 +435,9 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
               </View>
             )
               : b.rows.map((row) => (
-                <View key={row.rank} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(BOARD_ROW), paddingHorizontal: u(6), borderBottomWidth: 1, borderBottomColor: T.edge, backgroundColor: row.you ? `${T.amber}14` : 'transparent', borderRadius: u(r.xs) }}>
+                <View key={row.rank} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(BOARD_ROW), paddingHorizontal: u(6), borderBottomWidth: 1, borderBottomColor: T.edge, backgroundColor: row.you ? `${T.pick}14` : 'transparent', borderRadius: u(r.xs) }}>
                   <Text style={[type.num('md', '800'), tabular, { width: u(26), color: row.rank <= 3 ? T.amber : T.muted }]}>{row.rank}</Text>
-                  <Text numberOfLines={1} style={[type.label('md'), { flex: 1, color: row.you ? T.amber : T.ink }]}>{row.name}</Text>
+                  <Text numberOfLines={1} style={[type.label('md'), { flex: 1, color: row.you ? T.pick : T.ink }]}>{row.name}</Text>
                   {row.won ? <Icon e="door" size="sm" color={T.mint} /> : null}
                   {row.grade ? <Text style={[type.num('sm', '800'), { color: GRADE_TONE[row.grade] ?? T.ink2, width: u(12), textAlign: 'center' }]}>{row.grade}</Text> : <View style={{ width: u(12) }} />}
                   <Text style={[type.num('sm', '600'), tabular, { color: T.ink2, width: u(38), textAlign: 'right' }]}>{t('LV {0}', row.level)}</Text>

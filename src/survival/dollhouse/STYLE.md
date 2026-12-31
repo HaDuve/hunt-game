@@ -13,6 +13,8 @@ This is the game's look, **on by default** wherever the device can draw it. The 
 
 ## 2. Palette and roles
 
+This table is the **city's** (`PAL`, `NEON`): walls, rooms, props, neon signs. Everything the interface draws, and everything it draws into the street (tags, bubbles, rings, pins, icons), wears the **brand's** colours instead: `src/survival/brand.ts`, sections 16 to 20 and `docs/brand/README.md`.
+
 | Role | Hex | Where |
 |---|---|---|
 | Ink, plum, plum mid, plum light | `#1f1830` `#33284a` `#4c3f68` `#766a96` | Metal, roofs, tyres, frames. Replaces every pure black and grey |
@@ -178,11 +180,11 @@ Built since: vehicles, greenery, rooms, every shop kind, all 12 districts, chara
 
 | Rule | How |
 |---|---|
-| A small clay model, not a line drawing | `clay` body: ink edge 2, corners rounded 1.2, top 34 % lighter, foot 30 % toward ink |
+| A cut-out, not a line drawing | `clay` body: ink edge 2, corners rounded 1.2, two flat tones, no gradient |
 | One object, one idea | Three to six layers. It has to read at 16 px; whatever doesn't, goes |
-| Same palette, same roles | People and home things warm, tech teal, violet and neon cyan. Bodies stay light enough for a dark panel |
+| Same palette, same roles | The brand's (`UI`): bone, red, teal, lamp gold, with violet and rain blue between them. Bodies stay light enough for a dark panel |
 | Danger red | Hunters, alarms and an angry face only. Other reds are clay |
-| Moods | One face each, told apart by colour and expression: green likes you, sand neutral, amber suspicious, red hostile, pink loyal, violet tired |
+| Moods | One face each, told apart by colour and expression: teal likes you, sand neutral, amber suspicious, red hostile, pink loyal, violet tired |
 | Simple signs (chevron, check, plus, star, play…) | One chunky shape in the caller's colour (`TONE`) |
 | State | Muted fades a little, faint fades a lot, danger adds a red rim, dark ink on a bright button gets the one-colour glyph |
 | Never | Letters, gradients across a face, detail thinner than 1 unit, a system emoji |
@@ -204,11 +206,11 @@ Code: `bubbles.ts`. The renderer says what floats over whom; that file stacks, p
 
 | Thing | Look | Says |
 |---|---|---|
-| Speech | Cream card, plum ink, fat bent tail | The foot and tail are the speaker's colour: cream for passers-by, green for a contact, magenta for the fixer, hood colour for hackers, danger red for hunters |
-| Radio | Plum handset, danger-red edge, cut corners, mono words, antenna with a blinking lamp, jagged stem | Only hunters. The flash at the top of the screen is the same handset |
-| Name | Enamel tag: one colour, dark foot, light top edge | Ink is white or plum, whichever reads on that colour |
-| Mood, sign | Enamel pin: cream face, coloured rim, a point down | Green friendly, magenta loyal, amber wary or worn, clay angry, cream neutral |
-| Time running out | Dial: dark face, lit ring | Mint is yours, amber then danger is a local calling you in |
+| Speech | Cream card, plum ink, fat bent tail | The foot and tail are the speaker's colour: bone for passers-by, teal for a contact, violet for the fixer, hood colour for hackers, danger red for hunters |
+| Radio | Ink handset, red edge, cut corners, mono words, antenna with a blinking lamp, jagged stem | Only hunters. The flash at the top of the screen is the same handset |
+| Name | Flat tag: one colour, dark foot | Ink is white or plum, whichever reads on that colour |
+| Mood, sign | Enamel pin: cream face, coloured rim, a point down | Teal friendly, violet loyal, amber wary or worn, clay angry, cream neutral |
+| Time running out | Dial: dark face, lit ring | Teal is yours, amber then red is a local calling you in |
 | Off-screen | A drop of colour that points the way | Never on top of another one |
 | Talk meters | Shallow dark wells, never raised | Readouts, not keys |
 
@@ -222,17 +224,21 @@ Code: `bubbles.ts`. The renderer says what floats over whom; that file stacks, p
 
 Title, save slots, settings, leaderboard, loadout, deploy map, city map, level-up, debrief, spoils, finale, intro frame. Tokens in `mobile/src/ui/theme.ts` switch by themselves; `DOLL` is only for shape and layout.
 
+A flat thriller poster (decision 363): four colours, hard edges, no glow, no gradient, no bevel. The classic look shares the colours and keeps its own shapes.
+
 | Piece | Rule |
 |---|---|
-| Surfaces | Plum plastic, lit from above, dark rim (`panel`, `card`, `keycap`). Opaque: a backdrop never shows through behind text |
-| Selected | Amber key, pressed in. Cyan is for technology and the character's own light, mint for a bonus or a way out, danger red for hunters only |
-| Main button | One amber key per screen, always the lowest thing on it |
-| Results | A quiet plum column behind the stack; the street stays lively only at the sides |
-| Backdrops | `DollScene`: `street` for results and saves, `room` for the loadout, `office` for the deploy map. Dimmed about 40%, furniture only where a wide screen has empty walls |
-| Frames | Maps sit in wood (`FRAME`), camera pictures in a plum television, news on cream paper with ink type |
-| Type | Fredoka for titles, names and buttons; the system face for sentences and numbers; mono capitals only for readouts. Nothing under 10 pt except a character's role line. Small red print uses `dangerSoft` |
-| City map | A board game: painted districts, cream street signs. Paints are mixed in `mapInk.ts`, never in the drawing |
+| Surfaces | Flat ink with a thin lighter edge (`panel`, `card`, `keycap`). Opaque: a backdrop never shows through behind text. Raised means a hard lip underneath, never a soft shadow |
+| Colours, one job each | **Red**: the one thing to press, and hunters. **Bone**: words, and what you picked. **Teal**: you, safe, done. **Light teal**: shards and technology. **Gold**: a prize, or running out. **Violet**: epic and the fixer |
+| Selected | Bone edge (`T.pick`) |
+| Main button | One red key per screen (`T.act`), poster capitals in ink, always the lowest thing on it |
+| Results | A quiet ink column behind the stack |
+| Backdrops | `DollScene`, the poster's city cut from paper: `street` dark red for results and saves, `room` teal for the loadout (your side), `office` red for the hunters. Roofs, two searchlights, a few lit windows, rain |
+| Frames | A bone border round maps, camera pictures and the news (`FRAME`). Portraits stand on one flat colour: hunters on red, everybody else on teal |
+| Type | Anton capitals, the logo's letters, for titles and main buttons (`type.display`); the system face for names, other buttons, sentences and numbers; mono capitals only for readouts. Nothing under 10 pt except a character's role line. Small red print uses `dangerSoft` |
+| City map | A board game: painted districts, bone street signs. Paints are mixed in `mapInk.ts`, never in the drawing |
 | Width | One 400 pt column. The loadout widens to 636 from 1200 pt so nothing scrolls |
+| Readable | `mobile/test/brandUi.test.ts` measures every pair of word and ground: 4.5 to 1, red marks 3 to 1 |
 
 Pictures of every screen: `mobile/test/e2e/menus.cjs`.
 
@@ -242,14 +248,14 @@ The bars, dock, choice sheet, thumb controls, log, hack hand, tips and hover car
 
 | Rule | How |
 |---|---|
-| One console, not three strips | Clock and place, needs, and level share one plum plate; the city never shows between rows. From 900 points wide it is two corner plates, tools bottom right, and the top middle is city |
+| One console, not three strips | Clock and place, needs, and level share one ink plate; the city never shows between rows. From 900 points wide it is two corner plates, tools bottom right, and the top middle is city |
 | Three depths, one meaning each | Raised key: press it. Sunk well: read it, or it is locked. Flat plate: neither |
-| Warm for hands, neon for the corp | The parts you hold (speed switch, stick cap) are cream. Stars, shards and ping sit on a dark sign board and light up only when something is on |
-| One thing leads | The ring round a need's icon is how much is left, in its colour (mint, amber, red); its glass tube opens at 55 or less. Empty: steady danger red with the time left in ink, only the glow pulses. Stars show once there is one |
-| Your outfit badge says whether you are hidden | The ring: red known, cream nothing to act, amber you could act here, mint while you do. The largest mark on the console |
-| Mint is safe, cream is yours | Level and XP are cream. Text on danger red is ink, never white |
+| Bone for hands | The parts you hold (speed switch, stick cap) are bone. Stars, shards and ping sit on a dark board and light up only when something is on |
+| One thing leads | The ring round a need's icon is how much is left, in its colour (teal, amber, red); its bar opens at 55 or less. Empty: steady danger red with the time left in ink, only its edge pulses. Stars show once there is one |
+| Your outfit badge says whether you are hidden | The ring: red known, cream nothing to act, amber you could act here, teal while you do. The largest mark on the console |
+| Teal is safe, bone is yours | Level and XP are bone. Text on danger red is ink, never white |
 | A tap on the console names every sign | One card, fed by `readouts.ts`; the log opens the same one |
-| Glow means "now" | Lit stars, a ping landing, an outfit the hunters know. A key that is merely ready gets a coloured edge, no glow |
+| A filled sign means "now" | Lit stars, a ping landing, an outfit the hunters know. A key that is merely ready gets a coloured edge |
 | Fits at 200 % and in German | Below 350 points wide the sun icon goes and the board tightens; long district names step down in size and are never cut |
 | Free places in the thumb menu show as empty sockets; up to six choices take two wide columns, up to four also grow taller, so words fit | The box never changes size, so it should not look unfinished |
 
@@ -263,11 +269,11 @@ Hacks, signals, weather and the big moments. Street effects are things in the 3D
 | Every running hack is told apart by its shape | One toy or motion per hack. Toys float in fixed places round you (`HOLD` in `hacks.ts`); a second hack takes the next free one, so they never overlap. Colour comes second: it must still read in greyscale |
 | Paint lies on the street | Ground marks go under people and dim behind walls. Nothing is drawn over a face |
 | Ink edge, one bevel, one light | Every mark has an ink edge and is lit from the upper left, like the props. Toys are about as wide as your shoulders, so they read on a phone |
-| Your marker is ours | A turned clay arrow with a cream collar, never a crystal. Mint: safe, amber: watched, red: hunted |
+| Your marker is ours | A turned clay arrow with a cream collar, never a crystal. Teal: safe, amber: watched, red: hunted |
 | Red means a hunter knows something | The ping, a chase, a hunter's sign, a speedhunt's barriers and its row on the console (red until you know it is after somebody else). A hack may use its own red only on its toy, never on a ring in the street |
 | People who are not there are projections | Decoy, ping suspect, traced hunters: one colour, scan lines, no shadow |
 | Air is made of balls | Smoke, steam and dust are solid billows that swell and shrink. Rain is fat drops. The front of a cloud stays see-through so you find yourself |
-| Big moments are signs and toys | Sticker letters with an ink edge, enamel plates, clay confetti, marquee lamps for epic finds. Reduced motion keeps the sign and drops the throw |
+| Big moments are signs and toys | Poster letters with an ink edge, flat plates, paper confetti, a red sunburst for a level. Reduced motion keeps the sign and drops the throw |
 | Cheap | Everything is instanced: a handful of draws in all, none while nothing runs |
 
 Scores by a fresh reviewer each round who saw only still pictures (8 = would ship). It stops short of 8: the reviewer still wants the blackout to switch lights off instead of dimming, smoke that covers you more, and denser GPS arrows.

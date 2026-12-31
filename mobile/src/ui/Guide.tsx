@@ -31,7 +31,7 @@ function Sheet({ insets }: { insets: { top: number; bottom: number } }) {
     <View style={{ gap: u(22) }}>
       <Steps title={t('How you win')} rows={all.win} tone={T.mint} wire />
       <Steps title={t('How you lose')} rows={all.lose} tone={T.danger} />
-      <Steps title={t('Do this first')} rows={all.start} tone={T.amber} />
+      <Steps title={t('Do this first')} rows={all.start} tone={T.pick} />
     </View>
   );
   const rules = (
@@ -88,7 +88,7 @@ function Steps({ title, rows, tone, wire }: { title: string; rows: GuideRow[]; t
 }
 const fact = (f: string) => (
   <View key={f} style={{ flexDirection: 'row', gap: u(9) }}>
-    <View style={{ width: u(5), height: u(5), borderRadius: u(3), marginTop: u(6.5), backgroundColor: T.amber }} />
+    <View style={{ width: u(5), height: u(5), borderRadius: u(3), marginTop: u(6.5), backgroundColor: T.pick }} />
     <Rule style={{ flex: 1 }}>{f}</Rule>
   </View>
 );

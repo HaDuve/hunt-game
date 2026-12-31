@@ -5,7 +5,8 @@
 //
 // Style hook: `radioLookFor` is the one place that picks a look for a hunter. The hunter hierarchy can add looks (say
 // `rookie`, `elite`, `boss`) to RADIO_LOOKS and pick them there by rank; nothing else needs to change.
-import { NEON } from './neon';
+
+import { SIGN } from './brand';
 
 export type RadioLook = {
   /** Card fill, edge (border, bars, stem), the words, the callsign tab and its text. */
@@ -18,9 +19,9 @@ export type RadioLook = {
 
 export const RADIO_LOOKS: Record<string, RadioLook> = {
   /** Every hunter's call for now (rank-agnostic). */
-  default: { bg: '#14090c', edge: NEON.danger, ink: '#ffd9d6', tag: NEON.danger, tagInk: '#14090c', bars: 3, weight: 600 },
+  default: { bg: '#1a0f14', edge: SIGN.danger, ink: '#ffd9d6', tag: SIGN.danger, tagInk: '#1a0f14', bars: 3, weight: 600 },
   /** The call when they grab you: the same card, louder. */
-  catch: { bg: '#1a0b0e', edge: NEON.danger, ink: '#ffe9e6', tag: NEON.danger, tagInk: '#14090c', bars: 4, weight: 800 },
+  catch: { bg: '#1a0b0e', edge: SIGN.danger, ink: '#ffe9e6', tag: SIGN.danger, tagInk: '#1a0f14', bars: 4, weight: 800 },
 };
 export type RadioLookKey = keyof typeof RADIO_LOOKS;
 

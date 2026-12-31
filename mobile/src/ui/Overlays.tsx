@@ -31,7 +31,7 @@ import { Btn, CloseBtn, IconBtn, MicroGrid, Paused, Section, SheetHead } from '.
 import { closeIn, fadeIn, pinDown, slideIn, youRing } from './anim';
 import Carriage, { warmCarriage } from './Carriage';
 import { rideLabel, rideShown } from './ridePicture';
-import { PAL } from '../../../src/survival/dollhouse/look';
+import { UI as PAL } from '../../../src/survival/brand';
 import { allReadouts } from './readouts';
 import { youTagAt, youTagText, youTagWidth } from './youTag';
 import { CityArt, DistrictLabel, ShutArt, YOU_GLOW, YouGlow, YouHere, hqOnMap, mapCentre, metroPath, planBox, plateAt } from './CityPlan';
@@ -88,7 +88,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
     const picked = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k], wait = kind === 'hand' && swap === undefined ? j.wait[i] : 0;
     // While you replace one: the new hack stays lit, the old one that goes is red.
     const pick = kind === 'hand' && swap === undefined, nth = pick ? j.up.indexOf(i) + 1 : 0;
-    const goes = picked && swap !== undefined, on = pick ? nth > 0 : picked || (kind === 'draft' && swap === i), tone = goes ? T.danger : T.amber;
+    const goes = picked && swap !== undefined, on = pick ? nth > 0 : picked || (kind === 'draft' && swap === i), tone = goes ? T.danger : T.pick;
     const press = () => (pick ? g.toggleUpload(i) : g.selectJoker(kind, i));
     return (
       <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={`${inf.name}, ${RARITY[JOKER_DEFS[k].rarity].name}${nth ? `, ${t('number {0} to upload', nth)}` : ''}`} accessibilityState={{ selected: on }} onPress={press} autoFocus={picked || (!j.sel && i === 0)} noFocus={kind === 'draft' && swap !== undefined} onFocusPad={() => { setPeek(null); if (!picked) g.selectJoker(kind, i); }} padLocked={!!wait} padPress={() => { press(); if (!pick) g.confirmJoker(); }} sound="none"
@@ -117,8 +117,8 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
         return (
           <Press key={i} accessibilityRole="button" accessibilityLabel={nth ? `${JOKER_INFO[k].name}, ${t('number {0} to upload', nth)}` : JOKER_INFO[k].name} accessibilityState={{ selected: on }} onPress={() => g.toggleUpload(i)} onFocusPad={() => setPeek({ kind: 'hand', i })} sound="none"
             onHoverIn={() => setPeek({ kind: 'hand', i })} onHoverOut={() => setPeek((p) => (p && p.kind === 'hand' && p.i === i ? null : p))}
-            style={[{ cursor: 'pointer' } as never, { width: ut(TOUCH), height: ut(TOUCH), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: on ? T.amber : HACK_TONE[JOKER_DEFS[k].rarity], backgroundColor: on ? `${T.amber}22` : T.well, opacity: j.wait[i] ? 0.5 : 1 }]}>
-            <Icon e={JOKER_INFO[k].icon} size="lg" color={on ? T.amber : T.ink} />
+            style={[{ cursor: 'pointer' } as never, { width: ut(TOUCH), height: ut(TOUCH), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: on ? T.pick : HACK_TONE[JOKER_DEFS[k].rarity], backgroundColor: on ? `${T.pick}22` : T.well, opacity: j.wait[i] ? 0.5 : 1 }]}>
+            <Icon e={JOKER_INFO[k].icon} size="lg" color={on ? T.pick : T.ink} />
             {nth ? <Order n={nth} /> : null}
           </Press>
         );
@@ -133,7 +133,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
   };
   const side = !!j.draft && height < SHORT && width > 640, grow = side ? { flex: 1 } : undefined;
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: u(10) }, grad(`radial-gradient(120% 70% at 50% 100%, ${A.amber(0.10)}, ${A.void(0.82)} 70%)`), fadeIn(200)]}>
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: u(10) }, grad(`radial-gradient(120% 70% at 50% 100%, ${A.cream(0.10)}, ${A.void(0.82)} 70%)`), fadeIn(200)]}>
       <Press noFocus accessibilityLabel={t('Close {0}', CAT.joker.many)} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
       <FocusLevel.Provider value={2}>
       <View style={[panel, { width: '100%', maxWidth: u(side ? Math.min(width, 860) : maxWidth), maxHeight: u(height), padding: u(side ? 10 : 14), gap: u(side ? 4 : 10), overflow: 'hidden' }]}>
@@ -155,7 +155,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
         </View>
         {info && shown ? (
             <View style={[{ flexDirection: 'row', gap: u(12), alignItems: 'center', minHeight: u(INFO_H), backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12) }, DOLL ? { ...well(HR.key), borderWidth: 0 } : null]}>
-              <Icon e={info.icon} size="xxl" color={T.amber} />
+              <Icon e={info.icon} size="xxl" color={T.pick} />
               <View style={{ flex: 1 }}><Text style={font('sm', '700', { color: HACK_TONE[JOKER_DEFS[shown].rarity] })}><Text style={{ color: T.ink }}>{info.name}</Text>{` · ${RARITY[JOKER_DEFS[shown].rarity].name} · ${JOKER_GROUPS[JOKER_DEFS[shown].group].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{swap !== undefined && !pk ? t('{0} takes its place.', JOKER_INFO[j.draft![swap]].name) : j.burner ? t('Recompiles 6 h after its effect ends.') : t('Burned when you run it.')}</Text></Text></View>
             </View>
         ) : j.hand.length ? (
@@ -635,7 +635,7 @@ function YouPulse({ x, y, W, H }: { x: number; y: number; W: number; H: number }
   const pc = (v: number, of: number) => `${(v / of) * 100}%` as const;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: pc(x - YOU_GLOW, W), top: pc(y - YOU_GLOW, H), width: pc(YOU_GLOW * 2, W), height: pc(YOU_GLOW * 2, H) }}>
-      {[0, 1000].map((d) => <Animated.View key={d} style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 999, borderWidth: u(3), borderColor: T.amber }, youRing(d)]} />)}
+      {[0, 1000].map((d) => <Animated.View key={d} style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 999, borderWidth: u(3), borderColor: T.mint }, youRing(d)]} />)}
     </View>
   );
 }
@@ -736,7 +736,7 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
       <View style={[panel, { width: '100%', maxWidth: u(maxWidth), padding: u(14), gap: u(10) }]}>
         <View style={{ gap: u(6) }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-            <Icon e={o.icon} size="lg" color={DOLL ? T.amber : T.cyan} />
+            <Icon e={o.icon} size="lg" color={DOLL ? T.pick : T.cyan} />
             <Text accessibilityRole="header" style={[type.title('xl'), { flex: 1 }]}>{o.title}</Text>
             {!o.look && <View accessible accessibilityLabel={t('Game paused')}><Icon e="pause" size="md" color={T.ink2} /></View>}
           </View>

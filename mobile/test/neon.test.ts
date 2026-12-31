@@ -1,4 +1,4 @@
-// Neon noir tokens (#50, decision 155): hex literals stay in the theme, one danger red, shared palette, font fallback.
+// Theme tokens (#50, decisions 155 and 363): hex literals stay in the theme, one danger red, shared palette, font fallback.
 import { describe, expect, it, vi } from 'vitest';
 // Checks the classic look; the dollhouse look has tests of its own.
 vi.hoisted(() => { vi.stubGlobal('location', { search: '?look=classic' }); });
@@ -27,21 +27,23 @@ describe('no hex literals outside the theme module', () => {
 describe('theme tokens', () => {
   it('one danger red: the legacy coral/red aliases point to it', async () => {
     const { T, C } = await import('../src/ui/theme');
-    const { NEON } = await import('../../src/survival/neon');
-    expect(T.danger).toBe(NEON.danger);
+    const { SIGN } = await import('../../src/survival/brand');
+    expect(T.danger).toBe(SIGN.danger);
     expect(T.coral).toBe(T.danger);
     expect(T.coralDeep).toBe(T.dangerDeep);
     expect(C.red).toBe(T.danger);
   });
-  it('the shared palette exports the neon colours and the theme references them', async () => {
-    const { NEON } = await import('../../src/survival/neon');
+  it('the shared palette exports the brand sign colours and the theme references them', async () => {
+    const { BRAND, SIGN: NEON } = await import('../../src/survival/brand');
     const { T } = await import('../src/ui/theme');
     for (const k of ['amber', 'magenta', 'cyan', 'mint', 'danger'] as const) expect(NEON[k]).toMatch(/^#[0-9a-f]{6}$/);
     expect(T.amber).toBe(NEON.amber);
     expect(T.magenta).toBe(NEON.magenta);
     expect(T.cyan).toBe(NEON.cyan);
     expect(T.mint).toBe(NEON.mint);
-    expect(T.danger).toBe(NEON.danger);
+    expect(T.danger).toBe(BRAND.red);
+    expect(T.act).toBe(BRAND.red);
+    expect(T.mint).toBe(NEON.mint);
   });
 });
 
@@ -58,7 +60,7 @@ const nearRed = (hex: string, ref: string) => {
 describe('one danger red', () => {
   it('no RAW or theme colour is a near-red unless it is danger or derived from it', async () => {
     const { T, RAW } = await import('../src/ui/theme');
-    const allowed = new Set<string>(['danger', 'dangerDeep', 'coral', 'coralDeep', 'dangerSoft', 'dangerPale', 'dangerWell']);
+    const allowed = new Set<string>(['danger', 'act', 'dangerDeep', 'coral', 'coralDeep', 'dangerSoft', 'dangerPale', 'dangerWell']);
     const bad: string[] = [];
     for (const [group, o] of [['T', T], ['RAW', RAW]] as const)
       for (const [k, v] of Object.entries(o as Record<string, string>)) if (/^#[0-9a-f]{6}/i.test(v) && nearRed(v, T.danger) && !(group === 'T' && allowed.has(k))) bad.push(`${group}.${k} ${v}`);
@@ -71,7 +73,7 @@ describe('one danger red', () => {
   it('tints come from tokens: A.danger is the danger red with an alpha', async () => {
     const { A, T, tint } = await import('../src/ui/theme');
     expect(A.danger(0.4)).toBe(tint(T.danger, 0.4));
-    expect(A.danger(0.4)).toBe('rgba(255,59,92,0.4)');
+    expect(A.danger(0.4)).toBe('rgba(238,58,48,0.4)');
   });
 });
 
@@ -85,8 +87,10 @@ describe('type uses the family for weight', () => {
     await loadFonts(() => Promise.resolve(), 50);
     expect(theme.type.display()).toMatchObject({ fontWeight: 'normal' });
     expect(theme.type.display().fontFamily).toContain(FONT_NAMES.displayBold);
-    expect(theme.type.title()).toMatchObject({ fontWeight: 'normal' });
-    expect(theme.type.title().fontFamily).toContain(FONT_NAMES.displaySemi);
+    // Only big titles wear the poster letters; names and small titles stay on the system font.
+    expect(theme.type.title().fontWeight).toBe('800');
+    expect(theme.type.title('xl')).toMatchObject({ fontWeight: 'normal' });
+    expect(theme.type.title('xl').fontFamily).toContain(FONT_NAMES.displayBold);
     expect(theme.type.tele()).toMatchObject({ fontWeight: 'normal' });
     expect(theme.type.tele().fontFamily).toContain(FONT_NAMES.monoMedium);
     expect(theme.monoFace('800')).toMatchObject({ fontWeight: 'normal' });

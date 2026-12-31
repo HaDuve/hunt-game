@@ -32,7 +32,7 @@ const MODES: { k: ControlMode; icon: string; name: string }[] = localize([
   { k: 'controller', icon: 'pad', name: 'Controller' }, { k: 'twinstick', icon: 'stick', name: 'Twin stick' },
 ]);
 /** The colour of what is switched on: neon cyan in the noir look, lamp amber in the dollhouse. */
-const ON = DOLL ? T.amber : T.cyan;
+const ON = DOLL ? T.pick : T.cyan;
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
@@ -112,12 +112,12 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
 const ModeRow = ({ shown, used, onPick }: { shown: ControlMode; used: ControlMode; onPick: (m: ControlMode) => void }) => (
   <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: u(6) }}>
     {MODES.map((m) => {
-      const on = m.k === shown, live = m.k === used, col = on ? T.amber : T.muted;
+      const on = m.k === shown, live = m.k === used, col = on ? T.pick : T.muted;
       return (
         <Press key={m.k} accessibilityRole="tab" aria-selected={on} accessibilityLabel={live ? t('{0}, in use', m.name) : m.name} onPress={() => onPick(m.k)}
           style={(ps) => [{ flex: 1, alignItems: 'center', gap: u(4), paddingVertical: u(8), cursor: 'pointer', outlineStyle: 'none' } as never, DOLL ? wellBox : null,
-            { borderRadius: u(r.sm), borderWidth: 1.5, borderColor: live ? T.cyan : DOLL ? 'transparent' : T.line, backgroundColor: on ? (DOLL ? mix(DP.plum, T.amber, 0.2) : `${T.amber}22`) : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : DOLL ? T.well : 'transparent' },
-            live ? { boxShadow: `0 0 ${u(10)}px ${A.cyan(0.65)}, inset 0 0 ${u(8)}px ${A.cyan(0.25)}` } : null]}>
+            { borderRadius: u(r.sm), borderWidth: 1.5, borderColor: live ? T.cyan : DOLL ? 'transparent' : T.line, backgroundColor: on ? (DOLL ? mix(DP.plum, T.pick, 0.2) : `${T.pick}22`) : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : DOLL ? T.well : 'transparent' },
+            live ? { boxShadow: DOLL ? `0 0 0 ${u(2)}px ${T.cyan}` : `0 0 ${u(10)}px ${A.cyan(0.65)}, inset 0 0 ${u(8)}px ${A.cyan(0.25)}` } : null]}>
           <Icon e={m.icon} size="lg" color={col} />
           <Text style={font('xs', '700', { color: col, textAlign: 'center' })} numberOfLines={2}>{m.name}</Text>
         </Press>

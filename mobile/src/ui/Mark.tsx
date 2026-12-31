@@ -13,7 +13,7 @@ import type { GameMark } from '../game/game';
 import { besideCard } from '../game/dayGoal';
 import type { Box } from '../../../src/survival/dollhouse/bubbles';
 import type { ChatNow, Note, Seen } from '../../../src/survival/flow';
-import { PAL } from '../../../src/survival/dollhouse/look';
+import { UI as PAL } from '../../../src/survival/brand';
 import { t } from '../../../src/survival/i18n';
 import { breathe, pop, shrinkIn } from './anim';
 import { PadGlyph, usePadPrompts } from './glyphs';

@@ -83,8 +83,8 @@ function Row({ b, wide, fam, lit }: { b: Bind; wide: boolean; fam: PadFamily; li
   return (
     <View accessible accessibilityLabel={b.by ? `${b.by}: ${b.does}` : b.does} style={{ width: wide ? '100%' : '50%', flexDirection: 'row', gap: u(8), alignItems: 'center', paddingRight: u(6) }}>
       <View style={{ width: wide ? '42%' : undefined, minWidth: wide ? undefined : u(60), alignItems: 'flex-start' }}>
-        {b.glyphs ? <View style={{ flexDirection: 'row', gap: u(4), padding: u(2), borderRadius: u(r.sm), backgroundColor: lit ? T.amber : 'transparent' }}>{b.glyphs.map((g) => <PadGlyph key={g} btn={g} family={fam} size={20} />)}</View>
-          : <Text style={font('xs', '800', { color: lit ? T.amberInk : T.ink, ...monoFace('800'), paddingHorizontal: u(5), paddingVertical: u(2), borderRadius: u(r.xs), borderWidth: 1, borderColor: DOLL ? DP.ink : T.lineHi, ...(DOLL ? { boxShadow: `inset 0 1px 0 ${A.cream(0.3)}, 0 2px 0 ${DP.ink}` } as object : null), backgroundColor: lit ? T.amber : T.wellHi, overflow: 'hidden' })}>{b.by}</Text>}
+        {b.glyphs ? <View style={{ flexDirection: 'row', gap: u(4), padding: u(2), borderRadius: u(r.sm), backgroundColor: lit ? T.pick : 'transparent' }}>{b.glyphs.map((g) => <PadGlyph key={g} btn={g} family={fam} size={20} />)}</View>
+          : <Text style={font('xs', '800', { color: lit ? T.amberInk : T.ink, ...monoFace('800'), paddingHorizontal: u(5), paddingVertical: u(2), borderRadius: u(r.xs), borderWidth: 1, borderColor: DOLL ? DP.ink : T.lineHi, ...(DOLL ? { boxShadow: `inset 0 1px 0 ${A.cream(0.3)}, 0 2px 0 ${DP.ink}` } as object : null), backgroundColor: lit ? T.pick : T.wellHi, overflow: 'hidden' })}>{b.by}</Text>}
       </View>
       <View style={{ flexDirection: 'row', gap: u(4) }}>{b.icons.map((e, i) => <Icon key={i} e={e} size="md" color={T.ink} />)}</View>
       <Text style={[type.body('sm'), { flexShrink: 1 }]}>{b.does}</Text>

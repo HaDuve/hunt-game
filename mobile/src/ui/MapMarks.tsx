@@ -77,9 +77,9 @@ const TAG_TEXT: Record<string, string> = localize({
   shield: 'More hunters walk these streets than anywhere else.',
 });
 export const MARK_CARD = {
-  start: (name: string, time?: string): HintBody => ({ title: t('Start point'), sub: t('You drop into {0}', name), icon: 'pin', tone: T.amber, text: t('Where your run begins: the exact street you step out on when you deploy.'), rows: time ? [['sun', t('Drop time {0}', time)]] : undefined }),
-  you: (name: string): HintBody => ({ title: t('You'), sub: t('Hacker position · {0}', name), icon: 'hacker', tone: T.amber, text: t('Where you are right now. The pin’s tip is your exact spot.') }),
-  riding: (to: string): HintBody => ({ title: t('You, on the move'), sub: t('Heading to {0}', to), icon: 'hacker', tone: T.amber, text: t('Where you are on the trip. You step out at the gold pin.') }),
+  start: (name: string, time?: string): HintBody => ({ title: t('Start point'), sub: t('You drop into {0}', name), icon: 'pin', tone: T.mint, text: t('Where your run begins: the exact street you step out on when you deploy.'), rows: time ? [['sun', t('Drop time {0}', time)]] : undefined }),
+  you: (name: string): HintBody => ({ title: t('You'), sub: t('Hacker position · {0}', name), icon: 'hacker', tone: T.mint, text: t('Where you are right now. The pin’s tip is your exact spot.') }),
+  riding: (to: string): HintBody => ({ title: t('You, on the move'), sub: t('Heading to {0}', to), icon: 'hacker', tone: T.mint, text: t('Where you are on the trip. You step out at the gold pin.') }),
   station: (name: string): HintBody => ({ title: t('Metro station'), sub: name, icon: 'metro', tone: K.metro, text: t('Ride the pale line to any other district with a station. Quicker than walking the roads.') }),
   barrier: (kind: Barrier, a: string, b: string): HintBody => ({ title: BARRIER_CARD[kind].title, sub: t('{0} ⟷ {1}: no way across', a, b), icon: 'fence', tone: T.ink2, text: BARRIER_CARD[kind].text }),
   shut: (a: string, b: string, till: string): HintBody => ({ title: t('Road shut'), sub: t('{0} ⟷ {1}: opens at {2}', a, b, till), icon: '🚧', tone: T.danger, text: t('A speedhunt is on. Until it ends, no road, metro or van leaves any district.') }),
@@ -94,8 +94,8 @@ export const MARK_CARD = {
   /** `coming`: a caught hacker on the way there; `car`: in the car, not on foot. `cells`: who sits in there. */
   hq: (name: string, coming: string | null = null, car = false, cells: readonly string[] = []): HintBody => ({ title: t('Hunters’ HQ'), sub: name, icon: '🏢', tone: T.danger, text: t('They start here, eat and rest here, and lock up every hacker they catch.'),
     rows: [...(coming ? [[car ? '🚘' : 'walk', t('On the way to the cells: {0}', coming)] as [string, string]] : []), ...(cells.length ? [['lock', t('In the cells: {0}', cells.join(', '))] as [string, string]] : [])] }),
-  goal: (icon: string): HintBody => ({ title: t('GPS goal'), sub: { '🚗': t('A lift'), '🏠': t('Safehouse'), '🛋️': t('A couch for the night') }[icon] ?? t('Where you’re headed'), icon, tone: T.amber, text: t('Where your GPS is taking you. Follow the gold trail on the street.') }),
-  pin: (name: string): HintBody => ({ title: t('Waypoint'), sub: name, icon: 'pin', tone: T.amber, text: t('The spot you marked. Your GPS routes you here. Clear it under the map.') }),
+  goal: (icon: string): HintBody => ({ title: t('GPS goal'), sub: { '🚗': t('A lift'), '🏠': t('Safehouse'), '🛋️': t('A couch for the night') }[icon] ?? t('Where you’re headed'), icon, tone: T.mint, text: t('Where your GPS is taking you. Follow the gold trail on the street.') }),
+  pin: (name: string): HintBody => ({ title: t('Waypoint'), sub: name, icon: 'pin', tone: T.mint, text: t('The spot you marked. Your GPS routes you here. Clear it under the map.') }),
   from: (name: string): HintBody => ({ title: t('Set off from'), sub: name, icon: 'pin', tone: T.mint, text: t('Where this trip began.') }),
   to: (name: string): HintBody => ({ title: t('Arrival'), sub: name, icon: 'compass', tone: T.cyan, text: t('Where you’ll step out when the trip ends.') }),
 } as const;

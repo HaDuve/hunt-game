@@ -8,7 +8,8 @@ import type { PadFamily } from '../game/pad';
 import { nav } from './focus';
 import { useGame } from './useGame';
 import { A, FS, font, mix, RAW, T, u } from './theme';
-import { PAL, dollhouseUI } from '../../../src/survival/dollhouse/look';
+import { UI as PAL } from '../../../src/survival/brand';
+import { dollhouseUI } from '../../../src/survival/dollhouse/look';
 
 const FACE: Record<'a' | 'b' | 'x' | 'y', Record<Exclude<PadFamily, 'keys'>, [string, string]>> = {
   // [label, colour]

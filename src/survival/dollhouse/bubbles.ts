@@ -10,17 +10,17 @@ import { blend } from '../neon';
 import { roundRect } from '../paint';
 import { radioCrackle, signalBars, type RadioLook } from '../radioLook';
 import { inkOn } from '../rivals';
-import { PAL } from './look';
+import { UI } from '../brand';
 
 type Ctx = CanvasRenderingContext2D;
 type P = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
 
-const FACE = blend(PAL.cream, '#ffffff', 0.5), NIGHT = '#251c3a';
-/** The hunters' handset: plum with their red in it. */
-export const RADIO_BODY = '#2a1226';
+const FACE = blend(UI.cream, '#ffffff', 0.5), NIGHT = UI.plum;
+/** The hunters' handset: ink with their red in it. */
+export const RADIO_BODY = '#2a1217';
 const SANS = 'system-ui, sans-serif', MONO = 'ui-monospace, Menlo, Consolas, monospace';
-const dark = (c: string, k = 0.34) => blend(c, PAL.ink, k), light = (c: string, k = 0.4) => blend(c, '#ffffff', k);
+const dark = (c: string, k = 0.34) => blend(c, UI.ink, k), light = (c: string, k = 0.4) => blend(c, '#ffffff', k);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 
 /** Interface size (the player's setting) and camera scale of this frame, set by `begin`. */
@@ -33,7 +33,7 @@ const unit = () => ui * clamp(zoom, 0.85, 1.1);
 function slab(ctx: Ctx, b: Box, r: number, face: string, foot: string, k: number, lip = 2.4) {
   const o = 1.3 * k, R = Math.min(r, b.h / 2);
   ctx.fillStyle = 'rgba(20,12,34,0.28)'; roundRect(ctx, b.x - o, b.y - o + 2.2 * k, b.w + 2 * o, b.h + 2 * o, R + o); ctx.fill();
-  ctx.fillStyle = PAL.ink; roundRect(ctx, b.x - o, b.y - o, b.w + 2 * o, b.h + 2 * o, R + o); ctx.fill();
+  ctx.fillStyle = UI.ink; roundRect(ctx, b.x - o, b.y - o, b.w + 2 * o, b.h + 2 * o, R + o); ctx.fill();
   ctx.fillStyle = foot; roundRect(ctx, b.x, b.y, b.w, b.h, R); ctx.fill();
   ctx.fillStyle = light(face, 0.55); roundRect(ctx, b.x, b.y, b.w, b.h - lip * k, Math.min(R, (b.h - lip * k) / 2)); ctx.fill();
   ctx.fillStyle = face; roundRect(ctx, b.x, b.y + 1.1 * k, b.w, b.h - (lip + 1.1) * k, Math.min(R, (b.h - (lip + 1.1) * k) / 2)); ctx.fill();
@@ -78,7 +78,7 @@ type Dial = { kind: 'dial'; icon: string; f: number; col: string; r: number; pul
 type Item = (Tag | Pin | Dial) & { alpha: number };
 
 /** Each mood's rim: green and pink like you, amber is wary or worn, clay is angry. Neutral stays quiet. */
-const MOOD_RIM: Record<string, string> = { '🙂': PAL.mint, '😍': PAL.magenta, '😐': PAL.creamShade, '⏳': PAL.amber, '😴': PAL.amber, '🤨': PAL.amber, '😠': PAL.clay };
+const MOOD_RIM: Record<string, string> = { '🙂': UI.mint, '😍': UI.magenta, '😐': UI.creamShade, '⏳': UI.amber, '😴': UI.amber, '🤨': UI.amber, '😠': UI.clay };
 
 const tagFont = (k: number) => `800 ${Math.round(10.5 * k)}px ${SANS}`;
 function tagSize(ctx: Ctx, t: Tag, k: number) {
@@ -87,7 +87,7 @@ function tagSize(ctx: Ctx, t: Tag, k: number) {
 }
 /** An enamel tag with its bottom centre at (x, y). */
 function drawTag(ctx: Ctx, x: number, y: number, t: Tag, k: number): Box {
-  const { w, h } = tagSize(ctx, t, k), b = { x: x - w / 2, y: y - h, w, h }, ink = inkOn(t.bg) === '#ffffff' ? '#ffffff' : PAL.ink;
+  const { w, h } = tagSize(ctx, t, k), b = { x: x - w / 2, y: y - h, w, h }, ink = inkOn(t.bg) === '#ffffff' ? '#ffffff' : UI.ink;
   if (dry) return b;
   slab(ctx, b, 5.5 * k, t.bg, dark(t.bg), k, 2);
   const cy = b.y + (h - 1.2 * k) / 2;
@@ -100,21 +100,21 @@ function drawTag(ctx: Ctx, x: number, y: number, t: Tag, k: number): Box {
 function drawPin(ctx: Ctx, x: number, y: number, t: Pin, k: number, nub: boolean): Box {
   const r = t.r, mood = MOOD_RIM[t.icon], rim = mood ?? light(t.bg, 0.62), face = mood ? FACE : t.bg, o = 1.3 * k, box = { x: x - r - o, y: y - r - o, w: 2 * (r + o), h: 2 * (r + o) + 2 * k };
   if (dry) return box;
-  if (nub) { ctx.fillStyle = PAL.ink; ctx.beginPath(); ctx.moveTo(x - 4.2 * k, y + r * 0.8); ctx.lineTo(x, y + r + 5 * k); ctx.lineTo(x + 4.2 * k, y + r * 0.8); ctx.closePath(); ctx.fill(); }
-  disc(ctx, x, y + 2 * k, r + o, PAL.ink); disc(ctx, x, y, r + o, PAL.ink);
+  if (nub) { ctx.fillStyle = UI.ink; ctx.beginPath(); ctx.moveTo(x - 4.2 * k, y + r * 0.8); ctx.lineTo(x, y + r + 5 * k); ctx.lineTo(x + 4.2 * k, y + r * 0.8); ctx.closePath(); ctx.fill(); }
+  disc(ctx, x, y + 2 * k, r + o, UI.ink); disc(ctx, x, y, r + o, UI.ink);
   disc(ctx, x, y + 1.4 * k, r, dark(rim)); disc(ctx, x, y, r, rim); disc(ctx, x, y, r - 2.1 * k, face);
-  drawGlyph(ctx, t.icon, x, y, (r - 1.6 * k) * 1.62, inkOn(face.startsWith('#') ? face : FACE) === '#ffffff' ? '#ffffff' : PAL.ink, 2.1);
+  drawGlyph(ctx, t.icon, x, y, (r - 1.6 * k) * 1.62, inkOn(face.startsWith('#') ? face : FACE) === '#ffffff' ? '#ffffff' : UI.ink, 2.1);
   return box;
 }
 /** A dial: `f` of the ring is left, or done. Dark face, so the light in the ring does the talking. */
 function drawDial(ctx: Ctx, x: number, y: number, t: Dial, k: number): Box {
   const r = t.r * (1 + 0.05 * t.pulse), o = 1.3 * k, m = r - 2.9 * k, box = { x: x - r - o, y: y - r - o, w: 2 * (r + o), h: 2 * (r + o) + 2 * k };
   if (dry) return box;
-  disc(ctx, x, y + 2.2 * k, r + o, PAL.ink); disc(ctx, x, y, r + o, PAL.ink);
-  disc(ctx, x, y + 1.4 * k, r, PAL.creamShade); disc(ctx, x, y, r, FACE); disc(ctx, x, y, r - 1.5 * k, NIGHT);
+  disc(ctx, x, y + 2.2 * k, r + o, UI.ink); disc(ctx, x, y, r + o, UI.ink);
+  disc(ctx, x, y + 1.4 * k, r, UI.creamShade); disc(ctx, x, y, r, FACE); disc(ctx, x, y, r - 1.5 * k, NIGHT);
   const f = clamp(t.f, 0, 1), a0 = -Math.PI / 2, a1 = a0 + Math.PI * 2 * f;
   ctx.lineCap = 'round'; ctx.lineWidth = 2.8 * k;
-  ctx.strokeStyle = PAL.plumMid; ctx.beginPath(); ctx.arc(x, y, m - 0.8 * k, 0, 7); ctx.stroke();
+  ctx.strokeStyle = UI.plumMid; ctx.beginPath(); ctx.arc(x, y, m - 0.8 * k, 0, 7); ctx.stroke();
   if (f > 0.01) { ctx.strokeStyle = t.col; ctx.beginPath(); ctx.arc(x, y, m - 0.8 * k, a0, a1); ctx.stroke(); }
   drawGlyph(ctx, t.icon, x, y, (m - 2 * k) * 1.42, FACE, 2.1);
   return box;
@@ -171,7 +171,7 @@ export function pin(ctx: Ctx, x: number, y: number, icon: string, r: number, bg:
 /** Someone about to call you in: time running out, over their head. */
 export function warning(key: string, foot: P, left: number, icon: string, now: number, calm: boolean) {
   over(key, foot);
-  groups.get(key)!.items.push({ kind: 'dial', icon, f: left, col: left < 0.35 ? PAL.danger : PAL.amber, r: 16 * unit(), pulse: calm ? 0 : Math.sin(now / 90), alpha: 1 });
+  groups.get(key)!.items.push({ kind: 'dial', icon, f: left, col: left < 0.35 ? UI.danger : UI.amber, r: 16 * unit(), pulse: calm ? 0 : Math.sin(now / 90), alpha: 1 });
   done();
 }
 /** Stack and draw what floats over each head: pins and dials nearest, tags above. A mood shares the row with the name. */
@@ -259,7 +259,7 @@ export function talk(ctx: Ctx) {
 }
 
 /** Someone talking. `col`: the foot and tail, their colour; cream for passers-by. */
-export function speech(ctx: Ctx, q: Say, col: string = PAL.creamShade) {
+export function speech(ctx: Ctx, q: Say, col: string = UI.creamShade) {
   const k = unit(), { icon, text } = sayParts(q.say), fs = Math.round(12.5 * k), lh = 15.5 * k;
   ctx.save(); ctx.globalAlpha = q.alpha; ctx.font = `600 ${fs}px ${SANS}`;
   const ic = icon ? 20 * k : 0, t = laid(ctx, text, Math.min(178 * k, q.view.w - 60 * k)), tail = 8.5 * k;
@@ -269,13 +269,13 @@ export function speech(ctx: Ctx, q: Say, col: string = PAL.creamShade) {
   const stem = (b: Box, tip: P) => {
     const rx = clamp(tip.x, b.x + 15 * k, b.x + w - 15 * k), by = b.y + h - 4 * k, half = clamp(6.5 - (tip.y - by - 16 * k) * 0.045, 3.6, 6.5) * k, bend = rx + (tip.x - rx) * 0.35 + 1.5 * k;
     const horn = (o: number) => { ctx.beginPath(); ctx.moveTo(rx - half - o, by); ctx.quadraticCurveTo(bend - 2 * k, (by + tip.y) / 2 + 1.5 * k, tip.x - o * 0.4, tip.y + o); ctx.quadraticCurveTo(bend + 5 * k, (by + tip.y) / 2 + 1.5 * k, rx + half + o, by); ctx.closePath(); ctx.fill(); };
-    ctx.fillStyle = PAL.ink; horn(1.8 * k); ctx.fillStyle = col; horn(0);
+    ctx.fillStyle = UI.ink; horn(1.8 * k); ctx.fillStyle = col; horn(0);
   };
   const card = (b: Box) => {
     slab(ctx, b, 11 * k, FACE, col, k, 3);
     const cy = b.y + (h - 1.8 * k) / 2;
-    if (icon) drawGlyph(ctx, icon, b.x + 18 * k, cy, 17 * k, PAL.ink, 2.1);
-    ctx.fillStyle = PAL.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${fs}px ${SANS}`;
+    if (icon) drawGlyph(ctx, icon, b.x + 18 * k, cy, 17 * k, UI.ink, 2.1);
+    ctx.fillStyle = UI.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${fs}px ${SANS}`;
     t.lines.forEach((l, i) => ctx.fillText(l, b.x + w / 2 + ic / 2, cy + (i - (t.lines.length - 1) / 2) * lh + 0.5, w - ic - 12 * k));
   };
   lines.push({ q, w, h, tail, stem, card });
@@ -296,7 +296,7 @@ export function radio(ctx: Ctx, q: Say, L: RadioLook, call: string | null, age: 
   const stem = (a: Box, tip: P) => {
     const b = body(a), rx = clamp(tip.x, b.x + 14 * k, b.x + w - 14 * k), bt = b.y + h, dy = tip.y - bt;
     ctx.globalAlpha *= cr.alpha; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    for (const [col, lw] of [[PAL.ink, 5], [L.edge, 2.2]] as const) {
+    for (const [col, lw] of [[UI.ink, 5], [L.edge, 2.2]] as const) {
       ctx.strokeStyle = col; ctx.lineWidth = lw * k; ctx.beginPath(); ctx.moveTo(rx - 1.5 * k, bt - 2 * k);
       ctx.lineTo(rx + (tip.x - rx) * 0.35 + 3.4 * k, bt + dy * 0.42); ctx.lineTo(rx + (tip.x - rx) * 0.6 - 3 * k, bt + dy * 0.58); ctx.lineTo(tip.x, tip.y); ctx.stroke();
     }
@@ -306,12 +306,12 @@ export function radio(ctx: Ctx, q: Say, L: RadioLook, call: string | null, age: 
     ctx.globalAlpha *= cr.alpha;
     // Antenna, behind the body: a stub, a rod and a lamp.
     const ax = b.x + w - 9 * k, lit = calm || Math.floor(q.now / 260) % 2 === 0;
-    ctx.fillStyle = PAL.ink; ctx.fillRect(ax - 3.4 * k, b.y - 5 * k, 6.8 * k, 7 * k); ctx.fillRect(ax - 2 * k, b.y - 13 * k, 4 * k, 12 * k);
-    ctx.fillStyle = PAL.plumLight; ctx.fillRect(ax - 2.1 * k, b.y - 3.8 * k, 4.2 * k, 5 * k); ctx.fillRect(ax - 0.8 * k, b.y - 12 * k, 1.6 * k, 9 * k);
-    disc(ctx, ax, b.y - 13.5 * k, 3.5 * k, PAL.ink); disc(ctx, ax, b.y - 13.5 * k, 2.3 * k, lit ? light(L.edge, 0.3) : dark(L.edge));
+    ctx.fillStyle = UI.ink; ctx.fillRect(ax - 3.4 * k, b.y - 5 * k, 6.8 * k, 7 * k); ctx.fillRect(ax - 2 * k, b.y - 13 * k, 4 * k, 12 * k);
+    ctx.fillStyle = UI.plumLight; ctx.fillRect(ax - 2.1 * k, b.y - 3.8 * k, 4.2 * k, 5 * k); ctx.fillRect(ax - 0.8 * k, b.y - 12 * k, 1.6 * k, 9 * k);
+    disc(ctx, ax, b.y - 13.5 * k, 3.5 * k, UI.ink); disc(ctx, ax, b.y - 13.5 * k, 2.3 * k, lit ? light(L.edge, 0.3) : dark(L.edge));
     // Shadow, outline, lit edge, foot, face.
     ctx.fillStyle = 'rgba(20,12,34,0.3)'; cut(b.x - o, b.y - o + 2.4 * k, w + 2 * o, h + 2 * o, c); ctx.fill();
-    ctx.fillStyle = PAL.ink; cut(b.x - o, b.y - o, w + 2 * o, h + 2 * o, c); ctx.fill();
+    ctx.fillStyle = UI.ink; cut(b.x - o, b.y - o, w + 2 * o, h + 2 * o, c); ctx.fill();
     ctx.fillStyle = L.edge; cut(b.x, b.y, w, h, c); ctx.fill();
     const e = (loud ? 2 : 1.6) * k; ctx.fillStyle = face; cut(b.x + e, b.y + e, w - 2 * e, h - 2 * e - 1.6 * k, c - e * 0.6); ctx.fill();
     // Signal bars; an unlit one is a dim stub.
@@ -322,7 +322,7 @@ export function radio(ctx: Ctx, q: Say, L: RadioLook, call: string | null, age: 
       ctx.font = `800 ${Math.round(8 * k)}px ${MONO}`;
       const cw = laid(ctx, call, 1e4).w + 10 * k, tb = { x: b.x + 7 * k, y: b.y - 10 * k, w: cw, h: 12.5 * k };
       slab(ctx, tb, 3 * k, L.tag, dark(L.tag), k, 1.5);
-      ctx.font = `800 ${Math.round(8 * k)}px ${MONO}`; ctx.fillStyle = PAL.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(call, tb.x + cw / 2, tb.y + 5.8 * k);
+      ctx.font = `800 ${Math.round(8 * k)}px ${MONO}`; ctx.fillStyle = UI.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(call, tb.x + cw / 2, tb.y + 5.8 * k);
     }
     ctx.font = font; ctx.fillStyle = L.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     t.lines.forEach((l, i) => ctx.fillText(l, b.x + padL + barsW + gap, cy + (i - (t.lines.length - 1) / 2) * lh + 0.5, w - padL - barsW - gap - padR / 2));
@@ -354,7 +354,7 @@ function drop(ctx: Ctx, m: Mark) {
     ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0, dy, R, 0, 7); ctx.fill();
     ctx.beginPath(); ctx.moveTo(...at(-s, R)); ctx.lineTo(cx * tipR, sy * tipR + dy); ctx.lineTo(...at(s, R)); ctx.closePath(); ctx.fill();
   };
-  blob(r + 1.4 * k, 24 * k, 2 * k, PAL.ink); blob(r + 1.4 * k, 24 * k, 0, PAL.ink);
+  blob(r + 1.4 * k, 24 * k, 2 * k, UI.ink); blob(r + 1.4 * k, 24 * k, 0, UI.ink);
   blob(r, 21.5 * k, 1.2 * k, dark(m.col)); blob(r, 21.5 * k, 0, m.col);
   disc(ctx, 0, 0, r - 2.6 * k, NIGHT);
   drawGlyph(ctx, m.icon, 0, 0, 16 * k, FACE, 2);
@@ -366,7 +366,7 @@ export function snooze(ctx: Ctx, x: number, y: number, now: number, calm: boolea
   for (let i = 0; i < 3; i++) {
     const u = calm ? 0.15 + i * 0.3 : (now / 2400 + i / 3) % 1, s = (2.6 + 2.6 * u) * k, cx = x + (3 + 22 * u + Math.sin(u * 7) * 2) * k, cy = y - 46 * u * k;
     ctx.globalAlpha = calm ? 1 : Math.min(1, u * 6) * Math.min(1, (1 - u) * 3);
-    for (const [c, lw] of [[PAL.ink, 4.8], [FACE, 2.3]] as const) { ctx.strokeStyle = c; ctx.lineWidth = lw * k; ctx.beginPath(); ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy - s); ctx.lineTo(cx - s, cy + s); ctx.lineTo(cx + s, cy + s); ctx.stroke(); }
+    for (const [c, lw] of [[UI.ink, 4.8], [FACE, 2.3]] as const) { ctx.strokeStyle = c; ctx.lineWidth = lw * k; ctx.beginPath(); ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy - s); ctx.lineTo(cx - s, cy + s); ctx.lineTo(cx + s, cy + s); ctx.stroke(); }
   }
   ctx.restore();
 }

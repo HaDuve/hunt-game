@@ -135,10 +135,10 @@ function TipCard() {
   const mouse = useGame((x) => x.controlMode === 'mouse' && (x.lastPointer === 'mouse' || (!x.lastPointer && finePointerNow())));
   if (!tm) return null;
   return (
-    <Animated.View key={key} style={[rise(250), { borderRadius: u(r.md), paddingVertical: u(12), paddingHorizontal: u(12), borderWidth: 1, borderColor: `${T.amber}44`, backgroundColor: A.amber(0.05) }, DOLL ? { ...well(HR.key), borderWidth: 0 } : null]}>
+    <Animated.View key={key} style={[rise(250), { borderRadius: u(r.md), paddingVertical: u(12), paddingHorizontal: u(12), borderWidth: 1, borderColor: `${T.pick}44`, backgroundColor: A.cream(0.05) }, DOLL ? { ...well(HR.key), borderWidth: 0 } : null]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(11) }}>
-        <View style={DOLL ? [hudKey(), { width: u(46), height: u(46), alignItems: 'center', justifyContent: 'center' }] : { width: u(42), height: u(42), borderRadius: u(r.md), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.amber}1f`, borderWidth: 1, borderColor: `${T.amber}66` }}>
-          <Icon e={tm.icon} size="xl" color={T.amber} />
+        <View style={DOLL ? [hudKey(), { width: u(46), height: u(46), alignItems: 'center', justifyContent: 'center' }] : { width: u(42), height: u(42), borderRadius: u(r.md), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.pick}1f`, borderWidth: 1, borderColor: `${T.pick}66` }}>
+          <Icon e={tm.icon} size="xl" color={T.pick} />
         </View>
         <View style={{ gap: u(3), flex: 1 }}>
           <Kicker color={T.amber}>{t('New')}</Kicker>

@@ -70,7 +70,7 @@ function Slide({ k, label, v, say, onSet }: { k: keyof typeof CUSTOM_RANGE; labe
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: u(8), paddingHorizontal: u(4) }}>
         <Text style={[type.label('base'), { flexShrink: 1 }]}>{label}</Text>
-        <Text style={[type.num('base', '800'), { color: now === DEFAULT_CUSTOM[k] ? T.ink2 : T.amber }]}>{say(now)}</Text>
+        <Text style={[type.num('base', '800'), { color: now === DEFAULT_CUSTOM[k] ? T.ink2 : T.pick }]}>{say(now)}</Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
         <SizeStep e="minus" label={t('{0}: less', label)} disabled={v <= min} onPress={() => step(-1)} />

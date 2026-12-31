@@ -20,13 +20,25 @@ One picture carries everything: **Moth looks back at you, a Warden towers right 
 | Bone | `#f8ead2` | Letters, skin, windows, the hunters' eyes |
 | Teal | `#17a99f` | Moth. Nothing and nobody else |
 
+**In the app** the same colours do these jobs (`src/survival/brand.ts`; rules in `src/survival/dollhouse/STYLE.md`, sections 16 to 20):
+
+| Colour | Job |
+|---|---|
+| Ink | Every panel, key and bar |
+| Red | The main button, hunters, danger |
+| Bone | Words, and what you picked |
+| Teal | You, safe, done |
+| Light teal `#86dcd3` | Shards, technology |
+| Lamp gold `#f6b23c` | Prizes, and running out |
+| Violet `#b99ce4` | Epic, the fixer |
+
 | Do | Don't |
 |---|---|
 | Two people, one idea, readable at 29 px | Rows of characters, props, sparkle |
 | A shadow is one flat shape | Gradients, glow, blur, texture |
 | Hunter behind, hero in front | A hunter in teal, Moth on teal |
 
-Letters: Anton (SIL Open Font License), only as shapes. The app doesn't ship the font.
+Letters: Anton (SIL Open Font License), as shapes in the logo and as a font in the app (`mobile/assets/fonts/Anton-Regular.ttf`): titles and main buttons, capitals only.
 
 **Store pictures, key art and all sources** (drawings as code, scripts) are in the project's files under `brand/`, not here: no build needs them.
 New game pictures after a change: `node mobile/test/e2e/store.cjs <webDir> <outDir> <w> <h> <dpr> <en|de> <scenes>`.

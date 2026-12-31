@@ -60,7 +60,7 @@ export function Trade({ maxWidth, width, height }: { maxWidth: number; width: nu
       style={[{ zIndex: 1, alignItems: 'center', justifyContent: 'center', gap: u(12), transform: [{ translateX: mid.x }, { translateY: mid.y }, { scale: spin && !reduced ? 1.28 : 1 }], transitionProperty: 'transform', transitionDuration: spin ? 420 : 300, transitionTimingFunction: EASE_SNAP } as never, side ? { width: u(270) } : null]}>
       <View style={{ height: u(R + (tight ? 14 : 26)), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: u(14) }}>
         <Given j={x.gave} gone={!pick} size={tight ? GIVE_TIGHT : GIVE} />
-        <Icon e="chevR" size="xl" color={pick ? T.amber : T.faint} weight={2.6} />
+        <Icon e="chevR" size="xl" color={pick ? T.pick : T.faint} weight={2.6} />
         <View style={{ width: u(R), height: u(R), alignItems: 'center', justifyContent: 'center' }}>
           {done && x.tier >= 1 && !reduced ? <Rays key={`y${x.id}`} tone={tone} big={x.tier >= 2} size={R} /> : null}
           {done && x.tier >= 2 ? <MarqueeRim key={`m${x.id}`} tone={tone} size={R} legendary={x.tier > 2} at={reduced ? undefined : 40} /> : null}
@@ -202,9 +202,9 @@ function Hand({ hand, sel, per }: { hand: { j: Joker; wait: number }[]; sel: num
             return (
               <Press key={i} accessibilityRole="button" accessibilityLabel={`${RARITY[d.rarity].name} ${d.name}: ${d.text}`} accessibilityState={{ selected: on, disabled: wait > 0 }} autoFocus={on} disabled={wait > 0} sound="none"
                 onPress={() => g.selectTrade(i)} onFocusPad={() => g.selectTrade(i)} padPress={() => { g.selectTrade(i); g.nextTrade(); }}
-                style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, maxWidth: u(150), flexDirection: 'column', alignItems: 'center', gap: u(3), paddingVertical: u(9), paddingHorizontal: u(4), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? T.amber : T.line, backgroundColor: on ? `${T.amber}14` : T.wellHi, opacity: wait ? 0.45 : 1 },
-                  DOLL ? hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? T.amber : undefined }) : null]}>
-                <Icon e={wait ? 'battery' : d.icon} size="xl" color={on ? T.amber : tone} />
+                style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, maxWidth: u(150), flexDirection: 'column', alignItems: 'center', gap: u(3), paddingVertical: u(9), paddingHorizontal: u(4), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? T.pick : T.line, backgroundColor: on ? `${T.pick}14` : T.wellHi, opacity: wait ? 0.45 : 1 },
+                  DOLL ? hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? T.pick : undefined }) : null]}>
+                <Icon e={wait ? 'battery' : d.icon} size="xl" color={on ? T.pick : tone} />
                 <Text numberOfLines={1} style={word('sm', '800', { textAlign: 'center' })}>{d.name}</Text>
                 <Text style={[type.tele('xs', RARITY_INK[d.rarity]), { letterSpacing: 0 }]}>{RARITY[d.rarity].name.toUpperCase()}</Text>
               </Press>

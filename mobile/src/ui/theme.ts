@@ -1,12 +1,12 @@
-// Design tokens (neon noir, decision 155): one palette, one type scale, one set of surfaces.
-// Dark slate surfaces carry everything; amber is the only "do it" colour (primary actions, the focus ring),
-// neon magenta and cyan are world, telemetry and crew, mint is good, and ONE red (T.danger) is danger.
-// The neon colours come from the shared palette (src/survival/neon.ts), which the world renderer imports too.
+// Design tokens (the brand's colours, decision 363): one palette, one type scale, one set of surfaces.
+// Ink carries everything and bone is written on it. Red is the one main button, the hunters and danger; teal is you and what is
+// safe; bone lights up whatever you picked; the lamp's gold is for prizes and for "watch out". Flat: no gradients, no glow, no bevels.
+// The colours come from the shared brand module (src/survival/brand.ts), which the street's rings, tags and bubbles use too.
 // No other file under src/ui may contain a hex colour literal: scene art colours live in `RAW` below.
 import { createContext, useContext } from 'react';
 import { Platform, TextStyle, ViewStyle, useWindowDimensions } from 'react-native';
-import { NEON } from '../../../src/survival/neon';
-import { dollhouseUI, PAL } from '../../../src/survival/dollhouse/look';
+import { BRAND, SIGN, UI as PAL } from '../../../src/survival/brand';
+import { dollhouseUI } from '../../../src/survival/dollhouse/look';
 import { fonts, SYSTEM_FONTS } from './fonts';
 import { UI_MAX, UI_MIN, UI_STEP } from '../game/game';
 
@@ -22,41 +22,37 @@ export const mix = (hex: string, to: string, k: number): string => {
   return `#${a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join('')}`;
 };
 
-/** The dollhouse look (src/survival/dollhouse/STYLE.md, "Menus"): warm plum plastic, cream trims, round chunky keys. Tokens,
- *  radii and shadows below switch by themselves; ask this only where a layout differs. Fixed for the session. */
+/** The dollhouse look (src/survival/dollhouse/STYLE.md, "Menus"), which everybody plays. The older one only answers to `?look=classic`:
+ *  the same colours in its own shapes. Ask this only where a layout differs. Fixed for the session. */
 export const DOLL = dollhouseUI();
 
 /** The palette. Every colour in the UI comes from here (or is one of these with an alpha suffix). */
-const NOIR = {
+export const T = {
   // surfaces, darkest to lightest
-  void: '#05070a', bg: '#0a0d12', base: 'rgba(10,13,18,0.88)', raised: 'rgba(19,24,32,0.9)', sheet: '#0e1218', well: 'rgba(255,255,255,0.045)', wellHi: 'rgba(255,255,255,0.08)',
+  void: '#0d0912', bg: PAL.ink, base: tint(PAL.ink, 0.97), raised: PAL.plumMid, sheet: PAL.plum, well: tint('#0d0912', 0.5), wellHi: tint(PAL.cream, 0.08),
   // hairlines
-  line: 'rgba(196,216,240,0.11)', lineHi: 'rgba(196,216,240,0.22)', edge: 'rgba(255,255,255,0.07)',
+  line: tint(PAL.cream, 0.14), lineHi: tint(PAL.cream, 0.32), edge: tint(PAL.cream, 0.09),
   // text
-  ink: '#eef2f6', ink2: '#c3cbd6', muted: '#8893a4', faint: '#5d6878',
-  // accents (used sparingly)
-  amber: NEON.amber, amberDeep: NEON.amberDeep, amberInk: '#241800',
-  cyan: NEON.cyan, cyanDeep: NEON.cyanDeep,
-  magenta: NEON.magenta, magentaDeep: NEON.magentaDeep,
-  mint: NEON.mint, mintInk: '#03261a',
-  /** The one danger red. */
-  danger: NEON.danger, dangerDeep: NEON.dangerDeep,
+  ink: PAL.cream, ink2: '#ddcfbb', muted: '#b3a5a4', faint: '#877a80',
+  /** The main button: the poster's red, its words in ink. */
+  act: BRAND.red, actInk: PAL.ink,
+  /** Picked, focused, ready to press: bone. */
+  pick: PAL.cream,
+  /** Prizes and "watch out": the lamp in the window. */
+  amber: SIGN.amber, amberDeep: SIGN.amberDeep, amberInk: PAL.ink, warn: SIGN.amber,
+  /** You, safe, done. */
+  mint: SIGN.mint, mintInk: PAL.ink,
+  /** Shards and technology: the same teal with its light on. */
+  cyan: SIGN.cyan, cyanDeep: SIGN.cyanDeep,
+  /** Epic, the fixer. */
+  magenta: SIGN.magenta, magentaDeep: SIGN.magentaDeep, magentaSoft: mix(SIGN.magenta, PAL.cream, 0.35),
+  /** The one danger red, and its tints: words on dark, a wash, a well. */
+  danger: SIGN.danger, dangerDeep: SIGN.dangerDeep, dangerSoft: mix(SIGN.danger, PAL.cream, 0.45), dangerPale: mix(SIGN.danger, PAL.cream, 0.74), dangerWell: mix(SIGN.danger, PAL.ink, 0.8),
   /** Legacy names for the danger red (same value). */
-  coral: NEON.danger, coralDeep: NEON.dangerDeep,
-  warn: '#ffa23a',
-  /** Tints of the one danger red (text on dark, a wash, a well): the only reds besides danger itself. */
-  dangerSoft: mix(NEON.danger, '#ffffff', 0.4), /** Magenta as words: the neon itself is too dark to read on a panel. */ magentaSoft: mix(NEON.magenta, '#ffffff', 0.5), dangerPale: mix(NEON.danger, '#ffffff', 0.72), dangerWell: mix(NEON.danger, '#000000', 0.86),
+  coral: SIGN.danger, coralDeep: SIGN.dangerDeep,
 } as const;
-export type Tokens = { readonly [K in keyof typeof NOIR]: string };
-/** What the dollhouse look changes: surfaces from ink to plum, text and hairlines in cream. Neon and danger stay. */
-const PLUM: Partial<Tokens> = {
-  void: '#130e20', bg: PAL.ink, base: tint(PAL.plum, 0.97), raised: PAL.plumMid, sheet: '#2a2142', well: tint('#120c22', 0.42), wellHi: tint(PAL.plumLight, 0.38),
-  line: tint(PAL.cream, 0.16), lineHi: tint(PAL.cream, 0.34), edge: tint(PAL.cream, 0.1),
-  ink: '#fff7e8', ink2: '#e9dccb', muted: '#cdc1d4', faint: '#a396b8',
-  amberInk: '#3b210c', mintInk: '#0c3527', dangerWell: mix(NEON.danger, PAL.ink, 0.8),
-};
-export const T: Tokens = DOLL ? { ...NOIR, ...PLUM } : NOIR;
-/** The dollhouse materials, for trims and scenery (warm = people live here). */
+export type Tokens = { readonly [K in keyof typeof T]: string };
+/** The materials, for trims and scenery. */
 export const DP = PAL;
 
 /** Raw scene and illustration colours (intro art, city plan, effects). Screens reference these by name, never as literals. */
@@ -122,7 +118,6 @@ const RAW_NOIR = {
   x333333: '#333333',
   x33403a: '#33403a',
   x394050: '#394050',
-  x3a2a20: '#3a2a20',
   x3a4f80: '#3a4f80',
   x3b3631: '#3b3631',
   x3b82f6: '#3b82f6',
@@ -154,28 +149,26 @@ const RAW_NOIR = {
   xd8f0ff: '#d8f0ff',
   xdffbee: '#dffbee',
   xe3e8ff: '#e3e8ff',
-  xe9b48f: '#e9b48f',
   xf1f1f1: '#f1f1f1',
   xf4f7fa: '#f4f7fa',
   traceAmber: '#ffb02e',
-  amberFocus: '#ffc84766',
-  jokerGlowClear: '#ffcf3300',
-  jokerGlow: '#ffcf33aa',
-  jokerGlowHot: '#ffcf33ee',
+  jokerGlowClear: '#f6b23c00',
+  jokerGlow: '#f6b23caa',
+  jokerGlowHot: '#f6b23cee',
   xffd15a: '#ffd15a',
   xffd66e: '#ffd66e',
   xffd9a0: '#ffd9a0',
   xffe08a: '#ffe08a',
   frostHalf: '#ffffff88',
 } as const;
-/** Dollhouse: the scenes' cold navies and slates turn plum at the same brightness; everything with a colour of its own stays. */
+/** Dollhouse: the scenes' cold navies and slates turn to the brand's ink at the same brightness; everything with a colour of its own stays. */
 const plummed = (hex: string): string => {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
   const [cr, cg, cb] = rgb(hex), hi = Math.max(cr, cg, cb), lo = Math.min(cr, cg, cb), l = (hi + lo) / 510;
   if (l > 0.42 || l < 0.02 || cb < cr || cb < cg - 4 || (hi - lo) / hi > 0.72) return hex;
   return l < 0.2 ? mix(PAL.ink, PAL.plumMid, l / 0.2) : mix(PAL.plumMid, PAL.plumLight, (l - 0.2) / 0.22);
 };
-export const RAW = (DOLL ? Object.fromEntries(Object.entries(RAW_NOIR).map(([k, v]) => [k, plummed(v)])) : RAW_NOIR) as { readonly [K in keyof typeof RAW_NOIR]: string };
+export const RAW = Object.fromEntries(Object.entries(RAW_NOIR).map(([k, v]) => [k, plummed(v)])) as { readonly [K in keyof typeof RAW_NOIR]: string };
 
 /** Translucent tints by name, each derived from a token (`A.danger(0.4)`): scrims, veils, glows and hairlines. */
 export const A = {
@@ -183,14 +176,14 @@ export const A = {
   void: (a: number) => tint(T.void, a), bg: (a: number) => tint(T.bg, a), sheet: (a: number) => tint(T.sheet, a), ink: (a: number) => tint(T.ink, a),
   danger: (a: number) => tint(T.danger, a), dangerDeep: (a: number) => tint(T.dangerDeep, a),
   amber: (a: number) => tint(T.amber, a), mint: (a: number) => tint(T.mint, a), cyan: (a: number) => tint(T.cyan, a),
-  /** The joker card's violet. */
-  joker: (a: number) => tint('#a77bff', a),
-  /** The pale blue of hairlines. */
-  rime: (a: number) => tint(DOLL ? PAL.cream : '#c4d8f0', a),
+  /** A hack at work. */
+  joker: (a: number) => tint(T.magenta, a),
+  /** Hairlines. */
+  rime: (a: number) => tint(PAL.cream, a),
   /** The deep red-black of the starving vignette. */
-  starve: (a: number) => tint('#0a0000', a),
+  starve: (a: number) => tint('#1a0505', a),
   /** Raised surfaces: the top of a pressed key, a card, a panel; the deep well. */
-  raisedTop: (a: number) => tint(DOLL ? PAL.plumLight : '#1e2836', a), cardTop: (a: number) => tint(DOLL ? PAL.plumMid : '#1c232e', a), panelTop: (a: number) => tint(DOLL ? PAL.plumMid : '#181e28', a), wellDeep: (a: number) => tint(DOLL ? '#120c22' : RAW_NOIR.x0c1016, a),
+  raisedTop: (a: number) => tint(PAL.plumLight, a), cardTop: (a: number) => tint(PAL.plumMid, a), panelTop: (a: number) => tint(PAL.plumMid, a), wellDeep: (a: number) => tint(T.void, a),
   /** Cream trim light. */
   cream: (a: number) => tint(PAL.cream, a),
 };
@@ -198,7 +191,7 @@ export const A = {
 /** Legacy names the screens already use, pointed at the new palette. */
 export const C = {
   glass: T.base, glassBorder: T.line, ink: T.ink, muted: T.muted, green: T.mint, amber: T.warn,
-  red: T.danger, blue: T.cyan, gold: T.amber, violet: T.magenta, bg: T.bg, board: DOLL ? PAL.ink : '#14181f',
+  red: T.danger, blue: T.cyan, gold: T.amber, violet: T.magenta, bg: T.bg, board: PAL.ink,
 };
 
 export const sans = Platform.select({ ios: 'System', android: 'sans-serif', default: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' });
@@ -259,8 +252,8 @@ export const icz = (size: Ic | number): number => (typeof size === 'number' ? si
 
 /** System text at a CSS weight. `size` is a type token (or a derived design size). */
 export const font = (size: Fs | number, weight: TextStyle['fontWeight'] = '400', extra: TextStyle = {}): TextStyle => ({ fontSize: fsz(size), fontWeight: weight, color: T.ink, ...extra });
-/** Names and button words: the round face in the dollhouse look, system bold otherwise. */
-export const word = (size: Fs | number, weight: TextStyle['fontWeight'] = '700', extra: TextStyle = {}): TextStyle => (DOLL ? face(size, weight, fonts.displaySemi, SYSTEM_FONTS.displaySemi, extra) : font(size, weight, extra));
+/** Names and button words. */
+export const word = (size: Fs | number, weight: TextStyle['fontWeight'] = '700', extra: TextStyle = {}): TextStyle => font(size, weight, extra);
 export const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
 
 /** A custom family has its weight baked into the file: ask for 'normal' and pick the weight through the family (a CSS or native
@@ -278,8 +271,9 @@ export const displayFace = (weight: TextStyle['fontWeight'] = '900'): Pick<TextS
 /** The type styles. Display: heavy, tight. Telemetry: mono caps, wide. Body: plain. Numbers: always tabular.
  *  Sizes are FS tokens; line height and tracking follow the size, so they scale with it. */
 export const type = {
-  display: (size: Fs | number = 'd1'): TextStyle => face(size, '900', fonts.display, SYSTEM_FONTS.display, { letterSpacing: u(-0.4), lineHeight: Math.round(fsz(size) * 1.06) }),
-  title: (size: Fs | number = 'lg'): TextStyle => face(size, '800', fonts.displaySemi, SYSTEM_FONTS.displaySemi, { letterSpacing: u(-0.1), lineHeight: Math.round(fsz(size) * 1.2) }),
+  display: (size: Fs | number = 'd1'): TextStyle => face(size, '900', fonts.display, SYSTEM_FONTS.display, { letterSpacing: u(0.3), lineHeight: Math.round(fsz(size) * 1.24), textTransform: 'uppercase' }),
+  /** A sheet's name is in the poster's letters; a card's is too small for them. */
+  title: (size: Fs | number = 'lg'): TextStyle => ((typeof size === 'number' ? size : FS[size]) >= FS.xl ? type.display(size) : font(size, '800', { letterSpacing: u(-0.1), lineHeight: Math.round(fsz(size) * 1.2) })),
   label: (size: Fs | number = 'md'): TextStyle => word(size, '700', { lineHeight: Math.round(fsz(size) * 1.25) }),
   body: (size: Fs | number = 'md'): TextStyle => font(size, '400', { color: T.ink2, lineHeight: Math.round(fsz(size) * 1.38) }),
   meta: (size: Fs | number = 'sm'): TextStyle => font(size, '500', { color: T.muted, lineHeight: Math.round(fsz(size) * 1.35) }),
@@ -291,53 +285,42 @@ export const type = {
 /** Spacing and radii, in design points (read through `u()` like every length). Containers are crisp (r.sm / r.md);
  *  status badges are friendly pills (r.pill). */
 export const sp = { xs: 4, sm: 6, md: 10, lg: 14, xl: 18, xxl: 24 } as const;
-export const r = DOLL ? { xs: 7, sm: 13, md: 17, lg: 24, pill: 999 } : { xs: 3, sm: 5, md: 8, lg: 12, pill: 999 };
+export const r = DOLL ? { xs: 4, sm: 8, md: 10, lg: 14, pill: 999 } : { xs: 3, sm: 5, md: 8, lg: 12, pill: 999 };
 
 /** linear-gradient / radial-gradient backgrounds (RN 0.77+ and the browser both take CSS syntax). */
 export const grad = (css: string): ViewStyle => ({ backgroundImage: css } as ViewStyle);
 /** Frosted backdrop where the platform has it (browsers); native gets the denser fill alone. */
 export const frost: ViewStyle = Platform.OS === 'web' ? ({ backdropFilter: 'blur(14px) saturate(1.25)', WebkitBackdropFilter: 'blur(14px) saturate(1.25)' } as ViewStyle) : {};
 
-/** Elevation recipes: an inner top-edge highlight, a hairline, an ambient shadow. */
-const BEVEL = `inset 0 2px 0 ${A.cream(0.2)}, inset 0 -3px 0 ${tint('#120c22', 0.45)}`;
-export const shadow = DOLL ? {
-  hud: `0 5px 14px ${tint('#120c22', 0.5)}, ${BEVEL}`,
-  sheet: `0 14px 44px ${tint('#120c22', 0.7)}, inset 0 3px 0 ${A.cream(0.2)}, inset 0 -5px 0 ${tint('#120c22', 0.45)}`,
-  card: `0 5px 12px ${tint('#120c22', 0.35)}, ${BEVEL}`,
-  lift: `0 9px 20px ${tint('#120c22', 0.45)}, ${BEVEL}`,
-} : {
-  hud: '0 6px 22px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06)',
-  sheet: '0 -12px 48px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.07)',
-  card: '0 8px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05)',
-  lift: '0 10px 26px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08)',
+/** Elevation: one soft shadow, so a plate stands off the city; no bevels, no lit edges. */
+export const shadow = {
+  hud: `0 4px 14px ${tint('#0d0912', 0.5)}`,
+  sheet: `0 14px 44px ${tint('#0d0912', 0.7)}`,
+  card: `0 3px 0 ${tint('#0d0912', 0.55)}`,
+  lift: `0 5px 0 ${tint('#0d0912', 0.55)}`,
 };
+/** The edge of a plate: ink lifted just enough to be seen on ink. */
+export const RIM = mix(PAL.plumMid, PAL.cream, 0.1);
 
-/** HUD glass: sits over the moving city. In the dollhouse look: a solid slab of plum plastic with a soft bevel. */
-export const glass: ViewStyle = DOLL
-  ? { ...grad(`linear-gradient(180deg, ${mix(PAL.plumMid, PAL.plum, 0.35)}, ${PAL.plum})`), borderWidth: 2, borderColor: PAL.ink, borderRadius: r.md, boxShadow: shadow.hud }
-  : { backgroundColor: T.base, borderWidth: 1, borderColor: T.line, borderRadius: r.md, boxShadow: shadow.hud, ...frost };
+/** HUD plates: they sit over the moving city, solid ink. */
+export const glass: ViewStyle = { backgroundColor: PAL.ink, borderWidth: DOLL ? 2 : 1, borderColor: PAL.plumMid, borderRadius: r.md, boxShadow: shadow.hud };
 /** Sheets and modals (jokers, map, log, settings, overview). */
-export const panel: ViewStyle = DOLL
-  ? { ...grad(`linear-gradient(180deg, ${mix(PAL.plumMid, PAL.plum, 0.4)} 0%, ${PAL.plum} 30%, ${mix(PAL.plum, PAL.ink, 0.35)} 100%)`), borderWidth: 2, borderColor: PAL.ink, borderRadius: r.lg, boxShadow: shadow.sheet }
-  : {
-    ...grad('linear-gradient(180deg, rgba(24,30,40,0.97) 0%, rgba(13,17,23,0.98) 100%)'), borderWidth: 1, borderColor: T.line, borderRadius: r.lg,
-    boxShadow: shadow.sheet, ...frost,
-  };
+export const panel: ViewStyle = { backgroundColor: PAL.plum, borderWidth: DOLL ? 2 : 1, borderColor: RIM, borderRadius: r.lg, boxShadow: shadow.sheet };
 /** A card inside a sheet or cover. */
 export const card: ViewStyle = { backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: r.md };
 
-/** An inset well (dollhouse): tracks, readouts, fields. Pressed into the plastic around it. */
-export const wellBox: ViewStyle = { backgroundColor: T.well, borderRadius: r.sm, boxShadow: `inset 0 2px 4px ${tint('#120c22', 0.55)}, inset 0 -1px 0 ${A.cream(0.1)}` };
+/** A well: tracks, readouts, fields. Darker than what it lies in. */
+export const wellBox: ViewStyle = { backgroundColor: T.well, borderRadius: r.sm };
 /** A note's coloured left edge. Round dollhouse corners would bend it, so there the whole border carries the colour. */
 export const leftEdge = (c: string, w = 2): ViewStyle => (DOLL ? {} : { borderLeftWidth: w, borderLeftColor: c });
-/** A raised key (dollhouse): anything you can press. Selected keys light up in `tone`; pressed ones sink; locked ones lie flat. */
-export function keycap(st: { hovered?: boolean; pressed?: boolean; on?: boolean; locked?: boolean } = {}, tone: string = T.amber): ViewStyle {
-  const { hovered, pressed, on, locked } = st, lo = tint('#120c22', 0.5);
-  if (locked) return { backgroundColor: mix(PAL.plum, PAL.ink, 0.5), borderWidth: 2, borderColor: PAL.ink, borderRadius: u(r.sm) };
-  const top = on ? mix(PAL.plumMid, tone, 0.42) : mix(PAL.plumMid, PAL.plumLight, hovered ? 0.75 : 0.35), foot = on ? mix(PAL.plum, tone, 0.24) : hovered ? PAL.plumMid : mix(PAL.plumMid, PAL.plum, 0.45);
+/** A key: anything you can press. A flat plate on a hard lip; a picked one is rimmed in `tone`, a pressed one sinks, a locked one lies flat. */
+export function keycap(st: { hovered?: boolean; pressed?: boolean; on?: boolean; locked?: boolean } = {}, tone: string = T.pick): ViewStyle {
+  const { hovered, pressed, on, locked } = st;
+  if (locked) return { backgroundColor: mix(PAL.plum, PAL.ink, 0.5), borderWidth: 2, borderColor: PAL.plumMid, borderRadius: u(r.sm) };
+  const face = mix(PAL.plumMid, PAL.plumLight, hovered ? 0.4 : 0);
   return {
-    ...grad(`linear-gradient(180deg, ${top}, ${foot})`), borderWidth: 2, borderColor: on ? tone : PAL.ink, borderRadius: u(r.sm),
-    boxShadow: pressed ? `inset 0 3px 5px ${lo}` : `${on ? `0 0 14px ${tint(tone, 0.4)}, ` : ''}0 ${hovered ? 6 : 3}px ${hovered ? 12 : 6}px ${tint('#120c22', 0.4)}, inset 0 2px 0 ${A.cream(on ? 0.4 : 0.26)}, inset 0 -4px 0 ${lo}`,
+    backgroundColor: on ? mix(face, tone, 0.16) : face, borderWidth: 2, borderColor: on ? tone : mix(face, PAL.cream, 0.1), borderRadius: u(r.sm),
+    boxShadow: `0 ${pressed ? 0 : hovered ? 4 : 3}px 0 ${T.void}`,
   };
 }
 

@@ -9,6 +9,7 @@ import { glide } from '../../src/survival/simCore';
 import { CLUES, type Npc, district, doorIn, grid, queue, rgrid, roofs, spotsNear } from '../../src/survival/sim';
 import { drawnNpcs, drawnRivals, drawnWalkers, propBoxes, setLayerFactory, staticScene, toScreen } from '../../src/survival/render';
 import { PROP_SPOT, type HitObj, cellTile, findObject, groundGap, objectAt, objectsFor, project, silhouette, staticObjects } from '../../src/survival/hit';
+import { SIGN } from '../../src/survival/brand';
 import { markOf, thingKey } from '../../src/survival/flow';
 import { backdoorOf } from '../../src/survival/endfilm';
 import { roofsOf } from '../../src/survival/roofs';
@@ -991,10 +992,10 @@ describe('the backdoor is an object too (owner, Dec 2026)', () => {
     g.tap(pt.x, pt.y, 'interact'); expect(g.s.runner.queue).toEqual([]); expect(g.s.result).toBeNull();
   });
 
-  it('open, its one step is the way out, and near it the green glow is the door’s own shape', () => {
+  it('open, its one step is the way out, and near it the teal glow is the door’s own shape', () => {
     const pt = atDoor(CLUES, -5);
     g.hover(null);
-    const green = (g as unknown as Glows).glowsNow(clk.t).find((x) => x.col === '#3ddc84');
+    const green = (g as unknown as Glows).glowsNow(clk.t).find((x) => x.col === SIGN.mint);
     if (g.shown()?.on?.kind !== 'spot') expect(green?.shape?.flat().length).toBeGreaterThan(4);
     g.hover(pt);
     expect(g.shown()).toMatchObject({ hover: true, on: { spot: 'exit' }, step: { id: 'leave', word: 'Get out' } });
