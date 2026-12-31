@@ -1,4 +1,4 @@
-// The brand's files and the loading screen's rule (docs/brand/README.md, decision 355).
+// The brand's files and the loading screen's rule (docs/brand/README.md, decision 356).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

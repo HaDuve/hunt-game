@@ -471,7 +471,8 @@ export class TownBuilder {
   interior() {
     const { k } = this, lit: Lit = (c, q = 0.62, o = {}) => ({ c, glow: blend(blend(c, PAL.room, 0.35), '#000000', q), r: 0.008, hi: 0.22, foot: 0.78, ...o });
     for (const r of this.town.rooms) {
-      k.cell = [-1, -1, 0];
+      // Not there while the roof over it is on its way down, or lies low (render3d VERT_FAC).
+      k.cell = this.cellOf(r, -1);
       const m0 = k.mark;
       k.at([r.x, 0, r.y], () => {
         const door = r.tm === 'd', kind = (r.room in ROOMS ? r.room : 'i') as Room, look = ROOMS[kind], own = themeOf(r.kind, this.cafe.get(`${r.x},${r.y}`) ?? 0), wallIn = own?.wall ?? look.wall, hi = 0.38, e = 0.05, low = 0.1, top = own?.top ?? look.top;

@@ -5,7 +5,7 @@ import { CITIZENS, HACKERS } from '../cast';
 import { PLACES } from '../places';
 import { portraitKey } from '../portrait3d';
 import { defaultSetup, newSim } from '../sim';
-import { modelOf, posed, type Person } from './actors';
+import { Actors, modelOf, posed, type Person } from './actors';
 import { AT_WORK, CAST, FOLKS, castOf, cut, faceOf, unmasked, type Folk } from './casting';
 import { PHONE_DETAIL } from './clay';
 import { load, scan, type FolkKey, type Scan } from './folk';
@@ -30,6 +30,14 @@ describe('people', () => {
       expect(Math.max(...ys), name).toBeGreaterThan(26); expect(Math.max(...ys), name).toBeLessThan(31);
       expect(Math.abs(Math.max(...zs) + Math.min(...zs)), name).toBeLessThan(1.6);
     }
+  });
+  it('nothing of a hunter shows through a house; you do, and so does a hunter a hack projects (decision 355)', () => {
+    const at = { a: { x: 3, y: 3, phase: 0, face: 1 as const, moving: 0 }, x: 3, y: 3, seed: 0.3 }, A = new Actors({}, 'vec3 cityLight(vec3 p, vec3 n) { return vec3(0.0); }');
+    const passes = (p: Person) => { A.update([p], [], 0); const on = (order: number) => A.group.children.some((o) => o.visible && o.renderOrder === order); return { body: on(6), contour: on(4), through: on(5) }; };
+    expect(passes({ ...at, look: 'hunter', o: { app: app() } })).toEqual({ body: true, contour: true, through: false });
+    expect(passes({ ...at, look: 'hunter', o: { app: app(), holo: { c: '#ff2e4d', x: true } } })).toEqual({ body: true, contour: true, through: true });
+    expect(passes({ ...at, look: 'hacker', o: { me: true } })).toEqual({ body: true, contour: true, through: true });
+    A.dispose();
   });
   it('officers take their helmets off: a woman or a man as their look says, a dozen faces, a whole head on a body without one', () => {
     const faces = new Set<FolkKey>();

@@ -68,7 +68,7 @@ export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, ta
 const person = (k: Kind): k is Folk => k in CAST;
 const ROWS = 160, TEX_W = BONES * 3 + SLOTS + 2;
 
-type Model = { who: Scan | null; mats: THREE.ShaderMaterial[]; body: THREE.Mesh; rows: THREE.InstancedBufferAttribute; n: number; seen: number; xray?: THREE.Mesh; line?: THREE.Mesh; xrows?: THREE.InstancedBufferAttribute; pick?: THREE.Mesh; prows?: THREE.InstancedBufferAttribute; picked: number };
+type Model = { who: Scan | null; mats: THREE.ShaderMaterial[]; body: THREE.Mesh; rows: THREE.InstancedBufferAttribute; n: number; seen: number; xray?: THREE.Mesh; line?: THREE.Mesh; xrows?: THREE.InstancedBufferAttribute; /** Who shows behind cover: fewer than have a contour. */ through: number; trows?: THREE.InstancedBufferAttribute; pick?: THREE.Mesh; prows?: THREE.InstancedBufferAttribute; picked: number };
 
 type Mem = { x: number; y: number; yaw: number; at: number; still: number };
 const mem = new WeakMap<Anim, Mem>();
@@ -213,7 +213,8 @@ export class Actors {
         }`,
     });
     this.mat = mat;
-    // The same bodies again, only where something stands in front of them: solid, a little dimmed, with a lit contour.
+    // You again, only where something stands in front of you: solid, a little dimmed, with a lit contour. A hunter shows through nothing
+    // (decision 355), unless a hack projects them (`holo.x`).
     const ghost = new THREE.ShaderMaterial({
       uniforms: { ...mat.uniforms, uPlain: { value: 1 } }, vertexShader: mat.vertexShader, depthWrite: false, depthFunc: THREE.GreaterDepth, side: THREE.FrontSide,
       fragmentShader: `varying float vLight; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; uniform float uNight;
@@ -258,8 +259,8 @@ export class Actors {
     }));
     this.pool.frustumCulled = false; this.pool.renderOrder = 2; this.pool.visible = false; this.group.add(this.pool);
   }
-  dispose() { for (const m of Object.values(this.meshes)) { for (const w of m.mats) w.dispose(); m.body.geometry.dispose(); m.xray?.geometry.dispose(); m.pick?.geometry.dispose(); } for (const m of [this.mat, this.ghost, ...this.rims, this.pickMat, this.pool.material as THREE.Material]) m.dispose(); this.pool.geometry.dispose(); this.tex.dispose(); }
-  /** The model of one kind, built the first time it is needed. You and the hunters get two more passes: seen through cover, and the contour. */
+  dispose() { for (const m of Object.values(this.meshes)) { for (const w of m.mats) w.dispose(); m.body.geometry.dispose(); m.xray?.geometry.dispose(); m.line?.geometry.dispose(); m.pick?.geometry.dispose(); } for (const m of [this.mat, this.ghost, ...this.rims, this.pickMat, this.pool.material as THREE.Material]) m.dispose(); this.pool.geometry.dispose(); this.tex.dispose(); }
+  /** The model of one kind, built the first time it is needed. You and the hunters get two more passes: the contour, and seen through cover (you, and hunters a hack shows). */
   private model(k: Kind | Half): Model | null {
     const have = this.meshes[k]; if (have) return have;
     let who: Scan | null, base: (readonly [string, THREE.BufferAttribute])[], index: THREE.BufferAttribute;
@@ -277,9 +278,9 @@ export class Actors {
     const set = () => { const g = new THREE.InstancedBufferGeometry(), rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); for (const [n, a] of base) g.setAttribute(n, a); g.setIndex(index); rows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', rows); g.instanceCount = 0; return { g, rows }; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; this.group.add(o); return o; };
     const own = set(), room = k === 'home' || k === 'flat', skin = worn(this.mat); if (room) skin.uniforms.uHatch = { value: 0 }; // hatching is for people: across a whole wall it is only stripes
-    const out: Model = { who, mats, body: add(own.g, skin, room ? 1 : 6), rows: own.rows, n: 0, seen: 0, picked: 0 };
+    const out: Model = { who, mats, body: add(own.g, skin, room ? 1 : 6), rows: own.rows, n: 0, seen: 0, through: 0, picked: 0 };
     out.body.layers.enable(MIRRORED);
-    if (SEEN(k)) { const x = set(); out.xray = add(x.g, worn(this.ghost), 5); out.line = add(x.g, worn(this.rims[HUNT(k) ? 1 : 0]), 4); out.xrows = x.rows; }
+    if (SEEN(k)) { const x = set(), y = set(); out.xray = add(y.g, worn(this.ghost), 5); out.line = add(x.g, worn(this.rims[HUNT(k) ? 1 : 0]), 4); out.xrows = x.rows; out.trows = y.rows; }
     return (this.meshes[k] = out);
   }
   /** The lit contour of whoever is picked out: made for a model the first time someone wearing it is. */
@@ -295,9 +296,9 @@ export class Actors {
 
   /** Pose and upload everyone for this frame. `now` in ms drives breathing, blinking light and turning. */
   update(people: readonly Person[], vans: readonly Van[], now: number, calm = false, more: Extras = {}) {
-    for (const m of Object.values(this.meshes)) m.n = m.seen = m.picked = 0;
+    for (const m of Object.values(this.meshes)) m.n = m.seen = m.through = m.picked = 0;
     let row = 0, reds = 0;
-    const put = (m: Model, seen = false) => { m.rows.setX(m.n++, row); if (seen) m.xrows?.setX(m.seen++, row); row++; };
+    const put = (m: Model, seen = false, through = false) => { m.rows.setX(m.n++, row); if (seen) m.xrows?.setX(m.seen++, row); if (through) m.trows?.setX(m.through++, row); row++; };
     for (const p of people) {
       if (row >= ROWS) break;
       if ((p.o.alpha ?? 1) <= 0.02) continue;
@@ -309,8 +310,8 @@ export class Actors {
       if (p.o.pick) { this.pick(m); m.prows!.setX(m.picked++, row); }
       const holo = p.o.holo;
       if (HUNT(k) && !holo && !more.plain && !p.o.climb) { if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } }
-      const seen = holo ? !!holo.x && HUNT(k) : HUNT(k) || !!p.o.me; put(m, seen);
-      if (own && head && body && row < ROWS) { this.write(row, BONES); this.dress(row, p, own); put(head, seen); }
+      const seen = holo ? !!holo.x && HUNT(k) : HUNT(k) || !!p.o.me, through = holo ? seen : !!p.o.me; put(m, seen, through);
+      if (own && head && body && row < ROWS) { this.write(row, BONES); this.dress(row, p, own); put(head, seen, through); }
     }
     for (const v of vans) { if (row >= ROWS) break; if (v.alpha <= 0.02) continue; const k = v.kind ?? 'van', [l, w] = PAD[k]; this.van(row, v, now); if (reds < 48) { this.dims.setXYZW(reds, Math.cos(v.dir), Math.sin(v.dir), l, w); this.pools.setXYZW(reds++, v.x + 0.02, 0, v.y + 0.02, -v.alpha); } put(this.model(k)!); }
     for (const b of more.birds ?? []) { if (row >= ROWS) break; if (b.alpha <= 0.02) continue; this.bird(row, b, now); put(this.model('bird')!); }
@@ -321,7 +322,7 @@ export class Actors {
     (this.pool.geometry as THREE.InstancedBufferGeometry).instanceCount = reds; this.pool.visible = reds > 0; this.pools.needsUpdate = this.dims.needsUpdate = true;
     for (const m of Object.values(this.meshes)) {
       (m.body.geometry as THREE.InstancedBufferGeometry).instanceCount = m.n; m.body.visible = m.n > 0; m.rows.needsUpdate = true;
-      if (m.xray && m.line) { (m.xray.geometry as THREE.InstancedBufferGeometry).instanceCount = m.seen; m.xray.visible = m.line.visible = m.seen > 0; m.xrows!.needsUpdate = true; }
+      if (m.xray && m.line) { (m.xray.geometry as THREE.InstancedBufferGeometry).instanceCount = m.through; m.xray.visible = m.through > 0; m.trows!.needsUpdate = m.through > 0; (m.line.geometry as THREE.InstancedBufferGeometry).instanceCount = m.seen; m.line.visible = m.seen > 0; m.xrows!.needsUpdate = m.seen > 0; }
       if (m.pick) { (m.pick.geometry as THREE.InstancedBufferGeometry).instanceCount = m.picked; m.pick.visible = m.picked > 0; m.prows!.needsUpdate = m.picked > 0; }
     }
   }

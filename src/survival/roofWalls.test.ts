@@ -5,7 +5,7 @@ import { CITY } from './city';
 import { isShop, wallTarget, type Foci, type View } from './render';
 import { storiesAt } from './heights';
 import { roofsOf, storeysAt } from './roofs';
-import { SCALE, type Pos } from './world';
+import { otherHalf, SCALE, type Pos } from './world';
 
 const view = (cam: Pos): View => ({ w: 1280, h: 800, tw: 64, cam, cy: 400, top: 0, bottom: 0 }) as View;
 const cell = (p: Pos) => ({ x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) / SCALE });
@@ -88,6 +88,23 @@ describe('walls down while up on the roofs', () => {
       }
     }
     expect(opens).toBeGreaterThan(40);
+  });
+
+  it('lowers a locked place before a hunter you see, but not over one who is in it (decision 355)', () => {
+    let down = 0, halves = 0;
+    for (const d of CITY) for (let y = 1; y < d.grid.CH; y++) for (let x = 1; x < d.grid.CW; x++) {
+      if (d.grid.rows[y][x] === '#' || !isShop(d, x, y)) continue;
+      const st = storiesAt(d, x, y), me = { x: x + 4.5, y: y + 0.5 }, F = (h: { x: number; y: number }): Foci => ({ at: [me, h], z: [0, 0], hero: 1, hunters: [1, 2] });
+      const o = otherHalf(d.grid.rows, x, y);
+      if (wallTarget(view(me), d, x, y, true, st, F({ x: x - 0.5, y: y - 0.5 }), true) === 0) {
+        down++;
+        // Its other half goes with it.
+        if (o) { halves++; expect(wallTarget(view(me), d, o.x, o.y, true, storiesAt(d, o.x, o.y), F({ x: x - 0.5, y: y - 0.5 }), true)).toBe(0); }
+      }
+      expect(wallTarget(view(me), d, x, y, true, st, F({ x: x + 0.5, y: y + 0.5 }), true)).toBe(1);
+      expect(wallTarget(view(me), d, x, y, true, st, { ...F({ x: x - 0.5, y: y - 0.5 }), up: true }, true)).toBe(1);
+    }
+    expect(down).toBeGreaterThan(20); expect(halves).toBeGreaterThan(20);
   });
 
   it('on the street, the buildings in front of you still go down and a shop you are in still lifts', () => {
