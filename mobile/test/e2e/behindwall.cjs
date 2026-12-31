@@ -1,4 +1,4 @@
-// A hunter you can see, on the street behind a building (decision 355): the building goes down, a closed place turns to glass, and nothing
+// A hunter you can see, on the street behind a building (decision 355): the building goes down, a closed place with its roof on, and nothing
 // of them ever lies over a wall. `kind`: house, shut (a closed place, at 3 at night), or roof (you on a roof: they stay hidden).
 // node behindwall.cjs <webDir> <outDir> <tag> [hours] [nth] [kind]
 const { chromium } = require('playwright');
