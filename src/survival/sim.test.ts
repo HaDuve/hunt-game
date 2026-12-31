@@ -393,7 +393,7 @@ describe('survival sim', () => {
   });
 
   // Decision 149: the owner found pings and needs too fast in real time. These pin the pace a player feels at 1×.
-  it('pace: pings start a minute+ apart and close in each day, never faster than before by day 4', () => {
+  it('pace: pings start a minute+ apart and close in each day, never faster than before on the last day', () => {
     const s = newSim(17);
     const rivals = RIVALS.split * rivalsLeft(s).length;
     expect(pingEvery(s)).toBe(PING.every + rivals);

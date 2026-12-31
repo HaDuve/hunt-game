@@ -94,9 +94,10 @@ describe('Custom Mode: the defaults are Quick play', () => {
     s.exit.known = true;
     expect(canTrail(s)).toBe(false);
   });
-  it('opens the backdoor after two days; a run saved with four keeps its four', () => {
-    const s = quick(), old = quick(); delete old.setup.days;
-    expect([runDays(s), runDays(old)]).toEqual([2, SURVIVE_DAYS]);
+  it('opens the backdoor after two days, like Story-Mode; a run saved with four keeps its four', () => {
+    const was = quick(); delete was.setup.days;
+    const s = quick(), old = readRun(writeRun({ s: was, extra: {} as never }))!.s;
+    expect([runDays(s), runDays(newSim(7, planRun(newMeta(), 7))), SURVIVE_DAYS, runDays(old)]).toEqual([2, 2, 2, 4]);
     s.t = START + 2 * DAY - 1; expect(exitOpen(s)).toBe(false);
     s.t = old.t = START + 2 * DAY; expect([exitOpen(s), exitOpen(old)]).toEqual([true, false]);
   });
@@ -164,6 +165,13 @@ describe('Custom Mode: every switch', () => {
     // On by default until Dec 2026, so an older save has it on without anybody having asked for it.
     expect(parseCustom({ days: 3, speedBlocks: true })).toMatchObject({ days: 3, speedShuts: false });
     expect(hackFits(DEFAULT_CUSTOM, 'gatecrash')).toBe(false); expect(hackFits({ ...DEFAULT_CUSTOM, speedShuts: true }, 'gatecrash')).toBe(true); expect(skillFits({ ...DEFAULT_CUSTOM, speed: false }, 'faraday')).toBe(false);
+  });
+  it('one speedhunt a day unless you say so; a save keeps a number you chose, a run the one it started with', () => {
+    expect([rules(custom()).speedDaily, rules(newSim(7, planRun(newMeta(), 7))).speedDaily]).toEqual([1, 1]);
+    // `speedPerDay` was 2 for everybody who never touched it.
+    expect([{ speedPerDay: 2 }, { speedPerDay: 3 }, { speedPerDay: 2, speedDaily: 2 }].map((c) => parseCustom(c).speedDaily)).toEqual([1, 3, 2]);
+    const s = custom(), { speedDaily: _d, ...c } = s.setup.custom!; s.setup.custom = { ...c, speedPerDay: 2 } as never;
+    expect(rules(readRun(writeRun({ s, extra: {} as never }))!.s).speedDaily).toBe(2);
   });
   it('fewer shards make the whole key, and it shows the way', () => {
     const s = calm(custom({ shards: 1 })), c = s.clues[0];
