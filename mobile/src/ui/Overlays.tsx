@@ -419,6 +419,7 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
   const titleIcon = tr ? RIDE_ICON[tr.mode] : news.length ? 'board' : 'map';
   // Your pin and tag go over everything else on the map, so no district, icon or name can hide you.
   const home = P(m.d), plan = planBox(m.d, W, H), you = { x: home.x + (m.you.x - 0.5) * plan.w, y: home.y + (m.you.y - 0.5) * plan.h };
+  const tag = tr || news.length ? null : youTagAt(you, youTagWidth(youTagText()), W, H, [...marks.filter((k) => k.key !== 'you'), ...CITY.map((c) => { const o = P(c.id), b = plateAt(c.id, W, H); return { x: o.x + b.x, y: o.y + b.y, w: b.w, h: b.h }; })]);
   return (
     <SheetBackdrop onClose={() => { if (!g.mapSettling()) g.closeMap(); }} maxWidth={side ? (ride ?? F).w + SIDE_W + 16 : Math.max(Math.min(360, maxWidth), (ride ?? F).w + 16)}>
       <View style={[panel, { overflow: 'hidden' }]}>
@@ -472,12 +473,14 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
             {m.hq?.coming ? <HqNews d={m.hq.d} car={m.hq.coming.car} W={W} H={H} /> : null}
             {/* A note made this area smaller: how large it was stays as a faint outline. */}
             {news.map((n) => (n.was ? <Circle key={n.key} cx={n.was.x} cy={n.was.y} r={n.was.r} fill={n.col} fillOpacity={0.08} stroke={n.col} strokeOpacity={0.9} strokeWidth={1.4} strokeDasharray="2 4" /> : null))}
-            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : <YouHere {...you} tag={news.length ? null : youTagAt(you, youTagWidth(youTagText()), W, H, [...marks.filter((k) => k.key !== 'you'), ...CITY.map((c) => { const o = P(c.id), b = plateAt(c.id, W, H); return { x: o.x + b.x, y: o.y + b.y, w: b.w, h: b.h }; })])} />}
+            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : news.length ? <YouHere {...you} tag={null} /> : null}
           </Svg>
           {/* The lead you just read takes the eye instead of you. */}
           {tr ? null : news.length ? news.map((n) => <NewsMark key={n.key} n={n} W={W} H={H} />) : <YouPulse {...you} W={W} H={H} />}
           {/* Point at a district and the strip below says what is there; press anywhere in one to mark the spot (O1 + D3). */}
           {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={pick} onAim={aim} onLook={(d) => setLook(d)} />}
+          {/* You, over the frame of the district you point at. */}
+          {tag ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}><Svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%"><YouHere {...you} tag={tag} /></Svg></View> : null}
           {/* Every icon explains itself: hover, long-press or the ring. A press on one still sets a waypoint there. */}
           <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} onAim={tr ? undefined : aim} />
           <AimCursor W={W} H={H} />

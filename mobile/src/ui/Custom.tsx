@@ -11,12 +11,11 @@ import { SizeStep, Toggle, Track } from './Settings';
 import { fadeIn, rise } from './anim';
 import { CUSTOM_RANGE, DEFAULT_CUSTOM, onRange, sameCustom, type Custom } from '../../../src/survival/custom';
 import { CAT } from '../../../src/survival/names';
-import { t } from '../../../src/survival/i18n';
+import { percent, t } from '../../../src/survival/i18n';
 
 export function CustomSheet({ insets }: { insets: { top: number; bottom: number } }) {
   return useGame((x) => x.customOpen) ? <Sheet insets={insets} /> : null;
 }
-const percent = (v: number) => `${v}%`;
 function Sheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj(), { width, height } = useViewport();
   const c = useGame((x) => x.customNow), run = useGame((x) => ({ left: x.savedRun !== null, n: x.meta.runs + 1 }));
@@ -35,8 +34,8 @@ function Sheet({ insets }: { insets: { top: number; bottom: number } }) {
             {slide('days', t('Days'), String)}
             {slide('shards', t('Shards'), String)}
             <Toggle icon="news" label={t('Story')} sub={t('Intro, briefing, news and hints')} on={c.story} onPress={() => set({ story: !c.story })} />
-            <Toggle icon={CAT.joker.glyph} label={CAT.joker.Many} sub={t('One-shot tricks, and traders for them')} on={c.hacks} onPress={() => set({ hacks: !c.hacks })} />
-            <Toggle icon={CAT.perk.glyph} label={CAT.perk.Many} sub={t('Gear you earn and keep between runs')} on={c.mods} onPress={() => set({ mods: !c.mods })} />
+            <Toggle icon={CAT.joker.glyph} label={CAT.joker.Many} sub={t('One-shot tricks and their traders')} on={c.hacks} onPress={() => set({ hacks: !c.hacks })} />
+            <Toggle icon={CAT.perk.glyph} label={CAT.perk.Many} sub={t('Gear you keep between runs')} on={c.mods} onPress={() => set({ mods: !c.mods })} />
             <Toggle icon="star" label={t('XP and level-ups')} sub={t('A new implant at every level')} on={c.xp} onPress={() => set({ xp: !c.xp })} />
             {c.xp ? slide('xpRate', t('XP you get'), percent) : null}
             <Toggle icon="smile" label={t('Side quests')} sub={c.xp ? t('Favours for locals and crew jobs') : t('Favours for locals')} on={c.quests} onPress={() => set({ quests: !c.quests })} />
@@ -51,13 +50,12 @@ function Sheet({ insets }: { insets: { top: number; bottom: number } }) {
             </> : null}
             {slide('sight', t('How far hunters notice you'), percent)}
             {slide('pace', t('How fast hunters chase'), percent)}
+            {/* Only once there is something to undo: the start key below stays the one thing at the bottom. */}
+            {sameCustom(c, DEFAULT_CUSTOM) ? null : <Btn tier="ghost" onPress={() => g.resetCustom()}>{t('Reset')}</Btn>}
           </ScrollView>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), padding: u(16), paddingTop: u(10), borderTopWidth: 1, borderTopColor: T.line }}>
-            <Btn tier="ghost" size="lg" disabled={sameCustom(c, DEFAULT_CUSTOM)} onPress={() => g.resetCustom()}>{t('Reset')}</Btn>
-            <View style={{ flex: 1 }}>
-              {run.left ? <Btn tier="primary" size="lg" autoFocus icon="check" label={t('Done')} onPress={() => g.closeCustom()} />
-                : <Btn tier="primary" size="lg" autoFocus icon="play" sound="big" label={t('Start run {0}', run.n)} onPress={() => g.startCustom()} />}
-            </View>
+          <View style={{ padding: u(16), paddingTop: u(10), borderTopWidth: 1, borderTopColor: T.line }}>
+            {run.left ? <Btn tier="primary" size="lg" autoFocus icon="check" label={t('Done')} onPress={() => g.closeCustom()} />
+              : <Btn tier="primary" size="lg" autoFocus icon="play" sound="big" label={t('Start run {0}', run.n)} onPress={() => g.startCustom()} />}
           </View>
         </Animated.View>
       </FocusLevel.Provider>

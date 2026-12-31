@@ -189,6 +189,7 @@ describe('in German (i18n.ts)', () => {
       expect(title.replace(/SURVIVE|THE CITY/g, '').match(ENGLISH)?.[0] ?? null).toBe(null); // the game's name is the same in every language
       expect(settings.match(ENGLISH)?.[0] ?? null).toBe(null);
       expect(settings).toContain('Sprache');
+      expect(settings.match(/\d%/)).toBe(null); // German puts a space before the sign: 100 %
       const { GuideSheet } = await import('../src/ui/Guide');
       g.guideOpen = true;
       const how = text(renderToStaticMarkup(h(GameContext.Provider, { value: g }, h(GuideSheet, { insets }))));
@@ -196,4 +197,8 @@ describe('in German (i18n.ts)', () => {
       expect(how.match(ENGLISH)?.[0] ?? null).toBe(null);
     } finally { g.setLanguage('en'); }
   });
+});
+
+it('German writes "60 %", with a space that never breaks', () => {
+  expect(Object.values(DE).filter((v) => /[\d}] ?%/.test(v))).toEqual([]);
 });

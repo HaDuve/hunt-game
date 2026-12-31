@@ -4,7 +4,7 @@ import * as sfx from './audio';
 import { CLUES, CatchScene, exitAt, LogEntry, runDays, shardsNeeded, SimState, clock, dayOf, hour } from './sim';
 import { doingText, foundYou, isOdd, sawYou } from './casefile';
 import { COMB_LEAD } from './comb';
-import { t, localize } from './i18n';
+import { percent, t, localize } from './i18n';
 import { fmtTrip } from './timeLeft';
 import { runSummary } from './rpg';
 import { rules } from './custom';
@@ -347,7 +347,7 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, hunt
   if (sh.id === 'forecast') {
     // The hack finds what it came for; the forecast cuts in over it, first the words, then whose faces they are about.
     const pct = Math.floor(10 * clamp01((tm - 200) / 1500)) * 10;
-    if (tm < 2300) news = { channel: 'hack', head: [INTRO_NEWS.hack[0], pct < 100 ? `${pct}%` : INTRO_NEWS.hack[1]], faces: 'none', time: '', hit: false };
+    if (tm < 2300) news = { channel: 'hack', head: [INTRO_NEWS.hack[0], pct < 100 ? percent(pct) : INTRO_NEWS.hack[1]], faces: 'none', time: '', hit: false };
     else if (tm < 4650) news = { ...news, head: INTRO_NEWS.arrest, faces: 'none', time: '' };
   } else if (sh.id === 'doubt') {
     // The time of the arrest flashes: thirteen minutes.
