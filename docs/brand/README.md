@@ -8,7 +8,8 @@ One picture carries everything: **Moth looks back at you, a Warden towers right 
 | Mark | `mark.svg`, `mark-mono.svg` | The icon with fewer shapes, for places under 48 px; the one-colour icon. |
 | App icon | `mobile/assets/icon*.png`, `android-icon-*.png` | The two of them, no words. iOS also has a dark and a one-colour one. |
 | Splash | `mobile/assets/splash-logo.png` (iOS), `splash-android.png` (Android cuts a circle of two thirds) | Set in `mobile/app.json`; changes need a new store build. |
-| Loading screen | `mobile/assets/loading-*.png`, `mobile/public/brand/loading-*.png` | Poster, logo, one line from the guide. App: `mobile/src/brand/Loading.tsx`. Browser: `mobile/public/index.html`. Goes when the city is drawn (`mobile/src/brand/ready.ts`). |
+| Loading screen | `mobile/assets/loading-*.png`, `mobile/public/brand/loading-*.png` | Poster, logo, one line from the guide. App: `mobile/src/brand/Loading.tsx`. Browser: `mobile/public/index.html`. The bar is real: it says how much of the city is made. Goes when the city and the people in it are drawn (`mobile/src/brand/ready.ts`). |
+| Curtain between districts | Drawn in code | Red, that district's skyline, its name, the same bar, one line from the guide: `mobile/src/ui/WorldWait.tsx`. Only when a district isn't ready within a moment (`mobile/src/game/worldLoad.ts`). |
 | Browser | `mobile/public/` | `favicon.svg`, touch icon, `manifest.webmanifest`, `brand/share.jpg` for shared links. |
 
 | Colour | Hex | For |

@@ -1,6 +1,6 @@
 // The three.js side of the 3D portraits (#57): a tiny off-screen scene of one figure (a plain body plus the detailed head parts of
 // figure.ts headParts), lit with a cool key and a neon rim light, drawn once into a transparent image. Hosts give it a GL context:
-// the browser a throw-away canvas (renderPortraitCanvas), the native build an expo-gl headless context (gl3d.ts).
+// the browser a canvas of its own (renderPortraitCanvas), the native build an expo-gl headless context (gl3d.ts).
 import * as THREE from 'three';
 import { BODY, type PortraitModel } from './portrait3d';
 import { buildCast } from './castGL';
@@ -99,23 +99,30 @@ export function awaited(m: PortraitModel): Promise<unknown> | null {
   return who.length ? Promise.all(who.map(load)) : null;
 }
 
+/** The last portrait's scene per renderer. It is let go once the next one is drawn: its shaders are then still there for the next. */
+const last = new WeakMap<THREE.WebGLRenderer, () => void>();
 /** Draw a model with `renderer` (any host's) and leave the pixels on its target. */
 export function drawModel(renderer: THREE.WebGLRenderer, m: PortraitModel, w: number, h: number) {
-  const s = buildPortraitScene(m, w, h);
-  try { renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(s.scene, s.cam); } finally { s.dispose(); }
+  const s = buildPortraitScene(m, w, h), was = last.get(renderer);
+  last.set(renderer, () => s.dispose());
+  try { renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(s.scene, s.cam); } finally { was?.(); }
 }
 
-/** Browser: one transparent snapshot canvas (`w`×`h` device px). The GL context is released at once, so the page keeps its two contexts for the world. */
+/** Browser: one renderer for all portraits, let go once none was asked for in a while, so the page keeps its contexts for the world. */
+let studio: { gl: HTMLCanvasElement; r: THREE.WebGLRenderer; close: ReturnType<typeof setTimeout> | undefined } | null = null;
+const STUDIO_MS = 12000;
+function closeStudio() { const s = studio; studio = null; if (!s) return; clearTimeout(s.close); last.get(s.r)?.(); s.r.dispose(); s.r.forceContextLoss(); }
+/** Browser: one transparent snapshot canvas (`w`×`h` device px). */
 export function renderPortraitCanvas(m: PortraitModel, w: number, h: number): HTMLCanvasElement {
-  const gl = document.createElement('canvas'); gl.width = w; gl.height = h;
-  const r = new THREE.WebGLRenderer({ canvas: gl, alpha: true, antialias: true, preserveDrawingBuffer: true, premultipliedAlpha: true });
+  if (!studio) { const gl = document.createElement('canvas'); studio = { gl, r: new THREE.WebGLRenderer({ canvas: gl, alpha: true, antialias: true, preserveDrawingBuffer: true, premultipliedAlpha: true }), close: undefined }; }
+  const { gl, r } = studio; clearTimeout(studio.close); studio.close = setTimeout(closeStudio, STUDIO_MS);
   try {
-    r.setPixelRatio(1); r.setSize(w, h, false);
+    r.setPixelRatio(1); if (gl.width !== w || gl.height !== h) r.setSize(w, h, false);
     drawModel(r, m, w, h);
     const out = document.createElement('canvas'); out.width = w; out.height = h;
     const ctx = out.getContext('2d');
-    if (!ctx) throw new Error('no 2d context');
+    if (!ctx || r.getContext().isContextLost()) throw new Error('no context');
     ctx.drawImage(gl, 0, 0);
     return out;
-  } finally { r.dispose(); r.forceContextLoss(); }
+  } catch (e) { closeStudio(); throw e; }
 }

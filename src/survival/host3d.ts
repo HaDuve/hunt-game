@@ -8,6 +8,7 @@ import { hostLook } from './dollhouse/look';
 import { PHONE_DETAIL } from './dollhouse/clay';
 import { WATER } from './water';
 import { gather } from './dollhouse/folk';
+export { late as peopleLate } from './dollhouse/folk';
 
 /**
  * Start the 3D world on `canvas` (which must sit directly under the 2D canvas, same size).
@@ -26,7 +27,7 @@ export function start3D(canvas: HTMLCanvasElement, onLost?: () => void): (() => 
   hostLook(() => r.canDollhouse());
   set3D(r);
   // Everybody in the city, once the page itself has loaded (whoever is needed sooner comes at once).
-  const early = setTimeout(() => void gather(), 1200);
+  const early = setTimeout(() => void gather(30), 1200);
   const lost = (e: Event) => { e.preventDefault(); set3D(null); hostLook(null); onLost?.(); };
   canvas.addEventListener('webglcontextlost', lost);
   return () => { clearTimeout(early); canvas.removeEventListener('webglcontextlost', lost); set3D(null); hostLook(null); r.dispose(); r.r.dispose(); };

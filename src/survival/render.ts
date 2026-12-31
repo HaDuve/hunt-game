@@ -59,6 +59,7 @@ import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
 import { JOKER_FX } from './jokers';
 import { t } from './i18n';
+import { Job, drain, part, type Steps } from './work';
 import { quarter } from './dollhouse/districts';
 import { PAL, dollhouse } from './dollhouse/look';
 import { kerbs, paintGround } from './dollhouse/ground';
@@ -162,6 +163,10 @@ const freshState = () => ({
   atlasAt: 0,
   atlasHeads: [] as HeadEntry[],
   scene3: null as Scene3D | null,
+  /** The next district, being made off stage (`prepareDistrict`). */
+  next: null as Job<Scene3D> | null,
+  /** One that failed to be made ahead of time. */
+  unmade: '',
   fogBuf: null as Uint8Array | null,
   /** Light where you can see (sight.ts): what it should be, what shows now (eased), and which tile it was worked out for. */
   sightWant: null as Uint8Array | null, sightBuf: null as Uint8Array | null, sightKey: '', sightRev: 0,
@@ -176,13 +181,15 @@ const RS: RenderState = freshState();
 /** Read-only view of the renderer's memory (tests check what a reset clears). */
 export const renderState: Readonly<RenderState> = RS;
 const CONFIG: readonly (keyof RenderState)[] = ['makeLayer', 'R3', 'huntDebug', 'weatherForce'];
+/** A district looks the same in every run (its key says which one it is), so one that is made stays made. */
+const MADE: readonly (keyof RenderState)[] = ['scene3', 'next', 'unmade'];
 const RESETS: Record<'run' | 'layer' | '3d', readonly (keyof RenderState)[]> = {
   /** A new run: forget everything but how the app set the renderer up. */
-  run: (Object.keys(RS) as (keyof RenderState)[]).filter((k) => !CONFIG.includes(k)),
+  run: (Object.keys(RS) as (keyof RenderState)[]).filter((k) => !CONFIG.includes(k) && !MADE.includes(k)),
   /** A new layer factory: every layer made by the old one goes. */
-  layer: ['rimA', 'rimB', 'ghostCache', 'shadeLayer', 'lidLayer', 'shadeSig', 'atlas', 'atlasWho', 'atlasAt', 'atlasHeads', 'scene3', 'fogBuf', 'fogKey', 'sightWant', 'sightBuf', 'sightKey'],
+  layer: ['rimA', 'rimB', 'ghostCache', 'shadeLayer', 'lidLayer', 'shadeSig', 'atlas', 'atlasWho', 'atlasAt', 'atlasHeads', 'scene3', 'next', 'fogBuf', 'fogKey', 'sightWant', 'sightBuf', 'sightKey'],
   /** A new 3D renderer (or none): the figure atlas, the scene and the wall fades. */
-  '3d': ['atlas', 'scene3', 'wallF', 'wallN'],
+  '3d': ['atlas', 'scene3', 'next', 'unmade', 'wallF', 'wallN'],
 };
 /** Put part of the renderer's memory back to how it starts: 'run' (a new run), 'layer' (new layer factory), '3d' (renderer switch). */
 export function resetRender(scope: 'run' | 'layer' | '3d') {
@@ -1229,6 +1236,13 @@ export function portraitBackdrop(ctx: CanvasRenderingContext2D, W: number, H: nu
   const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
   g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : home ? PAL.plumLight : '#24345a')); g.addColorStop(1, home ? PAL.plum : '#0c1020');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+/** Who is coming: a head and shoulders in shadow on the backdrop, until the real picture is there (decision 358). */
+export function portraitShade(ctx: CanvasRenderingContext2D, W: number, H: number, opts: { bare?: boolean; full?: boolean } = {}) {
+  if (opts.bare || opts.full) return;
+  ctx.fillStyle = 'rgba(12,8,22,0.42)';
+  ctx.beginPath(); ctx.ellipse(W / 2, H * 0.4, H * 0.155, H * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(W / 2, H * 1.04, H * 0.38, H * 0.4, 0, 0, Math.PI * 2); ctx.fill();
 }
 /** The neon rim round a framed portrait (NEON colours, #57), over the 3D snapshot. */
 export function portraitFrame(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, opts: { nemesis?: boolean; bare?: boolean } = {}) {
@@ -2425,7 +2439,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   RS.huntA += ((huntK && !v.held ? 1 : 0) - RS.huntA) * Math.min(1, dtMs / 200);
   RS.R3!.danger = L ? RS.huntA * 0.5 : 0;
   const eyes = eyesAt(s), sightAt = tileToCell(eyes === s.runner.pos ? anims.get('runner') ?? me.pos : eyes);
-  RS.R3!.frame(scene3D(d, s.exit.d === d.id ? backdoorOf(s) : undefined), {
+  RS.R3!.frame(scene3D(d, ownDoor(s, d)), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
     sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, far: v.far ?? SIGHT.far, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0, own: !!s.stay?.flat } : null,
     glass,
@@ -2630,7 +2644,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
   }
   // The corp van of a run's opening: the city's own van in the corp's paint.
   const cv = st.van, veh = cv && cv.alpha > 0.02 ? { id: 0, kind: 'van', paint: 4, pos: { x: (st.ox + cv.x) * SCALE - 0.5, y: (st.oz + cv.z) * SCALE - 0.5 }, dir: cv.dir } as Vehicle : null, [body, stripe] = VEH_PAINT.van[4];
-  RS.R3!.frame(scene3D(d), {
+  RS.R3!.frame(scene3D(d, ownDoor(s, d)), {
     ...(cv && veh ? dollhouse() ? { vans: [{ kind: 'corp' as const, open: cv.door, x: st.ox + cv.x, y: st.oz + cv.z, dir: cv.dir, body, stripe, alpha: cv.alpha, lamp: 1, hazard: cv.hazard, seed: 0 }] } : { vehicles: [{ parts: vehicleParts(veh, 1, cv.hazard && Math.floor(now / 260) % 2 === 0), alpha: cv.alpha }] } : {}),
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: st.light?.night ?? 0.4, blackout: false, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
     walls: RS.wallN, kind: d.kind, hour: st.light?.hour ?? STAGE_HOUR,
@@ -2814,22 +2828,49 @@ function hqPlain(boxes: RecBox[], x: number, y: number, tm: Cell, sides: NonNull
 }
 /** Everything static in a district, described once: ground texture, buildings, and every box the prop functions draw. */
 /** `door`: this run's backdoor, if it is in this district: its wall is built bare, so no window or shop front runs into it. */
+/** What tells one district's static picture from another's. */
+const sceneKey = (d: District, door?: Backdoor) => `${door ? `${door.x},${door.y}|` : ''}${d.hq ? `hq${d.hq.x},${d.hq.y}|` : ''}${d.id}|${d.key}|${Object.keys(d.gates).join('')}${dollhouse() ? '|dollhouse' : ''}`;
 function scene3D(d: District, door?: Backdoor): Scene3D {
-  const key = `${door ? `${door.x},${door.y}|` : ''}${d.hq ? `hq${d.hq.x},${d.hq.y}|` : ''}${d.id}|${d.key}|${Object.keys(d.gates).join('')}${dollhouse() ? '|dollhouse' : ''}`;
+  const key = sceneKey(d, door), next = RS.next;
   if (RS.scene3?.key === key) return RS.scene3;
+  // Asked for before it was ready: the rest of it is done at once.
+  if (next?.key === key) { RS.next = null; return (RS.scene3 = next.finish()); }
+  return (RS.scene3 = drain(sceneSteps(d, door)));
+}
+/** A district's static picture, and its models off stage where there is a 3D world. */
+function* districtSteps(d: District, door?: Backdoor): Steps<Scene3D> {
+  const sc = yield* part(0, 0.25, sceneSteps(d, door)), r = RS.R3;
+  if (r) yield* part(0.25, 1, r.prepare(sc));
+  return sc;
+}
+/** Get a district ready off stage, `ms` of work at a time: 0 to 1, 1 when showing it costs no more than a frame. One at a time:
+ *  asking for another drops the first. */
+export function prepareDistrict(d: District, door: Backdoor | undefined, ms: number): number {
+  const key = sceneKey(d, door);
+  if (!RS.R3 || RS.unmade === key || (RS.scene3?.key === key && RS.R3.ready(key))) return 1;
+  if (RS.next?.key !== key) RS.next = new Job(key, districtSteps(d, door));
+  // If it can't be made ahead nobody waits for it: drawing it makes it on the spot, and what is wrong shows there.
+  try { RS.next.run(ms); return RS.next.k; } catch (e) { console.warn('district not made ahead:', e); RS.next = null; RS.unmade = key; return 1; }
+}
+/** Make one of the things a run will ask for soon (Renderer3D.warm). */
+export const warmWorld = () => !!RS.R3?.warm();
+/** The door a run's district is built with: its backdoor, if it is there. */
+export const ownDoor = (s: SimState, d: District) => (s.exit.d === d.id ? backdoorOf(s) : undefined);
+function* sceneSteps(d: District, door?: Backdoor): Steps<Scene3D> {
+  const key = sceneKey(d, door);
   const g = d.grid, rows = g.rows, th0 = THEMES[d.kind], CW = g.CW, CH = g.CH;
   // Ground: the 2D ground painter, un-projected so it lands top-down in a texture.
   const R0 = RS.R3?.groundRes ?? 64, R = dollhouse() && R0 === 64 ? 96 : R0, c = RS.makeLayer();
   c.width = CW * R; c.height = CH * R;
   const gx = c.getContext('2d')!, fv: View = { w: 0, h: 0, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 0 };
   gx.setTransform(R / 64, -R / 64, (2 * R) / 64, (2 * R) / 64, 0, 0);
-  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) ground(gx, fv, d, x, y, rows[y][x] as Cell);
-  const surf = decals3(gx, d, R), doll = dollhouse(), town: Town | undefined = doll ? { kind: d.kind, rows, props: [], rooms: [], kerbs: [], corners: [] } : undefined;
+  for (let y = 0; y < CH; y++) { yield 0.1 * (y / CH); for (let x = 0; x < CW; x++) ground(gx, fv, d, x, y, rows[y][x] as Cell); }
+  const surf = yield* decals3(gx, d, R), doll = dollhouse(), town: Town | undefined = doll ? { kind: d.kind, rows, props: [], rooms: [], kerbs: [], corners: [] } : undefined;
   if (town) {
     // Dollhouse look: streets are the lines cars drive on; other open cells are paved squares (visual only).
     const road = (x: number, y: number) => (rows[y]?.[x] === '.' || rows[y]?.[x] === 'G') && onStreetLine(x, y);
     const plan = { rows, CW, CH, road, axis: roadAxis, shop: (x: number, y: number) => isShop(d, x, y), stone: quarter(d.kind).stone };
-    paintGround(gx, R, plan); Object.assign(town, kerbs(plan));
+    yield 0.35; yield* paintGround(gx, R, plan); yield 0.8; Object.assign(town, kerbs(plan));
     for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) if (surf[y * CW + x] === 0 && !road(x, y)) surf[y * CW + x] = 1;
   }
   if (d.hq) {
@@ -2842,8 +2883,9 @@ function scene3D(d: District, door?: Backdoor): Scene3D {
   const rv: View = { ...fv, tw: 5 };
   const SHW = 0.2 / 0.61237, KX = 0.70711;
   const boxes: RecBox[] = [], blds: Bld[] = [], balls: Ball[] = [], signs: Sign[] = [], trees: Scene3D['trees'] = [], lamps: Scene3D['lamps'] = [], neon: Scene3D['neon'] = [];
-  RS.REC = boxes;
-  for (let y = 0; y < CH; y++)
+  for (let y = 0; y < CH; y++) {
+    // Other work may draw between two slices: only this one's boxes are recorded.
+    RS.REC = null; yield 0.8 + 0.2 * (y / CH); RS.REC = boxes;
     for (let x = 0; x < CW; x++) {
       const tm = rows[y][x] as Cell, shop = tm !== '#' && isShop(d, x, y), first = boxes.length;
       if (isHq(d, x, y)) {
@@ -2907,16 +2949,17 @@ function scene3D(d: District, door?: Backdoor): Scene3D {
       if (tm === '.' && lampAt(x, y, d.lamps)) lamps.push({ x: x + 0.15, y: y + 0.15 });
       for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
     }
-  RS.REC = null;
+  }
+  RS.REC = null; yield;
   const rf = roofsOf(d);
-  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, dens: rf.dens, lines: washLines(d), walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: door && !door.shed ? { x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' : 'S' } : undefined } });
+  return { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, dens: rf.dens, lines: washLines(d), walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: door && !door.shed ? { x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' : 'S' } : undefined } };
 }
 /**
  * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the
  * top-down ground texture: cracks, oil, patches, manholes and drains on streets; joints and stains on paving; tufts, clover,
  * flowers, bare earth and fallen leaves on grass. Costs nothing per frame: it is part of the one ground texture.
  */
-function decals3(gx: CanvasRenderingContext2D, d: District, R: number) {
+function* decals3(gx: CanvasRenderingContext2D, d: District, R: number): Steps<Uint8Array> {
   const rows = d.grid.rows, CW = d.grid.CW, CH = d.grid.CH, surf = new Uint8Array(CW * CH);
   const grass = (tm: string, x: number, y: number) => tm === 'P' || tm === 'F' || tm === 'B' || (tm === 'f' && isHedge(d, x, y)) || (tm === 'd' && !isShop(d, x, y));
   for (let y = 0; y < CH; y++)
@@ -2937,6 +2980,7 @@ function decals3(gx: CanvasRenderingContext2D, d: District, R: number) {
     for (let x = 0; x < CW; x++) {
       const s = surf[y * CW + x], h = (i: number) => hash(x, y, 200 + i);
       if (s > 2) continue;
+      yield;
       gx.save(); gx.beginPath(); gx.rect(x, y, 1, 1); gx.clip();
       if (s === 0) {
         // Asphalt: mottling, cracks, patches, oil, a manhole now and then, leaves blown in from the park.

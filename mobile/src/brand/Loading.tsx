@@ -1,11 +1,12 @@
-// The app's loading screen: the poster, the logo, a light that sweeps under it, and one line from the guide. It takes over from the
+// The app's loading screen: the poster, the logo, how far it is, and one line from the guide. It takes over from the
 // system's splash as soon as its picture is there, and fades when the city is drawn. The browser has its own (Loading.web.tsx).
 import { useEffect, useState } from 'react';
 import { Image, Text, View, useWindowDimensions } from 'react-native';
-import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { Bar } from './Bar';
 import { BRAND } from './colors';
 import { Logo, logoHeight } from './Logo';
-import { GIVE_UP_MS, isReady, loadingTip, onLoading, setReady } from './ready';
+import { GIVE_UP_MS, isReady, loadingTip, onLoading, progress, setReady } from './ready';
 import { hideSplash } from './splash';
 
 /** The shape of the two pictures. The tall one has a phone's screen in its middle and city on both sides for a tablet; the wide one is a
@@ -35,7 +36,7 @@ export function Loading() {
   const lw = wide ? Math.max(w * 0.24, Math.min(w * 0.36, h * 0.86, w * 0.95 - h * 0.84)) : Math.min(w * 0.76, h * 0.36, 480); // beside the helmet, below the chin
   const logo = <View style={{ height: logoHeight(lw, lines) }}><Logo width={lw} lines={lines} ground={wide ? 'red' : 'ink'} /></View>;
   return (
-    <Animated.View accessibilityRole="progressbar" accessibilityLabel="Survive the City" accessibilityLiveRegion="polite" pointerEvents={done ? 'none' : 'auto'}
+    <Animated.View accessibilityRole="progressbar" accessibilityLabel="Survive the City" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress() * 100) }} accessibilityLiveRegion="polite" pointerEvents={done ? 'none' : 'auto'}
       style={[fill, { zIndex: 200, backgroundColor: BRAND.red, overflow: 'hidden', opacity: done ? 0 : 1 }, css({ transitionProperty: 'opacity', transitionDuration: `${FADE_MS}ms` })]}>
       <Animated.View style={[fill, { transformOrigin: 'bottom' }, still ? null : css({ animationName: { from: { transform: [{ scale: 1 }] }, to: { transform: [{ scale: 1.04 }] } }, animationDuration: '9s', animationTimingFunction: 'ease-out', animationFillMode: 'both' })]}>
         <Image source={wide ? require('../../assets/loading-wide.png') : require('../../assets/loading-tall.png')} onLoad={hideSplash} resizeMode="cover" fadeDuration={0} style={art} />
@@ -43,10 +44,7 @@ export function Loading() {
       {wide ? <View style={{ position: 'absolute', left: w * 0.05, top: 0, bottom: h * ROOFS, justifyContent: 'center' }}>{logo}</View> : null}
       <View style={{ position: 'absolute', left: wide ? w * 0.05 : 0, right: wide ? undefined : 0, bottom: wide ? Math.max(10, h * 0.035) : Math.max(28, h * 0.07), alignItems: wide ? 'flex-start' : 'center' }}>
         {wide ? null : logo}
-        <View style={{ width: barW, height: 4, borderRadius: 2, marginTop: wide ? 0 : 22, overflow: 'hidden', backgroundColor: `${BRAND.bone}2e` }}>
-          <Animated.View style={[{ width: still ? '100%' : '40%', height: 4, borderRadius: 2, backgroundColor: BRAND.red }, still ? null
-            : css({ animationName: { from: { transform: [{ translateX: -barW * 0.4 }] }, to: { transform: [{ translateX: barW }] } }, animationDuration: '1300ms', animationTimingFunction: cubicBezier(0.45, 0, 0.55, 1), animationIterationCount: 'infinite' })]} />
-        </View>
+        <View style={{ marginTop: wide ? 0 : 22 }}><Bar k={progress()} width={barW} still={still} /></View>
         <Text style={{ minHeight: 40, marginTop: wide ? 10 : 14, width: tipW, textAlign: wide ? 'left' : 'center', color: BRAND.bone, fontSize: 15, lineHeight: 20, fontWeight: '600' }}>{loadingTip()}</Text>
       </View>
     </Animated.View>

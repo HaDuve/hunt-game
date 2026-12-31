@@ -5,6 +5,7 @@ import { fenceLinks, FENCE_HALF, gateRunsNS, hash, isHedge, junkCell, parkClutte
 import type { Bld, RecBox, Scene3D } from '../render3d';
 import type { Piece } from '../dressing';
 import { Clay, type GeoSink, type Paint, type V3 } from './clay';
+import type { Steps } from '../work';
 import { PAL } from './look';
 import { bench, booth, boothDoor, boothReceiver, clothesBin, crates, cup, dumpster, dumpsterLid, fountain, lamp, parkedVan, planter, stool, terrace } from './props';
 import { icon, screen, signFace, wallSign } from './signs';
@@ -468,9 +469,10 @@ export class TownBuilder {
     });
   }
   /** Every room with its roof off: a cutaway, tall at the back and knee-high in front, so you always see in. */
-  interior() {
+  *interior(): Steps {
     const { k } = this, lit: Lit = (c, q = 0.62, o = {}) => ({ c, glow: blend(blend(c, PAL.room, 0.35), '#000000', q), r: 0.008, hi: 0.22, foot: 0.78, ...o });
     for (const r of this.town.rooms) {
+      yield;
       // Not there while the roof over it is on its way down, or lies low (render3d VERT_FAC).
       k.cell = this.cellOf(r, -1);
       const m0 = k.mark;
@@ -499,7 +501,7 @@ export class TownBuilder {
   }
 
   /** The rooms of the hunters' HQ, all on one floor. */
-  hqRooms() { const { k } = this; k.cell = [-1, -1, 0]; for (const r of this.town.hq ?? []) k.at([r.x, 0, r.y], () => hqRoom(k, r.c, r.sides, r.mid)); }
+  *hqRooms(): Steps { const { k } = this; for (const r of this.town.hq ?? []) { yield; k.cell = [-1, -1, 0]; k.at([r.x, 0, r.y], () => hqRoom(k, r.c, r.sides, r.mid)); } }
   /** The camera tapes on their shelf, for a small mesh of their own: gone once you took them. */
   tapes(g: GeoSink): boolean { const a = this.town.hq?.find((r) => r.c === 'a'); if (a) this.moving(g, a.x, a.y, hqTapes); return !!a; }
 
@@ -514,21 +516,21 @@ export class TownBuilder {
     for (let x = 8; x < CW; x += 12) { k.box(x - 0.3, -0.52, CH + w, x + 0.3, -0.36, CH + w + 0.02, brass); k.bend([[x - 0.2, -0.42, CH + w + 0.02], [x - 0.18, -0.5, CH + w + 0.12], [x + 0.18, -0.5, CH + w + 0.12], [x + 0.2, -0.42, CH + w + 0.02]], 0.03, brass, 8, 6); }
     for (let y = 8; y < CH; y += 12) { k.box(CW + w, -0.52, y - 0.3, CW + w + 0.02, -0.36, y + 0.3, brass); k.bend([[CW + w + 0.02, -0.42, y - 0.2], [CW + w + 0.12, -0.5, y - 0.18], [CW + w + 0.12, -0.5, y + 0.18], [CW + w + 0.02, -0.42, y + 0.2]], 0.03, brass, 8, 6); }
   }
-  street() {
+  *street(): Steps {
     const { k } = this; k.cell = [-1, -1, 0];
     this.base();
-    for (const p of this.town.props) k.at([p.x, 0, p.y], () => {
+    for (const p of this.town.props) { yield; k.at([p.x, 0, p.y], () => {
       if (p.kind === 'B') bench(k, p.x, p.y); else if (p.kind === 'T') { booth(k, p.x, p.y); this.boothAt.push({ x: p.x, y: p.y }); } else if (p.kind === 'K') clothesBin(k, p.x, p.y); else if (p.kind === 'C') { this.thin.cell = [-2.29 - p.x, -2.29 - p.y, 0]; const l = this.sc.lamps.find((q) => Math.hypot(q.x - p.x - 0.3, q.y - p.y - 0.3) < 0.42); this.thin.at([p.x, 0, p.y], () => terrace(this.thin, k, p.x, p.y, !!l)); } else if (p.kind === 'F') fountain(k); else if (p.kind === 'V') parkedVan(k, p.x, p.y); else if (p.kind === 'W') crates(k, p.x, p.y);
       else { dumpster(k, p.x, p.y); this.binAt.push({ x: p.x, y: p.y }); }
-    });
+    }); }
     for (const l of this.sc.lamps) this.thin.cell = [-2 - l.x, -2 - l.y, 0], this.thin.at([l.x, 0, l.y], () => lamp(this.thin, 0.55 / 0.61237, hash(l.x * 8, l.y * 8, 3), this.inWay(l.x, l.y)));
     if (this.town.bay) k.at([this.town.bay.x, 0, this.town.bay.y], () => hqBay(k));
-    this.grow();
+    yield* this.grow();
     // Kerbstones: a run of separate, slightly uneven stones along every street.
-    for (const q of this.town.kerbs) k.at([q.x + 0.5, 0, q.y + 0.5], () => {
+    for (const q of this.town.kerbs) { yield; k.at([q.x + 0.5, 0, q.y + 0.5], () => {
       const n = Math.max(2, Math.round((q.to - q.from) * 3)), w = (q.to - q.from) / n;
       for (let i = 0; i < n; i++) { const t = rnd(q.x * 4 + i, q.y * 4 + q.side, 70); k.box(q.from + i * w + 0.004, 0, 0.315, q.from + (i + 1) * w - 0.004, 0.02 + t * 0.006, 0.36, { c: blend(PAL.kerb, PAL.plumLight, 0.1 + t * 0.35), r: 0.007, hi: 0.4, foot: 0.7 }); }
-    }, [0, [Math.PI, Math.PI / 2, 0, -Math.PI / 2][q.side], 0]);
+    }, [0, [Math.PI, Math.PI / 2, 0, -Math.PI / 2][q.side], 0]); }
     for (const c of this.town.corners) k.block(c.x, 0, c.y, 0.17, 0.021, 0.17, { c: PAL.kerb, top: blend(PAL.paver, PAL.kerb, 0.4), r: 0.008, hi: 0.4, foot: 0.7 });
   }
   /** One piece that moves on its own, added whole to `g`; says where it starts. Its place is read off `g` itself, because `into`
@@ -549,9 +551,10 @@ export class TownBuilder {
     return this.boothAt.map(({ x, y }) => ({ x, y, door: put(x, y, (k) => boothDoor(k, x, y)), hook: put(x, y, boothReceiver), end: g.pos.length / 3 }));
   }
   /** What the cells grow and hold (props.ts places all of it): parks, hedges, fences, gates, tubs, the metro, wall junk. */
-  private grow() {
+  private *grow(): Steps {
     const { k, thin } = this, { rows, kind } = this.town, { leaves } = this.q;
     for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) {
+      yield;
       const t = rows[y][x], h = (i: number) => hash(x, y, 300 + i), leaf = pickOf(leaves, kind, x, y, 3);
       k.at([x, 0, y], () => {
         if (t === 'P') {

@@ -71,6 +71,8 @@ import { Profile, SAVE_SLOTS, type Controls, type Settings, type SlotInfo, type 
 export { Profile, SAVE_SLOTS, UI_MAX, UI_MIN, UI_STEP, parseSettings, snapUi, startUi, type Controls, type Settings, type SlotInfo, type Store } from './profile';
 export { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, contactsOf, dayCardText, dayGoals, type DayCard, type Goal } from './dayGoal';
 import { clearOfCard, type CardBox } from './dayGoal';
+import { WorldLoad, tripShare } from './worldLoad';
+import { isReady, setProgress } from '../brand/ready';
 export { STREET_TIPS, TIPS, TIP_CALM_MS, tipFor } from './tips';
 export type { Tip } from './tips';
 import { sceneFor, titleFrame } from '../../../src/survival/titleScene';
@@ -543,7 +545,7 @@ export class Game {
   /** Overlays pause the game and never change the speed: once they close it runs, or stands paused, as it did before; the speed buttons show ❚❚ while they're open. */
   shownSpeed() { return this.tip || this.paused() ? 0 : this.breakout ? 1 : this.speed && safeAsleep(this.s) ? 2 : this.speed; }
   /** An overlay holds the clock: map, log, jokers, settings or the controls card (a trip draws the map itself, so that one doesn't count then). */
-  paused() { return this.settingsOpen || this.controlsOpen || !!this.lvl || !!this.trade || this.leaveAsk || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
+  paused() { return !!this.world.wait || this.settingsOpen || this.controlsOpen || !!this.lvl || !!this.trade || this.leaveAsk || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
   /** The run stands still: an overlay is open or the player pressed ❚❚. Holds everywhere, rides and nights included. */
   onHold() { return this.speed === 0 || this.paused(); }
   /** You pressed ❚❚ on the street, and nothing else on screen says that time stands still. */
@@ -3028,6 +3030,8 @@ export class Game {
   }
   /** Screens whose own full-size backdrop hides the city (Covers.tsx CoverScroll and Lineup, DollScene.tsx). */
   private static readonly COVERED: readonly Screen[] = ['slots', 'brief', 'deploy', 'result', 'finale', 'spoils'];
+  /** The districts being made, and what the player waits for (worldLoad.ts). */
+  readonly world = new WorldLoad();
   private worldAt = -Infinity; private worldOf: Screen | null = null;
   /** The city's clock while the picture stands still (a menu, ❚❚, another window in front); null while it moves. */
   private stillAt: number | null = null;
@@ -3052,6 +3056,8 @@ export class Game {
   /** Should the host draw the city on this frame? Behind a cover nobody sees it: a few times a second is enough to have the next
    *  district built and the picture fresh when the cover goes. The frame a screen changes always draws. */
   worldDue(now: number): boolean {
+    // Not made yet: the last picture stays until the new one can be drawn whole.
+    if (this.world.wait && this.world.wait.k < 1) return false;
     // A picture that stands still is drawn until it has settled, then only when something in it changes, and once a second
     // for what arrives late (a figure still loading). With another window in front not even that.
     if (this.stillAt !== null) {
@@ -3073,6 +3079,8 @@ export class Game {
     // The map closed, or a mouse or finger took over: its cursor goes too.
     if (this.mapAim && (!this.mapOpen || !this.padUsed)) this.endAim();
     this.pollPad(now);
+    if (this.world.tick(now, this.s, !isReady() ? 'boot' : Game.COVERED.includes(this.screen) ? 'cover' : this.s.travel && !this.departFx ? 'trip' : this.screen === 'title' ? 'title' : 'play')) this.emit();
+    if (!isReady() && this.world.wait) setProgress(0.25 + 0.7 * this.world.wait.k);
     this.rest(now);
     this.busy.track(now);
     // A push only lasts while it may (a cover, a trip or the end took over): never walk on by itself.
@@ -3168,6 +3176,8 @@ export class Game {
       const mult = held ? 0 : this.timeMult();
       s.pin = this.gpsPin?.d ?? null;
       let minutes = (held ? 0 : s.travel && !s.travel.loop ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * (s.travel?.loop ? loopPace(s.travel.loop) : s.onboard?.mode === 'subway' ? (s.onboard.phase === 'in' ? RIDE.board / STAIR_SECS.down : RIDE.alight / STAIR_SECS.up) : MIN_PER_SEC * mult)) * this.timeScale;
+      // A trip takes as long as the district at its end does: it slows down on the way instead of standing still at the door.
+      const trip = s.travel; if (trip && this.world.next < 1 && (!trip.loop || trip.loop.off || trip.loop.caught)) minutes = Math.min(minutes, Math.max(0, trip.depart + (trip.arrive - trip.depart) * tripShare(this.world.next) - s.t));
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);
         tick(s, slice);

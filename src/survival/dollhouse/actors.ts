@@ -8,7 +8,7 @@ import { ARM, B, BONES, ITEM, JOINT, REACH, SLOT, SLOTS } from './people';
 import { COMIC } from './comic';
 import { AT_WORK, CAST, FOLKS, build, castOf, cut, type Folk } from './casting';
 import type { Dye } from './crew';
-import { DYE_FRAG, DYE_VERT, dressed, dyeUniforms, scan, type Scan } from './folk';
+import { DYE_FRAG, DYE_VERT, dressed, dyeUniforms, arrived, scan, type Scan } from './folk';
 import { blanket, flat, home } from './rooms';
 import { SIGHT_GLSL } from '../sight';
 import { vanMesh } from './van';
@@ -283,6 +283,8 @@ export class Actors {
     if (SEEN(k)) { const x = set(), y = set(); out.xray = add(y.g, worn(this.ghost), 5); out.line = add(x.g, worn(this.rims[HUNT(k) ? 1 : 0]), 4); out.xrows = x.rows; out.trows = y.rows; }
     return (this.meshes[k] = out);
   }
+  /** Make one model ahead of time, of someone who has arrived: false when there is none left to make. */
+  warm(): boolean { const k = FOLKS.find((q) => !this.meshes[q] && arrived(CAST[q].who)); return !!k && !!this.model(k); }
   /** The lit contour of whoever is picked out: made for a model the first time someone wearing it is. */
   private pick(m: Model) {
     if (m.pick) return m;

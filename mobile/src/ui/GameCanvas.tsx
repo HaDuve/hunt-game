@@ -50,7 +50,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
       f = stepFilter(f, ft.to, ft.secs, now - last); last = now;
       const draw = (c: CanvasRenderingContext2D) => {
         if (!run3.current) { g.draw(c, now); return; }
-        try { g.draw(c, now); run3.current.present(); worldDrawn(); } catch (e) { fail(e); }
+        try { g.draw(c, now); run3.current.present(); worldDrawn(run3.current.late()); } catch (e) { fail(e); }
       };
       pic.value = recordFrame(skiaEnv, ctx, width, height, (c) => {
         if (isNone(f)) { draw(c); return; }

@@ -1,9 +1,10 @@
 // A portrait of the figure (decisions 80, 82; #57): a cached off-screen snapshot of the real 3D figure on the spotlight backdrop,
-// made on a headless expo-gl context (gl3d.ts). Until it arrives, or if it fails, the backdrop and frame show on their own.
+// made on a headless expo-gl context (gl3d.ts). Until it arrives a shadow stands in for it; if it fails, the backdrop and frame show on their own.
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { useSharedValue, withTiming, useDerivedValue } from 'react-native-reanimated';
 import { AlphaType, Canvas, ColorType, Group, Image as SkImageView, LinearGradient, Mask, Picture, Rect, Skia, vec, type SkImage } from '@shopify/react-native-skia';
-import { Look, portraitBackdrop, portraitFrame } from '../../../src/survival/render';
+import { Look, portraitBackdrop, portraitFrame, portraitShade } from '../../../src/survival/render';
 import { PORTRAIT_PX, PortraitCache, portraitKey, portraitRequest } from '../../../src/survival/portrait3d';
 import type { Appearance } from '../../../src/survival/meta';
 import { Skia2D, recordFrame } from '../canvas/skia2d';
@@ -14,7 +15,7 @@ import { RAW, u } from './theme';
 /** One snapshot per look, however many screens show it. `pending` holds the ones being drawn so a look is never rendered twice at once. */
 const snaps = new PortraitCache<SkImage>();
 const pending = new Map<string, Promise<SkImage | null>>();
-const SCALE = 2;
+const SCALE = 2, FADE_MS = 240;
 function snapshot(req: ReturnType<typeof portraitRequest>, full: boolean): Promise<SkImage | null> {
   const hit = snaps.peek(req.key);
   if (hit) return Promise.resolve(hit);
@@ -48,8 +49,12 @@ export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12
   }, [req.key, req.source, full]); // eslint-disable-line react-hooks/exhaustive-deps
   const img = st.key === req.key ? st.img : snaps.peek(req.key) ?? null;
   const back = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => portraitBackdrop(c, w, h, o, look)), [look, nemesis, w, h, bare]);
+  // The person fades in over their shadow; one who was already there is simply there.
+  const k = useSharedValue(img ? 1 : 0), shadow = useDerivedValue(() => 1 - k.value), there = !!img, gone = there || req.source !== '3d' || (st.key === req.key && st.failed);
+  useEffect(() => { k.value = gone ? withTiming(1, { duration: FADE_MS }) : 0; }, [gone, req.key, k]);
+  const shade = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => portraitShade(c, w, h, { bare, full })), [w, h, bare, full]);
   const frame = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => portraitFrame(c, w, h, look, o)), [look, nemesis, w, h, bare]);
-  const body = <Group><Picture picture={back} />{img ? <SkImageView image={img} x={0} y={0} width={w} height={h} fit="contain" /> : null}<Picture picture={frame} /></Group>;
+  const body = <Group><Picture picture={back} /><Group opacity={shadow}><Picture picture={shade} /></Group>{img ? <SkImageView image={img} x={0} y={0} width={w} height={h} fit="contain" opacity={k} /> : null}<Picture picture={frame} /></Group>;
   return (
     <View style={{ width: w, height: h, borderRadius: u(radius), overflow: 'hidden', boxShadow: ring }}>
       <Canvas style={{ width: w, height: h }}>

@@ -18,6 +18,7 @@ import { BoardSheet, LevelUp, Pops, RewardStrip } from './Rewards';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
 import { StreetHud, StreetResult } from './StreetTest';
 import { IntroShots, OpeningCaptions, SkipBtn } from './Intro';
+import { WorldWait } from './WorldWait';
 import { worldText } from '../../../src/survival/render';
 import { A, DOLL, fitScale, ScaleContext, setUiScale, u } from './theme';
 import { consolePad, plate } from './hudLook';
@@ -149,6 +150,7 @@ export function GameScreen() {
       <Log maxWidth={sheetW} maxHeight={height} />
       <LeaveAsk maxWidth={Math.min(sheetW, 380)} />
       {ui.started && ui.screen === 'none' && !ui.idle ? <KeepAwake /> : null}
+      <WorldWait width={width} height={height} />
       {ui.screen === 'title' ? <Title insets={ins2} /> : null}
       {ui.screen === 'slots' ? <SlotPicker insets={ins2} /> : null}
       {ui.screen === 'intro' ? <IntroShots insets={ins2} now={() => { const n = g.introNow(); return n && { id: n.id, shot: n.shot, ms: n.ms, count: n.count, line: n.line, alarm: n.alarm, plan: n.plan }; }} next={() => g.introNext()} skip={() => g.introDone()} /> : null}

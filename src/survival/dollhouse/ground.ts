@@ -4,6 +4,7 @@ import { blend } from '../neon';
 import { hash } from '../props';
 import type { Town } from './town';
 import { PAL } from './look';
+import type { Steps } from '../work';
 
 type Ctx = CanvasRenderingContext2D;
 export type GroundPlan = {
@@ -34,7 +35,7 @@ export function kerbs(p: GroundPlan): Pick<Town, 'kerbs' | 'corners'> {
 
 /** The paving of the district being painted. */
 let STONE: string = PAL.paver;
-export function paintGround(g: Ctx, R: number, p: GroundPlan) {
+export function* paintGround(g: Ctx, R: number, p: GroundPlan): Steps {
   STONE = p.stone ? blend(PAL.paver, p.stone, 0.62) : PAL.paver;
   const h = (x: number, y: number, i: number) => hash(x, y, 1000 + i);
   g.save(); g.setTransform(R, 0, 0, R, 0, 0); g.lineCap = 'butt';
@@ -51,6 +52,7 @@ export function paintGround(g: Ctx, R: number, p: GroundPlan) {
     g.restore();
   };
   for (let y = 0; y < p.CH; y++) for (let x = 0; x < p.CW; x++) {
+    yield;
     const tm = p.rows[y][x]; if (p.shop(x, y) || tm === '#') continue;
     if (p.road(x, y)) {
       g.fillStyle = PAL.asphalt; g.fillRect(x, y, 1, 1); g.save(); g.beginPath(); g.rect(x, y, 1, 1); g.clip();
