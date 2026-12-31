@@ -10,7 +10,7 @@ import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, alongStreets, a
 import { type OnlyWay, headOff, onlyWay } from './corners';
 import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
 import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, bayKey, bayOf, bayVanAt, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rideIn, rideOut, stepTraffic, trafficDice, VEH_PAINT, under, vanDoors, vehicleAt } from './traffic';
-import { DRIVER, courierApp, crewAt, driverOff, onVan, roundFront, stowAt, stowFor } from './stowaway';
+import { DRIVER, courierApp, crewAt, driverOff, onVan, footsteps, roundFront, stowAt, stowFor } from './stowaway';
 import { BENCH, TERRACE, hash as hash3, terraceAt } from './props';
 import { lineAt, linesOut } from './washline';
 import { askCode, carrier, errandGoal, runErrand, tickErrand } from './bagSwap';
@@ -2414,7 +2414,7 @@ function board(s: SimState, mode: Onboard['mode'], to: number, car: Vehicle | nu
     ...(driver && car ? { driver: driver.id, driverFrom: { ...driver.pos }, driverDoor: carDoor(car, -1) } : {}), ...(mode === 'van' && car ? { paint: car.paint } : {}), ...(mode === 'van' && inChase(s) ? { quick: true } : {}),
   };
   // The driver drops the parcels and gets in: once you are inside and quiet, or at a run when all hell breaks loose.
-  if (mode === 'van' && car) car.crew = { way: 'in', at: s.onboard.quick ? s.t - DRIVER.back * MIN_PER_SEC : s.t, ...(car.crew?.way === 'off' && s.t - car.crew.at < DRIVER.away * MIN_PER_SEC ? { away: true } : {}) };
+  if (mode === 'van' && car) car.crew = { way: 'in', at: s.t, ...(s.onboard.quick ? { quick: true } : {}), ...(car.crew?.way === 'off' && s.t - car.crew.at < DRIVER.away * MIN_PER_SEC ? { away: true } : {}) };
 }
 /** Pulled up at the curb at the end of your ride in: out of the door onto the sidewalk. */
 function stepOut(s: SimState, v: Vehicle | null) {
@@ -3051,11 +3051,14 @@ function driverWalksOff(s: SimState) {
   const v = s.traffic!.cars.find((x) => driverOff(x, s.t)), at = v && crewAt(s.d, v, s.t), g = grid(s);
   if (!v || !at) return;
   v.crew = { way: 'off', at: s.t };
-  const way = roundFront(v), walk = g.nearestWalkable(way[1]), back = onVan(v, -VEH.van.len / 2 - 1.4, 0);
+  const [front, side] = roundFront(v), walk = g.nearestWalkable(side), back = onVan(v, -VEH.van.len / 2 - 1.4, 0);
   // Away from the van, never past the back doors you are about to come out of.
-  const past = (e: { exit: Pos }) => Math.min(...g.path(walk, e.exit).slice(0, 24).map((p) => dist(p, back)), 8);
+  const far = (from: Pos, e: { exit: Pos }) => g.path(from, e.exit).slice(0, 24), past = (e: { exit: Pos }) => Math.min(...far(walk, e).map((p) => dist(p, back)), 8);
   const out = [...Object.values(district(s).gates), -1].flatMap((to) => { const e = typeof to === 'number' ? wayOut(s.d, walk, to) : null; return e ? [{ ...e, past: past(e) }] : []; }).sort((x, y) => y.past - x.past)[0];
-  if (out) (s.walkers ??= []).push({ kind: 'npc', id: (s.walkerSeq = (s.walkerSeq ?? 0) + 1), pos: at.pos, path: [way[0], walk], progress: 0, exit: out.exit, to: -1, metro: out.metro, speed: TRANSIT.npcSpeed, look: 'worker', app: courierApp(v.paint), waited: 0, crew: v.id });
+  if (!out) return;
+  // Round the front of the van to the sidewalk, unless they would only turn there and come back.
+  const turns = far(walk, out).some((p) => dist(p, front) < 2), way = turns ? [front, g.nearestWalkable(front)] : [front, side, walk];
+  (s.walkers ??= []).push({ kind: 'npc', id: (s.walkerSeq = (s.walkerSeq ?? 0) + 1), pos: at.pos, path: footsteps([at.pos, ...way]), progress: 0, exit: out.exit, to: -1, metro: out.metro, speed: TRANSIT.npcSpeed, look: 'worker', app: courierApp(v.paint), waited: 0, crew: v.id });
 }
 /** Traffic (owner QA, Dec 2026, traffic.ts): moves the cars and reacts to what they did. Drivers honk at people in the
  *  road (at you, it turns heads: hunters who see you grow suspicious); people jump at a near miss; a passenger gets out at

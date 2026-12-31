@@ -51,7 +51,7 @@ import type { TitleScene } from './titleScene';
 import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
-import { courierApp, courierSeed, crewAt, stowAt } from './stowaway';
+import { courierApp, courierSeed, crewAt, stowAt, vanRock } from './stowaway';
 import { bagSpots } from './laundry';
 import { linesOut, washLines } from './washline';
 import { spotWait, shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, VISION, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, locked, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
@@ -921,6 +921,7 @@ export function boardAlpha(s: SimState, o: Onboard): number {
 /** How far down the metro stairs you are (storeys, ≤ 0). */
 export const stairsSink = (s: SimState, o: Onboard) => (o.mode !== 'subway' ? 0 : -RIDE.stairs * (o.phase === 'in' ? onboardK(s, o) : 1 - onboardK(s, o)));
 /** A van's load bed above the street, in storeys (dollhouse/van.ts, drawn 1.28 as tall). */
+const vanCell = (v: Vehicle) => { const c = tileToCell(drawnAt(v)); return { x: c.x, y: c.y }; };
 const LOAD_BED = (0.85 * 0.16) / (0.2 / 0.61237);
 /** Traffic on screen (decision 188): how long a honk's label stays up (game minutes), headlight pools at night. */
 export const TRAFFIC_LOOK = { honk: 0.5, beam: 4, beamR: 6, beamK: 0.75, hazard: '#ffb020' } as const;
@@ -2290,7 +2291,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const crew = veh.kind === 'van' ? crewAt(s.d, veh, s.t) : null, driver = `crew${veh.id}`;
     if (crew && inLid(crew.pos)) {
       const fa = fadeOf(driver, seen(crew.pos), now, dtMs) * crew.alpha * vehFade(s.d, veh, s.t), a = animate(driver, crew.pos, dtMs), cc = tileToCell(crew.pos), app = courierApp(veh.paint);
-      if (fa > 0.01) sprites.push({ depth: cc.x + cc.y, draw: () => { people.push({ x: cc.x, y: cc.y, z: crew.lift * LOAD_BED, look: 'worker', a, seed: courierSeed(app), o: { app, alpha: fa, yaw: crew.yaw } }); } });
+      if (fa > 0.01) sprites.push({ depth: cc.x + cc.y, draw: () => { people.push({ x: cc.x, y: cc.y, z: dollhouse() ? 0 : crew.lift * LOAD_BED, look: 'worker', a, seed: courierSeed(app), o: { app, alpha: fa, yaw: crew.yaw, solid: !!crew.body, hold: crew.body && dollhouse() ? { body: crew.body, ...vanCell(veh), dir: veh.dir } : null } }); } });
     }
     if (!inLid(veh.pos)) continue;
     // The hunters' car shows as soon as its nose or tail does: standing in its spot, its middle is round the corner from their door.
@@ -2306,7 +2307,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (modelVans) {
           // Dollhouse traffic is modelled, with its own soft shade (dollhouse/actors.ts).
           const [body, stripe] = VEH_PAINT[veh.kind][veh.paint % VEH_PAINT[veh.kind].length];
-          vans.push({ kind: veh.kind, rider: veh.kind === 'bike' ? riderOf(veh.id) : undefined, x: cc.x, y: cc.y, dir: veh.dir, body, stripe, alpha: fa, lamp: nightK > 0.3 ? 1 : 0, hazard: alarm, seed: veh.id, rear: veh === myVan ? stow?.doors : 0, cab: crew?.cab });
+          vans.push({ kind: veh.kind, rider: veh.kind === 'bike' ? riderOf(veh.id) : undefined, x: cc.x, y: cc.y, dir: veh.dir, body, stripe, alpha: fa, lamp: nightK > 0.3 ? 1 : 0, hazard: alarm, seed: veh.id, rear: veh === myVan ? stow?.doors : 0, cab: crew?.cab, side: crew?.side, rock: veh === myVan && !v.calm ? vanRock(s.onboard!, s.t) : undefined });
         } else vehs3.push({ parts, alpha: fa });
         const p = toScreen(v, cc.x, cc.y), top = (VEH[veh.kind].tall ? 1.4 : 0.9) * v.tw * 0.2;
         if (alarm) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa * (blink ? 1 : 0.55); plate(ctx, p.x, p.y - top - 10 * scale, t('ALARM'), scale, NEON.danger, 'bang'); ctx.restore(); });
@@ -2329,7 +2330,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Sitting, lying down or climbing into something you are drawn walking up to it, and then on it (seat.ts).
     const rest = L && !v.scene && !filmed && !booth ? yourRest(s) : null, seat: SeatView | null = L && !v.scene && !filmed && !booth ? seatStep('runner', rest, at0, dtMs, !!r.drive || sprinting(s) || inChase(s)) : null;
     const a = animate('runner', booth?.pos ?? seat?.stand ?? at0, dtMs, filmed ? filmed.run : runnerRuns(s));
-    const rp = runnerPose(s, a, now, booth, filmed && film!.ms >= FILM.act ? filmed.act : undefined, seat), sat = onSeat('runner', rp, tileToCell(a), seat, RPS), bk = booth?.inside ?? 0, bz = (bk * BOOTH.floor) / STOREY + (stow ? stow.lift * LOAD_BED : 0);
+    // Out of a van you end up standing: the shuffle to the kerb is no walk to finish.
+    if (stow && s.onboard?.phase === 'out') a.moving = 0;
+    const rp = runnerPose(s, a, now, booth, filmed && film!.ms >= FILM.act ? filmed.act : undefined, seat), sat = onSeat('runner', rp, tileToCell(a), seat, RPS), bk = booth?.inside ?? 0, bz = (bk * BOOTH.floor) / STOREY + (stow && !dollhouse() ? stow.lift * LOAD_BED : 0);
     // At the phone you face it; once the call is on you turn round to look out.
     const byaw = booth && booth.busy >= 0 ? (booth.verb === 'jack' || booth.busy < BOOTH_ANIM.lift ? -Math.PI / 2 : 0.75) : undefined;
     if (L && booth && booth.busy >= 0 && booth.verb === 'jack') sig.boothHack(L, booth, BOOTH.floor, now, !!v.calm, booth.step);
@@ -2385,7 +2388,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           if (left > 0) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
           }
           if (L && bagOnYou(s) && !s.stay && !high && !s.travel && !v.scene && !v.over && ra > 0.5) sig.bagAtHip(L, cc, a.face, sig.YOUR_BAG, ra, now, !!v.calm);
-          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && RS.useYaw === undefined && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps && !stow, solid: !!steps || !!stow, climb: filmed ? undefined : me.climb, yaw: steps ? steps.yaw : stow ? stow.yaw : me.climb && !filmed ? Math.atan2(me.climb.dy, me.climb.dx) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? RS.useYaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && RS.useYaw === undefined && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps && !stow, solid: !!steps || !!stow, climb: filmed ? undefined : me.climb, hold: stow && myVan && dollhouse() ? { body: stow.body, ...vanCell(myVan), dir: myVan.dir } : null, yaw: steps ? steps.yaw : stow ? stow.yaw : me.climb && !filmed ? Math.atan2(me.climb.dy, me.climb.dx) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? RS.useYaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         // Nothing floats over your head: the ring is the only mark on you. In a dumpster it goes round the dumpster.
         if (inBin && !s.stay && !v.scene && !v.over) {

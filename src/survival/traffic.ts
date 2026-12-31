@@ -84,7 +84,7 @@ export type Vehicle = {
   bay?: boolean;
   /** Its driver on foot (stowaway.ts): climbing out since `at`, off down the street, or on the way back in to drive off. Without it the driver of a bay's
    *  van is at the parcels beside it, and nobody else's driver is outside. */
-  crew?: { way: 'out' | 'in' | 'off'; at: number; /** Getting back in from a walk, not from the parcels. */ away?: true };
+  crew?: { way: 'out' | 'in' | 'off'; at: number; /** Getting back in from a walk, not from the parcels. */ away?: true; /** At a run: hunters are after you. */ quick?: true };
   /** A friend's car waiting at the curb to give you a lift (sim.ts liftCar). */
   lift?: boolean;
   /** The hunters' car after your van (follow.ts): it is moved from there ('led'), or has done its job and leaves like any other. */

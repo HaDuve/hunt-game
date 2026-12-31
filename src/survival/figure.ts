@@ -7,6 +7,7 @@ import { type PieceId, boxOf } from './places';
 import { turnTo, turnToThing } from './around';
 import { clipFor, drive, ease, playing, poseState, type PoseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
 import { bayCurb, bayOf } from './traffic';
+import type { BodyAt } from './bodyTrack';
 import { stowAt } from './stowaway';
 import { SIDED, grid, onRoof, pieceMid, roomIn, DURATION, Npc, SimState, inChase } from './sim';
 import { strideAt } from './gait';
@@ -491,7 +492,7 @@ export function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y
   ctx.restore();
 }
 
-type FigOpts = { /** Dollhouse look only: drawn this much of their size (bugHunt.ts). */ size?: number; /** Dollhouse look only: on a ladder (climb.ts), whatever the pose says. */ climb?: OnLadder | null; /** Dollhouse look only: what they sit or lie on (seat.ts). */ perch?: Perch; /** In a bed under a blanket (dollhouse/actors.ts). */ abed?: boolean; /** You: the dollhouse look shows your outline through whatever covers you. */ me?: boolean; /** Dollhouse look only: stays solid in front of where you stand. */ solid?: boolean; /** The 3D renderer draws this person's head itself (headPlacement): leave the sprite's own head out. */ noHead?: boolean; lying?: boolean; /** Lying: which way the modelled body points (radians, dollhouse look only). */ yaw?: number; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string; /** Channels from pose.ts `drive`. */ pose?: Float32Array | null; /** Units above the feet below which nothing shows (a dumpster's rim). */ rim?: number;
+type FigOpts = { /** Dollhouse look only: drawn this much of their size (bugHunt.ts). */ size?: number; /** Dollhouse look only: on a ladder (climb.ts), whatever the pose says. */ climb?: OnLadder | null; /** Dollhouse look only: climbing in or out of a van (stowaway.ts). */ hold?: { body: BodyAt; x: number; y: number; dir: number } | null; /** Dollhouse look only: what they sit or lie on (seat.ts). */ perch?: Perch; /** In a bed under a blanket (dollhouse/actors.ts). */ abed?: boolean; /** You: the dollhouse look shows your outline through whatever covers you. */ me?: boolean; /** Dollhouse look only: stays solid in front of where you stand. */ solid?: boolean; /** The 3D renderer draws this person's head itself (headPlacement): leave the sprite's own head out. */ noHead?: boolean; lying?: boolean; /** Lying: which way the modelled body points (radians, dollhouse look only). */ yaw?: number; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string; /** Channels from pose.ts `drive`. */ pose?: Float32Array | null; /** Units above the feet below which nothing shows (a dumpster's rim). */ rim?: number;
   /** Dollhouse look only (dollhouse/actors.ts): drawn as a projection in this colour, or with a lit contour. */ holo?: { c: string; x?: boolean }; pick?: { c: string; k: number } };
 /** Two-bone IK: from a root towards a target, joint bent forward (`bend` 1, knees) or back (-1, elbows). Writes IKJ. */
 const IKJ = { jx: 0, jy: 0, x: 0, y: 0 };

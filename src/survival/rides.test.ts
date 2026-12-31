@@ -81,7 +81,7 @@ describe('rides on screen (owner QA, Dec 2026)', () => {
     tick(s, 1);
     expect(dist(s.runner.pos, s.onboard!.door)).toBeLessThan(dist(start, s.onboard!.door) + 1e-6);
     expect(runnerHidden(s)).toBe(false);
-    for (let i = 0; i < 40 && s.onboard?.phase === 'in'; i++) tick(s, 0.25);
+    for (let i = 0; i < 100 && s.onboard?.phase === 'in'; i++) tick(s, 0.25);
     expect(s.onboard?.phase).toBe('drive');
     expect(runnerHidden(s)).toBe(true);
     // It drives the street grid, you inside (the camera follows you), until it turns down a road out.

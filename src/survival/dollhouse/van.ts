@@ -3,15 +3,17 @@ import { Clay, type Paint } from './clay';
 import { SLOT } from './people';
 import { PAL } from './look';
 
-/** Its bones: the van, its two back doors and the cab door on the driver's side where they stand open (each modelled from its hinge), and
- *  the dark they open on (actors.ts shows doors and dark only then). `x`, `z`: the hinges. */
-export const VAN = { body: 0, rearL: 1, rearR: 2, bed: 3, cab: 4, seat: 5, bones: 6, rear: { x: -2.79, z: 1.08 }, door: { x: 1.8, z: -1.2 } } as const;
+/** Its bones: the van, its two back doors and a cab door (each modelled from its hinge), and what stands open: `hull` is the closed body,
+ *  `bed` the same body hollow, with its load room, which takes its place while the back doors move (actors.ts). `x`, `z`: the hinges;
+ *  stowaway.ts VAN_BODY has the same measures. */
+export const VAN = { body: 0, rearL: 1, rearR: 2, bed: 3, cab: 4, seat: 5, hull: 6, bones: 7, rear: { x: -2.79, z: 1.08 }, door: { x: 1.8, z: -1.2 } } as const;
 /** `shut`: only the van as it stands with everything shut (its outline). */
 export function vanMesh(shut = false): Clay {
   const k = new Clay(), W = '#ffffff';
   const body = (o: Partial<Paint> = {}): Paint => ({ c: '#e6e2ea', slot: SLOT.top, foot: 0.7, gloss: 0.25, ...o }), stripe = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.trim, foot: 0.85, gloss: 0.25, ...o });
   // Loaf-shaped side profile: a snub nose, a raked screen, a high soft roof.
-  k.slab([[-2.75, 0.42], [2.45, 0.42], [2.75, 0.6], [2.78, 1.05], [2.6, 1.32], [2.05, 1.5], [1.45, 2.42], [1.2, 2.55], [-2.5, 2.62], [-2.75, 2.45]], -1.18, 1.18, body({ hi: 0.35 }), 0.2);
+  const loaf: [number, number][] = [[-2.75, 0.42], [2.45, 0.42], [2.75, 0.6], [2.78, 1.05], [2.6, 1.32], [2.05, 1.5], [1.45, 2.42], [1.2, 2.55], [-2.5, 2.62], [-2.75, 2.45]];
+  k.b = VAN.hull; k.slab(loaf, -1.18, 1.18, body({ hi: 0.35 }), 0.2); k.b = VAN.body;
   // Bumper skirt and wheel arches.
   k.slab([[-2.88, 0.32], [2.86, 0.32], [2.92, 0.42], [2.9, 0.72], [-2.9, 0.72]], -1.24, 1.24, { c: PAL.plum, foot: 0.7, hi: 0.3 }, 0.08);
   for (const x of [-1.7, 1.65]) for (const s of [-1, 1]) {
@@ -44,13 +46,13 @@ export function vanMesh(shut = false): Clay {
     });
     // Round headlamps in a chrome ring, stacked tail lamps.
     k.at([2.74, 0.98, s * 0.78], () => { k.lathe(0, 0, [[0.27, -0.05], [0.28, 0.06], [0.22, 0.09]], { c: PAL.steelLight, gloss: 0.9 }, 12); k.lathe(0, 0, [[0.22, 0.05], [0.17, 0.11], [0, 0.13]], { c: W, slot: SLOT.skin, glow: W, foot: 1 }, 10); }, [0, 0, -Math.PI / 2]);
-    k.box(-2.82, 0.95, s * 0.95 - 0.13, -2.72, 1.5, s * 0.95 + 0.13, { c: W, slot: SLOT.hair, glow: W, foot: 1, r: 0.04 });
+    k.b = VAN.hull; k.box(-2.82, 0.95, s * 0.95 - 0.13, -2.72, 1.5, s * 0.95 + 0.13, { c: W, slot: SLOT.hair, glow: W, foot: 1, r: 0.04 }); k.b = VAN.body;
   }
   // Grille, plate, bumper guard.
   k.box(2.76, 0.86, -0.42, 2.84, 1.1, 0.42, { c: PAL.ink, r: 0.04 }); for (const y of [0.91, 0.98, 1.05]) k.box(2.83, y, -0.38, 2.86, y + 0.025, 0.38, { c: PAL.steel, r: 0.005 });
   k.box(2.88, 0.45, -0.3, 2.94, 0.66, 0.3, { c: PAL.cream, r: 0.02 }); k.bend([[2.85, 0.6, -0.95], [3.02, 0.58, -0.6], [3.02, 0.58, 0.6], [2.85, 0.6, 0.95]], 0.05, { c: PAL.steelLight, gloss: 0.8 }, 8, 5);
   // Rear doors and the step you ride on.
-  k.box(-2.8, 0.85, -0.03, -2.73, 2.42, 0.03, { c: PAL.plum, r: 0.01 }); for (const s of [-1, 1]) k.panel([-2.775, 1.62, s * 0.2], [-2.775, 1.62, s * 0.85], [-2.775, 2.25, s * 0.85], [-2.775, 2.25, s * 0.2], { ...glass, out: [-1, 0, 0] }, [1.4, 1.4, 0.9, 0.9]);
+  k.b = VAN.hull; k.box(-2.8, 0.85, -0.03, -2.73, 2.42, 0.03, { c: PAL.plum, r: 0.01 }); for (const s of [-1, 1]) k.panel([-2.775, 1.62, s * 0.2], [-2.775, 1.62, s * 0.85], [-2.775, 2.25, s * 0.85], [-2.775, 2.25, s * 0.2], { ...glass, out: [-1, 0, 0] }, [1.4, 1.4, 0.9, 0.9]); k.b = VAN.body;
   k.box(-3.12, 0.4, -0.95, -2.8, 0.5, 0.95, { c: PAL.steel, r: 0.03, under: true });
   // Roof: a rack with strapped crates, an air scoop, a cable run, an antenna and a lit delivery lantern.
   for (const s of [-1, 1]) { k.tube([[-2.35, 2.82, s * 0.85], [0.75, 2.82, s * 0.85]], 0.045, { c: PAL.steel }, 5); for (const x of [-2.2, -0.8, 0.6]) k.tube([[x, 2.58, s * 0.85], [x, 2.82, s * 0.85]], 0.04, { c: PAL.steel }, 5); }
@@ -66,13 +68,17 @@ export function vanMesh(shut = false): Clay {
   for (const [b, s] of [[VAN.rearL, -1], [VAN.rearR, 1]] as const) {
     k.b = b;
     const box = (z0: number, y0: number, z1: number, y1: number, d: number, o: Paint) => k.box(-d, y0, Math.min(-s * z0, -s * z1), d, y1, Math.max(-s * z0, -s * z1), o);
-    box(0, 0.8, 1.06, 2.44, 0.05, body({ r: 0.04 })); box(0.18, 1.56, 0.92, 2.28, 0.06, { ...glass, r: 0.03 }); box(0.02, 0.9, 1.04, 1.18, 0.062, stripe({ r: 0.02, hi: 0.1 })); box(0.86, 1.3, 0.98, 1.44, 0.1, { c: PAL.steelLight, r: 0.03, gloss: 0.8 });
+    box(0, 0.8, 1.06, 2.44, 0.05, body({ r: 0.04 })); box(0.18, 1.56, 0.92, 2.28, 0.06, { ...glass, r: 0.03 }); box(0.02, 0.9, 1.04, 1.18, 0.062, stripe({ r: 0.02, hi: 0.1 })); box(0.86, 1.3, 0.98, 1.44, 0.1, { c: PAL.steelLight, r: 0.03, gloss: 0.8 }); box(0.0, 0.95, 0.24, 1.5, 0.075, { c: W, slot: SLOT.hair, glow: W, foot: 1, r: 0.03 });
   }
-  // What they open on: the load bed, parcels up both walls and at the far end, one small lamp.
+  // The hollow body: two walls, the roof, the floor and the nose, lined dark, with parcels up against the cab and one small lamp.
   k.b = VAN.bed;
-  k.box(-2.8, 0.84, -1.04, -2.775, 2.42, 1.04, { c: '#120e18', hi: 0, r: 0.005 }); k.box(-2.86, 0.8, -1.04, -2.74, 0.87, 1.04, { c: PAL.steel, r: 0.01 });
-  for (const [y, z, h, w, c] of [[0.87, -1.0, 0.5, 0.36, '#c79a62'], [0.87, 0.6, 0.62, 0.42, '#b98a55'], [1.39, -1.0, 0.4, 0.3, '#d9b27c'], [1.51, 0.66, 0.34, 0.36, '#c79a62'], [1.81, -0.98, 0.3, 0.26, '#a97c4a']] as const) { k.box(-2.835, y, z, -2.78, y + h, z + w, { c, r: 0.02, hi: 0.25 }); k.box(-2.842, y + h * 0.42, z, -2.8, y + h * 0.58, z + w, { c: '#ead7ae', r: 0.005 }); }
-  k.box(-2.83, 2.3, -0.16, -2.78, 2.36, 0.16, { c: PAL.cream, glow: '#ffcf8a', r: 0.01 });
+  const dark: Paint = { c: '#2a2333', hi: 0.05, foot: 0.75, r: 0.005 };
+  for (const s of [-1, 1]) { k.slab(loaf, Math.min(s * 1.1, s * 1.18), Math.max(s * 1.1, s * 1.18), body({ hi: 0.35 }), 0.03); k.box(-2.72, 0.84, s * 1.075 - 0.025, 0.42, 2.42, s * 1.075 + 0.025, dark); for (const y of [1.3, 1.85]) k.box(-2.6, y, s * 1.03 - 0.03, 0.3, y + 0.06, s * 1.03 + 0.03, { c: PAL.plumMid, r: 0.01 }); }
+  k.slab([[-2.75, 2.42], [1.45, 2.42], [1.2, 2.55], [-2.5, 2.62], [-2.75, 2.5]], -1.18, 1.18, body({ hi: 0.35 }), 0.05); k.box(-2.7, 2.38, -1.1, 0.42, 2.425, 1.1, dark);
+  k.slab([[0.42, 0.42], [2.45, 0.42], [2.75, 0.6], [2.78, 1.05], [2.6, 1.32], [2.05, 1.5], [1.45, 2.42], [0.42, 2.42]], -1.16, 1.16, body({ hi: 0.35 }), 0.02); k.box(0.36, 0.84, -1.1, 0.42, 2.42, 1.1, dark);
+  k.box(-2.75, 0.42, -1.16, 0.42, 0.84, 1.16, body({ r: 0.02 })); k.box(-2.74, 0.83, -1.08, 0.42, 0.87, 1.08, { ...dark, c: '#4a4152' }); k.box(-2.82, 0.8, -1.06, -2.7, 0.885, 1.06, { c: PAL.steel, r: 0.01 });
+  for (const [x, y, z, h, w, d, c] of [[-0.35, 0.87, -0.98, 0.62, 0.66, 0.8, '#c79a62'], [-0.3, 0.87, -0.1, 0.5, 0.6, 0.62, '#b98a55'], [-0.38, 0.87, 0.55, 0.7, 0.7, 0.45, '#d9b27c'], [-0.28, 1.49, -0.9, 0.42, 0.55, 0.6, '#a97c4a'], [-0.25, 1.37, 0.0, 0.5, 0.52, 0.5, '#c79a62'], [-0.28, 1.57, 0.52, 0.4, 0.55, 0.42, '#b98a55'], [-1.1, 1.91, -1.02, 0.3, 0.5, 0.26, '#d9b27c'], [-1.9, 1.91, -1.02, 0.24, 0.4, 0.24, '#c79a62'], [-1.5, 1.91, 0.78, 0.28, 0.5, 0.24, '#b98a55']] as const) { k.box(x, y, z, x + w, y + h, z + d, { c, r: 0.03, hi: 0.2 }); k.box(x - 0.01, y, z + d * 0.44, x + w, y + h + 0.01, z + d * 0.56, { c: '#e6cfa0', r: 0.005 }); }
+  k.box(-1.6, 2.33, -0.2, -1.2, 2.38, 0.2, { c: PAL.cream, glow: '#ffcf8a', r: 0.01 });
   // The cab door on the driver's side, from its hinge at the front back.
   k.b = VAN.cab;
   k.box(-1.36, 0.8, -0.05, 0, 1.52, 0.05, body({ r: 0.04 })); k.box(-1.34, 0.88, -0.062, -0.02, 1.18, 0.062, stripe({ r: 0.02, hi: 0.1 })); k.box(-1.25, 1.52, -0.025, -0.35, 2.3, 0.025, glass); k.box(-1.36, 1.48, -0.04, -1.27, 2.36, 0.04, body({ r: 0.02 })); k.box(-1.3, 1.26, -0.1, -1.0, 1.34, 0.1, { c: PAL.steelLight, r: 0.03, gloss: 0.8 });
