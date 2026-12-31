@@ -1,5 +1,4 @@
 // The people themselves: the scans, the gear drawn on them, and that everyone is dressed for what they do.
-import type * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { newPerson, type Appearance } from '../meta';
 import { CITIZENS, HACKERS } from '../cast';
@@ -32,11 +31,12 @@ describe('people', () => {
       expect(Math.abs(Math.max(...zs) + Math.min(...zs)), name).toBeLessThan(1.6);
     }
   });
-  it('behind a house a hunter is thin red lines, not a body standing on it; you stay solid (decision 355)', () => {
+  it('nothing of a hunter shows through a house; you do, and so does a hunter a hack projects (decision 355)', () => {
     const at = { a: { x: 3, y: 3, phase: 0, face: 1 as const, moving: 0 }, x: 3, y: 3, seed: 0.3 }, A = new Actors({}, 'vec3 cityLight(vec3 p, vec3 n) { return vec3(0.0); }');
-    const lines = (p: Person) => { A.update([p], [], 0); return A.group.children.filter((o) => o.visible && o.renderOrder === 5).map((o) => ((o as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uLines.value); };
-    expect(lines({ ...at, look: 'hunter', o: { app: app() } })).toEqual([1]);
-    expect(lines({ ...at, look: 'hacker', o: { me: true } })).toEqual([0]);
+    const passes = (p: Person) => { A.update([p], [], 0); const on = (order: number) => A.group.children.some((o) => o.visible && o.renderOrder === order); return { body: on(6), contour: on(4), through: on(5) }; };
+    expect(passes({ ...at, look: 'hunter', o: { app: app() } })).toEqual({ body: true, contour: true, through: false });
+    expect(passes({ ...at, look: 'hunter', o: { app: app(), holo: { c: '#ff2e4d', x: true } } })).toEqual({ body: true, contour: true, through: true });
+    expect(passes({ ...at, look: 'hacker', o: { me: true } })).toEqual({ body: true, contour: true, through: true });
     A.dispose();
   });
   it('officers take their helmets off: a woman or a man as their look says, a dozen faces, a whole head on a body without one', () => {

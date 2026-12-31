@@ -536,7 +536,7 @@ function underRoof(d: District, p: Pos): boolean {
 export type Foci = { at: Pos[]; z: number[]; hero: number; /** You are up on the roofs (not on a ladder): nothing sinks or lifts. */ up?: boolean };
 /**
  * Walls down, the target height factor for one building cell (1 = full, 0 = flat), before easing.
- * On the street (decision 137): buildings hiding you, what you tapped or a hunter after you sink; a shop's roof lifts
+ * On the street (decision 137): buildings hiding you, what you tapped or a hunter you see (decision 355) sink; a shop's roof lifts
  * while someone is inside; houses just ahead of you sink softly so the street stays open.
  * Up on a roof (decision 329): everything stays as it is built. A taller building in front of you turns to glass where it
  * covers you and your roof (glass.ts). On a ladder only a building taller than where you hang, and in front of you, sinks; nothing on the street
@@ -1764,8 +1764,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // In a room the street keeps its signs, rings and name tags to itself (indoor audit): only what is in the room is said.
   const indoors = (v.roomK ?? 0) > 0.5 && !!v.room, sameRoom = (p: Pos) => { const q = v.room, c = tileToCell(p); return !!q && c.x >= q.x0 && c.x < q.x1 && c.y >= q.y0 && c.y < q.y1; };
   const inside = roomIn(s), centreOf = (c: Pos) => ({ x: c.x + 0.5, y: c.y + 0.5 });
+  // The hunters you see: whatever house stands before one of them goes down (decision 355), and stays down for a moment after, so it
+  // doesn't bob up and down while they walk along the edge of your sight.
+  const inSight = s.travel ? [] : huntersHere(s).filter((h) => inLid(h.pos) && (hunterSeen(h) || now - (RS.fades.get(`h${h.id}`)?.lastSeen ?? -Infinity) < FADE.hold));
   RS.foci = s.travel ? [] : [tileToCell(me.pos), ...wps, ...(target ? [tileToCell(target)] : []), ...(spot ? [tileToCell(spot)] : []),
-    ...huntersHere(s).filter((h) => (air || h.mode !== 'patrol') && seen(h.pos)).map((h) => tileToCell(h.pos)),
+    ...inSight.map((h) => tileToCell(h.pos)),
     // The whole room you are in, its front area too: no house may stand before a part of it.
     ...(inside ? [centreOf(inside), centreOf(roomDoorCell(g.rows, inside.x, inside.y) ?? inside)] : []),
     // A night at a host's: their house opens up (decision 75).
@@ -1777,7 +1780,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // roof's height under them); hunters stand where they are; people and houses are on the street.
   const upHere = (p: Pos | null | undefined) => (me.h > 0 && p ? roofStoreys(R, p) : 0);
   RS.fociZ = s.travel ? [] : [me.h, ...wps.map((w) => upHere({ x: w.x * SCALE, y: w.y * SCALE })), ...(target ? [upHere(target)] : []), ...(spot ? [upHere(spot)] : []),
-    ...huntersHere(s).filter((h) => (air || h.mode !== 'patrol') && seen(h.pos)).map((h) => hunterLevel(s, h).h)];
+    ...inSight.map((h) => hunterLevel(s, h).h)];
   // Visible cell range (generous margin for tall buildings).
   const inView = (x: number, y: number) => {
     const p = toScreen(v, x + 0.5, y + 0.5);
@@ -1786,9 +1789,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // A closed place shows nothing of its inside unless you are in it (or have picked its lock).
   const shutFrom = (x: number, y: number) => { const c = roomCell(g, centre({ x, y })); return !!c && !(inside && inside.x === c.x && inside.y === c.y) && locked(s, c); };
   // What stays up in front of you turns to glass there: up on a roof a taller building, on the street a closed place. Asleep too, not in a dumpster.
-  const glassMe = tileToCell(me.climb || me.h > 0 ? me.pos : anims.get('runner') ?? me.pos), glass = s.travel || s.stay || v.over || (lid && s.runner.hiding) || inside ? null
-    : glassFor(g.CW, g.CH, glassMe, me.h, (x, y) => (me.h > 0 ? R.h[y * g.CW + x] === me.h : R.st[y * g.CW + x] === 0),
+  // A closed place before a hunter you see does the same for them, if nothing has to for you: the nearest one's (decision 355).
+  const glassMe = tileToCell(me.climb || me.h > 0 ? me.pos : anims.get('runner') ?? me.pos), glassAt = (p: Pos) => glassFor(g.CW, g.CH, p, me.h, (x, y) => (me.h > 0 ? R.h[y * g.CW + x] === me.h : R.st[y * g.CW + x] === 0),
       (x, y) => { const st = R.st[y * g.CW + x]; return st > me.h + 0.01 && (RS.fociUp || (isShop(d, x, y) && shutFrom(x, y))) ? st : 0; });
+  let glass = s.travel || s.stay || v.over || (lid && s.runner.hiding) || inside ? null : glassAt(glassMe);
+  if (!glass && !s.travel && !s.stay && !v.over && !inside && !(me.h > 0) && !me.climb) {
+    const by = (h: Hunter) => Math.hypot(h.pos.x - s.runner.pos.x, h.pos.y - s.runner.pos.y);
+    for (const h of inSight.filter((h) => !h.climb && !hunterLevel(s, h).h && !underRoof(d, h.pos)).sort((a, b) => by(a) - by(b))) if ((glass = glassAt(tileToCell(anims.get(`h${h.id}`) ?? h.pos)))) break;
+  }
   const sprites: Sprite[] = [];
   // With gatecrash.exe running the barriers let you through: they swing open, their lamps turn mint and the signs name the next district again.
   const barred = roadsShut(s) && !v.scene && !v.over, shutTill = barred && shutIn(s) ? hhmm(s.speed!.hunt!.until) : null;

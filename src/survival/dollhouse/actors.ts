@@ -68,7 +68,7 @@ export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, ta
 const person = (k: Kind): k is Folk => k in CAST;
 const ROWS = 160, TEX_W = BONES * 3 + SLOTS + 2;
 
-type Model = { who: Scan | null; mats: THREE.ShaderMaterial[]; body: THREE.Mesh; rows: THREE.InstancedBufferAttribute; n: number; seen: number; xray?: THREE.Mesh; line?: THREE.Mesh; xrows?: THREE.InstancedBufferAttribute; pick?: THREE.Mesh; prows?: THREE.InstancedBufferAttribute; picked: number };
+type Model = { who: Scan | null; mats: THREE.ShaderMaterial[]; body: THREE.Mesh; rows: THREE.InstancedBufferAttribute; n: number; seen: number; xray?: THREE.Mesh; line?: THREE.Mesh; xrows?: THREE.InstancedBufferAttribute; /** Who shows behind cover: fewer than have a contour. */ through: number; trows?: THREE.InstancedBufferAttribute; pick?: THREE.Mesh; prows?: THREE.InstancedBufferAttribute; picked: number };
 
 type Mem = { x: number; y: number; yaw: number; at: number; still: number };
 const mem = new WeakMap<Anim, Mem>();
@@ -102,7 +102,7 @@ export function gesture(seed: number, now: number) {
 const V = `
   attribute vec3 color; attribute vec3 aGlow; attribute vec2 aMat; attribute float aBone; attribute float aSlot; attribute float aRow; attribute vec2 aAlso;
   uniform sampler2D uBones; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uSun; uniform vec3 uBounce; uniform vec3 uSunDir; uniform sampler2D uMask;
-  varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying vec3 vTone; varying float vMark; varying float vHatch; varying float vLight; varying float vAcross;`;
+  varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying vec3 vTone; varying float vMark; varying float vHatch; varying float vLight;`;
 
 /** How tall and broad each trade stands: a wall of a Heavy, a lanky Sniper, a stocky Flamer. */
 const BUILDS: Record<(typeof HUNTER_KITS)[number]['key'], [number, number]> = { rifle: [1.12, 1.18], heavy: [1.17, 1.46], runner: [1.08, 1.02], trench: [1.2, 1.16], handler: [1.05, 1.14], flamer: [1.04, 1.36], sniper: [1.24, 1.04], blade: [1.16, 1.08], desk: [1.02, 1] };
@@ -187,8 +187,6 @@ export class Actors {
           vRim = rimC * (0.12 + 0.5 * uNight) + uSky * 0.22 + city * 0.4;
           vEmis = aGlow * tint * (0.6 + 0.75 * uNight) * misc.y;
           vGloss = aMat.x; vMark = aMat.y; vHatch = dot(wp - foot.xyz, vec3(0.42426, 0.8, -0.42426)) * ${(1 / (U * 0.62)).toFixed(2)}; vFade = misc.x; vClip = wp.y - misc.z;
-          // Slanted across the picture itself, however deep: everything one behind the other gets the same line.
-          vAcross = dot(wp - foot.xyz, vec3(0.25, 0.61237, -0.75));
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
           // Loose strands of hair are cut out of a picture: passes that draw plain shapes leave them out.
           if (aUv.z > 1.5 && uPlain > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -215,22 +213,13 @@ export class Actors {
         }`,
     });
     this.mat = mat;
-    // The same bodies again, only where something stands in front of them. You: solid, a little dimmed, with a lit contour. Hunters: thin
-    // red lines with the wall between them, thinner as they fade; solid, they seemed to stand on the house (decision 355). One flat
-    // colour, so arms over a chest don't show. The scene's alpha is left to the comic ink (post3d.ts INK). A projection stays solid.
+    // You again, only where something stands in front of you: solid, a little dimmed, with a lit contour. A hunter shows through nothing
+    // (decision 355), unless a hack projects them (`holo.x`).
     const ghost = new THREE.ShaderMaterial({
-      uniforms: { ...mat.uniforms, uPlain: { value: 1 }, uLines: { value: 0 } }, vertexShader: mat.vertexShader, depthWrite: false, depthFunc: THREE.GreaterDepth, side: THREE.FrontSide,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      fragmentShader: `varying float vLight; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying float vAcross; uniform float uNight; uniform vec3 uTone; uniform float uLines;
+      uniforms: { ...mat.uniforms, uPlain: { value: 1 } }, vertexShader: mat.vertexShader, depthWrite: false, depthFunc: THREE.GreaterDepth, side: THREE.FrontSide,
+      fragmentShader: `varying float vLight; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; uniform float uNight;
         void main() {
-          if (vClip < 0.0) discard;
-          if (uLines > 0.5 && vHolo < 0.5) {
-            if (fract(vAcross * 30.0) > 0.4 * min(vFade, 1.0)) discard;
-            gl_FragColor = vec4(uTone * (0.55 + 0.45 * uNight) * vLight, 1.0);
-            #include <colorspace_fragment>
-            return;
-          }
-          if (vFade < 0.5) discard;
+          if (vClip < 0.0 || vFade < 0.5) discard;
           float f = 1.0 - max(dot(normalize(vN), vec3(0.61237, 0.5, 0.61237)), 0.0);
           gl_FragColor = vec4(vCol * (0.35 + 0.5 * vAmb) + vRim * (0.1 + 2.2 * smoothstep(0.72, 0.9, f)) + vEmis * 0.8, 1.0); gl_FragColor.rgb *= vLight;
           #include <colorspace_fragment>
@@ -270,8 +259,8 @@ export class Actors {
     }));
     this.pool.frustumCulled = false; this.pool.renderOrder = 2; this.pool.visible = false; this.group.add(this.pool);
   }
-  dispose() { for (const m of Object.values(this.meshes)) { for (const w of m.mats) w.dispose(); m.body.geometry.dispose(); m.xray?.geometry.dispose(); m.pick?.geometry.dispose(); } for (const m of [this.mat, this.ghost, ...this.rims, this.pickMat, this.pool.material as THREE.Material]) m.dispose(); this.pool.geometry.dispose(); this.tex.dispose(); }
-  /** The model of one kind, built the first time it is needed. You and the hunters get two more passes: behind cover, and the contour. */
+  dispose() { for (const m of Object.values(this.meshes)) { for (const w of m.mats) w.dispose(); m.body.geometry.dispose(); m.xray?.geometry.dispose(); m.line?.geometry.dispose(); m.pick?.geometry.dispose(); } for (const m of [this.mat, this.ghost, ...this.rims, this.pickMat, this.pool.material as THREE.Material]) m.dispose(); this.pool.geometry.dispose(); this.tex.dispose(); }
+  /** The model of one kind, built the first time it is needed. You and the hunters get two more passes: the contour, and seen through cover (you, and hunters a hack shows). */
   private model(k: Kind | Half): Model | null {
     const have = this.meshes[k]; if (have) return have;
     let who: Scan | null, base: (readonly [string, THREE.BufferAttribute])[], index: THREE.BufferAttribute;
@@ -285,13 +274,13 @@ export class Actors {
       const { all } = made; who = made.who; base = Object.entries(all.a).map(([n, a]) => [n, new THREE.BufferAttribute(a, a.length / all.n)] as const); index = new THREE.BufferAttribute(all.index, 1);
     }
     // One material per person: the same program with their own picture.
-    const mats: THREE.ShaderMaterial[] = [], worn = (m: THREE.ShaderMaterial) => { const c = new THREE.ShaderMaterial({ uniforms: { ...m.uniforms, ...dyeUniforms(who) }, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, depthWrite: m.depthWrite, depthFunc: m.depthFunc, blending: m.blending, blendSrc: m.blendSrc, blendDst: m.blendDst }); c.blendSrcAlpha = m.blendSrcAlpha; c.blendDstAlpha = m.blendDstAlpha; mats.push(c); return c; };
+    const mats: THREE.ShaderMaterial[] = [], worn = (m: THREE.ShaderMaterial) => { const c = new THREE.ShaderMaterial({ uniforms: { ...m.uniforms, ...dyeUniforms(who) }, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, depthWrite: m.depthWrite, depthFunc: m.depthFunc }); mats.push(c); return c; };
     const set = () => { const g = new THREE.InstancedBufferGeometry(), rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); for (const [n, a] of base) g.setAttribute(n, a); g.setIndex(index); rows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', rows); g.instanceCount = 0; return { g, rows }; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; this.group.add(o); return o; };
     const own = set(), room = k === 'home' || k === 'flat', skin = worn(this.mat); if (room) skin.uniforms.uHatch = { value: 0 }; // hatching is for people: across a whole wall it is only stripes
-    const out: Model = { who, mats, body: add(own.g, skin, room ? 1 : 6), rows: own.rows, n: 0, seen: 0, picked: 0 };
+    const out: Model = { who, mats, body: add(own.g, skin, room ? 1 : 6), rows: own.rows, n: 0, seen: 0, through: 0, picked: 0 };
     out.body.layers.enable(MIRRORED);
-    if (SEEN(k)) { const x = set(); const seen = worn(this.ghost); seen.uniforms.uLines = { value: HUNT(k) ? 1 : 0 }; seen.uniforms.uTone = { value: new THREE.Color(NEON.danger) }; out.xray = add(x.g, seen, 5); out.line = add(x.g, worn(this.rims[HUNT(k) ? 1 : 0]), 4); out.xrows = x.rows; }
+    if (SEEN(k)) { const x = set(), y = set(); out.xray = add(y.g, worn(this.ghost), 5); out.line = add(x.g, worn(this.rims[HUNT(k) ? 1 : 0]), 4); out.xrows = x.rows; out.trows = y.rows; }
     return (this.meshes[k] = out);
   }
   /** The lit contour of whoever is picked out: made for a model the first time someone wearing it is. */
@@ -307,9 +296,9 @@ export class Actors {
 
   /** Pose and upload everyone for this frame. `now` in ms drives breathing, blinking light and turning. */
   update(people: readonly Person[], vans: readonly Van[], now: number, calm = false, more: Extras = {}) {
-    for (const m of Object.values(this.meshes)) m.n = m.seen = m.picked = 0;
+    for (const m of Object.values(this.meshes)) m.n = m.seen = m.through = m.picked = 0;
     let row = 0, reds = 0;
-    const put = (m: Model, seen = false) => { m.rows.setX(m.n++, row); if (seen) m.xrows?.setX(m.seen++, row); row++; };
+    const put = (m: Model, seen = false, through = false) => { m.rows.setX(m.n++, row); if (seen) m.xrows?.setX(m.seen++, row); if (through) m.trows?.setX(m.through++, row); row++; };
     for (const p of people) {
       if (row >= ROWS) break;
       if ((p.o.alpha ?? 1) <= 0.02) continue;
@@ -321,8 +310,8 @@ export class Actors {
       if (p.o.pick) { this.pick(m); m.prows!.setX(m.picked++, row); }
       const holo = p.o.holo;
       if (HUNT(k) && !holo && !more.plain && !p.o.climb) { if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } }
-      const seen = holo ? !!holo.x && HUNT(k) : HUNT(k) || !!p.o.me; put(m, seen);
-      if (own && head && body && row < ROWS) { this.write(row, BONES); this.dress(row, p, own); put(head, seen); }
+      const seen = holo ? !!holo.x && HUNT(k) : HUNT(k) || !!p.o.me, through = holo ? seen : !!p.o.me; put(m, seen, through);
+      if (own && head && body && row < ROWS) { this.write(row, BONES); this.dress(row, p, own); put(head, seen, through); }
     }
     for (const v of vans) { if (row >= ROWS) break; if (v.alpha <= 0.02) continue; const k = v.kind ?? 'van', [l, w] = PAD[k]; this.van(row, v, now); if (reds < 48) { this.dims.setXYZW(reds, Math.cos(v.dir), Math.sin(v.dir), l, w); this.pools.setXYZW(reds++, v.x + 0.02, 0, v.y + 0.02, -v.alpha); } put(this.model(k)!); }
     for (const b of more.birds ?? []) { if (row >= ROWS) break; if (b.alpha <= 0.02) continue; this.bird(row, b, now); put(this.model('bird')!); }
@@ -333,7 +322,7 @@ export class Actors {
     (this.pool.geometry as THREE.InstancedBufferGeometry).instanceCount = reds; this.pool.visible = reds > 0; this.pools.needsUpdate = this.dims.needsUpdate = true;
     for (const m of Object.values(this.meshes)) {
       (m.body.geometry as THREE.InstancedBufferGeometry).instanceCount = m.n; m.body.visible = m.n > 0; m.rows.needsUpdate = true;
-      if (m.xray && m.line) { (m.xray.geometry as THREE.InstancedBufferGeometry).instanceCount = m.seen; m.xray.visible = m.line.visible = m.seen > 0; m.xrows!.needsUpdate = true; }
+      if (m.xray && m.line) { (m.xray.geometry as THREE.InstancedBufferGeometry).instanceCount = m.through; m.xray.visible = m.through > 0; m.trows!.needsUpdate = m.through > 0; (m.line.geometry as THREE.InstancedBufferGeometry).instanceCount = m.seen; m.line.visible = m.seen > 0; m.xrows!.needsUpdate = m.seen > 0; }
       if (m.pick) { (m.pick.geometry as THREE.InstancedBufferGeometry).instanceCount = m.picked; m.pick.visible = m.picked > 0; m.prows!.needsUpdate = m.picked > 0; }
     }
   }
