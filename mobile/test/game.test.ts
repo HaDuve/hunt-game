@@ -1,13 +1,13 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { setDollhouse } from '../../src/survival/dollhouse/look';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { spotsOf } from '../../src/survival/corp';
 import { shelfHere } from '../../src/survival/tapes';
 import { roadToward } from '../../src/survival/gpsRoute';
 import { CLOSE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, UP_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, UNDER_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
-import { DAY, IDLE_VERBS, PING, MIN_PER_SEC, FAST_FF, START, UPLOAD_SEC, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
+import { DAY, IDLE_VERBS, PING, MIN_PER_SEC, FAST_FF, START, UPLOAD_SEC, fenceHop, gpsGoal, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
 import { islandAt, storeysAt } from '../../src/survival/roofs';
 import { CITY, GATES, ROADS, gateArrival, gateAt as roadAt, onStreetLine } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
@@ -104,6 +104,20 @@ describe('the way to the camera tapes', () => {
       near++; expect(gr.lineOfSight(r.pos, spots.tapes), `${x - spots.x0},${y - spots.y0}`).toBe(true);
     }
     expect(near).toBeGreaterThan(0);
+  });
+});
+
+describe('a goal waiting on your GPS', () => {
+  it('a friend and the safehouse have a button, a bag to fetch does not (owner, Dec 2026: "sounds like ai-slop here")', () => {
+    deployed(); g.skipTips(); g.tip = null;
+    const s = g.s, at = grid(s).nearestWalkable({ x: s.runner.pos.x + 20, y: s.runner.pos.y });
+    s.hunters = []; s.talk = null; s.ping.next = 1e9;
+    const seen = () => { vi.spyOn(g, 'actTargets').mockReturnValue([]); vi.spyOn(g, 'lookTargets').mockReturnValue([]); clk.advance(200, g); const m = g.mark(); return m && [m.step.word, m.step.gain]; };
+    const friend = s.npcs.find((n) => !n.staff)!; friend.pos = { ...at }; friend.path = []; friend.idleUntil = 1e9;
+    s.goal = { npc: friend.id, at, since: s.t, d: s.d }; expect(seen()).toEqual(['Go with them', 'They are waiting']);
+    s.goal = { npc: null, at, since: s.t, d: s.d }; expect(seen()).toEqual(['Go there', 'A bed for the night']);
+    s.goal = null; s.errand = { d: s.d, phase: 'find', park: at, cast: [] } as never;
+    expect(gpsGoal(s)).toMatchObject({ bag: true }); expect(seen()).toBeNull();
   });
 });
 

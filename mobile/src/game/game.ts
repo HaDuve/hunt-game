@@ -272,8 +272,8 @@ const SHOUT_AGAIN_MS = 30000;
 export const STEP_GUARD_MS = 400;
 /** Something you can choose, and how far it is from the point that chooses. */
 export type ActTarget = Thing & { d: number };
-/** The mark's words for the walk to a goal waiting on your GPS (decision 138). */
-const goalStep = (to?: { bag?: true } | null): Step => ({ id: 'goal', icon: to?.bag ? 'bag' : 'pin', word: t('Walk on'), gain: to?.bag ? t('To the bag') : t('They are waiting'), loss: '', seen: 'neutral', action: null });
+/** The mark's words for the walk to a goal waiting on your GPS (decision 138): with a friend, or alone to the safehouse. */
+const goalStep = (friend: boolean): Step => ({ id: 'goal', icon: 'pin', word: friend ? t('Go with them') : t('Go there'), gain: friend ? t('They are waiting') : t('A bed for the night'), loss: '', seen: 'neutral', action: null });
 export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null; /** There because the mouse points at it. */ hover?: boolean; /** Not under the mouse, but the nearest thing to it. */ near?: boolean; /** You look at it from further off than your hand reaches. */ far?: boolean; /** The conversation you are in with them. */ chat?: ChatNow };
 
 /** Where your outfit fits right now, for the dock's hint line (acting in the normal game). */
@@ -1916,7 +1916,7 @@ export class Game {
   /** The mark on the goal waiting on your GPS: tapped, it spins while you walk there. */
   private goalMark(at: Pos): GameMark {
     const a = this.s.runner.queue[0], going = a?.kind === 'walk' && dist(a.to, at) < 1;
-    return { step: goalStep(gpsGoal(this.s)), left: 0, progress: going ? 0 : null, ...(going ? { going } : {}), on: { kind: 'goal', at } };
+    return { step: goalStep(gpsGoal(this.s)?.npc != null), left: 0, progress: going ? 0 : null, ...(going ? { going } : {}), on: { kind: 'goal', at } };
   }
   /** You are in the middle of something that is no plain walk: it keeps the mark. */
   private underWay(): boolean {
@@ -1925,9 +1925,9 @@ export class Game {
   }
   /** Somebody waits for you on your GPS: said when there is nothing to choose. */
   private walkOn(): GameMark | null { const goal = this.walkGoal(); return goal && this.goalMark(goal.at); }
-  /** The goal on your GPS that a press walks you to. Not the camera tapes (owner, Dec 2026: "no press needed, i just go inside,
-   *  where i see the glowing tapes"): the route shows the way, the shelf glows, and the one press is for taking them. */
-  private walkGoal() { const goal = gpsGoal(this.s); return goal && !goal.live && !goal.tapes ? goal : null; }
+  /** The goal on your GPS that a press walks you to: a friend who waits, or the safehouse. Not a bag to fetch and not the camera
+   *  tapes (owner, Dec 2026: "no press needed, i just go inside"): the route shows the way, and the press is for what is there. */
+  private walkGoal() { const goal = gpsGoal(this.s); return goal && !goal.live && !goal.tapes && !goal.bag ? goal : null; }
   private findMark(): GameMark | null {
     const s = this.s, r = s.runner;
     if (!this.started || s.result || this.screen !== 'none' || s.scout || this.overview || this.breakout) return null;

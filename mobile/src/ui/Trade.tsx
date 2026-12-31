@@ -110,7 +110,7 @@ export function Trade({ maxWidth, width, height }: { maxWidth: number; width: nu
           </Animated.View>
           {x.traced ? <Risk key="t" text={t('The hack was still live. Ping in {0} min', TRACE.ping)} tone={T.danger} icon="ping" hot={reduced ? 0 : TRADE_TRACE_MS} />
             : <Risk key="t" text={t('Nobody traced it')} tone={T.mint} icon="shield" />}
-          <Btn tier="primary" size="lg" sound="none" autoFocus onPress={() => g.nextTrade()}>{x.tier < 0 ? t('Walk on') : t('Take it')}</Btn>
+          <Btn tier="primary" size="lg" sound="none" autoFocus onPress={() => g.nextTrade()}>{x.tier < 0 ? t('Tough luck') : t('Take it')}</Btn>
         </>
       ) : null}
     </View>

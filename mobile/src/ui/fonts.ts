@@ -1,4 +1,4 @@
-// Fonts (decision 366): Anton, the logo's letters, for headlines and main buttons; the system font for names, buttons and body; IBM Plex
+// Fonts (decision 367): Anton, the logo's letters, for headlines and main buttons; the system font for names, buttons and body; IBM Plex
 // Mono for telemetry. The older look (`?look=classic`) keeps Chakra Petch.
 // The files ship in assets/fonts and load through expo-font. If loading fails or takes too long the game
 // carries on with the system fonts: `loadFonts` never rejects.

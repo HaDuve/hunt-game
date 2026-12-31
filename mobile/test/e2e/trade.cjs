@@ -65,7 +65,7 @@ const only = ONLY.split(',');
     await tap(box); await is('tap picks', 'pick2');
     await tap(p.getByRole('button', { name: LANG === 'de' ? /tauschen$/ : /^Trade / }).last()); await hold(); await is('tap trades', 'spin');
     await tap(p.getByRole('button', { name: LANG === 'de' ? 'Walze stoppen' : 'Stop the reel' })); await is('tap stops the reel', 'done'); await release();
-    await tap(p.getByRole('button', { name: LANG === 'de' ? /^(Nehmen|Weitergehen)$/ : /^(Take it|Walk on)$/ })); await is('tap takes it', 'closed');
+    await tap(p.getByRole('button', { name: LANG === 'de' ? /^(Nehmen|Pech gehabt)$/ : /^(Take it|Tough luck)$/ })); await is('tap takes it', 'closed');
     console.log(bad ? `${bad} BAD` : 'all input ok');
     if (errs.length) console.log('page errors', errs);
     await b.close(); srv.close(); return;

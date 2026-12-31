@@ -1,4 +1,4 @@
-// The UI wears the brand (decision 366): the store poster's colours, every pair of words and ground readable, nothing glowing.
+// The UI wears the brand (decision 367): the store poster's colours, every pair of words and ground readable, nothing glowing.
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'web', select: (o: Record<string, unknown>) => o.web ?? o.default } }));
 import { BRAND, SIGN } from '../../src/survival/brand';

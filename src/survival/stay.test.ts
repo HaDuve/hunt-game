@@ -19,7 +19,7 @@ describe('what you are in the middle of', () => {
   it('each of the five says how to get out and what it does', () => {
     const cases: [string, string, string, string | undefined, string, string][] = [
       ['cafeIn', 'relax', 'cafeIn', 'stool', 'Get up', 'Guests cover you'], ['cafeIn', 'watch', 'cafeIn', 'window', 'Get up', 'You see the street'],
-      ['shop', 'browse', 'shop', 'magazines', 'Move on', 'Shoppers cover you'], ['shop', 'crowd', 'shop', 'floor', 'Stop dancing', 'The crowd covers you'],
+      ['shop', 'browse', 'shop', 'magazines', 'Stop browsing', 'Shoppers cover you'], ['shop', 'crowd', 'shop', 'floor', 'Stop dancing', 'The crowd covers you'],
       ['cafeIn', 'restroom', 'cafeIn', undefined, 'Unlock', 'Hunters can’t see you'],
     ];
     for (const [kind, verb, spot, piece, word, gain] of cases) {

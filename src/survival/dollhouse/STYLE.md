@@ -224,7 +224,7 @@ Code: `bubbles.ts`. The renderer says what floats over whom; that file stacks, p
 
 Title, save slots, settings, leaderboard, loadout, deploy map, city map, level-up, debrief, spoils, finale, intro frame. Tokens in `mobile/src/ui/theme.ts` switch by themselves; `DOLL` is only for shape and layout.
 
-A flat thriller poster (decision 366): four colours, hard edges, no glow, no gradient, no bevel. The classic look shares the colours and keeps its own shapes.
+A flat thriller poster (decision 367): four colours, hard edges, no glow, no gradient, no bevel. The classic look shares the colours and keeps its own shapes.
 
 | Piece | Rule |
 |---|---|
