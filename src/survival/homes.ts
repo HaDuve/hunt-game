@@ -15,8 +15,8 @@ export type FrontDoor = { id: number; x: number; y: number; nx: 0 | 1; ny: 0 | 1
  *  needs for one. */
 export const HOMES = { spare: 4, apart: [20, 14, 10, 7], storeys: 2 } as const;
 /** Coming out or going in, in game minutes (about two real seconds): the door is open by `open`, they are through it by `shut` (shares of
- *  `time`). `inside`: how deep in the house they start (cells). */
-export const DOORWAY = { time: 7, open: 0.2, shut: 0.82, inside: 0.28 } as const;
+ *  `time`). `inside`: how deep in the hallway they start, and `aside`: how far along it, clear of the door as it swings (cells). */
+export const DOORWAY = { time: 7, open: 0.2, shut: 0.82, inside: 0.2, aside: 0.18 } as const;
 /** Somebody going through a front door: since when, which way, and the tile in front of it. Out, they stand there until it has shut. */
 export type Through = { t: number; way: 'out' | 'in'; at: Pos };
 /** Still in the doorway? */
@@ -27,9 +27,11 @@ export function doorway(d: District, th: Through, pos: Pos, now: number): { door
   if (!door) return null;
   const u = Math.min(1, Math.max(0, (now - th.t) / DOORWAY.time)), way = Math.min(1, Math.max(0, (u - DOORWAY.open) / (DOORWAY.shut - DOORWAY.open))), k = th.way === 'out' ? way : 1 - way;
   const open = Math.min(1, u / DOORWAY.open, (1 - u) / (1 - DOORWAY.shut));
-  // Straight out over the threshold to the step, and from there to where they stand.
-  const at = (out: number): Pos => ({ x: (door.x + door.nx * out) * SCALE - 0.5, y: (door.y + door.ny * out) * SCALE - 0.5 }), way3 = [at(-DOORWAY.inside), at(0.2), pos];
-  const l = dist(way3[0], way3[1]), m = dist(way3[1], way3[2]), run = (l + m) * k, [a, b, q] = run <= l ? [way3[0], way3[1], run / l] : [way3[1], way3[2], m ? (run - l) / m : 1];
+  // From beside the coats out over the threshold to the step, and from there to where they stand.
+  const at = (out: number, aside = 0): Pos => ({ x: (door.x + door.nx * out - door.ny * aside) * SCALE - 0.5, y: (door.y + door.ny * out - door.nx * aside) * SCALE - 0.5 }), line = [at(-DOORWAY.inside, DOORWAY.aside), at(-0.04, 0.02), at(0.2), pos], legs = [0, 1, 2].map((i) => dist(line[i], line[i + 1]));
+  let run = (legs[0] + legs[1] + legs[2]) * k, i = 0;
+  while (i < 2 && run > legs[i]) run -= legs[i++];
+  const a = line[i], b = line[i + 1], q = legs[i] ? Math.min(1, run / legs[i]) : 1;
   return { door, way: th.way, open: open * open * (3 - 2 * open), pos: { x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q }, k };
 }
 

@@ -2024,7 +2024,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       if (alpha <= 0.02) continue;
       if (!L) { if (alpha > 0.9) plain.push(...plainDoor(q, open, false)); continue; }
       more.fronts.push({ ...q, open, alpha });
-      if (open > 0.02) L.floor('pool', q.x + q.nx * 0.3, q.y + q.ny * 0.3, 0, 0.4, PAL.bulb, 0.6 * open * alpha);
+      if (open > 0.02) L.floor('pool', q.x + q.nx * 0.3, q.y + q.ny * 0.3, 0, 0.4, PAL.bulb, (seen(q.step) ? 0.6 : 0.25) * open * alpha);
     }
     if (plain.length) doorBoxes = plain;
   }
@@ -2982,7 +2982,7 @@ function* sceneSteps(d: District, door?: Backdoor): Steps<Scene3D> {
   }
   RS.REC = null; yield;
   const rf = roofsOf(d);
-  return { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, dens: rf.dens, lines: washLines(d), walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: [...(door && !door.shed ? [{ x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' as const : 'S' as const }] : []), ...frontDoors(d).map((q) => ({ ...q.cell, face: q.face }))] } };
+  return { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, dens: rf.dens, lines: washLines(d), walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; }, bare: [...(door && !door.shed ? [{ x: Math.floor(door.x - door.nx), y: Math.floor(door.y - door.ny), face: door.nx ? 'E' as const : 'S' as const }] : []), ...frontDoors(d).map((q) => ({ ...q.cell, face: q.face, home: true as const }))] } };
 }
 /**
  * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the

@@ -13,7 +13,7 @@ import { blanket, flat, home } from './rooms';
 import { SIGHT_GLSL } from '../sight';
 import { VAN, vanMesh } from './van';
 import { backdoorMesh } from './backdoor';
-import { FRONT, FRONT_PAINT, frontDoorMesh } from './frontDoor';
+import { FRONT, FRONT_PAINT, HALL_PAINT, frontDoorMesh } from './frontDoor';
 import type { FrontDoor } from '../homes';
 import { DOOR, type Backdoor } from '../endfilm';
 import { BIRD, CAR, bikeMesh, birdMesh, carMesh } from './vehicles';
@@ -647,14 +647,17 @@ export class Actors {
     this.slot(row, SLOT.glow, '#fff0c4', 0.06 + 1.1 * d.open); this.slot(row, SLOT.trim, d.way ? PAL.mint : PAL.amber); this.slot(row, SLOT.rim, '#8fb8ff', 0.4);
     this.misc(row, 1, 1, -9, d.x + d.nx * 0.3, 0, d.y + d.ny * 0.3);
   }
-  /** Somebody's front door: dark while it is shut, warm light in it while it is open. */
+  /** Somebody's front door, and the lit hallway behind it while it is open. */
   private front(row: number, d: FrontDoor & { open: number; alpha: number }) {
-    const m = this.M[0].set(d.nx, 0, -d.ny, d.x, 0, 1, 0, 0, d.ny, 0, d.nx, d.y, 0, 0, 0, 1), hinge = (d.nx ? -1 : 1) * FRONT.half;
-    // It opens into the house, and there is no house behind the wall: seen from the street the leaf only narrows towards its hinge.
-    this.M[1].copy(m).multiply(this.t.makeTranslation(0, 0, hinge)).multiply(this.t.makeScale(1, 1, Math.max(0.1, Math.cos(d.open * 1.5)))).multiply(this.t.makeTranslation(0, 0, -hinge));
-    this.write(row, 2);
+    // Hinged on the side you don't look towards, so it swings out of the way of the hallway.
+    const m = this.M[0].set(d.nx, 0, -d.ny, d.x, 0, 1, 0, 0, d.ny, 0, d.nx, d.y, 0, 0, 0, 1), side = d.nx ? 1 : -1, hinge = side * FRONT.half;
+    this.M[1].copy(m).multiply(this.t.makeTranslation(0.018, 0, hinge)).multiply(this.t.makeRotationY(side * d.open * 1.5)).multiply(this.t.makeTranslation(-0.018, 0, -hinge));
+    // Nothing is behind a shut door.
+    for (const i of [2, 3]) if (d.open > 0.01 && (i === 3) === (d.nx > 0)) this.M[i].copy(m); else this.M[i].makeScale(0, 0, 0);
+    this.write(row, 4);
     const [leaf, frame] = FRONT_PAINT[d.id % FRONT_PAINT.length];
-    this.slot(row, SLOT.top, leaf); this.slot(row, SLOT.trim, frame); this.slot(row, SLOT.glow, PAL.bulb, 0.03 + 1.1 * d.open); this.slot(row, SLOT.rim, '#8fb8ff', 0.25);
+    this.slot(row, SLOT.top, leaf); this.slot(row, SLOT.trim, frame); this.slot(row, SLOT.rim, '#8fb8ff', 0.25);
+    const [paper, coat] = HALL_PAINT[(d.id * 5 + 1) % HALL_PAINT.length]; this.slot(row, SLOT.legs, paper); this.slot(row, SLOT.boots, coat);
     this.misc(row, d.alpha, 1, -9, d.x + d.nx * 0.3, 0, d.y + d.ny * 0.3);
   }
   /** How a vehicle leans on its springs: nose up as it pulls away, down as it brakes, out of a bend, and what somebody climbing in does to it. */

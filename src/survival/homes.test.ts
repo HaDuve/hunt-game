@@ -8,6 +8,8 @@ import { DAY, RISE, bedtime, doorOf, grid, nightFor, npcInBed } from './simCore'
 import { guestAt, newSim, tick, type SimState } from './sim';
 import { TRANSIT, crowdFor, walkerFade } from './transit';
 import { gateAt } from './city';
+import { Clay } from './dollhouse/clay';
+import { HALL, HOLE, frontDoorMesh } from './dollhouse/frontDoor';
 import { SCALE, dist } from './world';
 
 const calm = (seed: number) => { const s = newSim(seed); s.hunters = []; s.ping.next = 1e9; s.fedUntil = 1e9; return s; };
@@ -42,6 +44,27 @@ describe('front doors', () => {
       const s = calm(seed), alone = () => { for (const ns of s.people) { const own = ns.map((n) => `${doorOf(n).x},${doorOf(n).y}`); expect(new Set(own).size).toBe(ns.length); for (const n of ns) expect(doorAtStep(CITY[n.district], doorOf(n))).not.toBeNull(); } };
       alone();
       guestAt(s, s.npcs.find((n) => !n.staff)!); alone();
+    }
+  });
+  it('behind it is a hallway with room for them, and it keeps inside its own house', () => {
+    const k = frontDoorMesh();
+    for (const bone of [2, 3]) {
+      const at = k.bone.flatMap((b, i) => (b === bone ? [k.pos.slice(i * 3, i * 3 + 3)] : []));
+      expect(at.length).toBeGreaterThan(100);
+      for (const [x, , z] of at) { expect(x).toBeLessThan(0.0001); expect(x).toBeGreaterThan(-0.95); expect(Math.abs(z)).toBeLessThan(0.5); }
+    }
+    expect(DOORWAY.inside).toBeLessThan(HALL.deep - 0.05); expect(DOORWAY.aside).toBeLessThan(HALL.far - 0.1);
+  });
+  it('the hole for it takes nothing from the wall and leaves nothing hanging in it', () => {
+    const k = new Clay(); k.cell = [0.5, 0.5, 1];
+    k.box(0, 0.3, -0.02, 1, 0.34, 0.02, { c: '#888888' }); const from = k.corners; k.box(0, 0.5, -0.02, 1, 0.9, 0.02, { c: '#888888' });
+    const area = () => { let a = 0; for (let t = 0; t < k.idx.length; t += 3) { const [p, q, r] = [0, 1, 2].map((j) => k.pos.slice(k.idx[t + j] * 3, k.idx[t + j] * 3 + 3)), u = q.map((v, i) => v - p[i]), w = r.map((v, i) => v - p[i]); a += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return a; };
+    const was = area(), [u0, u1] = [0.5 - HOLE.half, 0.5 + HOLE.half];
+    k.opening(from, 0, u0, u1, 0, HOLE.h, () => 2.6);
+    expect(area()).toBeCloseTo(was, 5);
+    for (let t = from; t < k.idx.length; t += 3) {
+      const ids = [0, 1, 2].map((j) => k.idx[t + j]), mid = (a: number) => ids.reduce((q, i) => q + k.pos[i * 3 + a], 0) / 3, inside = mid(0) > u0 && mid(0) < u1 && mid(1) < HOLE.h;
+      for (const i of ids) expect(k.cells[i * 3 + 2]).toBe(inside ? 2.6 : 1);
     }
   });
   it('you walk straight out of the house over the threshold, and the door is shut before and after', () => {

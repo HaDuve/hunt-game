@@ -1,5 +1,6 @@
 // The static half of the look: houses, the café, street furniture and kerbs, all merged into the district's one mesh.
 // Shapes, footprints and roof heights come from the same data as today's look (render.ts scene3D), so play is unchanged.
+import { HOLE } from './frontDoor';
 import { blend } from '../neon';
 import { fenceLinks, FENCE_HALF, gateRunsNS, hash, isHedge, junkCell, parkClutter, PLANTERS, treesAt, wallJunk } from '../props';
 import type { Bld, RecBox, Scene3D } from '../render3d';
@@ -56,12 +57,12 @@ export class TownBuilder {
   private cafe = new Map<string, number>(); private pads = 0;
   /** Walls that carry a ladder, a washing line, a neon sign, the backdoor or a front door: nothing else hangs there. */
   private q: Quarter; private quiet = new Set<string>(); private peak = '';
-  private doorways = new Set<string>(); private ladders = new Set<string>(); private lines = new Set<string>(); private dens = new Set<string>(); private signAt = new Map<string, Piece>();
+  private doorways = new Set<string>(); private homes = new Set<string>(); private ladders = new Set<string>(); private lines = new Set<string>(); private dens = new Set<string>(); private signAt = new Map<string, Piece>();
   constructor(private sc: Scene3D, private town: Town, private st: (x: number, y: number) => number, private pieces: readonly Piece[]) {
     this.q = quarter(town.kind);
     this.k.edge = this.thin.edge = [0.05, 0.062, 0.115];
     for (const l of sc.gear?.ladders ?? []) this.ladders.add(`${l.cell.x},${l.cell.y},${l.face === 'S' ? 0 : 1}`);
-    for (const w of sc.gear?.bare ?? []) { const key = `${w.x},${w.y},${w.face === 'S' ? 0 : 1}`; this.ladders.add(key); this.doorways.add(key); }
+    for (const w of sc.gear?.bare ?? []) { const key = `${w.x},${w.y},${w.face === 'S' ? 0 : 1}`; this.ladders.add(key); this.doorways.add(key); if (w.home) this.homes.add(key); }
     for (const l of sc.gear?.lines ?? []) { const key = `${l.x},${l.y},${l.face === 'S' ? 0 : 1}`; this.ladders.add(key); this.lines.add(key); }
     for (const p of pieces) if (p.kind === 'sign' && p.glow) { const key = `${p.cell},${p.x0 >= p.cell[0] + 1 ? 1 : 0}`; if (!this.ladders.has(key)) this.signAt.set(key, p); }
     // Roofs with a way on or off keep their middle clear; the landmark takes the tallest of the others.
@@ -70,6 +71,8 @@ export class TownBuilder {
     let best = -1; for (const b of sc.blds) { const mid = Math.hypot(b.x + 0.5 - sc.CW / 2, b.y + 0.5 - sc.CH / 2), v = b.st + (b.look ? -3 : 0) - mid * 0.12 + rnd(b.x, b.y, 48) * 0.3; if (!b.shop && !this.quiet.has(`${b.x},${b.y}`) && b.x > 0 && b.y > 0 && b.x < sc.CW - 1 && b.y < sc.CH - 1 && v > best) { best = v; this.peak = `${b.x},${b.y}`; } }
     this.cafe = barLooks(town.rooms);
   }
+  /** Is somebody's front door in this wall? */
+  home(b: { x: number; y: number }, f: number) { return this.homes.has(`${b.x},${b.y},${f}`); }
   private paint(b: { x: number; y: number }) { return CAFES[(this.cafe.get(`${b.x},${b.y}`) ?? 0) % 3]; }
   isCafe(b: { x: number; y: number }) { return this.cafe.has(`${b.x},${b.y}`); }
   wallColour(b: Bld): string {
@@ -120,7 +123,7 @@ export class TownBuilder {
     for (const f of [0, 1] as const) {
       const lo = front[f];
       if (lo >= b.st) continue;
-      const seed = f ? b.seedR : b.seedL, side = f ? [st(x, y + 1), st(x, y - 1)] : [st(x - 1, y), st(x + 1, y)];
+      const seed = f ? b.seedR : b.seedL, side = f ? [st(x, y + 1), st(x, y - 1)] : [st(x - 1, y), st(x + 1, y)], t0 = k.corners;
       this.wall(b, f, () => {
         const key = `${x},${y},${f}`;
         if (look === 'container') { const C = LOOK.container[0], at = C.indexOf(wall); container(k, H, SH, [wall, C[(at + 2 + seed % 3) % C.length]], seed); return; }
@@ -158,6 +161,8 @@ export class TownBuilder {
         if (r < 0.3 && !lo) { const u = side[0] ? 0.05 : 0.09; k.tube([[u, 0.02, 0.03], [u, H - 0.02, 0.03]], 0.016, { c: dark, foot: 0.8 }, 5); for (const v of [0.2, H * 0.6]) k.box(u - 0.026, v, 0, u + 0.026, v + 0.02, 0.05, { c: PAL.steel, r: 0.005 }); }
         else if (r < 0.52) this.cable(H, seed);
       });
+      // A front door: whatever hangs on the wall there goes with it when it opens.
+      if (this.home(b, f)) { const mid = f ? y + 0.5 : x + 0.5; k.opening(t0, f ? 2 : 0, mid - HOLE.half, mid + HOLE.half, 0, HOLE.h, (z) => (z > 0.5 && z < 1.5 ? 2.6 : 2.45)); }
     }
     if (look === 'tent') k.at([x, 0, y], () => tentTop(k, H, wall, x + y));
     if (this.peak === `${x},${y}`) k.at([x + 0.5, H, y + 0.5], () => landmark(k, this.q), [0, 0, 0], [1.2, this.q.landmark === 'spire' ? 1.9 : 1.3, 1.2]);

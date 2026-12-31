@@ -24,6 +24,7 @@ import { BOOTH } from './props';
 import { COVER, GLASS, GLASS_GLSL, type Glass } from './glass';
 import { SIGHT, SIGHT_GLSL, overRoom, type RoomBox } from './sight';
 import { TownBuilder, type Town } from './dollhouse/town';
+import { HOLE } from './dollhouse/frontDoor';
 import { outlineDetail, outlineRooms } from './dollhouse/outline';
 import { drain, inside, type Steps } from './work';
 import { PAL } from './dollhouse/look';
@@ -116,7 +117,7 @@ export type Scene3D = {
   /** Dollhouse look only: what its builder needs on top (dollhouse/town.ts). */
   town?: Town;
   /** Roof gear (decision 174): what the roofs.ts rules use, drawn as they are. */
-  gear?: Pick<Roofs, 'ladders' | 'cables' | 'dens'> & { /** Can anyone ever stand on this cell's roof? */ walk?: (x: number, y: number) => boolean; /** The house walls with the backdoor or somebody's front door in them: nothing else is built there. */ bare?: { x: number; y: number; face: 'S' | 'E' }[]; /** The house walls with a washing line (washline.ts). */ lines?: readonly { x: number; y: number; face: 'S' | 'E' }[] };
+  gear?: Pick<Roofs, 'ladders' | 'cables' | 'dens'> & { /** Can anyone ever stand on this cell's roof? */ walk?: (x: number, y: number) => boolean; /** The house walls with the backdoor or somebody's front door in them: nothing else is built there. */ bare?: { x: number; y: number; face: 'S' | 'E'; /** A front door, with a hallway behind it. */ home?: true }[]; /** The house walls with a washing line (washline.ts). */ lines?: readonly { x: number; y: number; face: 'S' | 'E' }[] };
 };
 /** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
 export type Figs = { canvas: Surface2D; cols: number; rows: number; /** The sheet holds nothing to show: `at` only places the shadows (dollhouse look). */ hidden?: boolean; at: { x: number; y: number; /** Storeys up (roofs, decision 174). */ z?: number }[]; fresh?: boolean;
@@ -238,10 +239,14 @@ const NEONS = NIGHT_LOOK.shaderLights;
 /** Walls down: every building vertex is scaled by its cell's height factor; a factor of 0 hides the cell. */
 /** How many people thin props make way for. */
 const WHO = 16;
+/** A block that stands, with its front door ajar: the height factor its texel says it with. */
+const AJAR = 254;
 const VERT_FAC = `
   float fK = aCell.x < 0.0 ? 1.0 : texture2D(uFac, aCell.xy).r;
   // 3 and up (dollhouse look): the trim of a lowered block, sitting on it at (z - 3) times its height; gone while the block stands. From 10 up: the same, but only while enough wall is left to carry it.
   if (aCell.z > 2.9) { bool tall = aCell.z > 9.9; float H = aCell.z - (tall ? 10.0 : 3.0); transformed.y = fK < 0.02 || fK >= 0.97 || (tall && H * fK < 0.42) ? -500.0 : transformed.y + H * fK; }
+  // 2.4 to 2.8: a piece of wall where somebody's front door is (homes.ts), and of the trim on it (2.6). Gone while the door is ajar (AJAR).
+  else if (aCell.z > 2.3) { if (fK < 0.02 || (fK > 0.994 && fK < 0.998) || (aCell.z > 2.55 && fK < 0.97)) transformed.y -= 500.0; else transformed.y *= fK; }
   else if (aCell.z < -0.5) { if (fK >= 0.02 && fK < 0.97) transformed.y = -500.0; } // the inside of a place: not while its roof is on its way down, or lies low on it
   else if (fK < 0.02 || (aCell.z > 0.5 && fK < 0.97 && aCell.z < 1.5) || (aCell.z > 1.5 && fK < 0.45)) transformed.y -= 500.0; else transformed.y *= fK;`;
 /**
@@ -989,7 +994,11 @@ export class Renderer3D {
         const c0 = f < 2 ? corner[f][0] : 0, c1 = f < 2 ? corner[f][1] : 0, face = 1 - 0.035 * rnd(x, y, 94 + f);
         // A wall hidden behind a neighbour at least as tall stops a hair under the roof, so it can never show through the seam between roofs.
         const nb = st(x + (f === 1 ? 1 : f === 3 ? -1 : 0), y + (f === 0 ? 1 : f === 2 ? -1 : 0));
-        fq(f, 0, 1, 0, nb >= b.st ? h - 0.004 : h, 0, wall, { cell, k4: [0.76 * s0 * (c0 ? 0.84 : 1), 0.76 * s1 * (c1 ? 0.84 : 1), face * (c1 >= b.st ? 0.86 : 1.03), face * (c0 >= b.st ? 0.86 : 1.03)] });
+        const top = nb >= b.st ? h - 0.004 : h, k4: [number, number, number, number] = [0.76 * s0 * (c0 ? 0.84 : 1), 0.76 * s1 * (c1 ? 0.84 : 1), face * (c1 >= b.st ? 0.86 : 1.03), face * (c0 >= b.st ? 0.86 : 1.03)];
+        if (!doll?.home(b, f)) { fq(f, 0, 1, 0, top, 0, wall, { cell, k4 }); continue; }
+        // A front door here: the wall in six pieces, and the one behind the door goes when it opens.
+        const U = [0, 0.5 - HOLE.half, 0.5 + HOLE.half, 1], V = [0, HOLE.h, top], kAt = (u: number, v: number) => (k4[0] * (1 - u) + k4[1] * u) * (1 - v / top) + (k4[3] * (1 - u) + k4[2] * u) * (v / top);
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) fq(f, U[i], U[i + 1], V[j], V[j + 1], 0, wall, { cell: i === 1 && !j ? [cell[0], cell[1], 2.45] : cell, k4: [kAt(U[i], V[j]), kAt(U[i + 1], V[j]), kAt(U[i + 1], V[j + 1]), kAt(U[i], V[j + 1])] });
       }
       if (doll) {
         doll.building(b);
@@ -1318,12 +1327,17 @@ export class Renderer3D {
     for (const [k, val] of f.walls) {
       if (k >> 12 !== f.kind) continue;
       const i = ((k >> 6) & 63) * CW + (k & 63), v = Math.round(255 * val);
+      if (v >= AJAR) continue; // it stands, like every block that isn't listed
       seen.add(i);
       if (this.facData[i] !== v) { this.facData[i] = v; changed = true; }
     }
-    for (const i of this.facSet) if (!seen.has(i)) { this.facData[i] = 255; changed = true; }
+    // Somebody's front door is open: their wall has a hole in it. No shadow changes with that.
+    let ajar = false;
+    if (sc.town) for (const q of f.more?.fronts ?? []) if (q.open > 0.01) { const i = q.cell.y * CW + q.cell.x; if (seen.has(i)) continue; seen.add(i); if (this.facData[i] !== AJAR) { this.facData[i] = AJAR; ajar = true; } }
+    for (const i of this.facSet) if (!seen.has(i)) { if (this.facData[i] === AJAR) ajar = true; else changed = true; this.facData[i] = 255; }
     this.facTmp = this.facSet; this.facSet = seen;
-    if (changed) { this.U.uFac.value!.needsUpdate = true; this.shadowDirty = true; }
+    if (changed || ajar) this.U.uFac.value!.needsUpdate = true;
+    if (changed) this.shadowDirty = true;
     this.stage.update(f.stage);
     this.liftLid(f.binLid ?? null); this.openBooth(f.booth ?? null); if (this.tapes) this.tapes.visible = f.tapes !== false;
     this.drawVehicles(f.vehicles ?? []);

@@ -185,6 +185,26 @@ export class Clay {
     if (o.out && n.x * o.out[0] + n.y * o.out[1] + n.z * o.out[2] < 0) n.negate();
     const i = [a, b, c, d].map((q, j) => { const w = this.v(q[0], q[1], q[2], n.x, n.y, n.z, cc, k[j], o); if (o.glow) for (let g = w * 3; g < w * 3 + 3; g++) this.glow[g] *= Math.min(1, k[j]); return w; }); this.quadI(i[0], i[1], i[2], i[3]);
   }
+  /** How many triangle corners there are so far: a mark for `opening`. */
+  get corners() { return this.idx.length; }
+  /** Cut a rectangle out of what was made since `from` (a `corners` mark), straight through along the other axis: `axis` 0 or 2 is the
+   *  one the rectangle runs along (`u0`..`u1`), up is `v0`..`v1`, all in the model's own space. What lies inside stays as pieces of its
+   *  own, with the hide mode `mode` tells for theirs, so that a wall can be whole until its door opens. */
+  opening(from: number, axis: 0 | 2, u0: number, u1: number, v0: number, v1: number, mode: (z: number) => number) {
+    type P = number[]; const lists: [number[], number][] = [[this.pos, 3], [this.nor, 3], [this.col, 3], [this.glow, 3], [this.mat, 2], [this.on, 1], [this.cells, 3], [this.bone, 1], [this.slot, 1]], CELL = 17;
+    const read = (i: number): P => lists.flatMap(([a, n]) => a.slice(i * n, i * n + n)), add = (q: P) => { let o = 0; for (const [a, n] of lists) for (let j = 0; j < n; j++) a.push(q[o++]); return this.pos.length / 3 - 1; };
+    // The part of a polygon on one side of a line (`s` 1: above `at`).
+    const side = (poly: P[], ax: number, at: number, s: 1 | -1) => poly.flatMap((a, i) => { const b = poly[(i + 1) % poly.length], da = (a[ax] - at) * s, db = (b[ax] - at) * s, out = da >= 0 ? [a] : []; if ((da > 0 && db < 0) || (da < 0 && db > 0)) { const t = da / (da - db); out.push(a.map((q, j) => q + (b[j] - q) * t)); } return out; });
+    const fan = (poly: P[]) => { if (poly.length < 3) return; const id = poly.map(add); for (let i = 2; i < id.length; i++) this.idx.push(id[0], id[i - 1], id[i]); };
+    const T = this.idx.splice(from);
+    for (let t = 0; t < T.length; t += 3) {
+      const ids = [T[t], T[t + 1], T[t + 2]], U = ids.map((i) => this.pos[i * 3 + axis]), V = ids.map((i) => this.pos[i * 3 + 1]);
+      if (Math.max(...U) <= u0 || Math.min(...U) >= u1 || Math.max(...V) <= v0 || Math.min(...V) >= v1) { this.idx.push(...ids); continue; }
+      let rest = ids.map(read);
+      for (const [ax, at, s] of [[axis, u0, -1], [axis, u1, 1], [1, v0, -1], [1, v1, 1]] as const) { fan(side(rest, ax, at, s)); rest = side(rest, ax, at, s > 0 ? -1 : 1); }
+      fan(rest.map((q) => { const w = q.slice(); w[CELL] = mode(q[CELL]); return w; }));
+    }
+  }
   /** A side profile (x, y points, counter-clockwise) extruded across z with bevelled cheeks: van and car bodies, awnings, arrows. */
   slab(prof: [number, number][], z0: number, z1: number, o: Paint, r = 0.02) {
     const c = col(o.c), n = prof.length, foot = o.foot ?? 0.78, ys = prof.map((q) => q[1]), lo = Math.min(...ys), hi = Math.max(...ys);
