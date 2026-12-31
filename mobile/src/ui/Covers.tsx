@@ -156,14 +156,14 @@ type NemRec = { name: string; app: Appearance; rank: number; traits: Trait[]; ca
 /** The nemesis's line, from their newest trait (decision 153 brings it back on the threat screen). */
 const QUOTE: Record<Trait, string> = localize({ eagle: 'I never forget a face.', nightowl: 'Sleep tight. I won\'t.', bloodhound: 'Every ping is a breadcrumb.', sprinter: 'Run. It\'s more fun for me.', climber: 'Roofs end. Ladders end. So do you.' });
 /** The nemesis: the face, the name, their rank in words, what just happened between you, and each trick by its name. */
-export function NemesisCard({ n, old, headline, fresh, big, beaten, anim }: { n: NemRec; old?: string; headline?: string; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
+export function NemesisCard({ n, headline, fresh, big, beaten, anim }: { n: NemRec; headline?: string; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
   const habit = topHabit(n.reads);
   return (
     <Animated.View accessibilityLabel={t('Nemesis {0}, {1}{2}', n.name, RANKS[n.rank], beaten ? t(', off the case') : '')} style={[slab(), { flexDirection: 'row', gap: u(14), padding: u(12) }, anim]}>
       <View style={beaten ? { filter: 'grayscale(0.85)', opacity: 0.8 } as never : null}><Portrait look="hunter" app={n.app} nemesis w={big ? 96 : 76} h={big ? 118 : 92} radius={r.sm} /></View>
       <View style={{ flex: 1, gap: u(4), minWidth: 0, justifyContent: 'center' }}>
         <Text style={type.display(big ? 'd1' : 'xxl')}>{n.name}</Text>
-        <Text style={font('sm', '700', { color: beaten ? T.muted : RED })}>{t('Nemesis · {0}', RANKS[n.rank])}{old ? <Text style={{ color: T.muted, textDecorationLine: 'line-through' }}>{`  ${old}`}</Text> : null}</Text>
+        <Text style={font('sm', '700', { color: beaten ? T.muted : RED })}>{t('Nemesis · {0}', RANKS[n.rank])}</Text>
         {/* what just happened with them: no picture says why they hunt you, or that they are gone (decision 147) */}
         {headline ? <Text style={type.body('md')}>{headline}</Text> : null}
         {beaten ? null : (
@@ -990,7 +990,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
                 </View>
               </Animated.View>
             ) : null}
-            {nem ? <NemesisCard n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} headline={head} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
+            {nem ? <NemesisCard n={nem.rec} headline={head} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
           </Group>
         ) : null}
         {/* The people who'll have your back next time: below the pick, so the bonus is what you choose first (decision 152). */}
