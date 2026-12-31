@@ -74,6 +74,8 @@ type Model = { who: Scan | null; mats: THREE.ShaderMaterial[]; body: THREE.Mesh;
 
 type Mem = { x: number; y: number; yaw: number; at: number; still: number };
 const mem = new WeakMap<Anim, Mem>();
+/** Reduced motion: no springs. */
+const NO_LEAN = { pitch: 0, roll: 0 };
 const turn = (from: number, to: number, k: number) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return from + d * k; };
 
 /** Which way a knee points so that it rests on the floor (`y`): of the two spots it could, the one ahead and outward. `down` 0: as when standing. */
@@ -328,7 +330,7 @@ export class Actors {
       const seen = holo ? !!holo.x && HUNT(k) : HUNT(k) || !!p.o.me, through = holo ? seen : !!p.o.me; put(m, seen, through);
       if (own && head && body && row < ROWS) { this.write(row, BONES); this.dress(row, p, own); put(head, seen, through); }
     }
-    for (const v of vans) { if (row >= ROWS) break; if (v.alpha <= 0.02) continue; const k = v.kind ?? 'van', [l, w] = PAD[k]; this.van(row, v, now); if (reds < 48) { this.dims.setXYZW(reds, Math.cos(v.dir), Math.sin(v.dir), l, w); this.pools.setXYZW(reds++, v.x + 0.02, 0, v.y + 0.02, -v.alpha); } put(this.model(k)!); }
+    for (const v of vans) { if (row >= ROWS) break; if (v.alpha <= 0.02) continue; const k = v.kind ?? 'van', [l, w] = PAD[k]; this.van(row, v, now, calm); if (reds < 48) { this.dims.setXYZW(reds, Math.cos(v.dir), Math.sin(v.dir), l, w); this.pools.setXYZW(reds++, v.x + 0.02, 0, v.y + 0.02, -v.alpha); } put(this.model(k)!); }
     for (const b of more.birds ?? []) { if (row >= ROWS) break; if (b.alpha <= 0.02) continue; this.bird(row, b, now); put(this.model('bird')!); }
     if (more.home && row < ROWS) { this.M[0].makeTranslation(more.home.x, 0.004, more.home.y); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.home.x + 0.5, 0, more.home.y + 0.5); this.slot(row, SLOT.rim, '#000000'); put(this.model(more.home.flat ? 'flat' : 'home')!); }
     if (more.door && row < ROWS) { this.backdoor(row, more.door); put(this.model('backdoor')!); }
@@ -657,12 +659,12 @@ export class Actors {
     }
     out.pitch += m.p; out.roll += m.r; return out;
   }
-  private van(row: number, v: Van, now: number) {
+  private van(row: number, v: Van, now: number, calm: boolean) {
     const c = Math.cos(v.dir), n = Math.sin(v.dir), kind = v.kind ?? 'van';
     // Vehicles are modelled in tiles (an eighth of a cell), and drawn a little tall like the people beside them.
     const s = 1 / 8, hum = Math.sin(now / 70 + v.seed) * 0.006, up = kind === 'bike' ? 1.5 : 1.28, w = kind === 'bike' ? 1.3 : 1;
     this.M[0].set(c * s * w, 0, -n * s * w, v.x, 0, s * up, 0, hum * s, n * s * w, 0, c * s * w, v.y, 0, 0, 0, 1);
-    const lean = this.springs(v, now); if (lean.pitch || lean.roll) this.M[0].multiply(this.t.makeTranslation(0, 0.5, 0)).multiply(this.t.makeRotationZ(lean.pitch)).multiply(this.t.makeRotationX(lean.roll)).multiply(this.t.makeTranslation(0, -0.5, 0));
+    const lean = calm ? NO_LEAN : this.springs(v, now); if (lean.pitch || lean.roll) this.M[0].multiply(this.t.makeTranslation(0, 0.5, 0)).multiply(this.t.makeRotationZ(lean.pitch)).multiply(this.t.makeRotationX(lean.roll)).multiply(this.t.makeTranslation(0, -0.5, 0));
     // Cars differ: some carry a loaded rack, some grew fins, most are plain.
     const extra = kind === 'car' ? v.seed % 4 : 9; for (const [b, on] of [[CAR.rack, extra === 1], [CAR.fins, extra === 2]] as const) { if (on) this.M[b].copy(this.M[0]); else this.M[b].makeScale(0, 0, 0); }
     if (kind === 'corp') {

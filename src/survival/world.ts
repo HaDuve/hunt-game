@@ -329,9 +329,9 @@ export class Grid {
    *  it takes the one that stays closest to the straight line from `from` to `to`, so a walker
    *  heads the way you pointed instead of zig-zagging along the grid. */
   path(from: Pos, to: Pos): Pos[] {
+    // Somebody between two tiles (you, climbing out of a van): from or to the tile they are on. Searching for a spot off the grid never ends.
+    if (!Number.isInteger(from.x) || !Number.isInteger(from.y) || !Number.isInteger(to.x) || !Number.isInteger(to.y)) return this.path({ x: Math.round(from.x), y: Math.round(from.y) }, { x: Math.round(to.x), y: Math.round(to.y) });
     if (eq(from, to) || !this.walkable(to)) return [];
-    // Off-grid (fractional) ends can't index the tables: the plain search handles them.
-    if (!Number.isInteger(from.x) || !Number.isInteger(from.y) || !Number.isInteger(to.x) || !Number.isInteger(to.y)) return this.pathPlain(from, to);
     // A* from the goal back to the start, so g is each tile's exact distance to the goal.
     // Integer costs (10 straight, 14 diagonal) keep equal paths exactly equal on every JS engine.
     // Same search as pathPlain, on typed arrays and without allocating (phones hitched on the garbage).

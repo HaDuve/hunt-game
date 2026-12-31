@@ -60,7 +60,7 @@ require('fs').mkdirSync(out, { recursive: true });
         o.since = s.t; o.quick = quick || undefined; v.crew = { way: phase, at: s.t, ...(quick ? { quick: true } : {}) };
       }, [phase, quick]);
       let i = 0;
-      while (i < 90 && await G((phase) => window.__game.s.onboard?.phase === phase, phase)) { await snap(`${phase}-${String(Math.round(i * +gap)).padStart(4, '0')}`); i++; await step(+gap); }
+      while (i < 400 && await G((phase) => window.__game.s.onboard?.phase === phase, phase)) { await snap(`${phase}-${String(Math.round(i * +gap)).padStart(4, '0')}`); i++; await step(+gap); }
       if (phase === 'out') for (let k = 0; k < 4; k++) { await snap(`${phase}-${String(Math.round(i++ * +gap)).padStart(4, '0')}`); await step(+gap * 2); }
     };
     await G(() => { window.__until = window.__vt; });

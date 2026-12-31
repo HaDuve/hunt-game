@@ -34,6 +34,10 @@ describe('grid searches match their references', () => {
     }
   });
 
+  it('a way from or to somebody between two tiles goes by the tile they are on, and comes to an end', () => {
+    const g = CITY[0].grid, a = g.FLOOR[10], b = g.FLOOR[900];
+    expect(g.path(a, { x: b.x + 0.3, y: b.y - 0.2 })).toEqual(g.path(a, b)); expect(g.path({ x: a.x - 0.4, y: a.y + 0.1 }, b)).toEqual(g.path(a, b));
+  });
   it('path answers at once between tiles nothing connects, as pathPlain does after searching everywhere', () => {
     // Two rooms with a wall of buildings between them.
     const g = new Grid(['.....', '#####', '.....']), a = g.nearestWalkable({ x: 2, y: 2 }), b = g.nearestWalkable({ x: g.W - 3, y: g.H - 3 });
