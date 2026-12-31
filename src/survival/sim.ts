@@ -36,7 +36,7 @@ import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } from './fixer';
 import { type Buffs, type Joker, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers, hackPool, SPEED_JOKERS } from './jokers';
 import { t, N_, localize, lower, num } from './i18n';
-import { hackFits, hasLoot, rules } from './custom';
+import { STORY_RULES, hackFits, hasLoot, rules } from './custom';
 import { oddBefore, sawYou } from './casefile';
 import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, bossOf, eyesOn, followed, goTo, grid, hhmm, hour, huntersHere, crewHere, onDuty, hz, inCell, inChase, inDen, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, huntOn, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
 import { type PingMark, joinTrail, waitAhead } from './trail';
@@ -53,7 +53,7 @@ export { BODY, CHATTER, RIVALS, RIVAL_HANDLES, colourRivals, inkOn, rivalColour,
 
 // ---------- tuning ----------
 export const START = 8 * 60; // day 1, 08:00
-export const SURVIVE_DAYS = 4;
+export const SURVIVE_DAYS = STORY_RULES.days;
 // DAY: see simCore.ts.
 /** Game minutes per real second at 1× speed: the one dial for how fast the whole city runs (decision 199: 8 → 4, calm like
  *  The Sims; a day is 6 real minutes). Rules count in game minutes, so turning it changes the pace, never the balance:
@@ -1117,7 +1117,7 @@ function unlockSkill(s: SimState, h: Hunter | null, k: CorpSkill) {
   toast(s, t('⚡ {0} unlocked {1} {2}: {3}', who, sk.icon, sk.name, sk.text), h && h.district === s.d ? h.pos : undefined, h && h.district === s.d ? { kind: 'hunter', id: h.id } : undefined, h && h.district === s.d ? t('📻 New orders. I\'m stepping it up.') : undefined);
 }
 /** Default run (tests, bot): the four starter districts in their classic places, start in slot 0. */
-export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
+export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [], days: SURVIVE_DAYS });
 
 export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()): SimState {
   buildCity(setup.keys, setup.mirror, setup.layout, setup.hq);

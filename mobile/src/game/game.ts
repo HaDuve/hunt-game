@@ -54,7 +54,7 @@ import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, levelNeed, pickSk
 import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, duckMark, fleeMark, helloMark, leaveMark, loopStep, spentStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
-import { Board, type BoardKind, type BoardRow, type Standing } from './board';
+import { BOARD_V, Board, FOUR_DAYS_V, type BoardKind, type BoardRow, type Standing } from './board';
 import * as shots from '../../../src/survival/dollhouse/shots';
 import { type RunPlace, BARS, ROOM_SIZE, CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, IntroFrame, debriefData, endWord, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, vanSpots, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -2728,7 +2728,7 @@ export class Game {
     // Custom Mode has no leaderboard: no two of its runs are alike.
     if (this.custom) { this.standing = null; return; }
     const sum = runSummary(s), tally = runTally(s);
-    this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: res.kind === 'win' ? SURVIVE_DAYS : tally.days, shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => { this.emit(); this.loadBoard(); });
+    this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: tally.days, shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => { this.emit(); this.loadBoard(); }, runDays(s) > SURVIVE_DAYS ? FOUR_DAYS_V : BOARD_V);
   }
   /** The board sheet: the shared boards as they load (rows stay null when offline or the backend did not answer). */
   openBoard(kind: BoardKind = 'day') {

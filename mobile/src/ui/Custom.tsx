@@ -45,7 +45,7 @@ function Sheet({ insets }: { insets: { top: number; bottom: number } }) {
             {c.pings ? slide('pingHours', t('Time between pings'), (v) => t('about {0} h', v)) : null}
             <Toggle icon="fence" label={t('Speedhunts')} sub={t('One hacker, ping after ping')} on={c.speed} onPress={() => set({ speed: !c.speed })} />
             {c.speed ? <>
-              {slide('speedPerDay', t('Per day'), (v) => t('up to {0}', v))}
+              {slide('speedDaily', t('Per day'), (v) => t('up to {0}', v))}
               <Toggle icon="road" label={t('Shut the districts')} sub={t('No way out while one is on')} on={c.speedShuts} onPress={() => set({ speedShuts: !c.speedShuts })} />
             </> : null}
             {slide('sight', t('How far hunters notice you'), percent)}

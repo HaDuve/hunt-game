@@ -2,6 +2,7 @@
 // at the same minute, in the same district, with the same dice. Plain JSON would lose three things the rules rely on:
 // objects held in two places (`npcs` is `people[d]`), endless times (a parked car's Infinity) and holes in lists.
 import { CITY, buildCity } from './city';
+import { type Custom, OLD_SPEED_DAILY } from './custom';
 import { islandAt } from './roofs';
 import { MOVE_VERBS, type SimState, grid, onRoof, roofs, tick } from './sim';
 import { dist } from './world';
@@ -79,6 +80,14 @@ function offLostRoof(s: SimState) {
   r.pos = grid(s).nearestWalkable(r.pos); r.z = 0; r.path = []; r.queue = []; r.current = null; r.sleep = null;
 }
 
+/** A run goes on by the rules it started with: one saved without its days had four (until Dec 2026), and its own number of
+ *  speedhunts a day stood under another name (custom.ts). */
+function keepRules(s: SimState) {
+  s.setup.days ??= 4;
+  const c = s.setup.custom as (Custom & { speedPerDay?: number }) | undefined;
+  if (c) c.speedDaily ??= c.speedPerDay ?? OLD_SPEED_DAILY;
+}
+
 /** The head on the first line, the run on the second. */
 export const writeRun = (r: SavedRun): string => `${JSON.stringify({ v: RUN_FORMAT, t: r.s.t } satisfies RunHead)}\n${pack({ ...r, streets: streets() })}`;
 export function readHead(raw: string | null): RunHead | null {
@@ -93,9 +102,10 @@ export function readRun(raw: string | null): SavedRun | null {
     const text = raw.slice(raw.indexOf('\n') + 1), read = () => unpack(text) as SavedRun & { streets: number };
     const r = read();
     if (r.s.result) return null;
+    keepRules(r.s);
     buildCity(r.s.setup.keys, r.s.setup.mirror, r.s.setup.layout, r.s.setup.hq);
     if (r.streets !== streets()) return null;
-    const copy = read();
+    const copy = read(); keepRules(copy.s);
     offLostRoof(copy.s); offLostRoof(r.s);
     tick(copy.s, 0.25);
     return { s: r.s, extra: r.extra };

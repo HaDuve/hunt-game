@@ -1061,8 +1061,8 @@ describe('the ending has the screen to itself, and the run is safe (endings audi
   it('the film counts what the case file counts', () => {
     ready(); g.s.t = START + 5 * DAY; g.s.runner.clues = 3;
     end({ kind: 'win' });
-    expect(g.beat?.kicker).toBe('4/4 days · 3/3 shards');
-    expect([g.debrief()!.days, g.debrief()!.shards]).toEqual(['4/4', '3/3']);
+    expect(g.beat?.kicker).toBe('2/2 days · 3/3 shards');
+    expect([g.debrief()!.days, g.debrief()!.shards]).toEqual(['2/2', '3/3']);
   });
 });
 

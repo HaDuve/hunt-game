@@ -4,7 +4,7 @@ A Cloudflare Worker with a D1 database. The game posts a finished run and reads 
 
 | Request | What it does |
 |---|---|
-| `GET /scores?board=day\|all&v=1&player=<id>` | The top 50; `player` marks your own row |
+| `GET /scores?board=day\|all&v=2&player=<id>` | The top 50; `player` marks your own row |
 | `POST /scores` | Stores a run, answers `{ rank: { day, all }, best }` |
 
 ## Deploy (once, needs your Cloudflare account)
@@ -38,7 +38,7 @@ Without that variable the game never calls the network: the leaderboard says it 
 
 ## Limits
 
-Scores are checked for plausibility (a score cannot exceed what its level, days and shards allow), not replayed, so a determined cheater can still post a high but possible score. Replaying the seed on the server is the next step if that ever matters. `v` is the rules version (`BOARD_V` in `mobile/src/game/board.ts`): raise it after a balance change and the boards start fresh. Only Story-Mode runs are posted; the boards of version 1001 are what Quick play left behind.
+Scores are checked for plausibility (a score cannot exceed what its level, days and shards allow), not replayed, so a determined cheater can still post a high but possible score. Replaying the seed on the server is the next step if that ever matters. `v` is the rules version (`BOARD_V` in `mobile/src/game/board.ts`): raise it after a balance change and the boards start fresh. Version 1 holds the runs of four days; since version 2 a run has two (`daysOf` in `src/board.ts`). Only Story-Mode runs are posted; the boards of version 1001 are what Quick play left behind.
 
 After a change here: `npm run deploy` again (no schema step unless `schema.sql` gained a column), before the game that needs it is released.
 

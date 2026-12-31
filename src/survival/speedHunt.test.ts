@@ -45,7 +45,7 @@ describe('speedhunt (owner, Dec 2026)', () => {
     }
   });
 
-  it('only the boss calls one, at most twice a day, and hunters ask first', () => {
+  it('only the boss calls one, at most once a day, and hunters ask first', () => {
     let calls = 0, asked = 0;
     for (let seed = 20; seed < 27; seed++) {
       // You lie low and safe; the other hackers keep the hunters busy.
@@ -59,7 +59,7 @@ describe('speedhunt (owner, Dec 2026)', () => {
         const d = Math.floor(s.t / DAY);
         if (d !== day) { day = d; today = 0; }
         const now = huntOn(s);
-        if (now && !on) { calls++; today++; expect(today).toBeLessThanOrEqual(SPEED_HUNT.perDay); expect(bossOf(s)).toBeTruthy(); }
+        if (now && !on) { calls++; today++; expect(today).toBeLessThanOrEqual(STORY_RULES.speedDaily); expect(bossOf(s)).toBeTruthy(); }
         on = now;
         for (const x of s.toasts) if (!heard.has(x)) { heard.add(x); if (/^📻 (Boss, I have|Boss, .* is close|Found )/u.test(x.say ?? '')) { asked++; expect(x.who?.id).not.toBe(bossOf(s)!.id); } }
       }

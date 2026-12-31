@@ -214,11 +214,11 @@ describe('officer skills (owner QA, Dec 2026)', () => {
     tick(a, 0.25); tick(b, 0.25);
     expect(b.ping.last!.r).toBeCloseTo(a.ping.last!.r * 0.85);
   });
-  it('run skills unlock mid-run: Dragnet on day 4, Marked for an elite who spots you twice', async () => {
+  it('run skills unlock mid-run: Dragnet on day 2, Marked for an elite who spots you twice', async () => {
     const { corpHas } = await import('./sim');
     const s = newSim(4);
     expect(corpHas(s, 'dragnet')).toBe(false);
-    s.t += 3 * 1440; s.nextSpread = s.t;
+    s.t += 1440; s.nextSpread = s.t;
     tick(s, 0.25);
     expect(corpHas(s, 'dragnet')).toBe(true);
     expect(s.toasts.some((t) => /unlocked .*Dragnet/.test(t.text))).toBe(true);
