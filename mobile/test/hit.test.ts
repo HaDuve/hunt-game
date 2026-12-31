@@ -230,6 +230,31 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
       expect(sprints()).toBe(true);
     });
 
+    it('with the overclocked heart one click elsewhere or steering ends the sprint; without it nothing changes (decision 364)', () => {
+      const ground = (last: Pt | null) => { const me = g.s.runner.pos; return bareGround(4).filter((q) => !last || Math.hypot(q.pt.x - last.x, q.pt.y - last.y) > 45).sort((p, q) => dist(q.p, me) - dist(p.p, me))[0].pt; };
+      for (const heart of [false, true]) for (const how of ['move', 'tap'] as const) {
+        /** Off at a sprint with a double click, which starts one with the heart too. */
+        const off = () => {
+          atLadder(); clk.advance(900, g);
+          if (heart) g.s.rpg!.skills.overclock = 1; else delete g.s.rpg!.skills.overclock;
+          const a = ground(null); g.tap(a.x, a.y, how); clk.advance(120, g); g.tap(a.x + 3, a.y, how); expect(sprints()).toBe(true);
+          return a;
+        };
+        for (const wait of [60, DOUBLE_MS - 20, DOUBLE_MS + 20]) {
+          const a = off(); clk.advance(wait - 50, g);
+          const b = ground(a); g.tap(b.x, b.y, how);
+          expect(sprints(), `heart ${heart}, ${how}, ${wait} ms later`).toBe(!heart && wait < DOUBLE_MS);
+        }
+        // Three quick ones on the same spot still run there.
+        const a = off(); g.tap(a.x, a.y, how); expect(sprints()).toBe(true);
+        off(); g.steer(1, 0, false);
+        expect(sprints(), `heart ${heart}, steering`).toBe(!heart); expect(g.s.runner.drive).toBeTruthy();
+        g.steer(0, 0, false); clk.advance(900, g);
+        // Another double click sprints again.
+        off();
+      }
+    });
+
     it('a third click, or the second one held a little long, does not walk you off again', () => {
       const { pt } = ladder();
       twice(pt); clk.advance(150, g); g.tap(pt.x, pt.y, 'move');

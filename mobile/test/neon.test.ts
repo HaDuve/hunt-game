@@ -1,4 +1,4 @@
-// Theme tokens (#50, decisions 155 and 363): hex literals stay in the theme, one danger red, shared palette, font fallback.
+// Theme tokens (#50, decisions 155 and 366): hex literals stay in the theme, one danger red, shared palette, font fallback.
 import { describe, expect, it, vi } from 'vitest';
 // Checks the classic look; the dollhouse look has tests of its own.
 vi.hoisted(() => { vi.stubGlobal('location', { search: '?look=classic' }); });

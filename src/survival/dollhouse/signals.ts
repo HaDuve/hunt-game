@@ -9,6 +9,7 @@ import { rnd } from '../hackFx';
 import { BOOTH } from '../props';
 import { type FxList, STATE, STOREY } from './marks';
 import { SIGN, UI } from '../brand';
+import { TAPES_AT } from './hq';
 
 type XY = { x: number; y: number };
 const cell = (p: Pos): XY => ({ x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) / SCALE });
@@ -118,6 +119,12 @@ export function shardCase(L: FxList, c: XY, k: number, now: number, seed: number
   const u = (now / 1600 + seed) % 1, bob = 0.03 * Math.sin(now / 420 + seed * 9);
   L.floor('pool', c.x, c.y, 0, 0.55, SIGN.cyan, k); L.floor('ring', c.x, c.y, 0, 0.2 + 0.26 * u, SIGN.cyan, k * (1 - u), 1.6, 0.2);
   L.toy('case', c.x, c.y, 0, SIGN.cyan, k, 0.35, 1); L.toy('shard', c.x, c.y, 0.42 + bob, SIGN.cyan, k, now / 900 + seed * 6, 1.25); L.bit('glow', c.x, c.y, 0.42 + bob, 0.3, SIGN.cyan, 0.45 * k);
+}
+/** The camera tapes in the archive of the hunters' HQ (cell `c`): they light up their shelf and the floor before it from the moment you are in there. */
+export function tapesGlow(L: FxList, c: XY, now: number, calm: boolean) {
+  const x = c.x + TAPES_AT.x, y = c.y + TAPES_AT.y, u = (now / 1700) % 1, k = calm ? 0.9 : 0.8 + 0.2 * Math.sin(now / 420);
+  L.floor('pool', x, y + 0.2, 0, 0.5, GOLD, 0.9 * k); if (!calm) L.floor('ring', x, y + 0.2, 0, 0.14 + 0.3 * u, GOLD, 1 - u, 1.6, 0.2);
+  L.bit('glow', x, y, TAPES_AT.h, 0.3, GOLD, 0.9 * k, 0, 1, 1); L.bit('glow', x, y, TAPES_AT.h, 0.15, GOLD, k, 0, 1, 1);
 }
 /** The corp's drone over the roofs, its lamp cone and the pool it searches with: cream while it looks, red once it has you. */
 export function drone3(L: FxList, dr: Drone, base: number, now: number) {

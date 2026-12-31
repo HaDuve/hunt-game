@@ -224,20 +224,23 @@ Code: `bubbles.ts`. The renderer says what floats over whom; that file stacks, p
 
 Title, save slots, settings, leaderboard, loadout, deploy map, city map, level-up, debrief, spoils, finale, intro frame. Tokens in `mobile/src/ui/theme.ts` switch by themselves; `DOLL` is only for shape and layout.
 
-A flat thriller poster (decision 363): four colours, hard edges, no glow, no gradient, no bevel. The classic look shares the colours and keeps its own shapes.
+A flat thriller poster (decision 366): four colours, hard edges, no glow, no gradient, no bevel. The classic look shares the colours and keeps its own shapes.
 
 | Piece | Rule |
 |---|---|
-| Surfaces | Flat ink with a thin lighter edge (`panel`, `card`, `keycap`). Opaque: a backdrop never shows through behind text. Raised means a hard lip underneath, never a soft shadow |
+| Surfaces | Flat ink or plum without an outline (`panel`, `card`, `slab`, `keycap`). Corners 2, 4 or 6, never a pill round a panel. Opaque: a backdrop never shows through behind text. Raised means a hard lip underneath, never a soft shadow |
 | Colours, one job each | **Red**: the one thing to press, and hunters. **Bone**: words, and what you picked. **Teal**: you, safe, done. **Light teal**: shards and technology. **Gold**: a prize, or running out. **Violet**: epic and the fixer |
-| Selected | Bone edge (`T.pick`) |
+| Outlines | They mean something: bone (`T.pick`) is picked, red is danger, a dashed line is an empty place. Nothing at rest has one |
+| Signs | One colour on keys, panels and rows (`mono`). Painted signs are for things: a hack, a mod, food |
+| Words | One heading per group, no small heading over it. Say it in words ("9 runs · 6/12 districts"), not in dots, medals or file numbers |
+| Motion | Arrives and stops (`EASE_OUT`). No overshoot, no flicker, no glitch |
 | Main button | One red key per screen (`T.act`), poster capitals in ink, always the lowest thing on it |
 | Results | A quiet ink column behind the stack |
-| Backdrops | `DollScene`, the poster's city cut from paper: `street` dark red for results and saves, `room` teal for the loadout (your side), `office` red for the hunters. Roofs, two searchlights, a few lit windows, rain |
-| Frames | A bone border round maps, camera pictures and the news (`FRAME`). Portraits stand on one flat colour: hunters on red, everybody else on teal |
-| Type | Anton capitals, the logo's letters, for titles and main buttons (`type.display`); the system face for names, other buttons, sentences and numbers; mono capitals only for readouts. Nothing under 10 pt except a character's role line. Small red print uses `dangerSoft` |
+| Backdrops | `DollScene`, the poster's city cut from paper: `street` dark red for results and saves, `room` teal for the loadout (your side), `office` red for the hunters. Roofs, two searchlights, a few lit windows, rain. Nothing of ours has a gradient, except the soft light behind the title |
+| Frames | A bone border round maps, camera pictures and the news (`FRAME`). Portraits stand on one flat colour: hunters on red, everybody else on teal. A face that still loads is that colour, breathing |
+| Type | Anton capitals, the logo's letters, for titles and main buttons (`type.display`); the system face for names, other buttons, sentences and numbers; mono capitals only for readouts. Nothing under 11 pt except the city map's signs. Small red print uses `dangerSoft` |
 | City map | A board game: painted districts, bone street signs. Paints are mixed in `mapInk.ts`, never in the drawing |
-| Width | One 400 pt column. The loadout widens to 636 from 1200 pt so nothing scrolls |
+| Width | One 400 pt column. The loadout widens to 636 from 1200 pt so nothing scrolls; settings and the guide stand in two columns from 820 pt |
 | Readable | `mobile/test/brandUi.test.ts` measures every pair of word and ground: 4.5 to 1, red marks 3 to 1 |
 
 Pictures of every screen: `mobile/test/e2e/menus.cjs`.
@@ -273,7 +276,7 @@ Hacks, signals, weather and the big moments. Street effects are things in the 3D
 | Red means a hunter knows something | The ping, a chase, a hunter's sign, a speedhunt's barriers and its row on the console (red until you know it is after somebody else). A hack may use its own red only on its toy, never on a ring in the street |
 | People who are not there are projections | Decoy, ping suspect, traced hunters: one colour, scan lines, no shadow |
 | Air is made of balls | Smoke, steam and dust are solid billows that swell and shrink. Rain is fat drops. The front of a cloud stays see-through so you find yourself |
-| Big moments are signs and toys | Poster letters with an ink edge, flat plates, paper confetti, a red sunburst for a level. Reduced motion keeps the sign and drops the throw |
+| Big moments are signs and toys | Poster letters with an ink edge, flat plates, paper confetti, the poster's two searchlights for a level and a prize. Reduced motion keeps the sign and drops the throw |
 | Cheap | Everything is instanced: a handful of draws in all, none while nothing runs |
 
 Scores by a fresh reviewer each round who saw only still pictures (8 = would ship). It stops short of 8: the reviewer still wants the blackout to switch lights off instead of dimming, smoke that covers you more, and denser GPS arrows.

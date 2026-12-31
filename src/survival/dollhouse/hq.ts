@@ -186,6 +186,8 @@ function desk(k: Clay, lit: Lit) {
 }
 /** Where the tapes with your face on them stand in the shelf (u from, to, height). */
 const TAPES = { u0: 0.4, u1: 0.62, v: 0.138 } as const;
+/** The middle of them, from the archive's corner (cells), and how high. */
+export const TAPES_AT = { x: (TAPES.u0 + TAPES.u1) / 2, y: INTERIOR.a[0][1] + 0.1, h: TAPES.v + 0.05 } as const;
 const tape = (k: Clay, u: number, v: number, z: number, h: number, c: string, label: Paint, w = 0.022) => { k.box(u, v, z, u + w, v + h, z + 0.075, { c, r: 0.003, hi: 0.3, foot: 0.85 }); k.box(u + 0.003, v + h * 0.28, z + 0.0745, u + w - 0.003, v + h * 0.8, z + 0.0775, label); };
 /** The archive: a wall of tapes, and a tall rack across the room you can stand behind. */
 function archive(k: Clay, lit: Lit) {

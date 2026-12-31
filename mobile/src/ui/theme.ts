@@ -1,4 +1,4 @@
-// Design tokens (the brand's colours, decision 363): one palette, one type scale, one set of surfaces.
+// Design tokens (the brand's colours, decision 366): one palette, one type scale, one set of surfaces.
 // Ink carries everything and bone is written on it. Red is the one main button, the hunters and danger; teal is you and what is
 // safe; bone lights up whatever you picked; the lamp's gold is for prizes and for "watch out". Flat: no gradients, no glow, no bevels.
 // The colours come from the shared brand module (src/survival/brand.ts), which the street's rings, tags and bubbles use too.
