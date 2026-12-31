@@ -4,7 +4,7 @@ import { setLang } from './i18n';
 import { caughtStep, chatNow, flowOf, leaveMark, loopStep, markOf, takeStep, talkMark, type Thing } from './flow';
 import { CITY } from './city';
 import { RIDE } from './traffic';
-import { DURATION, onYourHeels, boardStage, checkStage, hacksOnOffer, useJoker, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
+import { onYourHeels, boardStage, checkStage, hacksOnOffer, useJoker, stopsCarried, tracesOf, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, stopsAhead, tick, roomOffers, type SimState } from './sim';
 import { BOSS } from './ranks';
 import { type Pos, dist } from './world';
 
@@ -323,9 +323,9 @@ describe('the metro mark is honest about who follows (metro audit, 2)', () => {
   });
   it('whoever really catches you at the entrance was on the pill first; one far behind is not', () => {
     let caught = 0, away = 0;
-    for (let seed = 1; seed <= 8; seed++) for (const far of [8, 10, 16, 22]) {
+    for (let seed = 1; seed <= 8; seed++) for (const far of [4, 6, 10, 22]) {
       const h = newSim(seed).hunters[seed % 3], { s, x } = entrance(9 + (seed % 5)), g = CITY[s.d].grid, me = g.nearestWalkable(x.kind === 'spot' ? x.p : s.runner.pos);
-      const from = CITY[s.d].streets.filter((p) => dist(p, me) <= far && dist(p, me) > far / 2 && g.path(p, me).length === far);
+      const from = g.FLOOR.filter((p) => dist(p, me) <= far && dist(p, me) > far / 2 && g.path(p, me).length === far);
       if (!from.length) continue;
       s.runner.pos = { ...me }; s.people = s.people.map(() => []); s.npcs = []; s.ping.next = 1e9; s.t = 13 * 60;
       Object.assign(h, { district: s.d, mode: 'chase', suspicion: 100, pos: { ...from[(seed * 7) % from.length] }, target: { ...me }, path: [], blindUntil: 0, z: 0, climb: null });
@@ -350,7 +350,7 @@ describe('the metro mark is honest about who follows (metro audit, 2)', () => {
     // A chase goes on in the next district (follow.ts): the closer they are, the surer they get on too.
     h.mode = 'chase';
     expect(board(s, x).loss).toBe('They may take the next train');
-    h.pos = hid.find((p) => { h.pos = p; const late = onYourHeels(s, me)[0].lag - DURATION.go - RIDE.board; return late > 5 && late < 8; })!;
+    h.pos = hid.find((p) => { h.pos = p; const late = onYourHeels(s, me)[0].lag - RIDE.board; return late > 5 && late < 8; })!;
     expect(board(s, x).loss).toBe('Boss Holt may get on too');
   });
   it('whenever leaving would leave a trace, the pill has a loss', () => {

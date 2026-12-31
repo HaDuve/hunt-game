@@ -71,7 +71,7 @@ export const ACT_OF: Record<string, Act> = {
   'digging through a bin': 'rummage', 'rummaging in a clothes bin': 'rummage', 'climbing into a dumpster': 'rummage', 'eating off a tray': 'rummage',
   'hopping a fence': 'fence', 'crashing over a fence': 'fence', 'sleeping rough': 'rough', 'climbing a building': 'climb', 'riding a cable': 'climb',
   'taking somebody\'s laundry': 'steal', 'pocketing a snack': 'steal', 'stealing a jacket': 'steal', 'stealing clothes in a shop': 'steal', 'picking a hunter\'s pocket': 'steal',
-  'jumping the metro barrier': 'breakIn', 'sneaking into a van': 'breakIn', 'picking a lock': 'breakIn', 'jacked into a corp box': 'breakIn', 'going through the court files': 'breakIn', 'stealing the camera tapes': 'steal',
+  'sneaking into a van': 'breakIn', 'picking a lock': 'breakIn', 'jacked into a corp box': 'breakIn', 'going through the court files': 'breakIn', 'stealing the camera tapes': 'steal',
 };
 /** Something you just did, for the hunters' next look. */
 export type Deed = { k: Act; t: number; at: Pos };

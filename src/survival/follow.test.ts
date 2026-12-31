@@ -131,7 +131,7 @@ describe('a van with hunters after you', () => {
 
 describe('the metro with hunters after you', () => {
   const d = CITY.findIndex((c) => c.hasSubway);
-  const down = (seed: number, gap = 10, n = 2) => {
+  const down = (seed: number, gap = 6, n = 2) => {
     const st = CITY[d].grid.spots('S')[0], s = chased(seed, st, n, gap, d);
     queue(s, { kind: 'spot', at: { ...st }, spot: 'subway', verb: 'go' });
     until(s, () => !!s.travel, 80);
