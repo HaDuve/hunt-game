@@ -92,16 +92,20 @@ export interface PresenterHost {
   paused(): boolean;
   later(f: () => void, ms: number): void;
   emit(): void;
+  /** Something happened that the player may want to answer: fast forward ends here. */
+  moment(): void;
   /** The game's one id counter (pops, beats, cards and effects share it). */
   nextId(): number;
   /** A level was earned: bank it for the level-up screen; true when that screen can take it now. */
   levelUp(level: number, bonus: boolean, now: number): boolean;
 }
 
-type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number; /** The speedhunt's pings so far; null while none is on. */ hunt: number | null };
+type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; /** The next ping is announced. */ soon: boolean; /** A hunter here checks you, or is getting sure about you. */ eyed: boolean; asleep: boolean; tick: number; heart: number; /** The speedhunt's pings so far; null while none is on. */ hunt: number | null };
 
 /** How long the metro's rolling sound lasts (audio.ts `rails`). */
 const RAILS_MS = 1800;
+/** How sure a hunter has to be about you for the music to get tense, and for fast forward to stop. */
+const EYED = 40;
 
 export class Presenter {
   constructor(private host: PresenterHost, private snd: SoundPort) {}
@@ -201,6 +205,7 @@ export class Presenter {
     const who = { kind: 'npc' as const, id: c.npc }, sig = c.key;
     if (!c.say) { this.asked = sig; return; }
     if (sig !== this.asked) {
+      this.host.moment();
       if (c.mood) { if (c.mood === 'bad') { this.snd.warnSting(); this.snd.buzz([30, 40, 30]); } else this.snd.chime([784, 1175]); }
       this.asked = sig; this.askedAt = now;
       this.saysLater.delete(`npc${c.npc}`);
@@ -248,7 +253,7 @@ export class Presenter {
   /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */
   nightCues(now: number) {
     const s = this.host.s, r = s.runner;
-    if (s.callWarn && s.callWarn !== this.warned) { this.warned = s.callWarn; this.snd.warnSting(); this.snd.buzz([30, 40, 30]); }
+    if (s.callWarn && s.callWarn !== this.warned) { this.warned = s.callWarn; this.host.moment(); this.snd.warnSting(); this.snd.buzz([30, 40, 30]); }
     if (!s.callWarn) this.warned = null;
     this.tailCues(now); this.sweepCues();
     const g = grid(s);
@@ -288,6 +293,7 @@ export class Presenter {
     const is = f?.train === 'yours' ? `on${s.travel?.loop?.passed ?? 0}${s.travel?.loop?.caught ? 'c' : ''}` : f?.train ? 'next' : f?.car?.parked !== undefined ? 'parked' : carNow(s) ? `car${f!.car!.d}` : up ? 'up' : '';
     if (is === this.after) return;
     this.after = is;
+    if (is) this.host.moment();
     if (is.startsWith('car')) { this.snd.squelch(); this.snd.whoosh(1); this.snd.boom(0.5); this.snd.buzz([40, 30, 60]); }
     else if (is === 'parked') { this.snd.slam(); this.snd.buzz(60); }
     else if (is.endsWith('c')) { this.snd.slam(); this.snd.buzz([60, 40, 120]); }
@@ -440,7 +446,7 @@ export class Presenter {
     if (s.result) return 'off';
     if (here.some((h) => h.mode === 'chase')) return 'chase';
     if (r.sleep) return 'sleep';
-    if (here.some((h) => h.mode === 'investigate' || h.suspicion >= 40) || s.ping.warned || s.speed?.hunt) return 'tension';
+    if (here.some((h) => h.mode === 'investigate' || h.suspicion >= EYED) || s.ping.warned || s.speed?.hunt) return 'tension';
     // Quiet moments sound quiet (QA feedback): sitting, relaxing or waiting on a wash softens the score.
     if (r.hiding || r.idle || ['i', 'c', 'l', 'y', 'z'].includes(grid(s).cellAt(r.pos) as string)) return 'hidden';
     const h = hour(s.t);
@@ -506,7 +512,11 @@ export class Presenter {
   }
   /** A short word about what just happened, in the lane under the status bar. */
   cue(word: string, tone: Pop['tone'], icon?: string, big = false) {
-    if (this.host.started && !this.host.s.result && !this.silent) this.lane.add(this.now, this.host.nextId(), word, tone, icon, big);
+    if (this.host.started && !this.host.s.result && !this.silent) {
+      // A warning or a new lead; what you did yourself and got paid for is no reason to stop.
+      if (big && (tone === 'bad' || tone === 'rare')) this.host.moment();
+      this.lane.add(this.now, this.host.nextId(), word, tone, icon, big);
+    }
   }
   /** One frame of the lane and the headline: one thing at a time under the status bar. Danger doesn't wait: it takes the slot
    *  from a headline that is no danger itself, and from the day card, which comes back once the lane is empty. */
@@ -533,6 +543,7 @@ export class Presenter {
 
   // ---------- the director (decision 88) ----------
   beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips'], big = !!this.host.s.result) {
+    this.host.moment();
     if (this.plain && !this.host.s.result) return;
     const b: Beat = { id: this.host.nextId(), kind, big, meaning: beatMeaning(kind), kicker, title, sub, hunter, pips };
     // The run's end always takes the screen; anything else waits for the day card or the spotted sign to go (one thing at a time).
@@ -542,6 +553,7 @@ export class Presenter {
   /** Shows the waiting day card (the newest day, if two rolled over while you were busy). */
   openDayCard(now: number) {
     if (this.dayPending === null) return;
+    this.host.moment();
     this.dayCard = { id: this.host.nextId(), at: now, ...dayCardText(this.dayPending, this.host.s) };
     this.dayPending = null;
     this.snd.heartbeat(); this.snd.boom(0.5); this.snd.buzz([30, 60, 30]);
@@ -567,7 +579,7 @@ export class Presenter {
     const s = this.host.s;
     this.now = now;
     const day = dayOf(s.t), chasing = inChase(s) && !s.result;
-    const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0, hunt: s.speed?.hunt?.used ?? null };
+    const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, soon: s.ping.warned, eyed: !s.result && huntersHere(s).some((h) => !!h.check || h.suspicion >= EYED), asleep: !!s.runner.sleep, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0, hunt: s.speed?.hunt?.used ?? null };
     this.movementSound(now);
     this.surroundings(now);
     const sky = weatherAt(s.t); this.snd.rain(sky.rain, sky.wet, this.host.paused());
@@ -576,6 +588,8 @@ export class Presenter {
     const o = this.prev;
     if (chasing !== o.chase) this.snd.chase(chasing, 132 + s.wanted * 14);
     this.host.flags.chased = chasing;
+    // Everything else that stops fast forward says so where it is raised: headlines, warnings, leads, level-ups.
+    if (chasing !== o.chase || (p.eyed && !o.eyed) || (o.asleep && !p.asleep) || p.wanted !== o.wanted || p.soon !== o.soon || p.ping !== o.ping || (p.hunt ?? 0) > (o.hunt ?? 0) || (p.d >= 0 && p.d !== o.d)) this.host.moment();
     if ((p.d >= 0 && o.d >= 0 && p.d !== o.d) || (p.d >= 0 && o.d === -1)) {
       const d = district(s), n = huntersHere(s).length;
       if (!this.plain) this.loccard = { id: this.host.nextId(), small: clock(s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: t('{0} hunter{1} here{2}', n, n === 1 ? '' : 's', s.hunters.some((h) => h.nemesis && h.district === s.d) ? t(' · your nemesis is here') : '') };
@@ -661,6 +675,7 @@ export class Presenter {
     // The escape card says the grade and what it paid.
     if (e.kind === 'grade') { this.snd.buzz(e.text === 'S' ? [30, 40, 30, 40, 60] : 20); }
     if (e.kind === 'level') {
+      this.host.moment();
       const ready = this.host.levelUp(e.v ?? this.host.s.rpg?.level ?? 1, e.text === 'bonus', now);
       // The level-up screen takes it from here (decision 171). On a trip, behind a door, in a chat or a chase it waits: a pop says so, unless the escape card is up.
       if (!ready) { if (now >= this.lostUntil) this.popAt(e, e.text === 'bonus' ? t('{0} PICK', CAT.skill.One.toUpperCase()) : t('LEVEL {0}', e.v), 'gold', 'star', true); this.pulseFx('gold'); this.snd.chime([523, 659, 784, 1047]); this.snd.buzz([20, 30, 50]); }
