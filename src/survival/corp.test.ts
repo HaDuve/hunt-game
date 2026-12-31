@@ -160,7 +160,7 @@ describe('the camera tapes', () => {
     expect(said.size).toBe(3); expect(heistOn(s)).toBe(true);
     expect(gpsGoal(s)).toMatchObject({ tapes: true });
   });
-  it('"Walk on" goes to the way in, then through it to the shelf: never to where you stand', () => {
+  it('the GPS leads to the way in, then through it to the shelf: never to where you stand', () => {
     for (const way of [0, 1] as const) {
       const s = scene(), n = friend(s), spots = spotsOf(s)!, step = spots.steps[way], out = way ? { x: step.x + 6, y: step.y } : { x: step.x, y: step.y + 6 };
       askFavour(s, n); while (talkNow(s)) sayNow(s, 0);
@@ -168,7 +168,7 @@ describe('the camera tapes', () => {
       const ends: { x: number; y: number }[] = [];
       while (ends.length < 2) {
         const to = gpsGoal(s)!.at;
-        expect(dist(to, s.runner.pos), `press ${ends.length + 1} at way in ${way}`).toBeGreaterThan(3);
+        expect(dist(to, s.runner.pos), `walk ${ends.length + 1} at way in ${way}`).toBeGreaterThan(3);
         s.runner.queue = [{ kind: 'walk', to }]; go(s, 60, () => !s.runner.queue.length); ends.push({ ...s.runner.pos });
       }
       expect(ends).toEqual([step, spots.tapes]);

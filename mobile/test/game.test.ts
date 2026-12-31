@@ -1,7 +1,8 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { setDollhouse } from '../../src/survival/dollhouse/look';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
-import { inHq, spotsOf } from '../../src/survival/corp';
+import { spotsOf } from '../../src/survival/corp';
+import { shelfHere } from '../../src/survival/tapes';
 import { roadToward } from '../../src/survival/gpsRoute';
 import { CLOSE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, UP_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, UNDER_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
@@ -72,7 +73,8 @@ const deployed = (dayCard = false) => {
 const upload = () => { g.openJokers(); g.toggleUpload(0); g.confirmJoker(); g.uploadFrame(UPLOAD_SEC); };
 
 describe('the way to the camera tapes', () => {
-  it('Act at the way into the HQ walks you in, to the shelf (owner, Dec 2026: "it started and insta-ended")', () => {
+  /** On the street at a way into the HQ, asked to steal the tapes, with nobody about. */
+  const door = () => {
     deployed(); g.skipTips(); g.tip = null;
     const s = g.s, spots = spotsOf(s)!, r = s.runner;
     s.d = s.corp!.d; s.npcs = s.people[s.d]; s.hunters = []; s.ping.next = 1e9; s.talk = null;
@@ -80,12 +82,28 @@ describe('the way to the camera tapes', () => {
     s.heist = { npc: 0, home: s.d, phase: 'go', line: 0, say: '' };
     r.pos = { ...spots.steps[0] }; r.queue = []; r.path = [];
     clk.advance(600, g);
-    expect(g.mark()).toMatchObject({ step: { id: 'goal', icon: 'tape' }, progress: null });
+    return { s, spots, r };
+  };
+  it('no button for the walk: you go in, and at the shelf one press takes them (owner, Dec 2026: "no press needed")', () => {
+    const { s, spots, r } = door();
+    expect(g.mark()?.step.id).not.toBe('goal'); expect(shelfHere(s)).toBeNull();
+    queue(s, { kind: 'walk', to: spots.tapes });
+    for (let i = 0; i < 120 && r.queue.length; i++) { clk.advance(250, g); expect(g.mark()?.step.id).not.toBe('goal'); }
+    expect(shelfHere(s)).toEqual(spots.tapes);
+    clk.advance(500, g); expect(g.mark()?.step.id).toBe('tapes');
     g.act();
-    expect(r.queue[0]).toMatchObject({ kind: 'walk', to: spots.tapes });
-    for (let i = 0; i < 60 && r.queue.length; i++) clk.advance(500, g);
-    expect(inHq(s, r.pos)).toBe(true);
-    expect(g.mark()?.step.id).toBe('tapes');
+    for (let i = 0; i < 120 && s.corp!.tapes === undefined; i++) clk.advance(250, g);
+    expect(s.corp!.tapes).toBeDefined(); expect(shelfHere(s)).toBeNull();
+  });
+  it('the shelf is never in reach through a wall', () => {
+    const { s, spots, r } = door(), gr = grid(s);
+    let near = 0;
+    for (let y = spots.y0; y < spots.y0 + 3 * SCALE; y++) for (let x = spots.x0; x < spots.x0 + 3 * SCALE; x++) {
+      r.pos = { x, y };
+      if (!gr.walkable(r.pos) || !shelfHere(s) || !g.actTargets().some((q) => q.kind === 'spot' && q.spot === 'tapes')) continue;
+      near++; expect(gr.lineOfSight(r.pos, spots.tapes), `${x - spots.x0},${y - spots.y0}`).toBe(true);
+    }
+    expect(near).toBeGreaterThan(0);
   });
 });
 

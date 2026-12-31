@@ -33,6 +33,8 @@ export function shelfAt(s: SimState): Pos | null {
   const c = s.corp;
   return c && c.tapes === undefined && c.d === s.d && !s.travel ? spotsOf(s)!.tapes : null;
 }
+/** The same, while you are in the HQ: its roof is off, so you see them glow from every room. */
+export const shelfHere = (s: SimState): Pos | null => (inHq(s, s.runner.pos) && !onRoof(s) ? shelfAt(s) : null);
 /** Can a friend ask for them (favours.ts)? */
 export const tapesNow = (s: SimState) => !!s.corp && s.corp.tapes === undefined && !s.heist;
 /** Everybody has one thing on their mind: near the HQ it is the tapes. */
@@ -70,8 +72,7 @@ export function heistReply(s: SimState, i: number): boolean {
 }
 /** Still to be stolen for a friend. */
 export const heistOn = (s: SimState) => s.heist?.phase === 'go' && s.corp?.tapes === undefined;
-/** Where the GPS leads in the HQ's district: to the nearest way in, and from there to the shelf. Never to where you stand,
- *  or "Walk on" would be over as it starts. */
+/** Where the GPS leads in the HQ's district: to the nearest way in, and from there to the shelf. Never to where you stand. */
 export function heistGoal(s: SimState): Pos | null {
   if (!heistOn(s) || s.corp!.d !== s.d || s.travel) return null;
   const spots = spotsOf(s)!, me = s.runner.pos, way = spots.steps.reduce((a, b) => (dist(b, me) < dist(a, me) ? b : a));

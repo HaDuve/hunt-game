@@ -15,8 +15,8 @@ import { besideThem, carrier } from '../../../src/survival/bagSwap';
 import { asker } from '../../../src/survival/cover';
 import { FLAT, pushSweep, sweeping, tapSweep } from '../../../src/survival/bugHunt';
 import { sayNow, talkNow } from '../../../src/survival/talkNow';
-import { inHq, postOf, spotsOf } from '../../../src/survival/corp';
-import { shelfAt } from '../../../src/survival/tapes';
+import { postOf, spotsOf } from '../../../src/survival/corp';
+import { shelfHere } from '../../../src/survival/tapes';
 import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS, onStreetLine } from '../../../src/survival/city';
 import { type MapPin, pinFromMap, pinOnPlan } from '../../../src/survival/gpsPin';
@@ -271,7 +271,7 @@ export const STEP_GUARD_MS = 400;
 /** Something you can choose, and how far it is from the point that chooses. */
 export type ActTarget = Thing & { d: number };
 /** The mark's words for the walk to a goal waiting on your GPS (decision 138). */
-const goalStep = (to?: { bag?: true; tapes?: true } | null): Step => ({ id: 'goal', icon: to?.bag ? 'bag' : to?.tapes ? 'tape' : 'pin', word: t('Walk on'), gain: to?.bag ? t('To the bag') : to?.tapes ? t('To the tapes') : t('They are waiting'), loss: '', seen: 'neutral', action: null });
+const goalStep = (to?: { bag?: true } | null): Step => ({ id: 'goal', icon: to?.bag ? 'bag' : 'pin', word: t('Walk on'), gain: to?.bag ? t('To the bag') : t('They are waiting'), loss: '', seen: 'neutral', action: null });
 export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null; /** There because the mouse points at it. */ hover?: boolean; /** Not under the mouse, but the nearest thing to it. */ near?: boolean; /** You look at it from further off than your hand reaches. */ far?: boolean; /** The conversation you are in with them. */ chat?: ChatNow };
 
 /** Where your outfit fits right now, for the dock's hint line (acting in the normal game). */
@@ -804,7 +804,7 @@ export class Game {
   /** The street's objects, or your roof's: also what stands beside a doorway while you are in it. */
   private outdoorObjects(): HitObj[] {
     const s = this.s, R = roofs(s), up = onRoof(s), list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
-    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); const shelf = shelfAt(s); if (shelf && inHq(s, s.runner.pos) && g.lineOfSight(s.runner.pos, shelf)) list.push(shelfObject(shelf)); for (const q of washLines(district(s))) if (dist(q.at, s.runner.pos) < 60 && wallStands(district(s), q.x, q.y) > 0.9 && g.lineOfSight(s.runner.pos, q.at)) list.push(lineObject(q, linesOut(s.t) && !spotWait(s, 'unpeg', q.at).wait)); const door = this.doorHere(); if (door) list.push(door); }
+    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); const shelf = shelfHere(s); if (shelf) list.push(shelfObject(shelf)); for (const q of washLines(district(s))) if (dist(q.at, s.runner.pos) < 60 && wallStands(district(s), q.x, q.y) > 0.9 && g.lineOfSight(s.runner.pos, q.at)) list.push(lineObject(q, linesOut(s.t) && !spotWait(s, 'unpeg', q.at).wait)); const door = this.doorHere(); if (door) list.push(door); }
     return list;
   }
   /** The backdoor, as soon as it is drawn: you have seen it, and it is in this district. */
@@ -955,8 +955,8 @@ export class Game {
   }
   /** The goal waiting on your GPS (decision 138), if its pin or the friend waiting there is under this point. */
   private goalUnder(pt: { x: number; y: number }, npc: number | null) {
-    const goal = gpsGoal(this.s), v = this.view;
-    if (!goal || goal.live) return null;
+    const goal = this.walkGoal(), v = this.view;
+    if (!goal) return null;
     const gc = tileToCell(goal.at), gp = toScreen(v, gc.x, gc.y);
     return (npc !== null && npc === goal.npc) || Math.hypot(gp.x - pt.x, gp.y - v.tw * 0.3 - pt.y) < Math.max(26, 30 * v.tw / 64) ? goal : null;
   }
@@ -1914,7 +1914,10 @@ export class Game {
     return !!(r.sleep || r.hiding || r.idle || s.talk?.on || (a && a.kind !== 'walk'));
   }
   /** Somebody waits for you on your GPS: said when there is nothing to choose. */
-  private walkOn(): GameMark | null { const goal = gpsGoal(this.s); return goal && !goal.live ? this.goalMark(goal.at) : null; }
+  private walkOn(): GameMark | null { const goal = this.walkGoal(); return goal && this.goalMark(goal.at); }
+  /** The goal on your GPS that a press walks you to. Not the camera tapes (owner, Dec 2026: "no press needed, i just go inside,
+   *  where i see the glowing tapes"): the route shows the way, the shelf glows, and the one press is for taking them. */
+  private walkGoal() { const goal = gpsGoal(this.s); return goal && !goal.live && !goal.tapes ? goal : null; }
   private findMark(): GameMark | null {
     const s = this.s, r = s.runner;
     if (!this.started || s.result || this.screen !== 'none' || s.scout || this.overview || this.breakout) return null;
