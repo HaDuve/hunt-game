@@ -627,6 +627,7 @@ export const DE: Record<string, string> = {
   "The sign over them says what you can do.": "Das Schild darüber sagt, was du tun kannst.",
   "Thirst ends a run fastest.": "Durst beendet einen Run am schnellsten.",
   "A grey sign: nothing to do there for now.": "Graues Schild: Hier gibt es gerade nichts zu tun.",
+  "Fast forward runs until something happens.": "Vorspulen läuft, bis etwas passiert.",
   "Dress and act like the people here, and hunters walk past.": "Sieh aus wie die Leute hier und mach, was sie tun. Dann gehen Jäger vorbei.",
   "Clothes: bins, laundry, shops, and washing lines at night.": "Kleidung: Container, Waschsalons, Läden, nachts Wäscheleinen.",
   "A hunter checks you? Play your part and hold still.": "Ein Jäger prüft dich? Spiel deine Rolle und halt still.",
