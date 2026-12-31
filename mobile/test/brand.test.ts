@@ -9,7 +9,7 @@ vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 
 import { FRAMES, isReady, loadingTip, onLoading, resetReady, setLoadingTip, setReady, worldDrawn } from '../src/brand/ready';
 import { BRAND } from '../src/brand/colors';
-import { LINE, STACK } from '../src/brand/logoPaths';
+import { LINE, MOTH, STACK } from '../src/brand/logoPaths';
 import { guide, loadingLine } from '../src/game/guide';
 
 const DIR = join(__dirname, '..'), read = (p: string) => readFileSync(join(DIR, p));
@@ -60,12 +60,14 @@ describe('the icons and the splash', () => {
   });
 });
 
-it('the page, the app and the brand start on the same dark', () => {
+it('icon, splash and loading screen share one red, and the game behind them its dark', () => {
   const splash = app.plugins.find((p: unknown) => Array.isArray(p) && p[0] === 'expo-splash-screen')[1];
-  expect([splash.backgroundColor, app.backgroundColor, app.web.backgroundColor]).toEqual([BRAND.night, BRAND.night, BRAND.night]);
-  expect(page).toContain(`background: ${BRAND.night}`);
+  const manifest = JSON.parse(read('public/manifest.webmanifest').toString());
+  expect([splash.backgroundColor, app.android.adaptiveIcon.backgroundColor, manifest.background_color]).toEqual([BRAND.red, BRAND.red, BRAND.red]);
+  expect([app.backgroundColor, app.web.backgroundColor]).toEqual([BRAND.night, BRAND.night]);
+  expect(page).toContain(`background: ${BRAND.night}`); expect(page).toContain(`background: ${BRAND.red}`);
 });
 it('the logo is the same drawing on the page and in the app', () => {
-  expect(page).toContain(STACK.letters.slice(0, 200));
+  expect(page).toContain(STACK.letters.slice(0, 200)); expect(page).toContain(MOTH.hair);
   expect(readFileSync(join(DIR, '../docs/brand/logo-line-board.svg'), 'utf8')).toContain(LINE.letters.slice(0, 200));
 });
