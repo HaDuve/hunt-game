@@ -70,6 +70,8 @@ export const SOURCES = {
   vending: { id: 250195, by: 'Emma7073', title: 'vendingmachine', file: 'fsd50k/dev/250195.wav' },
   arcade: { id: 242138, by: 'HarryPeeks', title: 'Arcade Change', file: 'fsd50k/eval/242138.wav' },
   landing: { id: 422419, by: 'BehanSean', title: 'Jump end.wav', file: 'fsd50k/dev/422419.wav' },
+  frontDoor: { id: 388030, by: 'saturdaysoundguy', title: 'House Front Door Outside.wav', file: 'fsd50k/eval/388030.wav' },
+  frontDoor2: { id: 388022, by: 'saturdaysoundguy', title: 'House Front Door Inside 2 .wav', file: 'fsd50k/eval/388022.wav' },
   woodDoor: { id: 352439, by: 'Kinoton', title: 'Wooden Door, Open, Soft Close, Hard Close', file: 'fsd50k/eval/352439.wav' },
   officeDoor: { id: 153231, by: 'noemicp', title: 'Closing door office.wav', file: 'fsd50k/eval/153231.wav' },
   heavyDoor: { id: 360497, by: 'chrillz3r', title: 'Office door', file: 'fsd50k/dev/360497.wav' },
@@ -106,6 +108,9 @@ export const CUTS: Record<string, Cut | Cut[]> = {
   vanPass: { from: 'pickup', at: [[20.27, 3.2]], peak: -5, low: 45, high: 3500, soft: 0.5, tail: 1.5 },
   // The hunters' black car: always the same engine, so you learn to know it. It runs as long as the car drives.
   corpEngine: { from: 'bigCar', at: [[14, 5]], peak: -4, low: 35, high: 2400, loop: true },
+  // Somebody's front door (homes.ts): the latch as it opens, the thud as it falls shut.
+  homeOpen: [{ from: 'frontDoor', at: [[0.02, 1.2]], peak: -5, low: 110, high: 5000, soft: 0.01, tail: 0.2 }, { from: 'frontDoor2', at: [[0.2, 0.75]], peak: -5, low: 110, high: 5000, soft: 0.01, tail: 0.2 }],
+  homeShut: [{ from: 'frontDoor', at: [[6.53, 0.75]], peak: -3, low: 45, high: 5000, tail: 0.3 }, { from: 'frontDoor2', at: [[6.24, 0.6]], peak: -3, low: 45, high: 5000, tail: 0.3 }],
   bikePass: [{ from: 'motorbike', at: [[2.07, 2.2]], peak: -5, low: 80, high: 7000, soft: 0.4, tail: 1 }, { from: 'motorbike2', at: [[2.59, 2.8]], peak: -5, low: 80, high: 6000, soft: 0.5, tail: 1.4 }],
   horn: [{ from: 'horn', at: [[0.81, 0.55]], peak: -5, low: 200, high: 6000, tail: 0.12, sharp: true }, { from: 'horn2', at: [[0, 0.36], [1.44, 0.6]], peak: -5, low: 150, high: 6000, tail: 0.12 }],
   skid: { from: 'skid', at: [[0.02, 1.4]], peak: -4, low: 200, tail: 0.3 },

@@ -99,6 +99,28 @@ describe('recordings', () => {
     sfx.engine(null); sfx.engine({ ...NEAR }, 1); expect(loops()).toHaveLength(2); sfx.engine(null);
     nodes = []; sfx.pullUp(NEAR); expect(playing()).toHaveLength(2);
   });
+  it('a room answers by its size, a dumpster as before, and the street not at all', () => {
+    /** The echo of the close walls: how long it is, and how much of a step gets into it. */
+    const walls = () => {
+      nodes = []; sfx.step('floor');
+      const seen = new Set<Node>(), found: { secs: number; wide: number }[] = [];
+      const walk = (n: Node, g: number) => { if (n.kind === 'Convolver') { found.push({ secs: n.buffer!.x.length / SR, wide: g }); return; } if (seen.has(n)) return; seen.add(n); for (const q of n.to) walk(q, n.kind === 'Gain' ? g * n.gain.value : g); };
+      walk(playing()[0], 1);
+      return found.find((q) => q.secs < 2)!;
+    };
+    const at = (...a: Parameters<typeof sfx.ear>) => { sfx.ear(...a); return walls(); };
+    const snug = at('room', 'snug'), bare = at('room', 'bare'), hall = at('room', 'hall');
+    expect(snug.secs).toBeLessThan(bare.secs); expect(bare.secs).toBeLessThan(hall.secs);
+    expect(snug.wide).toBeGreaterThan(0); expect(hall.wide).toBeGreaterThan(snug.wide);
+    expect(at('lid').secs).toBeCloseTo(0.5, 1); expect(at('street').wide).toBe(0);
+  });
+  it('a door somebody else goes through comes from its side, and every kind has a sound', () => {
+    for (const fx of ['homeOpen', 'homeShut', 'door', 'doorSlide', 'doorGlass', 'doorWood', 'doorHeavy', 'doorMetal'] as const) {
+      nodes = []; sfx.doorAt(fx, NEAR);
+      expect(playing().length, fx).toBeGreaterThan(0);
+      for (const p of nodes.filter((n) => n.kind === 'StereoPanner')) expect(p.pan.value).toBe(-0.8);
+    }
+  });
   it('a puddle splashes under a shoe and a wheel, and a wet street hisses under a tyre', () => {
     const count = (f: () => void) => { nodes = []; f(); return playing().length; }, car = () => sfx.pass({ id: 9, kind: 'car', place: NEAR });
     const walk = (puddle: boolean) => () => sfx.step('street', puddle), other = (puddle: boolean) => () => sfx.footfall({ boots: false, run: false, ground: 'street', place: NEAR, puddle });
