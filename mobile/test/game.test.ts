@@ -5,7 +5,7 @@ import { roadToward } from '../../src/survival/gpsRoute';
 import { CLOSE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, UP_MS, BED_LOOK_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, RESULT_GUARD_MS, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, OVERVIEW_MS, Store, TIPS, TIP_CALM_MS, UNDER_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
-import { DAY, IDLE_VERBS, MIN_PER_SEC, FAST_FF, START, UPLOAD_SEC, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
+import { DAY, IDLE_VERBS, PING, MIN_PER_SEC, FAST_FF, START, UPLOAD_SEC, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
 import { islandAt, storeysAt } from '../../src/survival/roofs';
 import { CITY, GATES, ROADS, gateArrival, gateAt as roadAt, onStreetLine } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
@@ -381,6 +381,22 @@ describe('loop', () => {
     g.s.spotted = { hunter: g.s.hunters[0].id, t: g.s.t } as typeof g.s.spotted;
     clk.advance(50, g);
     expect(g.speed).toBe(1);
+  });
+
+  it('fast forward runs up to the next event, and the key takes you on to the one after (decision 365)', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    clk.advance(CINE.ms + 300, g);
+    const s = g.s;
+    s.hunters = []; g.alert = null; s.ping.warned = false; s.ping.next = s.t + PING.warn + 6;
+    g.setSpeed(2); clk.advance(100, g);
+    expect(g.speed, 'nothing yet').toBe(2);
+    clk.advance(1000, g);
+    expect(s.ping.warned).toBe(true); expect(g.speed, 'the ping is announced').toBe(1);
+    g.tip = null; g.toggleFast(); clk.advance(200, g);
+    expect(g.speed, 'pressed again, it runs on').toBe(2);
+    s.ping.next = s.t + 0.5; clk.advance(300, g);
+    expect(s.ping.warned).toBe(false); expect(g.speed, 'the ping lands').toBe(1);
   });
 
   it('paces frames: up to 120 while anything moves, never below 60 (playtest feedback)', () => {
