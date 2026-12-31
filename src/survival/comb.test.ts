@@ -1,10 +1,12 @@
-// Two pings close together (owner, Dec 2026, comb.ts): the hunters take it that you hide there and check everything in between.
+// Two pings close together (owner, Dec 2026, comb.ts): the hunters take it that you are there, look at everyone and check everything in between.
 import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
-import { COMB, closePings, combStops, nextStop, offLine } from './comb';
-import { combHere, defaultSetup, huntersHere, locked, newSim, onRoof, tick, type SimState } from './sim';
+import { COMB, YOU, closePings, combStops, nextStop, offLine } from './comb';
+import { checksOn, combHere, defaultSetup, huntersHere, locked, newSim, onRoof, tick, type SimState } from './sim';
+import { MIND_AT, mindOf } from './odd';
 import { PING } from './simCore';
 import { islandAt, roofsOf } from './roofs';
+import { inPart, placeAt } from './street';
 import type { PingMark } from './trail';
 import { centre, cellOf, dist, eq, type Pos } from './world';
 
@@ -80,7 +82,7 @@ describe('two pings close together', () => {
       places += c.stops.length;
       const crew = huntersHere(s).filter((h) => h.comb);
       expect(crew.length).toBeGreaterThan(0);
-      expect(crew.length).toBeLessThanOrEqual(PING.hunters + 1);
+      expect(crew.length).toBeLessThanOrEqual(PING.hunters);
       expect(new Set(crew.map((h) => h.comb!.stop)).size).toBe(crew.length);
       s.runner.sleep = { quality: 'couch', since: s.t };
       run(s, () => { if (crew.some((h) => h.z === 1)) climbed++; return crew.every((h) => !h.comb); }, COMB.lasts + 5);
@@ -160,6 +162,102 @@ describe('two pings close together', () => {
     expect(search.length).toBeLessThanOrEqual(PING.hunters);
     expect(search.every((h) => !h.role && h.lead === 'a speedhunt ping')).toBe(true);
     expect(crew.filter((h) => !h.comb && h.role).length).toBeGreaterThan(0);
+  });
+
+  /** You in the open, pinged twice where you stand; two hunters a few steps up the street who can see. */
+  const inOpen = (seed: number, hourNow: number, look: SimState['runner']['look']) => {
+    const s = quiet(seed), g = CITY[s.d].grid, m = { x: g.W / 2, y: g.H / 2 };
+    // An open stretch of street, so nothing stands between you and them.
+    const at = CITY[s.d].patrol.flatMap((p) => [p, ...[2, 3, 4, 5].flatMap((k) => [{ x: p.x, y: p.y + k }, { x: p.x, y: p.y - k }])]).filter((p) => g.walkable(p) && placeAt(g, p) === 'sidewalk' && [8, -8].every((x) => g.walkable({ x: p.x + x, y: p.y }) && g.lineOfSight(p, { x: p.x + x, y: p.y }))).sort((a, b) => dist(a, m) - dist(b, m))[0];
+    s.t = Math.floor(s.t / 1440) * 1440 + hourNow * 60;
+    Object.assign(s.runner, { pos: { ...at }, path: [], queue: [], current: null, look });
+    s.hunters.forEach((h, i) => { h.district = i < 2 ? s.d : (s.d + 1) % CITY.length; h.pos = { x: at.x + (i ? -8 : 8), y: at.y }; h.mode = 'patrol'; h.path = []; h.blindUntil = 0; h.nemesis = undefined; });
+    s.walkers = []; s.walkerAt = 1e9;
+    s.ping.trail = [mark(at.x, at.y, s.d)]; s.ping.next = s.t;
+    return { s, at };
+  };
+
+  it('they go up to everyone they meet there, who stand still for it, and look harder while they search', () => {
+    let looked = 0;
+    for (const seed of [2, 5, 11]) {
+      const { s, at } = inOpen(seed, 12, 'visitor'), g = CITY[s.d].grid;
+      for (const h of s.hunters) h.blindUntil = 1e9;
+      s.runner.sleep = { quality: 'couch', since: s.t };
+      const near = s.npcs.slice(0, 3);
+      near.forEach((n, i) => { n.pos = g.nearestWalkable({ x: at.x + i * 3 - 3, y: at.y + 2 }); n.path = []; n.idleUntil = 1e9; });
+      tick(s, 0.25);
+      const crew = huntersHere(s).filter((h) => h.comb);
+      expect(crew.length).toBe(PING.hunters);
+      for (const h of crew) expect(['suspicious', 'high']).toContain(mindOf(h));
+      expect(mindOf({ mode: 'investigate', suspicion: MIND_AT.suspicious - 1 })).toBe('searching');
+      run(s, () => {
+        for (const h of crew) if (h.comb?.face?.since !== undefined && h.comb.face.who[0] === 'n') {
+          const n = s.npcs[Number(h.comb.face.who.slice(1))];
+          looked++;
+          expect(dist(h.pos, n.pos)).toBeLessThanOrEqual(COMB.face.stand + 1.5);
+          if (s.t > h.comb.face.since + 0.3) expect(n.path).toEqual([]);
+        }
+        return near.every((n) => s.comb!.seen.includes(`n${n.id}`));
+      }, 120);
+      expect(near.every((n) => s.comb!.seen.includes(`n${n.id}`))).toBe(true);
+      expect(new Set(s.comb!.seen).size).toBe(s.comb!.seen.length);
+    }
+    expect(looked).toBeGreaterThan(0);
+  });
+
+  it('they come to look at you too, in company or not: stay calm and they search on', () => {
+    for (const seed of [2, 5, 11]) {
+      const { s, at } = inOpen(seed, 21, 'visitor'), g = CITY[s.d].grid;
+      s.npcs.slice(0, 5).forEach((n, i) => { n.pos = g.nearestWalkable({ x: at.x + i - 2, y: at.y + 2 }); n.path = []; n.idleUntil = 1e9; });
+      expect(checksOn(s)).toBe(false);
+      run(s, () => s.hunters.some((h) => h.tail), 10);
+      const h = s.hunters.find((x) => x.tail)!;
+      expect(h.suspicion).toBeGreaterThanOrEqual(50);
+      expect(s.hunters.filter((x) => x.tail)).toHaveLength(1);
+      expect(s.toasts.some((x) => /look at everyone here/.test(x.text))).toBe(true);
+      run(s, () => !h.tail, 30);
+      expect(s.spotted).toBeNull();
+      expect(s.comb!.seen).toContain(YOU);
+      expect(h.comb).toBeDefined();
+    }
+  });
+
+  it('run from that look, and the chase is on', () => {
+    const { s, at } = inOpen(5, 21, 'visitor');
+    run(s, () => s.hunters.some((h) => h.tail), 10);
+    s.runner.look = 'hacker';
+    expect(dist(s.runner.pos, at)).toBeLessThan(2);
+    run(s, () => !!s.spotted, 5);
+    expect(s.spotted).not.toBeNull();
+    expect(s.comb).toBeNull();
+  });
+
+  it('by day that look is the check you know, and after it they go on searching', () => {
+    const { s } = inOpen(5, 12, 'cleaner');
+    expect(checksOn(s)).toBe(true);
+    const sweep = () => { s.runner.idle = { verb: 'act', act: 'sweep', spot: 'none', at: { ...s.runner.pos }, since: s.t } as unknown as SimState['runner']['idle']; };
+    sweep();
+    expect(inPart(s)).not.toBeNull();
+    run(s, () => { sweep(); return s.hunters.some((h) => h.check); }, 20);
+    const h = s.hunters.find((x) => x.check)!;
+    expect(h).toBeDefined();
+    run(s, () => { sweep(); return !h.check; }, 30);
+    run(s, () => !!h.comb || !!s.spotted, 40);
+    expect(s.street!.last!.kind).toBe('pass');
+    expect(s.comb!.seen).toContain(YOU);
+    expect(h.comb).toBeDefined();
+  });
+
+  it('two hunters go, a bloodhound among them if there is one', () => {
+    const { s } = inOpen(5, 12, 'visitor');
+    s.runner.sleep = { quality: 'couch', since: s.t };
+    s.hunters.forEach((h, i) => { h.district = i < 4 ? s.d : h.district; if (i < 4) h.pos = CITY[s.d].grid.nearestWalkable({ x: s.runner.pos.x + 8 + i * 8, y: s.runner.pos.y }); });
+    s.hunters[3].nemesis = { rank: 1, traits: ['bloodhound'] };
+    tick(s, 0.25);
+    const crew = huntersHere(s).filter((h) => h.comb);
+    expect(crew).toHaveLength(PING.hunters);
+    expect(crew).toContain(s.hunters[3]);
+    expect(huntersHere(s).filter((h) => h.mode === 'investigate')).toHaveLength(PING.hunters);
   });
 
   it('a couch stays safe', () => {
