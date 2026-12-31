@@ -13,6 +13,7 @@ import { setLayerFactory } from '../../../src/survival/render';
 import { Skia2D, SkiaLayer, SkiaEnv, recordFrame } from '../canvas/skia2d';
 import { NONE, colorMatrix, filterTarget, isNone, stepFilter } from './canvasFilter';
 import { useTapAndPinch } from './gestures';
+import { reportError } from '../platform/observe';
 
 export const skiaEnv: SkiaEnv = { Skia, families: { sans: ['System', 'sans-serif', 'Roboto'], mono: ['Menlo', 'monospace'] } };
 const empty = createPicture(() => {});
@@ -30,6 +31,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
   useEffect(() => { if (!has3D) set3DProblem('update'); }, []);
   const fail = useCallback((e: unknown) => {
     console.warn('3D world failed:', e);
+    reportError(e, '3d-world');
     run3.current?.stop(); run3.current = null;
     set3DProblem('failed');
   }, []);

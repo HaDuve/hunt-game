@@ -64,7 +64,8 @@
             "imageWidth": 288
           }
         }
-      ]
+      ],
+      "expo-observe"
     ],
     "backgroundColor": "#0b0e15",
     "extra": {

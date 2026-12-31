@@ -6,18 +6,21 @@ import { PHONE_DETAIL } from '../../../src/survival/dollhouse/clay';
 import { type GL, has3D, loadGLView, rendererOn } from './gl3d';
 import { RIDE_EVERY, type CarriageProps, rideClock, rideFailed, rideScene, rideShown, stage } from './ridePicture';
 import { useGameObj } from './useGame';
+import { reportError } from '../platform/observe';
+
+const failed = (e: unknown) => { rideFailed(e); reportError(e, 'metro-ride'); };
 
 /** Build the scene while you walk down the stairs, so the ride opens on the picture. */
 export function warmCarriage() {
   if (!has3D || !rideShown()) return;
-  try { rideScene(PHONE_DETAIL); } catch (e) { rideFailed(e); }
+  try { rideScene(PHONE_DETAIL); } catch (e) { failed(e); }
 }
 
 export default function Carriage({ w, h, label, onFail }: CarriageProps) {
   const g = useGameObj(), calm = useReducedMotion(), still = useRef(calm), [seen, setSeen] = useState(false), stop = useRef<(() => void) | null>(null);
   still.current = calm;
   const GLView = useMemo(() => (has3D ? loadGLView() : null), []);
-  const fail = useCallback((e: unknown) => { stop.current?.(); stop.current = null; rideFailed(e); onFail(); }, [onFail]);
+  const fail = useCallback((e: unknown) => { stop.current?.(); stop.current = null; failed(e); onFail(); }, [onFail]);
   useEffect(() => { if (!GLView) fail('gl'); return () => { stop.current?.(); stop.current = null; }; }, [GLView, fail]);
   const onGL = useCallback((gl: GL) => {
     stop.current?.();

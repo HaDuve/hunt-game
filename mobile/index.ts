@@ -1,5 +1,6 @@
 import { createElement, Fragment, useEffect, useState, type ComponentType } from 'react';
 import { registerRootComponent } from 'expo';
+import { observed } from './src/platform/observe';
 import { loadStorage } from './src/platform/storage';
 import { Loading } from './src/brand/Loading';
 import { holdSplash } from './src/brand/splash';
@@ -21,4 +22,4 @@ function Boot() {
 // registerRootComponent calls AppRegistry.registerComponent('main', () => Boot);
 // It also ensures that whether you load the app in Expo Go or in a native build,
 // the environment is set up appropriately
-registerRootComponent(Boot);
+registerRootComponent(observed(Boot));

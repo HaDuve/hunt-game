@@ -40,10 +40,10 @@ npm run -s typecheck
 if [ "$target" = web ]; then npx expo export -p web; fi
 ready
 if [ "$target" = ios ]; then
-  eas update --channel production --environment production --platform ios --message "$msg" --non-interactive
+  eas update --channel production --environment production --upload-source-maps --platform ios --message "$msg" --non-interactive
   echo "Released \"$msg\" to iOS."
 else
   eas deploy --prod --non-interactive
-  eas update --channel production --environment production --platform android --message "$msg" --non-interactive
+  eas update --channel production --environment production --upload-source-maps --platform android --message "$msg" --non-interactive
   echo "Released \"$msg\" to web and Android. iOS gets it with the day's one iOS release: npm run release:ios"
 fi
