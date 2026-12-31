@@ -70,7 +70,7 @@ export type SpeedHooks = {
   locate: (s: SimState, radius: number) => Fix | null;
   /** Call hunters over from other districts, to stay until `until`: `n` calm ones, or everybody. How many come. */
   callOver: (s: SimState, d: number, at: Pos, n: number | 'all', until: number) => number;
-  /** These hunters check every hiding place between the last two pings, if those are close together (comb.ts). */
+  /** These hunters search the block of the last two pings, if those are close together (comb.ts). */
   comb: (s: SimState, hs: Hunter[], lead: string | null) => boolean;
   /** Can you hear the hunters' radio? */
   hears: (s: SimState) => boolean;
@@ -251,7 +251,7 @@ function surround(s: SimState, f: Fix, until: number, k: SpeedHooks) {
     h.mode = 'investigate'; h.role = slots.has(h.id) ? 'block' : 'search'; h.target = slots.get(h.id)?.at ?? at;
     h.tz = 0; h.tail = undefined; h.repathAt = 0; h.path = []; h.giveUpAt = until; h.lead = lead;
   }
-  // Pinged close to the last time: the nearest check every hiding place there while the others hold the ring.
+  // Pinged close to the last time: the nearest two search the block (comb.ts) while the others hold the ring.
   if (k.comb(s, crew.slice(0, PING.hunters), lead)) return;
   if (first) say(s, first, RADIO.fix);
   if (rest[0]) say(s, rest[0], u ? RADIO.ahead : RADIO.copy);

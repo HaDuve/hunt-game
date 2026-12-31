@@ -147,7 +147,7 @@ export function guide(): Guide {
         facts: [
           t('Get under a roof before it lands: they search a wider area.'),
           t('Then move on and change direction.'),
-          t('Pinged twice in one place? They search every hiding spot.'),
+          t('Pinged twice in one place? They check everyone and every hiding spot.'),
           t('Stay near people. Alone, you are the one they check.'),
           t('Each day and each star brings them sooner.'),
         ],
