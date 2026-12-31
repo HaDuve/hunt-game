@@ -203,7 +203,7 @@ const DEFS: Record<string, ClipDef> = {
     mode: 'sim', ms: 400,
     keys: [{ u: 0 }, { u: 0.25, e: 'out', lean: -0.06, fx: -0.6, fy: 5 }, { u: 0.65, e: 'back', lean: 0.22, ff: 0.6, fx: 5, fy: 0.4, bx: 1, by: 4.5 }, { u: 1 }],
   },
-  /** Step aboard (metro, van): dip, then a small step up. */
+  /** Off on a trip on foot, or into a van: dip, then a small step up. The metro has none: you walk straight down its steps. */
   go: {
     mode: 'sim', ms: 500,
     keys: [{ u: 0 }, { u: 0.3, e: 'out', drop: 1.4, sq: 0.1, fx: -1, fy: 5, bx: -1.4, by: 5 }, { u: 0.62, e: 'out', drop: 0, lift: 1.4, sq: -0.1, fx: 2, fy: 3 }, { u: 1, e: 'in', ...REST, lift: 0, sq: 0 }],

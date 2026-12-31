@@ -95,8 +95,8 @@ const CLOSE_BY = 14;
 /** The same with hunters on your heels (follow.ts): whether they come along is what counts then. */
 function chaseCost(s: SimState, mode: 'subway' | 'van', at?: Pos): { loss: string; notes?: Note[] } {
   if (mode === 'van') return { loss: t('Their car may follow the van') };
-  // They gain on you while you jump the barrier and go down.
-  const first = onYourHeels(s, at)[0], close = !!first && sameTrain(first.lag - DURATION.go - RIDE.board) > 0;
+  // They gain on you while you go down the steps.
+  const first = onYourHeels(s, at)[0], close = !!first && sameTrain(first.lag - RIDE.board) > 0;
   return { loss: close ? t('{0} may get on too', hunterLabel(first.h)) : t('They may take the next train') };
 }
 /** What getting on the metro or into a van gives away right here: the worst of it as the loss, read off the traces leaving

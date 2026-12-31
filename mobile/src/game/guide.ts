@@ -43,7 +43,7 @@ const needRow = (k: Need): GuideRow => ({
 } satisfies Record<Need, GuideRow>)[k];
 const wayRow = (k: TravelMode): GuideRow => ({
   walk: { icon: 'road', name: t('On foot'), text: t('Past the road sign at the edge of the district.') },
-  subway: { icon: 'metro', name: t('Metro'), text: t('Jump the barrier unseen. Don’t ride too long: ticket checks.') },
+  subway: { icon: 'metro', name: t('Metro'), text: t('Get on unseen. Don’t ride too long: ticket checks.') },
   van: { icon: 'van', name: t('Delivery van'), text: t('Hide between the parcels, get off where it stops.') },
   lift: { icon: 'car', name: t('A ride'), text: t('Set a pin on the city map and ask a friend, by day.') },
 } satisfies Record<TravelMode, GuideRow>)[k];

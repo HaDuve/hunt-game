@@ -35,7 +35,6 @@ const AFTER: Record<string, string> = localize({
   'pocketing a snack': 'right after pocketing a snack',
   'stealing a jacket': 'right after stealing a jacket',
   'stealing clothes in a shop': 'right after stealing clothes in a shop',
-  'jumping the metro barrier': 'right after jumping the metro barrier',
   'sneaking into a van': 'right after sneaking into a van',
   'sleeping rough': 'right after you slept outside',
   'picking a lock': 'right after picking a lock',

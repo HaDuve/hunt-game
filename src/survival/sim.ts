@@ -2145,8 +2145,20 @@ export const whoIs = (n: Npc, mid = false): string => {
 /** Breaking the law (decision 221): on top of looking odd, whoever sees it raises the alarm at once. The nearest hunter who
  *  isn't after you already comes to the spot, and unless you get out of the witness's sight they describe you on the phone. */
 function crime(s: SimState, minutes: number, what: string) {
-  const w = crimeWitness(s), r = s.runner;
+  const w = crimeWitness(s);
   witnessOOC(s, minutes, what, true);
+  reported(s, w, what);
+}
+/** Down to the trains without a ticket (decision 369): whoever sees it still tells on you, but you look like anybody else taking
+ *  the metro, so your cover holds. */
+function dodgeFare(s: SimState) {
+  const w = crimeWitness(s);
+  thinkLess(s, true);
+  reported(s, w, N_('riding without a ticket'));
+}
+/** `w` saw your crime, if anybody did, and raises the alarm. */
+function reported(s: SimState, w: Npc | null, what: string) {
+  const r = s.runner;
   if (!w || s.t - (s.crimeAt ?? -1e9) < CALL.crime) return;
   s.crimeAt = s.t;
   const h = huntersHere(s).filter((x) => x.mode !== 'chase').sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0];
@@ -2162,7 +2174,6 @@ const REACT: Record<string, string[]> = localize({
   'crashing over a fence': ['😳 Whoa! You okay?', '😠 Hey, that\'s private!'],
   'climbing into a dumpster': ['😳 Did they just… get in?', '🤢 Ew. Why?'],
   'digging through a bin': ['🤢 Ew, gross.', '🤨 Lose something in there?'],
-  'jumping the metro barrier': ['😠 Hey! No ticket, no ride!', '🤨 Fare-dodger…'],
   'taking somebody\'s laundry': ['🤨 Those aren\'t yours.', '😒 Is that your laundry?'],
   'rummaging in a clothes bin': ['🤨 Those aren\'t yours.', '😒 That\'s for donations!'],
   'sleeping rough': ['😟 You okay down there?', '🤨 Rough night?'],
@@ -2196,22 +2207,22 @@ export const hunterWatching = (s: SimState): Hunter | null => huntersHere(s).fil
 export function tracesOf(s: SimState, mode: TravelMode, driver?: Npc): Trace[] {
   const out: Trace[] = [], by = hunterWatching(s);
   if (by) out.push({ kind: 'seen', delay: TRACE_DELAY.seen, why: t('a hunter saw you leave'), by });
-  // Somebody saw you jump the barrier or climb into the van just now, and told them which way you went.
+  // Somebody saw you go down without a ticket or climb into the van just now, and told them which way you went.
   if ((mode === 'subway' || mode === 'van') && s.t - (s.crimeAt ?? -1e9) < CALL.warn) out.push({ kind: 'crime', delay: TRACE_DELAY.crime, why: t('a witness saw you get on') });
   if (mode === 'subway' && s.wanted >= 2 && !s.perks.includes('transit') && s.corp?.out === undefined) out.push({ kind: 'cameras', delay: TRACE_DELAY.transitLog, why: t('transit logs flagged you') });
   if (mode === 'lift' && driver && !['friendly', 'loyal'].includes(mood(s, driver))) out.push({ kind: 'driver', delay: TRACE_DELAY.driverTalks, why: t('your driver talked') });
   return out.sort((a, b) => a.delay - b.delay);
 }
-/** A hunter on your heels who gets to you before you are down the metro's steps at `at`, or null. Getting on takes the walk there, the
- *  barrier and the steps, and a grab lands on all of it. Their run is counted out with the sprint their style and breath allow. */
+/** A hunter on your heels who gets to you before you are down the metro's steps at `at`, or null. Getting on takes the walk there and
+ *  the steps, and a grab lands on all of it. Their run is counted out with the sprint their style and breath allow. */
 export function grabOnSteps(s: SimState, at: Pos): Hunter | null {
   const chasing = huntersHere(s).filter((h) => h.mode === 'chase');
   if (!chasing.length) return null;
-  const r = s.runner, g = grid(s), stop = g.nearestWalkable(at), me = g.nearestWalkable(r.pos), now = r.current?.action;
+  const r = s.runner, g = grid(s), stop = g.nearestWalkable(at), me = g.nearestWalkable(r.pos);
   const tiles = (from: Pos, path: Pos[]) => path.reduce((n, q, i) => n + stepLength(i ? path[i - 1] : from, q), 0);
-  // You jump the barrier from where the steps come into reach, and go down from there.
+  // You go down from where the steps come into reach.
   const way = dist(me, stop) <= TOUCH ? [] : g.path(me, stop), mine = way.slice(0, way.findIndex((q) => dist(q, stop) <= TOUCH) + 1), stand = mine[mine.length - 1] ?? me;
-  const jumped = now?.kind === 'spot' && now.verb === 'go' ? r.current!.left : tiles(me, mine) / (SPEED.runner * runnerSlow(s) * feet(s)) + DURATION.go, down = jumped + RIDE.board;
+  const there = tiles(me, mine) / (SPEED.runner * runnerSlow(s) * feet(s)), down = there + RIDE.board;
   const slow = (buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1), dt = 0.25;
   return chasing.find((h) => {
     const max = 100, style = runStyle(h), pace = chaseSpeed(s, h) * slow, sees = g.lineOfSight(h.pos, r.pos);
@@ -2233,7 +2244,7 @@ export function grabOnSteps(s: SimState, at: Pos): Hunter | null {
       }
       return gap <= GRAB_RANGE;
     };
-    return gets(stand, jumped + RIDE.board / 2) || gets(stop, down);
+    return gets(stand, there + RIDE.board / 2) || gets(stop, down);
   }) ?? null;
 }
 /** Leave the district. Hunters only follow if something gives you away. */
@@ -2262,8 +2273,8 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   s.travel = loop ? { mode, from: s.d, to: loop.order[0], depart: s.t, arrive: s.t + LOOP.leg, at: stationOf(loop.order[0]), loop } : { mode, from: s.d, to, depart: s.t, arrive, at };
   if (mode === 'van') s.travel.paint = leaveBay(s);
   s.walkers = []; s.traffic = null; s.onboard = null;
-  if (loop) { toast(s, s.perks.includes('transit') ? t('🚇 The cloned pass opens the barrier. The trains run in a circle.') : forgedLeft(s) ? t('🚇 Your ticket opens the barrier. The trains run in a circle.') : t('🚇 You jump the barrier. The trains run in a circle.')); return; }
-  const how = { walk: t('🚶 You head out on foot'), lift: t('🚗 You ride along'), subway: t('🚇 You jump the barrier'), van: t('📦 You hide between parcels') }[mode];
+  if (loop) { toast(s, s.perks.includes('transit') ? t('🚇 The cloned pass opens the barrier. The trains run in a circle.') : forgedLeft(s) ? t('🚇 Your ticket opens the barrier. The trains run in a circle.') : t('🚇 You ride without a ticket. The trains run in a circle.')); return; }
+  const how = { walk: t('🚶 You head out on foot'), lift: t('🚗 You ride along'), subway: t('🚇 You take the metro'), van: t('📦 You hide between parcels') }[mode];
   toast(s, t('{0} to {1}…', how, dest.name));
 }
 
@@ -2292,7 +2303,7 @@ const stationOf = (d: number) => stationTop(cellOf(CITY[d].grid.spots('S')[0]));
 export const stopsCarried = (s: SimState): number => (s.stops ? Math.max(0, s.stops.n - Math.floor((s.t - s.stops.at) / 60)) : 0);
 /** Game minutes left on the ticket that ticket.exe forged, 0 without one. */
 export const forgedLeft = (s: SimState) => (buffOn(s, 'ticket') ? s.buffs!.ticket! - s.t : 0);
-/** No jumping the barrier: the Cloned pass opens it, and so does a forged ticket. */
+/** No fare to dodge: the Cloned pass opens the barrier, and so does a forged ticket. */
 export const barrierOpen = (s: SimState) => s.perks.includes('transit') || forgedLeft(s) > 0;
 /** A found ticket, a forged one that still runs `mins` from now or the Cloned pass: no inspector can touch you. */
 const covered = (s: SimState, mins = 0) => !!s.ticket || s.perks.includes('transit') || forgedLeft(s) > Math.max(0, mins);
@@ -3407,7 +3418,7 @@ function finishInner(s: SimState, a: Action) {
     if (a.verb === 'tapes' && shelfAt(s)) takeTapes(s);
     if (a.verb === 'go') {
       if (shutIn(s)) { sayShut(s); return; }
-      if (a.spot === 'subway') { if (!barrierOpen(s)) crime(s, 30, N_('jumping the metro barrier')); board(s, 'subway', loopOrder(s)[0], null); }
+      if (a.spot === 'subway') { if (!barrierOpen(s)) dodgeFare(s); board(s, 'subway', loopOrder(s)[0], null); }
       if (a.spot === 'gate') depart(s, 'walk', a.dest!, undefined, gateAt(s.d, a.at)?.lane ?? 1);
       if (a.spot === 'van') { if (!s.perks.includes('transit')) crime(s, 30, N_('sneaking into a van')); board(s, 'van', pick(s, CITY.filter((c) => c.id !== s.d)).id, bayVan(s, a.at)); }
     }
@@ -3923,6 +3934,8 @@ function runRunner(s: SimState, dt: number) {
     if (c && !roomSpots(s, c).some((o) => o.verb === a.verb)) { r.queue.shift(); toast(s, darkWhy(s, a.verb, c)); return; }
   }
   if (a.kind === 'spot' && IDLE_VERBS.has(a.verb)) { r.queue.shift(); startIdle(s, a); return; }
+  // At the metro you walk straight on down the steps (decision 369).
+  if (a.kind === 'spot' && a.spot === 'subway') { r.queue.shift(); finish(s, a); return; }
   // Somebody is on the ladder: you wait till there is room, unless you push another way.
   if (a.kind === 'spot' && (a.verb === 'climb' || a.verb === 'descend') && a.land) {
     const l = roofs(s).ladders[a.dest ?? -1], d = r.drive, x = a.land.x - a.at.x, y = a.land.y - a.at.y;

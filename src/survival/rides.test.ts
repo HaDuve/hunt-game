@@ -4,7 +4,8 @@
 // the road you came by and you get out at the curb. The metro: down the stairs, and up them.
 import { describe, expect, it } from 'vitest';
 import { CITY, onStreetLine } from './city';
-import { getOff, inputLocked, newSim, queue, runnerHidden, tick, onboardK, TRAVEL_MIN, type SimState } from './sim';
+import { crimeWitness, getOff, inputLocked, newSim, outOfCharacter, outfitKnown, queue, runnerHidden, tick, onboardK, TRAVEL_MIN, type SimState } from './sim';
+import { COVER, coverMult } from './rpg';
 import { RIDE, VEH, bayCurb, curbBeside, drawnAt, driveTo, fillTraffic, parkedAt, stepTraffic, trafficDice, type Vehicle } from './traffic';
 import { SCALE, dist } from './world';
 
@@ -133,6 +134,28 @@ describe('rides on screen (owner QA, Dec 2026)', () => {
     expect(dist(s.runner.pos, s.onboard!.door)).toBeLessThan(1);
     for (let i = 0; i < 40 && s.onboard; i++) tick(s, 0.25);
     expect(s.onboard).toBeFalsy();
+  });
+
+  it('the metro: getting on takes no time at the top and keeps your cover, also when somebody sees you without a ticket (decision 369)', () => {
+    for (const watched of [false, true]) {
+      const s = newSim(23), g = CITY[s.d].grid, st = g.spots('S')[0];
+      calm(s);
+      s.runner.look = 'local'; s.knownLook = null; s.rpg!.cover = COVER.step * 3; s.rpg!.fx = [];
+      s.runner.pos = g.nearestWalkable(st);
+      for (const n of s.npcs) { n.pos = CITY[s.d].streets.reduce((a, p) => (dist(p, st) > dist(a, st) ? p : a)); n.path = []; n.idleUntil = 1e9; }
+      const w = s.npcs.find((n) => !n.fixer && !n.staff && !n.loyal && !n.contact)!;
+      if (watched) w.pos = g.nearestWalkable({ x: s.runner.pos.x + 2, y: s.runner.pos.y });
+      expect(!!crimeWitness(s)).toBe(watched);
+      queue(s, { kind: 'spot', at: { ...st }, spot: 'subway', verb: 'go' });
+      tick(s, 0.25);
+      expect(s.onboard).toMatchObject({ mode: 'subway', phase: 'in' }); expect(s.runner.current).toBeNull();
+      for (let i = 0; i < 40 && !s.travel; i++) tick(s, 0.25);
+      expect(s.travel?.mode).toBe('subway');
+      expect(outOfCharacter(s)).toBe(false); expect(outfitKnown(s)).toBe(false);
+      expect(coverMult(s)).toBe(4); expect(s.rpg!.fx.some((e) => e.kind === 'coverLost')).toBe(false);
+      // Whoever saw you still tells hunters where the train goes.
+      expect(s.travel!.loop!.trace?.why).toBe(watched ? 'a witness saw you get on' : undefined);
+    }
   });
 
   it('a lift: the friend\'s car waits at the curb, you both get in, and it drives you off', () => {
