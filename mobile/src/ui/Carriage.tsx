@@ -8,7 +8,7 @@ import { RIDE_EVERY, type CarriageProps, rideClock, rideFailed, rideScene, rideS
 import { useGameObj } from './useGame';
 import { reportError } from '../platform/observe';
 
-const failed = (e: unknown) => { rideFailed(e); reportError(e, 'metro ride'); };
+const failed = (e: unknown) => { rideFailed(e); reportError(e, 'metro-ride'); };
 
 /** Build the scene while you walk down the stairs, so the ride opens on the picture. */
 export function warmCarriage() {

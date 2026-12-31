@@ -30,7 +30,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
   useEffect(() => { if (!has3D) set3DProblem('update'); }, []);
   const fail = useCallback((e: unknown) => {
     console.warn('3D world failed:', e);
-    reportError(e, '3d world');
+    reportError(e, '3d-world');
     run3.current?.stop(); run3.current = null;
     set3DProblem('failed');
   }, []);
