@@ -29,18 +29,19 @@ import type { SimState } from './sim';
 // and when a run got two days, one speedhunt a day and Dragnet on its second day (360, seeds 3, 6 and 11),
 // and when every van bay got one van that stands there all day (361, seeds 3, 4, 5, 6 and 11),
 // and when everybody got a front door of their own and nobody appeared out of thin air any more (368, every seed),
-// and when getting on the metro began to take no time and to keep your cover (369, seed 6, the one that rides it):
+// and when getting on the metro began to take no time and to keep your cover (369, seed 6, the one that rides it),
+// and when hunters with a reason began to go into places and look (370, every seed but 3, 4):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
-  [1, 1, 'timeout', 2640, 414539062, 37, 69, 1, 7],
-  [2, 1, 'timeout', 2640, 3408868225, 146, 114, 1, 7],
+  [1, 1, 'timeout', 2640, 1279410620, 71, 21, 0, 6],
+  [2, 1, 'timeout', 2640, 1069103633, 40, 120, 0, 6],
   [3, 1, 'timeout', 2640, 1227291228, 43, 172, 2, 8],
   [4, 1, 'caught', 1219, 3338265436, 169, 25, 0, 4],
-  [5, 1, 'caught', 1208, 547581669, 165, 215, 0, 4],
-  [6, 1, 'timeout', 2640, 2701269559, 30, 113, 0, 4],
-  [7, 4, 'caught', 2938, 1700939308, 19, 45, 0, 7],
-  [11, 4, 'caught', 4684, 1627592403, 84, 143, 0, 9],
+  [5, 1, 'timeout', 2640, 1493963115, 29, 125, 0, 6],
+  [6, 1, 'timeout', 2640, 1283656128, 29, 189, 0, 4],
+  [7, 4, 'caught', 3002, 3077340442, 113, 87, 0, 5],
+  [11, 4, 'caught', 1850, 821829860, 124, 168, 0, 4],
 ];
 
 describe('normal runs', () => {

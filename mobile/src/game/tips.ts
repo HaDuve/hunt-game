@@ -31,7 +31,7 @@ export const TIPS: Record<string, Tip> = localize({
   laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers. A corner to nap in, out of sight.' },
   bags: { icon: '🧺', title: 'Laundry bag', text: "A new outfit, unless its owner comes back first." },
   library: { icon: '📚', title: 'Library', text: 'Papers and whispers point to shard signals.' },
-  shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup at mealtimes. At night, a bed hunters can't reach." },
+  shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup at mealtimes. At night, a bed. Hunters may come and check who sleeps there." },
   shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Browse a while and nothing about you looks odd.' },
   boutique: { icon: '👕', title: 'Clothes shop', text: 'Steal an outfit that fits in here. Once it is closed, nobody inside sees you do it.' },
   line: { icon: '👕', title: 'Washing line', text: 'At night somebody’s washing hangs here. A new outfit, if nobody sees you take it.' },
