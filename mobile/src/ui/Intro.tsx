@@ -6,7 +6,7 @@ import Animated from 'react-native-reanimated';
 import { runDays, shardsNeeded } from '../../../src/survival/sim';
 import { useGame } from './useGame';
 import * as sfx from '../../../src/survival/audio';
-import { A, DOLL, keycap, font, r, RAW, sans, T, monoFace, u, ut, fsz, useViewport, word } from './theme';
+import { A, DOLL, keycap, font, r, RAW, sans, T, u, ut, useViewport, word } from './theme';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
 import { Btn } from './kit';
@@ -50,19 +50,19 @@ function PlanCard({ ms, op, top, big }: { ms: number; op: number; top: number; /
 
 type Said = { who: 'sub' | 'corp' | 'tv' | number; text: string; op: number };
 /** The line nobody in the picture says (the crew's are bubbles, render.ts `drawStage`): the corp's radio and the newsreader on
- *  a red-edged plate with their name, the narrator on a plain one. */
+ *  a plate with their name in red, the narrator on a plain one. */
 function LinePlate({ line, tv, bottom }: { line: Said | null; tv: string; bottom: number }) {
   if (!line || typeof line.who === 'number') return null;
   return (
     <Animated.View key={line.text} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: u(64 + bottom), height: u(CAP), alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(22), zIndex: 2 }, fadeIn(200)]}>
       {line.who !== 'sub' ? (
-        <View style={{ borderLeftWidth: 3, borderLeftColor: T.danger, backgroundColor: A.black(0.7), paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(4) }}>
-          <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: fsz('xs') }}>{line.who === 'tv' ? tv : t('CORP RADIO')}</Text>
-          <Text style={{ color: RAW.white, ...monoFace('700'), fontSize: fsz('lg') }}>{line.text}</Text>
+        <View style={{ backgroundColor: T.bg, paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(r.sm) }}>
+          <Text style={font('sm', '700', { color: T.dangerSoft })}>{line.who === 'tv' ? tv : t('CORP RADIO')}</Text>
+          <Text style={font('lg', '700', { color: T.ink })}>{line.text}</Text>
         </View>
       ) : (
-        <View style={{ backgroundColor: A.black(0.55), paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(8) }}>
-          <Text style={font('lg', '500', { color: RAW.white, lineHeight: u(24), textAlign: 'center', maxWidth: u(480) })}>{line.text}</Text>
+        <View style={{ backgroundColor: T.bg, paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(r.sm) }}>
+          <Text style={font('lg', '500', { color: T.ink, lineHeight: u(24), textAlign: 'center', maxWidth: u(480) })}>{line.text}</Text>
         </View>
       )}
     </Animated.View>
@@ -113,7 +113,7 @@ export function IntroShots({ now, next, skip, insets }: {
       {/* The last beat says the goal once, on its card. */}
       <LinePlate line={f.id === 'plan' ? null : f.line} tv={t('CRIME FORECAST')} bottom={insets.bottom} />
       <View pointerEvents="none" style={{ position: 'absolute', bottom: u(26 + insets.bottom), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: u(6), zIndex: 2 }}>
-        {Array.from({ length: f.count }, (_, k) => <View key={k} style={{ width: u(22), height: u(3), borderRadius: u(1), backgroundColor: k < f.shot ? T.ink : k === f.shot ? T.amber : A.white(0.22) }} />)}
+        {Array.from({ length: f.count }, (_, k) => <View key={k} style={{ width: u(22), height: u(3), borderRadius: u(1), backgroundColor: k < f.shot ? T.ink : k === f.shot ? T.pick : A.white(0.22) }} />)}
       </View>
       {last ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), bottom: u(44 + insets.bottom), alignItems: 'center', zIndex: 3 }}>

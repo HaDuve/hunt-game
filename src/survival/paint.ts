@@ -1,4 +1,6 @@
 // Shared paint for the 2D renderer and the people painter: palettes and small canvas helpers.
+import { SIGN } from './brand';
+
 export const ROLE_COLOR = { worker: '#2f5fa8', cleaner: '#e0a21a', visitor: '#e0607e', local: '#3f9d6a', hacker: '#d42bb8' } as const;
 export const SKIN = ['#f1c7a5', '#d9a47c', '#b47a55', '#8a5a3c', '#f5d5bd', '#5e3b26'];
 /** Matches HAIR_NAME in meta.ts. */
@@ -19,4 +21,4 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
 }
-export const SHARD = '#2ee6ff';
+export const SHARD: string = SIGN.cyan;

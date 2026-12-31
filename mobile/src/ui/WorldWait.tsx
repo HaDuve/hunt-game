@@ -10,7 +10,7 @@ import { loadingLine } from '../game/guide';
 import { CITY } from '../../../src/survival/city';
 import { Icon } from './Icon';
 import { SKYLINE, skyline } from './skyline';
-import { u, word, font } from './theme';
+import { font, type, u } from './theme';
 import { useGame } from './useGame';
 
 const IN_MS = 140, OUT_MS = 320;
@@ -42,7 +42,7 @@ export function WorldWait({ width, height }: { width: number; height: number }) 
         {m.bare ? null : <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
             <Icon e={c.icon} size="xl" color={BRAND.red} />
-            <Text numberOfLines={1} adjustsFontSizeToFit style={word('xxl', '800', { color: BRAND.bone, flexShrink: 1 })}>{c.name}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[type.display('d1'), { flexShrink: 1 }]}>{c.name}</Text>
           </View>
           <View style={{ marginTop: u(low ? 12 : 20), marginBottom: u(low ? 8 : 16) }}><Bar k={Math.max(0.02, m.k)} width={u(barW)} still={still} /></View>
           <Text style={font('lg', '600', { color: BRAND.bone, textAlign: 'center', maxWidth: u(360) })}>{loadingLine(m.tip)}</Text>

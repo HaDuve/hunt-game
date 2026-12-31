@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { FocusLevel, Press } from './focus';
+import { dialog, FocusLevel, Press } from './focus';
 import { A, DOLL, panel, T, type, u, useViewport } from './theme';
 import { Btn, CloseBtn, MicroGrid, SheetHead } from './kit';
 import { SizeStep, Toggle, Track } from './Settings';
@@ -25,10 +25,10 @@ function Sheet({ insets }: { insets: { top: number; bottom: number } }) {
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.8), alignItems: 'center', justifyContent: 'center', paddingTop: u(insets.top + 10), paddingBottom: u(insets.bottom + 10), paddingHorizontal: u(10) }, fadeIn(180)]}>
       <Press noFocus accessibilityLabel={t('Close')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeCustom()} />
       <FocusLevel.Provider value={3}>
-        <Animated.View style={[panel, rise(220), { width: u(Math.min(width - 20, 460)), maxHeight: u(height - insets.top - insets.bottom - 20), overflow: 'hidden' }]}>
+        <Animated.View {...dialog(t('Custom Mode'))} style={[panel, rise(220), { width: u(Math.min(width - 20, 460)), maxHeight: u(height - insets.top - insets.bottom - 20), overflow: 'hidden' }]}>
           {DOLL ? null : <MicroGrid opacity={0.3} />}
           <View style={{ paddingTop: u(16), paddingHorizontal: u(16), paddingBottom: u(6) }}>
-            <SheetHead title={t('Custom Mode')} icon="sliders" note={run.left ? t('Next run') : null} right={<CloseBtn onPress={() => g.closeCustom()} />} />
+            <SheetHead title={t('Custom Mode')} note={run.left ? t('Next run') : null} right={<CloseBtn onPress={() => g.closeCustom()} />} />
           </View>
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: u(16), paddingTop: u(8), gap: u(10) }}>
             {slide('days', t('Days'), String)}
@@ -70,7 +70,7 @@ function Slide({ k, label, v, say, onSet }: { k: keyof typeof CUSTOM_RANGE; labe
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: u(8), paddingHorizontal: u(4) }}>
         <Text style={[type.label('base'), { flexShrink: 1 }]}>{label}</Text>
-        <Text style={[type.num('base', '800'), { color: now === DEFAULT_CUSTOM[k] ? T.ink2 : T.amber }]}>{say(now)}</Text>
+        <Text style={[type.num('base', '800'), { color: now === DEFAULT_CUSTOM[k] ? T.ink2 : T.pick }]}>{say(now)}</Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
         <SizeStep e="minus" label={t('{0}: less', label)} disabled={v <= min} onPress={() => step(-1)} />

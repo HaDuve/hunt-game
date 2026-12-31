@@ -17,6 +17,8 @@ type St = PressableStateCallbackType & { hovered?: boolean };
 const WEB = Platform.OS === 'web';
 /** Snappy ease-out on hover and press (browsers; native presses snap). */
 const EASE: ViewStyle = WEB ? ({ transitionProperty: 'transform, background-color, border-color, box-shadow, opacity', transitionDuration: '140ms', transitionTimingFunction: 'cubic-bezier(.2,.8,.2,1)' } as ViewStyle) : {};
+/** The main button's letters, in design points: the poster's face is narrow, so it runs larger than a key's words. */
+const CTA = { lg: 21, md: 17, sm: 15 } as const;
 const CURSOR: ViewStyle = WEB ? ({ cursor: 'pointer' } as ViewStyle) : {};
 
 export type Tier = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -27,16 +29,16 @@ type BtnProps = {
 };
 
 /**
- * One button, four tiers. Primary: amber, chamfered corners, the one thing to do. Secondary: frosted and
- * hairlined. Ghost: quiet until hovered. Danger: coral outline (on the dollhouse key the words stay cream: coral on plum is too faint to read). All lift on hover, travel down on press,
- * go flat when disabled, and take the gold focus ring from a controller or keyboard.
+ * One button, four tiers. Primary: the poster's red with ink letters, the one thing to do. Secondary: a key. Ghost: quiet until
+ * hovered. Danger: a key with a red edge (its words stay bone: red on ink is too faint to read). All lift on hover, travel down on
+ * press, go flat when disabled, and take the bone focus ring from a controller or keyboard.
  */
 export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch, sound, tip, locked, noFocus, settle }: BtnProps) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const h = size === 'lg' ? 56 : size === 'md' ? TOUCH : TOUCH_SM;
   const fs: Fs = size === 'lg' ? 'lg' : size === 'md' ? 'base' : 'md';
   const primary = tier === 'primary';
-  const ink = disabled ? T.muted : primary ? T.amberInk : tier === 'danger' && !DOLL ? T.coral : tier === 'ghost' ? T.ink2 : T.ink;
+  const ink = disabled ? T.muted : primary ? T.actInk : tier === 'danger' && !DOLL ? T.coral : tier === 'ghost' ? T.ink2 : T.ink;
   const text = label ?? (typeof children === 'string' ? children : null);
   const base: ViewStyle = {
     minHeight: ut(h), paddingHorizontal: u(size === 'sm' ? 12 : 18), borderRadius: u(primary && !DOLL ? 0 : r.sm), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: u(8),
@@ -45,12 +47,12 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
   const look = (s: St): StyleProp<ViewStyle> => {
     const hov = !!s.hovered && !disabled, down = s.pressed && !disabled;
     const move: ViewStyle = { transform: [{ translateY: down ? 1.5 : hov ? -1.5 : 0 }, { scale: down ? 0.97 : 1 }] };
-    if (disabled && DOLL) return [base, keycap({ locked: true }), { borderRadius: u(size === 'lg' ? 18 : r.sm) }];
+    if (disabled && DOLL) return [base, keycap({ locked: true }), { borderRadius: u(r.sm) }];
     if (disabled) return [base, { backgroundColor: T.well, borderWidth: 1, borderStyle: 'dashed', borderColor: T.lineHi, borderRadius: u(r.sm), opacity: 0.75 }];
-    if (DOLL && primary) return [base, move, clayPlate(T.amber, hov, down), { borderRadius: u(size === 'lg' ? 18 : r.sm) }];
+    if (DOLL && primary) return [base, move, clayPlate(T.act, hov, down), { borderRadius: u(r.sm) }];
     if (DOLL && tier === 'secondary') return [base, move, keycap({ hovered: hov, pressed: down }), { borderRadius: u(r.sm) }];
-    if (DOLL && tier === 'danger') return [base, move, keycap({ hovered: hov, pressed: down }), { borderColor: T.coral, borderRadius: u(size === 'lg' ? 18 : r.sm) }];
-    if (primary) return [base, move, box ? null : { backgroundColor: T.amber, borderRadius: u(r.sm) }];
+    if (DOLL && tier === 'danger') return [base, move, keycap({ hovered: hov, pressed: down }), { borderColor: T.coral, borderRadius: u(r.sm) }];
+    if (primary) return [base, move, box ? null : { backgroundColor: T.act, borderRadius: u(r.sm) }];
     if (tier === 'ghost') return [base, move, { backgroundColor: hov || down ? T.well : 'transparent' }];
     if (tier === 'danger') return [base, move, { borderWidth: 1, borderColor: hov ? T.coral : `${T.coral}66`, backgroundColor: down ? `${T.coral}22` : hov ? `${T.coral}14` : 'transparent' }];
     return [base, move, frost, { backgroundColor: down ? T.well : hov ? A.white(0.1) : T.wellHi, borderWidth: 1, borderColor: hov ? `${T.cyan}66` : T.lineHi, boxShadow: down ? `inset 0 1px 2px ${A.black(0.4)}` : shadow.card }];
@@ -63,19 +65,18 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
       {(s) => (
         <>
           {primary && box && !disabled ? <Chamfer w={box.w} h={box.h} lit={!!(s as St).hovered} down={s.pressed} /> : null}
-          {icon ? <Icon e={icon} size={Math.round(FS[fs] * 1.3)} color={ink} /> : null}
-          {locked ? <Icon e="🔒" size={Math.round(FS[fs] * 1.1)} color={ink} /> : null}
-          {text !== null ? <Text numberOfLines={2} style={[word(fs, primary ? '900' : '700', { color: ink, letterSpacing: u(primary ? 1.4 : 0.2), textTransform: primary ? 'uppercase' : 'none', textAlign: 'center', flexShrink: 1 }), textStyle]}>{text}</Text> : children}
+          {icon ? <Icon mono e={icon} size={Math.round(FS[fs] * 1.3)} color={ink} /> : null}
+          {locked ? <Icon mono e="🔒" size={Math.round(FS[fs] * 1.1)} color={ink} /> : null}
+          {text !== null ? <Text numberOfLines={2} style={[primary ? { ...type.display(CTA[size]), color: ink, letterSpacing: u(0.8), textAlign: 'center', flexShrink: 1 } : word(fs, '700', { color: ink, letterSpacing: u(0.2), textAlign: 'center', flexShrink: 1 }), textStyle]}>{text}</Text> : children}
         </>
       )}
     </Press>
   );
 }
 
-/** Dollhouse: a fat, soft plate in `c` with a sunlit top edge and a dark lip to stand on; it sinks onto the lip when pressed. */
+/** A solid plate in `c` on a hard lip of its own shade; it sinks onto the lip when pressed. */
 export const clayPlate = (c: string, hov = false, down = false): ViewStyle => ({
-  ...grad(`linear-gradient(180deg, ${mix(c, DP.cream, hov ? 0.55 : 0.36)}, ${c} 46%, ${mix(c, DP.clayDark, 0.16)})`), borderWidth: 2, borderColor: DP.ink,
-  boxShadow: down ? `inset 0 3px 5px ${A.black(0.3)}` : `0 ${hov ? 9 : 5}px ${hov ? 18 : 10}px ${A.black(0.35)}, inset 0 2px 0 ${A.white(0.6)}, inset 0 -5px 0 ${mix(c, DP.woodDark, 0.45)}`,
+  backgroundColor: hov && !down ? mix(c, T.ink, 0.14) : c, borderWidth: 2, borderColor: hov && !down ? mix(c, T.ink, 0.14) : c, boxShadow: `0 ${down ? 1 : hov ? 5 : 4}px 0 ${mix(c, DP.ink, 0.45)}`,
 });
 
 /** The primary button's body: a chamfered plate with a hard top highlight and a darker lower lip. `w` × `h` is the measured
@@ -87,14 +88,13 @@ function Chamfer({ w, h, lit, down }: { w: number; h: number; lit: boolean; down
     <Svg pointerEvents="none" width={w} height={h} style={{ position: 'absolute', left: 0, top: 0 }}>
       <Defs>
         <LinearGradient id="cta" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={lit ? RAW.xffe08a : RAW.xffd66e} />
-          <Stop offset="0.5" stopColor={lit ? RAW.xffd15a : T.amber} />
-          <Stop offset="1" stopColor={down ? RAW.xc98a0e : T.amberDeep} />
+          <Stop offset="0" stopColor={lit ? mix(T.act, T.ink, 0.14) : T.act} />
+          <Stop offset="1" stopColor={down ? T.dangerDeep : T.act} />
         </LinearGradient>
       </Defs>
       <Polygon points={pts} fill="url(#cta)" />
       <Path d={`M${c + 1},1.2 H${w - 1}`} stroke={RAW.white} strokeOpacity={down ? 0.2 : 0.6} strokeWidth={1.2} />
-      <Path d={`M${w - 6},${h - c + 2} L${w - c + 2},${h - 6}`} stroke={T.amberInk} strokeOpacity={0.35} strokeWidth={1.5} />
+      <Path d={`M${w - 6},${h - c + 2} L${w - c + 2},${h - 6}`} stroke={T.actInk} strokeOpacity={0.35} strokeWidth={1.5} />
     </Svg>
   );
 }
@@ -107,10 +107,10 @@ export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, glyph = 0
         const hov = !!(s as St).hovered;
         return [{ width: ut(size), height: ut(size), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', borderWidth: 1, ...EASE, ...CURSOR },
           on ? { backgroundColor: `${T.cyan}1f`, borderColor: `${T.cyan}77` } : { backgroundColor: hov ? A.white(0.1) : T.wellHi, borderColor: hov ? T.lineHi : T.line },
-          DOLL ? { ...keycap({ hovered: hov, pressed: s.pressed, on }, T.cyan), borderRadius: u(r.sm) } : null,
+          DOLL ? { ...keycap({ hovered: hov, pressed: s.pressed, on }), borderRadius: u(r.sm) } : null,
           { ...(DOLL ? null : { boxShadow: s.pressed ? `inset 0 1px 2px ${A.black(0.45)}` : `inset 0 1px 0 ${A.white(0.06)}` }), transform: [{ translateY: u(s.pressed ? 1 : hov ? -1 : 0) }, { scale: s.pressed ? 0.94 : 1 }], opacity: dim ? 0.5 : 1 }, style];
       }}>
-      <Icon e={icon} size={Math.round(size * glyph)} color={on && !DOLL ? T.cyan : T.ink} />
+      <Icon mono e={icon} size={Math.round(size * glyph)} color={on && !DOLL ? T.cyan : T.ink} />
       {pad ? <PadGlyph btn={pad} size={16} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /> : null}
     </Press>
   );
@@ -119,8 +119,8 @@ export const CloseBtn = ({ onPress, label = t('Close'), size = TOUCH, pad = 'b' 
   <IconBtn icon="close" label={label} onPress={onPress} size={size} glyph={0.44} sound="back" pad={pad} />
 );
 
-export type Tone = 'neutral' | 'mint' | 'amber' | 'coral' | 'cyan';
-const TONE: Record<Tone, string> = { neutral: T.ink2, mint: T.mint, amber: T.amber, coral: T.coral, cyan: T.cyan };
+export type Tone = 'neutral' | 'mint' | 'amber' | 'coral' | 'cyan' | 'pick';
+const TONE: Record<Tone, string> = { neutral: T.ink2, mint: T.mint, amber: T.amber, coral: T.coral, cyan: T.cyan, pick: T.pick };
 /** A rounded status badge: the life-sim half of the language. */
 export function Badge({ children, tone = 'neutral', icon, solid, style }: { children?: React.ReactNode; tone?: Tone; icon?: string; solid?: boolean; style?: StyleProp<ViewStyle> }) {
   const c = TONE[tone];
@@ -129,8 +129,8 @@ export function Badge({ children, tone = 'neutral', icon, solid, style }: { chil
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(5), alignSelf: 'flex-start', paddingVertical: u(4), paddingHorizontal: u(9), borderRadius: r.pill, borderWidth: 1 },
       solid ? { backgroundColor: c, borderColor: c } : { backgroundColor: tone === 'neutral' ? T.wellHi : `${c}1c`, borderColor: tone === 'neutral' ? T.line : `${c}55` },
-      DOLL ? { borderWidth: 1.5, backgroundColor: solid ? c : tone === 'neutral' ? T.wellHi : mix(DP.plum, c, 0.2), boxShadow: `inset 0 1px 0 ${A.cream(solid ? 0.5 : 0.2)}, inset 0 -2px 0 ${A.black(0.2)}` } : null, style]}>
-      {lead ? <Icon e={lead} size="xs" color={solid ? T.bg : c} weight={2.2} /> : null}
+      DOLL ? { borderWidth: 1.5, backgroundColor: solid ? c : tone === 'neutral' ? T.wellHi : mix(DP.plum, c, 0.16) } : null, style]}>
+      {lead ? <Icon mono e={lead} size="xs" color={solid ? T.bg : c} weight={2.2} /> : null}
       {typeof children === 'string' ? <Text style={word('sm', '800', { color: solid ? T.bg : tone === 'neutral' ? T.ink : c, letterSpacing: u(0.2) })}>{words}</Text> : children}
     </View>
   );
@@ -138,15 +138,6 @@ export function Badge({ children, tone = 'neutral', icon, solid, style }: { chil
 /** "⏸ Game paused", the same everywhere. */
 export const Paused = () => <Badge tone="amber" icon="pause">{t('Game paused')}</Badge>;
 
-/** A telemetry kicker: a short accent bar and mono caps. */
-export function Kicker({ children, color = DOLL ? DP.creamShade : T.cyan, style }: { children: React.ReactNode; color?: string; style?: StyleProp<ViewStyle> }) {
-  return (
-    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(7) }, style]}>
-      <View style={DOLL ? { width: u(7), height: u(7), borderRadius: u(4), backgroundColor: T.amber, boxShadow: `0 0 7px ${A.amber(0.8)}` } : { width: u(10), height: u(2), backgroundColor: color }} />
-      <Text numberOfLines={1} style={[type.tele('xs', color), { flexShrink: 1 }]}>{children}</Text>
-    </View>
-  );
-}
 /** A section label inside a sheet: it stands alone, with air above it. */
 export function Section({ children, flush }: { children: string; flush?: boolean }) {
   return <Text style={[DOLL ? word('md', '700', { color: DP.creamShade }) : type.tele('xs', T.muted), { marginTop: flush ? 0 : u(16) }]}>{children}</Text>;
@@ -171,23 +162,16 @@ export function Meter({ value, empty, timer, height = 8 }: { value: number; empt
   const tone = empty ? T.coral : needTone(value);
   return (
     <View style={{ flex: 1, height: u(height), borderRadius: u(2), backgroundColor: A.white(0.08), overflow: 'hidden', boxShadow: `inset 0 1px 2px ${A.black(0.5)}` }}>
-      <Animated.View style={[{ height: '100%', width: `${empty ? 100 : value}%`, backgroundColor: tone, transitionProperty: ['width', 'backgroundColor'], transitionDuration: 450 }, grad(`linear-gradient(180deg, ${tone}, ${tone}cc)`)]} />
+      <Animated.View style={[{ height: '100%', width: `${empty ? 100 : value}%`, backgroundColor: tone, transitionProperty: ['width', 'backgroundColor'], transitionDuration: 450 }, DOLL ? null : grad(`linear-gradient(180deg, ${tone}, ${tone}cc)`)]} />
       {[25, 50, 75].map((k) => <View key={k} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: `${k}%`, width: u(1), backgroundColor: A.void(0.55) }} />)}
       {empty && timer ? <Text style={[type.num('micro', '900'), { position: 'absolute', right: u(4), top: u(-1.5), textShadowColor: RAW.black, textShadowRadius: u(2) }]} numberOfLines={1}>{timer}</Text> : null}
     </View>
   );
 }
 
-/** A fine plus-mark grid: the texture under covers and sheets, barely there. Dollhouse: café floor tiles, just as quiet. */
+/** A fine plus-mark grid: the texture under the older look's covers and sheets. The poster has none. */
 export function MicroGrid({ opacity = 0.5, step = 22, color = T.lineHi }: { opacity?: number; step?: number; color?: string }) {
-  if (DOLL) {
-    return (
-      <Svg pointerEvents="none" width="100%" height="100%" style={{ position: 'absolute', left: 0, top: 0, opacity: opacity * 0.065 }}>
-        <Defs><Pattern id="utiles" width={44} height={44} patternUnits="userSpaceOnUse"><Path d="M0 0h22v22H0zM22 22h22v22H22z" fill={DP.cream} /></Pattern></Defs>
-        <Rect width="100%" height="100%" fill="url(#utiles)" />
-      </Svg>
-    );
-  }
+  if (DOLL) return null;
   return (
     <Svg pointerEvents="none" width="100%" height="100%" style={{ position: 'absolute', left: 0, top: 0, opacity }}>
       <Defs>
@@ -200,16 +184,15 @@ export function MicroGrid({ opacity = 0.5, step = 22, color = T.lineHi }: { opac
   );
 }
 
-/** The name of an open sheet, on one line: icon, title, ❚❚ while the run waits behind it, then what stands on the right
+/** The name of an open sheet, on one line: title, ❚❚ while the run waits behind it, then what stands on the right
  *  (close). `note`: a few quiet words after the title. */
-export function SheetHead({ title, icon, note, right, paused }: { title: string; icon?: string; note?: string | null; right?: React.ReactNode; paused?: boolean }) {
+export function SheetHead({ title, note, right, paused }: { title: string; note?: string | null; right?: React.ReactNode; paused?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), minHeight: ut(TOUCH) }}>
       <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-        {icon ? <Icon e={icon} size="lg" color={DOLL ? T.amber : T.cyan} /> : null}
         <Text accessibilityRole="header" numberOfLines={1} style={[type.title('xl'), { flexShrink: 1 }]}>{title}</Text>
         {note ? <Text numberOfLines={1} style={font('md', '700', { color: T.ink2, flexShrink: 0 })}>{note}</Text> : null}
-        {paused ? <View accessible accessibilityLabel={t('Game paused')} style={{ marginLeft: u(2) }}><Icon e="pause" size="md" color={T.ink2} /></View> : null}
+        {paused ? <View accessible accessibilityLabel={t('Game paused')} style={{ marginLeft: u(2) }}><Icon mono e="pause" size="md" color={T.ink2} /></View> : null}
       </View>
       {right}
     </View>
@@ -223,7 +206,7 @@ export function Pips({ n, of, color = T.cyan, size = 7, gap = 4, square, pop }: 
       {Array.from({ length: of }, (_, i) => {
         const lit = i < n;
         return <View key={i} style={[{ width: u(size), height: u(size), borderRadius: u(square ? 1.5 : size / 2), backgroundColor: lit ? color : 'transparent', borderWidth: 1, borderColor: lit ? color : `${color}55` },
-          lit ? { boxShadow: `0 0 6px ${color}88` } : null, pop && i === n - 1 ? { transform: [{ scale: 1.35 }] } : null]} />;
+          lit && !DOLL ? { boxShadow: `0 0 6px ${color}88` } : null, pop && i === n - 1 ? { transform: [{ scale: 1.35 }] } : null]} />;
       })}
     </View>
   );

@@ -16,6 +16,7 @@ import { gainXp, levelNeed } from '../../src/survival/rpg';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { cityFrame, mapCentre, planBox } from '../src/ui/mapGeom';
 import { AA, contrastOf, readable } from '../src/ui/readable';
+import { DP } from '../src/ui/theme';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 class FakeClock {
@@ -128,7 +129,7 @@ describe('the radar labels', () => {
 
 describe('words in a district colour', () => {
   it('can be read on the cards, and a colour that already can stays as it is', () => {
-    for (const k of KINDS) expect(contrastOf(readable(k.color), '#33284a'), k.key).toBeGreaterThanOrEqual(AA);
+    for (const k of KINDS) expect(contrastOf(readable(k.color), DP.plumMid), k.key).toBeGreaterThanOrEqual(AA);
     expect(readable('#ffc847')).toBe('#ffc847');
   });
 });

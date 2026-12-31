@@ -19,19 +19,19 @@ import { GPS } from '../../../src/survival/render';
 import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { fmtLeft, fmtTrip } from '../game/timeLeft';
 import { useGame, useGameObj } from './useGame';
-import { FocusLevel, nav, Press } from './focus';
+import { dialog, FocusLevel, nav, Press } from './focus';
 import { PadGlyph } from './glyphs';
 import { MarkPill, viewOf } from './Mark';
 import { caughtStep } from '../../../src/survival/flow';
 import { FRAME } from './DollScene';
-import { A, DOLL, DP, font, grad, panel, r, sans, T, tabular, TOUCH, TOUCH_SM, type, u, ut, word } from './theme';
+import { A, DOLL, DP, font, grad, panel, r, sans, T, tabular, TOUCH, TOUCH_SM, type, u, ut, word, keycap } from './theme';
 import { Icon, IconG, IconText } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
 import { Btn, CloseBtn, IconBtn, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { closeIn, fadeIn, pinDown, slideIn, youRing } from './anim';
 import Carriage, { warmCarriage } from './Carriage';
 import { rideLabel, rideShown } from './ridePicture';
-import { PAL } from '../../../src/survival/dollhouse/look';
+import { UI as PAL } from '../../../src/survival/brand';
 import { allReadouts } from './readouts';
 import { youTagAt, youTagText, youTagWidth } from './youTag';
 import { CityArt, DistrictLabel, ShutArt, YOU_GLOW, YouGlow, YouHere, hqOnMap, mapCentre, metroPath, planBox, plateAt } from './CityPlan';
@@ -58,9 +58,9 @@ export function SheetBackdrop({ onClose, children, maxWidth }: { onClose: () => 
     </Animated.View>
   );
 }
-const Head = ({ title, icon, note, paused, right }: { title: string; icon?: string; note?: string; paused?: boolean; right?: React.ReactNode }) => (
+const Head = ({ title, note, paused, right }: { title: string; note?: string; paused?: boolean; right?: React.ReactNode }) => (
   <View style={{ paddingTop: u(10), paddingHorizontal: u(14), paddingBottom: u(4) }}>
-    <SheetHead title={title} icon={icon} note={note} paused={paused} right={right} />
+    <SheetHead title={title} note={note} paused={paused} right={right} />
   </View>
 );
 const RoundX = ({ onPress, label = t('Close'), pad }: { onPress: () => void; label?: string; pad?: null }) => <CloseBtn onPress={onPress} label={label} pad={pad} />;
@@ -88,7 +88,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
     const picked = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k], wait = kind === 'hand' && swap === undefined ? j.wait[i] : 0;
     // While you replace one: the new hack stays lit, the old one that goes is red.
     const pick = kind === 'hand' && swap === undefined, nth = pick ? j.up.indexOf(i) + 1 : 0;
-    const goes = picked && swap !== undefined, on = pick ? nth > 0 : picked || (kind === 'draft' && swap === i), tone = goes ? T.danger : T.amber;
+    const goes = picked && swap !== undefined, on = pick ? nth > 0 : picked || (kind === 'draft' && swap === i), tone = goes ? T.danger : T.pick;
     const press = () => (pick ? g.toggleUpload(i) : g.selectJoker(kind, i));
     return (
       <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={`${inf.name}, ${RARITY[JOKER_DEFS[k].rarity].name}${nth ? `, ${t('number {0} to upload', nth)}` : ''}`} accessibilityState={{ selected: on }} onPress={press} autoFocus={picked || (!j.sel && i === 0)} noFocus={kind === 'draft' && swap !== undefined} onFocusPad={() => { setPeek(null); if (!picked) g.selectJoker(kind, i); }} padLocked={!!wait} padPress={() => { press(); if (!pick) g.confirmJoker(); }} sound="none"
@@ -97,8 +97,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
           on ? { backgroundColor: `${tone}14`, borderColor: tone, transform: [{ translateY: u(-4) }], boxShadow: `0 10px 24px ${A.black(0.45)}, 0 0 0 1px ${tone}33` }
             : { backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.09) : T.wellHi, borderColor: (st as { hovered?: boolean }).hovered ? T.lineHi : T.line, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 14px ${A.black(0.35)}`, transform: [{ translateY: u(st.pressed ? 1 : 0) }] },
           DOLL ? { ...hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? tone : undefined }), ...(on ? { transform: [{ translateY: u(-4) }] } : null) } : null]}>
-        <View pointerEvents="none" style={{ position: 'absolute', left: u(14), right: u(14), top: 0, height: u(4), borderBottomLeftRadius: u(4), borderBottomRightRadius: u(4), backgroundColor: HACK_TONE[JOKER_DEFS[k].rarity] }} />
-        <View style={DOLL ? token(46, on ? tone : undefined) : { width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${tone}26` : `${tone}12`, borderWidth: 1, borderColor: `${tone}${on ? '99' : '44'}` }}><Icon e={inf.icon} size="xl" color={tone} /></View>
+        <View style={DOLL ? token(46, HACK_TONE[JOKER_DEFS[k].rarity]) : { width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${tone}26` : `${tone}12`, borderWidth: 1, borderColor: `${tone}${on ? '99' : '44'}` }}><Icon e={inf.icon} size="xl" color={tone} /></View>
         <Text style={word('sm', '800', { textAlign: 'center', lineHeight: u(13.5) })}>{inf.name}</Text>
         <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{nth && j.now?.i === i ? t('Uploading · {0} s', j.now.sec) : JOKER_DEFS[k].short}</Text>
         {nth ? <Order n={nth} /> : null}
@@ -107,7 +106,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
     );
   };
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
-    <View key={`e${i}`} style={{ flex: 1, borderRadius: u(r.sm), minHeight: u(100), borderWidth: 1.5, borderColor: T.line, borderStyle: 'dashed' }} />
+    <View key={`e${i}`} style={{ flex: 1, borderRadius: u(r.sm), minHeight: u(100), borderWidth: 1.5, borderColor: T.lineHi, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: u(6) }}><Text style={font('sm', '600', { color: T.ink2, textAlign: 'center' })}>{t('Find a shard')}</Text></View>
   ));
   // While you pick a new hack your own deck is one row of icons: the choice stays in view. It opens up once you replace one.
   const mini = (
@@ -117,8 +116,8 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
         return (
           <Press key={i} accessibilityRole="button" accessibilityLabel={nth ? `${JOKER_INFO[k].name}, ${t('number {0} to upload', nth)}` : JOKER_INFO[k].name} accessibilityState={{ selected: on }} onPress={() => g.toggleUpload(i)} onFocusPad={() => setPeek({ kind: 'hand', i })} sound="none"
             onHoverIn={() => setPeek({ kind: 'hand', i })} onHoverOut={() => setPeek((p) => (p && p.kind === 'hand' && p.i === i ? null : p))}
-            style={[{ cursor: 'pointer' } as never, { width: ut(TOUCH), height: ut(TOUCH), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: on ? T.amber : HACK_TONE[JOKER_DEFS[k].rarity], backgroundColor: on ? `${T.amber}22` : T.well, opacity: j.wait[i] ? 0.5 : 1 }]}>
-            <Icon e={JOKER_INFO[k].icon} size="lg" color={on ? T.amber : T.ink} />
+            style={[{ cursor: 'pointer' } as never, { width: ut(TOUCH), height: ut(TOUCH), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', opacity: j.wait[i] ? 0.5 : 1 }, keycap({ on })]}>
+            <Icon e={JOKER_INFO[k].icon} size="lg" color={on ? T.pick : T.ink} />
             {nth ? <Order n={nth} /> : null}
           </Press>
         );
@@ -133,12 +132,12 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
   };
   const side = !!j.draft && height < SHORT && width > 640, grow = side ? { flex: 1 } : undefined;
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: u(10) }, grad(`radial-gradient(120% 70% at 50% 100%, ${A.amber(0.10)}, ${A.void(0.82)} 70%)`), fadeIn(200)]}>
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: u(10) }, DOLL ? { backgroundColor: A.void(0.8) } : grad(`radial-gradient(120% 70% at 50% 100%, ${A.cream(0.10)}, ${A.void(0.82)} 70%)`), fadeIn(200)]}>
       <Press noFocus accessibilityLabel={t('Close {0}', CAT.joker.many)} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
       <FocusLevel.Provider value={2}>
-      <View style={[panel, { width: '100%', maxWidth: u(side ? Math.min(width, 860) : maxWidth), maxHeight: u(height), padding: u(side ? 10 : 14), gap: u(side ? 4 : 10), overflow: 'hidden' }]}>
+      <View {...dialog(CAT.joker.Many)} style={[panel, { width: '100%', maxWidth: u(side ? Math.min(width, 860) : maxWidth), maxHeight: u(height), padding: u(side ? 10 : 14), gap: u(side ? 4 : 10), overflow: 'hidden' }]}>
         <MicroGrid opacity={0.35} />
-        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} paused right={swap === undefined ? <RoundX onPress={() => g.closeJokers()} /> : (
+        <SheetHead title={CAT.joker.Many} paused right={swap === undefined ? <RoundX onPress={() => g.closeJokers()} /> : (
           <View style={{ flexDirection: 'row', gap: u(8) }}>
             <IconBtn icon="chevL" label={t('Back to the new {0}', CAT.joker.many)} onPress={() => g.unswap()} size={TOUCH_SM} sound="back" pad="b" />
             <CloseBtn onPress={() => g.closeJokers()} pad={null} />
@@ -150,17 +149,16 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
         <View style={[{ gap: u(10) }, side ? { flex: 1 } : null]}>
         <H4 flush={swap !== undefined || !j.draft}>{swap !== undefined ? t('Your {0} is full: pick the {1} to replace', DECK.one, CAT.joker.one) : t('Your {0} · {1}/{2}', DECK.one, j.hand.length, j.size)}</H4>
         {j.draft && swap === undefined ? mini : rows([...j.hand.map((k, i) => card(k, 'hand', i)), ...empty])}
-        {empty.length && !j.draft ? <Text style={font('sm', '600', { color: T.muted })}>{t('Shards load a {0}', CAT.joker.one)}</Text> : null}
         </View>
         </View>
         {info && shown ? (
             <View style={[{ flexDirection: 'row', gap: u(12), alignItems: 'center', minHeight: u(INFO_H), backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12) }, DOLL ? { ...well(HR.key), borderWidth: 0 } : null]}>
-              <Icon e={info.icon} size="xxl" color={T.amber} />
+              <Icon e={info.icon} size="xxl" color={T.pick} />
               <View style={{ flex: 1 }}><Text style={font('sm', '700', { color: HACK_TONE[JOKER_DEFS[shown].rarity] })}><Text style={{ color: T.ink }}>{info.name}</Text>{` · ${RARITY[JOKER_DEFS[shown].rarity].name} · ${JOKER_GROUPS[JOKER_DEFS[shown].group].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{swap !== undefined && !pk ? t('{0} takes its place.', JOKER_INFO[j.draft![swap]].name) : j.burner ? t('Recompiles 6 h after its effect ends.') : t('Burned when you run it.')}</Text></Text></View>
             </View>
         ) : j.hand.length ? (
             // Nothing read yet: the room its text will need is already there, so the cards never move under your finger.
-            <View style={{ minHeight: u(INFO_H), justifyContent: 'center', alignItems: 'center' }}><Text style={[type.body('md'), { color: T.ink2, textAlign: 'center' }]}>{t('One after another, {0} s each.', UPLOAD_SEC)}</Text></View>
+            <View style={[well(HR.key), { minHeight: u(INFO_H), justifyContent: 'center', paddingVertical: u(11), paddingHorizontal: u(12) }]}><Text style={type.body('md')}>{t('Tap a hack to read it. Uploads take {0} s each.', UPLOAD_SEC)}</Text></View>
         ) : null}
         </ScrollView>
         {loading || j.hand.length || j.skip ? (
@@ -183,16 +181,22 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
 const INFO_H = 84;
 /** When this hack's turn comes in the upload: 1 goes first. */
 const Order = ({ n }: { n: number }) => (
-  <View pointerEvents="none" style={{ position: 'absolute', top: u(-5), right: u(-5), minWidth: u(22), height: u(22), borderRadius: u(11), alignItems: 'center', justifyContent: 'center', backgroundColor: T.amber, borderWidth: 1.5, borderColor: T.bg }}>
-    <Text style={[type.num('sm', '900'), { color: T.amberInk }]}>{n}</Text>
+  <View pointerEvents="none" style={{ position: 'absolute', top: u(-5), right: u(-5), minWidth: u(22), height: u(22), borderRadius: u(11), alignItems: 'center', justifyContent: 'center', backgroundColor: T.pick, borderWidth: 1.5, borderColor: T.bg }}>
+    <Text style={[type.num('sm', '900'), { color: T.actInk }]}>{n}</Text>
   </View>
 );
 const H4 = ({ children, flush }: { children: string; flush?: boolean }) => <Section flush={flush}>{children}</Section>;
 
+/** Before a thing to do: a teal diamond, a check once it is done. Not a box: nothing here is yours to tick. */
+export const Mark = ({ done }: { done: boolean }) => (
+  <View style={{ width: u(16), alignItems: 'center' }}>{done ? <Icon e="check" size="md" color={T.mint} weight={2.6} /> : <View style={{ width: u(8), height: u(8), backgroundColor: T.mint, transform: [{ rotate: '45deg' }] }} />}</View>
+);
+/** The first letter of a line, large: what happens is written small in the game's log. */
+const upFirst = (s: string) => s.replace(/^(\P{L}*)(\p{Ll})/u, (_, a: string, b: string) => a + b.toUpperCase());
 /** One thing to do, ticked off once it is done. `note`: a quiet word after it. */
 const Tick = ({ text, done, note }: { text: string; done: boolean; note?: string }) => (
   <View accessible accessibilityLabel={done ? t('{0}, done', text) : text} style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
-    <View style={{ width: u(20), height: u(20), borderRadius: u(6), borderWidth: 2, borderColor: done ? T.mint : T.ink2, alignItems: 'center', justifyContent: 'center' }}>{done ? <Icon e="check" size="sm" color={T.mint} weight={2.6} /> : null}</View>
+    <Mark done={done} />
     <Text style={font('lg', '700', { flex: 1, color: done ? T.muted : T.ink, textDecorationLine: done ? 'line-through' : 'none' })}>{text}{note ? <Text style={font('md', '600', { color: T.muted })}>{`  ${note}`}</Text> : null}</Text>
   </View>
 );
@@ -242,9 +246,10 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
   if (!l) return null;
   return (
     <SheetBackdrop onClose={() => g.closeLog()} maxWidth={maxWidth}>
-      <View style={[panel, { maxHeight: u(maxHeight * 0.92), overflow: 'hidden' }]}>
-        <Head title={t('Today')} icon="log" paused right={<RoundX onPress={() => g.closeLog()} />} />
+      <View {...dialog(t('Today'))} style={[panel, { maxHeight: u(maxHeight * 0.92), overflow: 'hidden' }]}>
+        <Head title={t('Today')} paused right={<RoundX onPress={() => g.closeLog()} />} />
         <ScrollView style={{ paddingHorizontal: u(14), flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingBottom: u(12), gap: u(8) }}>
+          {l.goals.length ? <Section flush>{t('To do')}</Section> : null}
           {l.goals.map((x) => <Tick key={x.text} text={x.text} done={x.done} />)}
           {l.plan ? <Plan p={l.plan} first={!l.goals.length} /> : null}
           <Jobs />
@@ -263,7 +268,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
           {l.rows.length ? l.rows.map((r, i) => (
             <View key={i} style={{ flexDirection: 'row', gap: u(10), alignItems: 'flex-start' }}>
               <Text style={[type.num('sm', '700'), tabular, { width: u(40), color: T.muted, paddingTop: u(1) }]}>{r.time}</Text>
-              <View style={{ flex: 1 }}><IconText style={[type.body('md'), r.bad ? { color: T.dangerSoft } : null] as never} color={r.bad ? T.dangerSoft : T.ink2} size={15}>{r.text}</IconText></View>
+              <View style={{ flex: 1 }}><IconText style={[type.body('md'), r.bad ? { color: T.dangerSoft } : null] as never} color={r.bad ? T.dangerSoft : T.ink2} size={15}>{upFirst(r.text)}</IconText></View>
             </View>
           )) : <Text style={type.meta('md')}>{t('Nothing yet.')}</Text>}
           {l.bare ? null : <Btn size="md" style={{ marginTop: u(10) }} onPress={() => g.openSigns()}>{t('What the signs mean')}</Btn>}
@@ -279,7 +284,7 @@ export function LeaveAsk({ maxWidth }: { maxWidth: number }) {
   if (!open) return null;
   return (
     <SheetBackdrop onClose={() => g.closeLeave()} maxWidth={maxWidth}>
-      <Animated.View style={[panel, slideIn, { padding: u(16), gap: u(14) }]}>
+      <Animated.View {...dialog(t('Leave this run? It is saved.'))} style={[panel, slideIn, { padding: u(16), gap: u(14) }]}>
         <Text style={[type.title('lg'), { textAlign: 'center' }]}>{t('Leave this run? It is saved.')}</Text>
         <View style={{ flexDirection: 'row', gap: u(8) }}>
           <Btn style={{ flex: 1 }} onPress={() => g.leaveRun()}>{t('Leave now')}</Btn>
@@ -295,7 +300,7 @@ function Signs({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number })
   const g = useGameObj(), rows = useGame(allReadouts);
   return (
     <SheetBackdrop onClose={() => g.closeLog()} maxWidth={maxWidth}>
-      <View style={[panel, { maxHeight: u(maxHeight * 0.8), overflow: 'hidden' }]}>
+      <View {...dialog(t('What the signs mean'))} style={[panel, { maxHeight: u(maxHeight * 0.8), overflow: 'hidden' }]}>
         <Head title={t('What the signs mean')} paused right={<RoundX onPress={() => g.closeLog()} />} />
         <ScrollView style={{ paddingHorizontal: u(14) }} contentContainerStyle={{ paddingTop: u(4), paddingBottom: u(14), gap: u(12) }}>
           {rows.map((x) => (
@@ -416,17 +421,16 @@ export function CityMap({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: 
   const marks = cityMarks(m, W, H), news = newsMarks(m, W, H);
   // On the metro the list of stops names the next one.
   const title = m.stops.length ? t('Metro') : tr ? t('To {0}', CITY[tr.to].name) : news.length ? t('New lead') : t('City map');
-  const titleIcon = tr ? RIDE_ICON[tr.mode] : news.length ? 'board' : 'map';
   // Your pin and tag go over everything else on the map, so no district, icon or name can hide you.
   const home = P(m.d), plan = planBox(m.d, W, H), you = { x: home.x + (m.you.x - 0.5) * plan.w, y: home.y + (m.you.y - 0.5) * plan.h };
   const tag = tr || news.length ? null : youTagAt(you, youTagWidth(youTagText()), W, H, [...marks.filter((k) => k.key !== 'you'), ...CITY.map((c) => { const o = P(c.id), b = plateAt(c.id, W, H); return { x: o.x + b.x, y: o.y + b.y, w: b.w, h: b.h }; })]);
   return (
     <SheetBackdrop onClose={() => { if (!g.mapSettling()) g.closeMap(); }} maxWidth={side ? (ride ?? F).w + SIDE_W + 16 : Math.max(Math.min(360, maxWidth), (ride ?? F).w + 16)}>
-      <View style={[panel, { overflow: 'hidden' }]}>
-        <Head title={title} icon={titleIcon} note={!tr ? m.door ? t('Backdoor · {0}', m.door.left) : undefined : tr.mode === 'subway' ? t('Stop in {0} min', tr.eta) : t('{0} min', tr.eta)} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} pad={aiming ? null : undefined} />} />
+      <View {...dialog(title)} style={[panel, { overflow: 'hidden' }]}>
+        <Head title={title} note={!tr ? m.door ? t('Backdoor · {0}', m.door.left) : undefined : tr.mode === 'subway' ? t('Stop in {0} min', tr.eta) : t('{0} min', tr.eta)} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} pad={aiming ? null : undefined} />} />
         <View style={side ? { flexDirection: 'row', alignItems: 'center', paddingLeft: u(8), paddingBottom: u(8) } : null}>
         {ride ? <View style={[{ alignSelf: 'center', width: u(ride.w), height: u(ride.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line, backgroundColor: PAL.ink }, DOLL ? FRAME : null]}><Carriage w={ride.w} h={ride.h} label={m.ride!} onFail={noRide} /></View> :
-        <View style={[{ alignSelf: 'center', width: u(F.w), height: u(F.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
+        <View style={[{ alignSelf: 'center', width: u(F.w), height: u(F.h), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, DOLL ? { ...FRAME, backgroundColor: T.void } : grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`)]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%">
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
             {m.shut ? <ShutArt W={W} H={H} /> : null}
@@ -635,7 +639,7 @@ function YouPulse({ x, y, W, H }: { x: number; y: number; W: number; H: number }
   const pc = (v: number, of: number) => `${(v / of) * 100}%` as const;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: pc(x - YOU_GLOW, W), top: pc(y - YOU_GLOW, H), width: pc(YOU_GLOW * 2, W), height: pc(YOU_GLOW * 2, H) }}>
-      {[0, 1000].map((d) => <Animated.View key={d} style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 999, borderWidth: u(3), borderColor: T.amber }, youRing(d)]} />)}
+      {[0, 1000].map((d) => <Animated.View key={d} style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 999, borderWidth: u(3), borderColor: T.mint }, youRing(d)]} />)}
     </View>
   );
 }
@@ -736,7 +740,7 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
       <View style={[panel, { width: '100%', maxWidth: u(maxWidth), padding: u(14), gap: u(10) }]}>
         <View style={{ gap: u(6) }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-            <Icon e={o.icon} size="lg" color={DOLL ? T.amber : T.cyan} />
+            <Icon e={o.icon} size="lg" color={DOLL ? T.pick : T.cyan} />
             <Text accessibilityRole="header" style={[type.title('xl'), { flex: 1 }]}>{o.title}</Text>
             {!o.look && <View accessible accessibilityLabel={t('Game paused')}><Icon e="pause" size="md" color={T.ink2} /></View>}
           </View>

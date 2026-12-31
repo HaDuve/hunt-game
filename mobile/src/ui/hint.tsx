@@ -98,21 +98,21 @@ export function HintLayer({ insets: safe, statsOnly }: { insets: { top: number; 
       <View key={h.id} onLayout={(e) => setSize({ id: h.id, h: e.nativeEvent.layout.height / uiScale() })} style={{ position: 'absolute', left: u(left), width: u(W), top: u(known ? hintTop(size.h, rect, height, safe) : safe.top + EDGE), opacity: known ? 1 : 0 }}>
       <Animated.View style={[{ alignItems: card ? 'stretch' : 'center' }, fadeIn(120)]}>
         {typeof b === 'string' ? (
-          <View style={{ alignSelf: 'center', paddingVertical: u(6), paddingHorizontal: u(10), borderRadius: u(r.sm), backgroundColor: A.bg(0.96), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 6px 18px ${A.black(0.5)}`, ...(DOLL ? plate() : null), ...(DOLL ? { borderRadius: u(9) } : null) } as ViewStyle}>
+          <View style={{ alignSelf: 'center', paddingVertical: u(6), paddingHorizontal: u(10), borderRadius: u(r.sm), backgroundColor: A.bg(0.96), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 6px 18px ${A.black(0.5)}`, ...(DOLL ? plate() : null) } as ViewStyle}>
             <Text style={font('md', '700', { color: T.ink })}>{b}</Text>
           </View>
         ) : (
-          <View style={{ padding: u(12), gap: u(6), borderRadius: u(r.md), backgroundColor: A.bg(0.97), borderWidth: 1, borderColor: T.lineHi, borderTopWidth: 2, borderTopColor: tone, boxShadow: `0 10px 28px ${A.black(0.55)}`, ...(DOLL ? { ...plate(), borderTopWidth: 1.5 } : null) } as ViewStyle}>
+          <View style={{ padding: u(12), gap: u(6), borderRadius: u(r.md), backgroundColor: A.bg(0.97), borderWidth: 1, borderColor: T.lineHi, borderTopWidth: 2, borderTopColor: tone, boxShadow: `0 10px 28px ${A.black(0.55)}`, ...(DOLL ? { ...plate(), borderTopWidth: 0 } : null) } as ViewStyle}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
               {b.icon ? (DOLL ? <View style={token(32, tone)}><Icon e={b.icon} size="lg" color={tone} /></View> : <Icon e={b.icon} size="md" color={tone} />) : null}
               <View style={{ flex: 1 }}>
                 <Text style={word('base', '800', { color: T.ink })}>{b.title}</Text>
-                {b.sub ? <Text style={type.tele('micro', tone)}>{b.sub.toUpperCase()}</Text> : null}
+                {b.sub ? <Text style={DOLL ? font('sm', '600', { color: tone === T.danger ? T.dangerSoft : tone }) : type.tele('micro', tone)}>{DOLL ? b.sub : b.sub.toUpperCase()}</Text> : null}
               </View>
             </View>
             {b.text ? <Text style={font('md', '500', { color: T.ink2, lineHeight: u(17) })}>{b.text}</Text> : null}
             {b.lead ? (
-              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: u(9), paddingVertical: u(8), paddingHorizontal: u(9), borderRadius: u(r.sm), backgroundColor: `${tone}1a`, borderWidth: 1, borderColor: `${tone}55` }}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: u(9), paddingVertical: u(8), paddingHorizontal: u(9), borderRadius: u(r.sm), backgroundColor: `${tone}1a`, borderWidth: DOLL ? 0 : 1, borderColor: `${tone}55` }}>
                 <Icon e="star" size="md" color={tone} weight={2.4} style={{ marginTop: u(1) }} />
                 <Text style={font('base', '800', { flex: 1, color: T.ink, lineHeight: u(20) })}>{b.lead}</Text>
               </View>

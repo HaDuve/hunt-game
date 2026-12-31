@@ -8,11 +8,11 @@ import { CONTRACTS, RARITY, ROMAN, isUnique, SET_AT, SKILLS, SKILL_KEYS, TAGS, c
 import { PERKS, featText, nextFeats } from '../../../src/survival/meta';
 import { useGame, useGameObj } from './useGame';
 import { foot } from './readouts';
-import { A, DOLL, DP, font, fsz, glass, grad, keycap, mix, panel, shadow, r, RAW, T, tabular, TOUCH, type, u, wellBox, word } from './theme';
+import { A, DOLL, DP, font, fsz, glass, grad, keycap, mix, panel, r, RAW, T, tabular, TOUCH, type, u, wellBox, word } from './theme';
 import { Icon, IconText } from './Icon';
-import { Btn, CloseBtn, Pips, Section, SheetHead } from './kit';
+import { Btn, CloseBtn, Section, SheetHead } from './kit';
 import { modeName } from './ModePick';
-import { FocusLevel, Press } from './focus';
+import { dialog, FocusLevel, Press } from './focus';
 import { fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, neonOn, neonPulse, popChip, popFloat, reelSpin, spark, xpFill } from './anim';
 import { LEVEL_BURST_MS, LEVEL_NEXT_MS, LEVEL_REEL_STOPS, LEVEL_SPIN_MS } from '../game/game';
 
@@ -106,7 +106,7 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
   if (l.phase === 'burst') {
     const big = l.ms === LEVEL_BURST_MS, hit = big ? 320 : 140;
     return (
-      <Animated.View key={`b${l.id}`} style={[fill, { alignItems: 'center', justifyContent: 'center', backgroundColor: A.void(0.62) }, grad(`radial-gradient(60% 45% at 50% 46%, ${A.amber(0.26)}, ${A.void(0.6)} 72%)`), fadeIn(140)]}>
+      <Animated.View key={`b${l.id}`} style={[fill, { alignItems: 'center', justifyContent: 'center', backgroundColor: A.void(DOLL ? 0.8 : 0.62) }, DOLL ? null : grad(`radial-gradient(60% 45% at 50% 46%, ${A.amber(0.26)}, ${A.void(0.6)} 72%)`), fadeIn(140)]}>
         <FocusLevel.Provider value={2}>
           <Press accessibilityRole="button" accessibilityLabel={t('{0}. Continue to pick an {1}', title, CAT.skill.one)} autoFocus noRing sound="none" onPress={() => g.skipLevelBurst()} style={[fill, { cursor: 'pointer' } as never]} />
         </FocusLevel.Provider>
@@ -122,8 +122,8 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
           </>}
           {DOLL_FX ? (
             <LevelCoin hit={hit} wide={l.bonus}>
-              <Text style={[type.display(l.bonus ? 'xxl' : 'big'), tabular, stickerText(l.bonus ? 40 : 72, T.ink)]}>{l.bonus ? t('BONUS') : String(l.level)}</Text>
-              <Text style={[type.tele('md', T.ink), { position: 'absolute', bottom: u(-46), width: u(320), textAlign: 'center', fontSize: u(26) }, stickerText(26, T.amber)]}>{l.bonus ? t('CREW JOBS DONE') : t('LEVEL UP')}</Text>
+              <Text style={[type.display(l.bonus ? 'xxl' : 'big'), tabular, stickerText(l.bonus ? 40 : 72, T.amber)]}>{l.bonus ? t('BONUS') : String(l.level)}</Text>
+              <Text style={[type.display('d1'), { position: 'absolute', bottom: u(-50), width: u(320), textAlign: 'center' }, stickerText(30, T.pick)]}>{l.bonus ? t('CREW JOBS DONE') : t('LEVEL UP')}</Text>
             </LevelCoin>
           ) : (
             <Animated.View style={[{ alignItems: 'center', gap: u(2) }, lvlNum(Math.max(0, hit - 160))]}>
@@ -131,11 +131,11 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
               <Text style={[type.display(l.bonus ? 'big' : 'giant'), tabular, { color: T.amber, lineHeight: u(l.bonus ? 72 : 124), textShadowColor: A.amber(0.85), textShadowRadius: u(28), textShadowOffset: { width: 0, height: 0 } }]}>{l.bonus ? t('BONUS') : String(l.level)}</Text>
             </Animated.View>
           )}
-          <View style={{ width: u(220), height: u(DOLL_FX ? 14 : 8), marginTop: u(DOLL_FX ? 46 : 14), borderRadius: u(DOLL_FX ? 7 : 4), backgroundColor: T.well, overflow: 'hidden', borderWidth: 1, borderColor: `${T.amber}55` }}>
-            <Animated.View style={[{ height: '100%', backgroundColor: T.mint, borderRadius: u(4) }, xpFill(l.from, 60, big ? 300 : 120)]} />
+          <View style={{ width: u(220), height: u(DOLL_FX ? 14 : 8), marginTop: u(DOLL_FX ? 46 : 14), borderRadius: u(DOLL_FX ? r.xs : 4), backgroundColor: DOLL_FX ? T.bg : T.well, overflow: 'hidden', borderWidth: DOLL_FX ? 0 : 1, borderColor: `${T.amber}55` }}>
+            <Animated.View style={[{ height: '100%', backgroundColor: T.mint }, xpFill(l.from, 60, big ? 300 : 120)]} />
             <Animated.View style={[fill, { backgroundColor: RAW.white }, flashAt(hit - 20, 420)]} />
           </View>
-          {l.left ? <Text style={[type.tele('xs', T.ink2), { marginTop: u(12) }]}>{t('+{0} MORE WAITING', l.left)}</Text> : null}
+          {l.left ? <Text style={[type.label('md'), { marginTop: u(12) }]}>{t('{0} more after this', l.left)}</Text> : null}
         </Animated.View>
         <Animated.View pointerEvents="none" style={[fill, { backgroundColor: A.amber(0.5) }, flashAt(hit, 360, big ? 0.55 : 0.3)]} />
       </Animated.View>
@@ -143,13 +143,13 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
   }
   const spin = l.phase === 'spin', sel = spin ? undefined : l.cards[l.sel];
   return (
-    <Animated.View key={`p${l.id}`} style={[fill, { justifyContent: 'center', alignItems: 'center', padding: u(12) }, grad(`radial-gradient(90% 60% at 50% 35%, ${A.amber(0.14)}, ${A.void(0.88)} 70%)`), reduced ? fadeIn(160) : null]}>
+    <Animated.View key={`p${l.id}`} style={[fill, { justifyContent: 'center', alignItems: 'center', padding: u(12) }, DOLL ? { backgroundColor: A.void(0.8) } : grad(`radial-gradient(90% 60% at 50% 35%, ${A.amber(0.14)}, ${A.void(0.88)} 70%)`), reduced ? fadeIn(160) : null]}>
       <FocusLevel.Provider value={2}>
         <ScrollView style={{ width: '100%', maxWidth: u(maxWidth), maxHeight: maxHeight ? u(maxHeight) : undefined, flexGrow: 0 }} contentContainerStyle={{ flexGrow: 0 }} showsVerticalScrollIndicator={false}>
-        <View style={[panel, { width: '100%', padding: u(14), gap: u(12), overflow: 'hidden', borderColor: DOLL ? DP.ink : `${T.amber}55` }]}>
+        <View {...dialog(t('Pick an {0}', CAT.skill.one))} style={[panel, { width: '100%', padding: u(14), gap: u(12), overflow: 'hidden' }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12) }}>
-            <Animated.View accessible accessibilityLabel={title} style={[{ width: u(44), height: u(44), borderRadius: u(22), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.amber}1f`, borderWidth: 2, borderColor: T.amber } as never, reduced ? null : lvlNum(0)]}>
-              {l.bonus ? <Icon e="star" size="lg" color={T.amber} /> : <Text style={[type.display('xl'), tabular, { color: T.amber }]}>{String(l.level)}</Text>}
+            <Animated.View accessible accessibilityLabel={title} style={[{ minWidth: u(24), alignItems: 'center' } as never, reduced ? null : lvlNum(0)]}>
+              {l.bonus ? <Icon e="star" size="lg" color={T.amber} /> : <Text style={[type.display('d2'), tabular, { color: T.amber }]}>{String(l.level)}</Text>}
             </Animated.View>
             <Text accessibilityRole="header" numberOfLines={1} style={[type.title('xl'), { flex: 1 }]}>{t('Pick an {0}', CAT.skill.one)}</Text>
             {l.left ? <Text numberOfLines={1} style={font('md', '700', { color: T.muted })}>{t('{0} more after this', l.left)}</Text> : null}
@@ -182,6 +182,9 @@ const REEL_N = 16, PICK_SIZE = 76;
 const reelIcons = (seed: number, i: number, last: SkillKey) => Array.from({ length: REEL_N }, (_, k) =>
   k === REEL_N - 1 ? last : SKILL_KEYS[(seed * 7 + i * 5 + k * 11 + ((k * k + seed) % 3)) % SKILL_KEYS.length]);
 
+/** What the reel's icons roll behind: a bar at the top and one at the bottom of the window. */
+export const ReelEdges = () => <>{(['top', 'bottom'] as const).map((side) => <View key={side} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, [side]: 0, height: '15%', backgroundColor: A.void(0.75) } as never} />)}</>;
+
 /** One slot of the slot machine (QA: "keeps the player guessing"): implants roll past behind the pick's own round
  *  window and it stops on the one you're offered, left first, right last. The rim, glow and icons are the slot's
  *  rarity colour from the first frame: that is all you know until it lands. */
@@ -200,7 +203,7 @@ function Reel({ c, i, seed }: { c: Card; i: number; seed: number }) {
         ))}
       </Animated.View>
       {/* Glass over the window: the rolling icons dim at the top and bottom edge, like a real reel. */}
-      <View pointerEvents="none" style={[fill, grad(`linear-gradient(180deg, ${A.void(0.75)}, transparent 32%, transparent 68%, ${A.void(0.75)})`)]} />
+      <ReelEdges />
       <Animated.View pointerEvents="none" style={[fill, { backgroundColor: tone }, flashAt(stop - 40, 420, c.rarity >= 2 ? 0.9 : 0.55)]} />
     </View>
     </View>
@@ -227,8 +230,8 @@ function Neon({ tone, size, legendary, at }: { tone: string; size: number; legen
 
 /** Dollhouse: an implant is a fat enamel badge, its rim in the rarity's colour. */
 const medal = (tone: string, on: boolean, rarity: number) => ({
-  ...grad(`radial-gradient(circle at 40% 28%, ${mix(DP.plumLight, tone, on ? 0.35 : 0.15)}, ${mix(DP.plum, tone, on ? 0.3 : 0.14)} 78%)`), borderWidth: 4, borderColor: rarity || on ? tone : DP.steel,
-  boxShadow: `0 0 0 2px ${DP.ink}, ${on || rarity >= 2 ? `0 0 ${on ? 22 : 14}px ${tone}77, ` : ''}0 7px 12px ${A.black(0.4)}, inset 0 3px 0 ${A.white(0.3)}, inset 0 -5px 0 ${A.black(0.28)}`,
+  backgroundColor: mix(DP.plum, tone, on ? 0.34 : 0.14), borderWidth: 4, borderColor: rarity || on ? tone : DP.steel,
+  boxShadow: `0 0 0 2px ${DP.ink}, ${on ? `0 0 0 5px ${T.pick}, ` : ''}0 7px 0 ${DP.ink}`,
 });
 type Card = { key: SkillKey; rarity: Rarity; text: string; held: boolean; lit: number; rank: { from: number; to: number; max: number } };
 /** What the chosen implant does, always in the same place under the three (overlay audit, 3), and the button that installs
@@ -254,7 +257,7 @@ function PickStrip({ c, quiet, onInstall }: { c: Card | null; quiet: boolean; on
           </View>
         </> : <Text style={font('md', '700', { color: T.muted, textAlign: 'center' })}>{quiet ? '' : t('Tap one to see what it does')}</Text>}
       </View>
-      <Btn tier="primary" size="lg" sound="none" noFocus disabled={!c} onPress={onInstall} textStyle={label.length > 20 ? { fontSize: fsz('base'), letterSpacing: u(0.4) } : undefined}>{label}</Btn>
+      <Btn tier="primary" size="lg" sound="none" noFocus disabled={!c} onPress={onInstall} textStyle={label.length > 20 ? DOLL ? { ...type.display(label.length > 28 ? 14 : 17), color: T.actInk } : { fontSize: fsz('base'), letterSpacing: u(0.4) } : undefined}>{label}</Btn>
     </View>
   );
 }
@@ -303,11 +306,11 @@ export function Build({ preview }: { preview?: { key: SkillKey; rarity: Rarity }
       <Section>{t('Your build')}</Section>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: u(6) }}>
         {b.tags.map(({ t: tm, n }) => {
-          const d = TAGS[tm], tier = setTier(n), hot = pTag === tm, ring = hot ? RARITY_TONE[preview!.rarity] : tier ? `${T.amber}88` : T.line;
+          const d = TAGS[tm], tier = setTier(n), hot = pTag === tm;
           const hint = { title: d.name, sub: t('{0} of {1}', Math.min(n, SET_AT[1]), SET_AT[1]), icon: d.icon, tone: tier ? T.amber : T.muted, text: t('Each {0} or {1} of this kind counts. Two light the first star, four the second.', CAT.skill.one, CAT.perk.one), rows: [[tier >= 1 ? 'star' : 'lock', d.two], [tier >= 2 ? 'star' : 'lock', d.four]] as [string, string][] };
           return (
             <Info key={tm} hint={hint} label={t('{0}: {1} of 2 stars', d.name, tier)}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3), height: u(26), paddingHorizontal: u(7), borderRadius: r.pill, borderWidth: hot ? 1.5 : 1, borderColor: ring, backgroundColor: tier ? A.amber(0.08) : T.well, opacity: n || hot ? 1 : 0.55 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3), height: u(26), paddingHorizontal: u(7), borderRadius: r.pill, borderWidth: 1.5, borderColor: hot ? T.pick : 'transparent', backgroundColor: T.well, opacity: n || hot ? 1 : 0.55 }}>
                 <Icon e={d.icon} size="sm" color={tier ? T.amber : T.ink2} />
                 <Icon e="star" size="xs" color={tier >= 1 ? T.amber : T.faint} weight={tier >= 1 ? 2.4 : 1.4} />
                 <Icon e="star" size="xs" color={tier >= 2 ? T.amber : T.faint} weight={tier >= 2 ? 2.4 : 1.4} />
@@ -361,9 +364,8 @@ export function ModGoals() {
       <Section>{t('{0} to earn', CAT.perk.Many)}</Section>
       {f.map(({ k, have, need }) => { const done = have >= need; return (
         <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-          <Icon e={PERKS[k].icon} size="sm" />
-          <Text style={[type.body('md'), { flex: 1 }]}>{featText(k)}<Text style={{ color: T.ink2 }}>{`  ${PERKS[k].name}`}</Text></Text>
-          {done ? <Icon e="check" size="sm" color={T.mint} /> : null}
+          <Icon e={done ? 'check' : PERKS[k].icon} size={done ? 'sm' : 'lg'} color={done ? T.mint : T.ink} />
+          <View style={{ flex: 1 }}><Text style={[type.body('md'), { color: T.ink }]}>{featText(k)}</Text><Text style={type.meta('sm')}>{t('earns {0}', PERKS[k].name)}</Text></View>
           <Text style={[type.num('sm', '800'), { color: done ? T.mint : T.ink2 }]}>{`${have}/${need}`}</Text>
         </View>
       ); })}
@@ -384,12 +386,12 @@ export function ScoreLine({ days, shards, best }: { days: string; shards: string
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), minHeight: u(TOUCH) }}>
       <View accessible accessibilityLabel={`${st.best ? t('NEW BEST') : t('SCORE')} ${num(st.score)}, ${t('{0} days', days)}, ${t('{0} shards', shards)}. ${rank}`} style={{ flex: 1 }}>
-        <Text style={[type.num('md', '700'), { color: T.ink2 }]}><Text style={[type.num('xl', '900'), tabular, { color: st.best ? T.amber : T.ink }]}>{num(st.score)}</Text>{part(t('{0} days', days), best.days)}{part(t('{0} shards', shards), best.shards)}</Text>
+        <Text style={[type.num('md', '700'), { color: T.ink2 }]}><Text style={[type.num('xl', '900'), tabular, { color: st.best ? T.amber : T.ink }]}>{num(st.score)}</Text>{` ${t('points')}`}{part(t('{0} days', days), best.days)}{part(t('{0} shards', shards), best.shards)}</Text>
         <Text style={type.meta('sm')}>{st.best ? <Text style={{ color: T.amber }}>{`${t('NEW BEST')} · `}</Text> : null}{rank}</Text>
       </View>
       <Press accessibilityRole="button" accessibilityLabel={t('Leaderboard')} tip={t('Leaderboard')} onPress={() => g.openBoard()}
         style={(s) => ({ flexDirection: 'row', alignItems: 'center', gap: u(6), minHeight: u(TOUCH), paddingHorizontal: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: T.line, backgroundColor: (s as { hovered?: boolean }).hovered ? T.wellHi : 'transparent', cursor: 'pointer', ...(DOLL ? keycap({ hovered: (s as { hovered?: boolean }).hovered, pressed: s.pressed }) : null) } as never)}>
-        <Icon e="crown" size="md" color={T.amber} /><Text style={type.label('md')}>{t('Board')}</Text>
+        <Text style={type.label('md')}>{t('Leaderboard')}</Text>
       </Press>
     </View>
   );
@@ -407,13 +409,13 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.78), justifyContent: 'center', alignItems: 'center', padding: u(12) }, popFloatIn]}>
       <Press noFocus accessibilityLabel={t('Close leaderboard')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeBoard()} />
       <FocusLevel.Provider value={3}>
-        <View style={[panel, { width: '100%', maxWidth: u(maxWidth), maxHeight: u(maxHeight * 0.8), padding: u(14), gap: u(10), overflow: 'hidden' }]}>
-          <SheetHead title={t('Leaderboard')} icon="crown" note={modeName(false)} right={<CloseBtn onPress={() => g.closeBoard()} />} />
+        <View {...dialog(t('Leaderboard'))} style={[panel, { width: '100%', maxWidth: u(maxWidth), maxHeight: u(maxHeight * 0.8), padding: u(14), gap: u(10), overflow: 'hidden' }]}>
+          <SheetHead title={t('Leaderboard')} note={modeName(false)} right={<CloseBtn onPress={() => g.closeBoard()} />} />
           <View style={{ flexDirection: 'row', gap: u(6) }}>
             {tabs.map((tm) => (
               <Press key={tm.k} accessibilityRole="tab" accessibilityState={{ selected: b.kind === tm.k }} accessibilityLabel={tm.label} onPress={() => g.openBoard(tm.k)} autoFocus={b.kind === tm.k}
-                style={{ flex: 1, height: u(TOUCH), alignItems: 'center', justifyContent: 'center', borderRadius: u(r.sm), borderWidth: 1, borderColor: b.kind === tm.k ? T.amber : T.line, backgroundColor: b.kind === tm.k ? `${T.amber}1c` : T.well, cursor: 'pointer', ...(DOLL ? keycap({ on: b.kind === tm.k }) : null) } as never}>
-                <Text style={[type.label('md'), { color: b.kind === tm.k ? (DOLL ? T.ink : T.amber) : T.ink2 }]}>{tm.label}</Text>
+                style={{ flex: 1, height: u(TOUCH), alignItems: 'center', justifyContent: 'center', borderRadius: u(r.sm), borderWidth: 1, borderColor: b.kind === tm.k ? T.pick : T.line, backgroundColor: b.kind === tm.k ? `${T.pick}1c` : T.well, cursor: 'pointer', ...(DOLL ? keycap({ on: b.kind === tm.k }) : null) } as never}>
+                <Text style={[type.label('md'), { color: b.kind === tm.k ? (DOLL ? T.ink : T.pick) : T.ink2 }]}>{tm.label}</Text>
               </Press>
             ))}
           </View>
@@ -435,9 +437,9 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
               </View>
             )
               : b.rows.map((row) => (
-                <View key={row.rank} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(BOARD_ROW), paddingHorizontal: u(6), borderBottomWidth: 1, borderBottomColor: T.edge, backgroundColor: row.you ? `${T.amber}14` : 'transparent', borderRadius: u(r.xs) }}>
+                <View key={row.rank} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(BOARD_ROW), paddingHorizontal: u(6), borderBottomWidth: 1, borderBottomColor: T.edge, backgroundColor: row.you ? `${T.pick}14` : 'transparent', borderRadius: u(r.xs) }}>
                   <Text style={[type.num('md', '800'), tabular, { width: u(26), color: row.rank <= 3 ? T.amber : T.muted }]}>{row.rank}</Text>
-                  <Text numberOfLines={1} style={[type.label('md'), { flex: 1, color: row.you ? T.amber : T.ink }]}>{row.name}</Text>
+                  <Text numberOfLines={1} style={[type.label('md'), { flex: 1, color: row.you ? T.pick : T.ink }]}>{row.name}</Text>
                   {row.won ? <Icon e="door" size="sm" color={T.mint} /> : null}
                   {row.grade ? <Text style={[type.num('sm', '800'), { color: GRADE_TONE[row.grade] ?? T.ink2, width: u(12), textAlign: 'center' }]}>{row.grade}</Text> : <View style={{ width: u(12) }} />}
                   <Text style={[type.num('sm', '600'), tabular, { color: T.ink2, width: u(38), textAlign: 'right' }]}>{t('LV {0}', row.level)}</Text>

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, Text, View, type TextStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { FocusLevel, Press } from './focus';
+import { dialog, FocusLevel, Press } from './focus';
 import { A, DOLL, font, panel, r, T, type, u, useViewport } from './theme';
 import { token } from './hudLook';
 import { Icon } from './Icon';
@@ -31,7 +31,7 @@ function Sheet({ insets }: { insets: { top: number; bottom: number } }) {
     <View style={{ gap: u(22) }}>
       <Steps title={t('How you win')} rows={all.win} tone={T.mint} wire />
       <Steps title={t('How you lose')} rows={all.lose} tone={T.danger} />
-      <Steps title={t('Do this first')} rows={all.start} tone={T.amber} />
+      <Steps title={t('Do this first')} rows={all.start} tone={T.pick} />
     </View>
   );
   const rules = (
@@ -45,10 +45,10 @@ function Sheet({ insets }: { insets: { top: number; bottom: number } }) {
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.8), alignItems: 'center', justifyContent: 'center', paddingTop: u(insets.top + 10), paddingBottom: u(insets.bottom + 10), paddingHorizontal: u(10) }, fadeIn(180)]}>
       <Press noFocus accessibilityLabel={t('Close the guide')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeGuide()} />
       <FocusLevel.Provider value={3}>
-        <Animated.View style={[panel, rise(220), { width: u(Math.min(width - 20, two ? 960 : 480)), maxHeight: u(two ? Math.min(room, 760) : room), overflow: 'hidden' }]}>
+        <Animated.View {...dialog(t('How to play'))} style={[panel, rise(220), { width: u(Math.min(width - 20, two ? 960 : 480)), maxHeight: u(two ? Math.min(room, 760) : room), overflow: 'hidden' }]}>
           {DOLL ? null : <MicroGrid opacity={0.3} />}
           <View style={{ paddingTop: u(16), paddingHorizontal: u(16), paddingBottom: u(6) }}>
-            <SheetHead title={t('How to play')} icon="library" right={<CloseBtn onPress={() => g.closeGuide()} />} />
+            <SheetHead title={t('How to play')} right={<CloseBtn onPress={() => g.closeGuide()} />} />
           </View>
           {two ? (
             <View style={{ flexDirection: 'row', flexShrink: 1, minHeight: 0 }}>
@@ -88,7 +88,7 @@ function Steps({ title, rows, tone, wire }: { title: string; rows: GuideRow[]; t
 }
 const fact = (f: string) => (
   <View key={f} style={{ flexDirection: 'row', gap: u(9) }}>
-    <View style={{ width: u(5), height: u(5), borderRadius: u(3), marginTop: u(6.5), backgroundColor: T.amber }} />
+    <View style={{ width: u(5), height: u(5), borderRadius: u(3), marginTop: u(6.5), backgroundColor: T.pick }} />
     <Rule style={{ flex: 1 }}>{f}</Rule>
   </View>
 );

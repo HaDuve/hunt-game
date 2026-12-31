@@ -9,7 +9,7 @@ const app = { skin: 1, hair: 3, len: 1, beard: false };
 const meta = (o) => JSON.stringify({
   v: 1, runs: 9, wins: 2, unlocked: ['oldtown', 'downtown', 'harbor', 'riverside', 'market', 'campus'], perks: ['bottle', 'burner', 'safehouse', 'jammer'], slots: 3, loadout: ['bottle', 'jammer'],
   starts: [], fresh: null, nemesis: { name: 'Vex', app, rank: 2, traits: ['eagle', 'bloodhound'], caught: 3, since: 2 },
-  contacts: [{ name: 'Rosa', role: 'local', app, key: 'harbor', since: 4 }, { name: 'Theo', role: 'worker', app: { ...app, skin: 3, hair: 1 }, key: 'oldtown', since: 5 }], offer: null, you: { alias: 'Moth', hood: 2 }, best: { days: 4, shards: 3 },
+  contacts: [{ name: 'Rosa', role: 'local', app, key: 'harbor', since: 4 }, { name: 'Theo', role: 'worker', app: { ...app, skin: 3, hair: 1 }, key: 'oldtown', since: 5 }], offer: null, you: { alias: 'Moth', hood: 7 }, best: { days: 4, shards: 3 },
   crew: [{ alias: 'Wren', hood: 4, run: 4 }, { alias: 'Moth', hood: 2, run: 7 }], lastCrew: [], ng: 0, ...o,
 });
 (async () => {
@@ -31,7 +31,7 @@ const meta = (o) => JSON.stringify({
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
     p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-    await p.goto(srv.url); await p.waitForFunction(() => window.__game);
+    await p.goto(srv.url); await p.waitForFunction(() => window.__game && !document.getElementById('boot')); // the loading screen is gone
     const G = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
     return { p, G, wait, shot: async (n, ms = 900) => { await wait(ms); await p.screenshot({ path: `${out}/${n}.png` }); } };
   };
@@ -46,10 +46,10 @@ const meta = (o) => JSON.stringify({
     a: async () => {
       const x = await open(), { p, G, shot } = x;
       await shot('01-title', 2200);
-      await G(() => window.__game.openSlots()); await shot('02-slots');
+      await G(() => window.__game.openSlots()); await shot('02-slots', 3500);
       await G(() => { window.__game.closeSlots(); window.__game.openSettings(); }); await shot('03-settings');
       await G(() => { window.__game.closeSettings(); window.__game.openBoard(); }); await shot('04-board');
-      await G(() => { window.__game.closeBoard?.(); window.__game.boardOpen = null; window.__game.enter(); }); await shot('05-loadout', 1500);
+      await G(() => { window.__game.closeBoard?.(); window.__game.boardOpen = null; window.__game.enter(); }); await shot('05-loadout', 6000);
       await G(() => window.__game.editAlias()); await shot('05b-alias', 500);
       await G(() => { window.__game.cancelAlias(); window.__game.deploy(); }); await shot('06-threat', 3600);
       await p.context().close();

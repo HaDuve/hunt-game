@@ -28,7 +28,7 @@ import type { SimState } from './sim';
 // and when hunters between two close pings began to look at everyone there (359, seeds 1, 4, 6 and 11),
 // and when a run got two days, one speedhunt a day and Dragnet on its second day (360, seeds 3, 6 and 11),
 // and when every van bay got one van that stands there all day (361, seeds 3, 4, 5, 6 and 11),
-// and when everybody got a front door of their own and nobody appeared out of thin air any more (366, every seed):
+// and when everybody got a front door of their own and nobody appeared out of thin air any more (368, every seed):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [

@@ -8,7 +8,7 @@ export const contrastOf = (a: string, b: string) => contrast(rgb(a), rgb(b));
 /** WCAG AA for small text. */
 export const AA = 4.5;
 /** `colour`, lightened just enough to be read on `bg` (both #rrggbb); most colours come back as they are. */
-export function readable(colour: string, bg: string = DP.plum): string {
+export function readable(colour: string, bg: string = DP.plumMid): string {
   for (let k = 0; k < 1; k += 0.08) { const c = mix(colour, DP.cream, k); if (contrastOf(c, bg) >= AA) return c; }
   return DP.cream;
 }

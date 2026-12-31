@@ -11,13 +11,13 @@ import { RARITY, type Rarity } from '../../../src/survival/rpg';
 import { jokerWait, tradeShard } from '../../../src/survival/sim';
 import { TRADE_SPIN_MS, TRADE_TRACE_MS } from '../game/game';
 import { EASE_SNAP, blink, blinkAt, fadeIn, flashAt, kick, landPop, lvlRays, lvlRing, popChip, reelSpin, rise, slam } from './anim';
-import { Confetti, MarqueeRim, porthole, stickerText } from './dollhouseFx';
-import { FocusLevel, Press, nav } from './focus';
+import { Confetti, MarqueeRim, porthole, stickerText, Searchlights } from './dollhouseFx';
+import { dialog, FocusLevel, Press, nav } from './focus';
 import { hudKey, token, well } from './hudLook';
 import { Icon } from './Icon';
 import { Btn, CloseBtn } from './kit';
-import { RARITY_INK, RARITY_TONE } from './Rewards';
-import { A, DOLL, DP, font, grad, mix, panel, r, RAW, T, type, u, word } from './theme';
+import { RARITY_INK, RARITY_TONE, ReelEdges } from './Rewards';
+import { A, DOLL, DP, font, grad, mix, panel, r, T, type, u, word } from './theme';
 import { useGame, useGameObj } from './useGame';
 
 const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
@@ -60,7 +60,7 @@ export function Trade({ maxWidth, width, height }: { maxWidth: number; width: nu
       style={[{ zIndex: 1, alignItems: 'center', justifyContent: 'center', gap: u(12), transform: [{ translateX: mid.x }, { translateY: mid.y }, { scale: spin && !reduced ? 1.28 : 1 }], transitionProperty: 'transform', transitionDuration: spin ? 420 : 300, transitionTimingFunction: EASE_SNAP } as never, side ? { width: u(270) } : null]}>
       <View style={{ height: u(R + (tight ? 14 : 26)), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: u(14) }}>
         <Given j={x.gave} gone={!pick} size={tight ? GIVE_TIGHT : GIVE} />
-        <Icon e="chevR" size="xl" color={pick ? T.amber : T.faint} weight={2.6} />
+        <Icon e="chevR" size="xl" color={pick ? T.pick : T.faint} weight={2.6} />
         <View style={{ width: u(R), height: u(R), alignItems: 'center', justifyContent: 'center' }}>
           {done && x.tier >= 1 && !reduced ? <Rays key={`y${x.id}`} tone={tone} big={x.tier >= 2} size={R} /> : null}
           {done && x.tier >= 2 ? <MarqueeRim key={`m${x.id}`} tone={tone} size={R} legendary={x.tier > 2} at={reduced ? undefined : 40} /> : null}
@@ -81,8 +81,7 @@ export function Trade({ maxWidth, width, height }: { maxWidth: number; width: nu
   const head = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
       <View style={{ flex: 1, gap: u(3), minWidth: 0 }}>
-        <Text style={[type.tele('xs', T.magentaSoft), { letterSpacing: u(2) }]}>{t('Fixer')}</Text>
-        <Text numberOfLines={1} style={type.title('xl')}>{pick ? t('Pick a hack to trade') : done ? t('You get') : t('What do you get?')}</Text>
+        <Text accessibilityRole="header" numberOfLines={1} style={type.title('xl')}>{pick ? t('The fixer: pick a hack') : done ? t('You get') : t('What do you get?')}</Text>
       </View>
       {pick ? <CloseBtn label={t('Keep your hacks')} pad="b" onPress={() => g.closeTrade()} /> : null}
     </View>
@@ -92,7 +91,7 @@ export function Trade({ maxWidth, width, height }: { maxWidth: number; width: nu
       {/* A full deck on a small phone scrolls; the button under it always shows. */}
       <ScrollView style={{ flexGrow: 0, flexShrink: 1, marginHorizontal: u(-6) }} contentContainerStyle={{ gap: u(10), paddingHorizontal: u(6), paddingVertical: u(3) }} showsVerticalScrollIndicator={false}>
       <Hand hand={x.hand} sel={x.sel} per={side ? 5 : 3} />
-      <View style={[{ minHeight: u(58), justifyContent: 'center', gap: u(3), paddingVertical: u(9), paddingHorizontal: u(12) }, well(12)]}>
+      <View style={[{ minHeight: u(58), justifyContent: 'center', gap: u(3), paddingVertical: u(9), paddingHorizontal: u(12) }, well()]}>
         <Text style={type.label('base')}>{JOKER_DEFS[x.gave].name}</Text>
         <Text style={type.body('md')}>{JOKER_DEFS[x.gave].text}</Text>
       </View>
@@ -105,21 +104,21 @@ export function Trade({ maxWidth, width, height }: { maxWidth: number; width: nu
       {done ? (
         <>
           <Animated.View key={`d${x.id}`} style={[{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: u(6) }, reduced ? null : rise(260)]}>
-            {x.got ? <Text style={type.tele('sm', RARITY_INK[tier])}>{RARITY[tier].name}</Text> : null}
+            {x.got ? <Text style={font('md', '700', { color: RARITY_INK[tier] })}>{RARITY[tier].name}</Text> : null}
             <Text style={[type.display('xxl'), { textAlign: 'center', color: x.tier < 0 ? T.ink2 : T.ink }]}>{x.got ? JOKER_DEFS[x.got].name : x.two ? t('Two prototype implants') : prize!.name}</Text>
             <Text style={[type.body('base'), { textAlign: 'center', maxWidth: u(300) }]}>{x.got ? JOKER_DEFS[x.got].text : x.where ? t('In {0}, marked on your map.', x.where) : x.two ? t('Pick two now, epic or better.') : x.prize === 'slate' && x.photo ? t('Every wanted star is gone.') : prize!.text}</Text>
           </Animated.View>
           {x.traced ? <Risk key="t" text={t('The hack was still live. Ping in {0} min', TRACE.ping)} tone={T.danger} icon="ping" hot={reduced ? 0 : TRADE_TRACE_MS} />
             : <Risk key="t" text={t('Nobody traced it')} tone={T.mint} icon="shield" />}
-          <Btn tier="primary" size="lg" sound="none" autoFocus onPress={() => g.nextTrade()}>{x.tier < 0 ? t('Walk on') : t('Take it')}</Btn>
+          <Btn tier="primary" size="lg" sound="none" autoFocus onPress={() => g.nextTrade()}>{x.tier < 0 ? t('Tough luck') : t('Take it')}</Btn>
         </>
       ) : null}
     </View>
   );
   return (
-    <Animated.View key={`t${x.id}`} style={[fill, { justifyContent: 'center', alignItems: 'center', padding: u(10) }, grad(`radial-gradient(90% 60% at 50% 38%, ${mix(DP.ink, tone, done ? 0.4 : 0.22)}cc, ${A.void(0.9)} 72%)`), fadeIn(160)]}>
+    <Animated.View key={`t${x.id}`} style={[fill, { justifyContent: 'center', alignItems: 'center', padding: u(10) }, DOLL ? { backgroundColor: A.void(0.8) } : grad(`radial-gradient(90% 60% at 50% 38%, ${mix(DP.ink, tone, done ? 0.4 : 0.22)}cc, ${A.void(0.9)} 72%)`), fadeIn(160)]}>
       <FocusLevel.Provider value={2}>
-        <Animated.View onLayout={(e) => { if (pick) setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }); }} style={[panel, { width: '100%', maxWidth: u(side ? Math.min(width, 820) : maxWidth), maxHeight: u(height), padding: u(14), gap: u(12), overflow: 'hidden', borderColor: DOLL ? DP.ink : `${tone}55` }, done && !reduced && x.tier >= 0 ? kick(0) : null]}>
+        <Animated.View onLayout={(e) => { if (pick) setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }); }} {...dialog(t('The fixer: pick a hack'))} style={[panel, { width: '100%', maxWidth: u(side ? Math.min(width, 820) : maxWidth), maxHeight: u(height), padding: u(14), gap: u(12), overflow: 'hidden' }, done && !reduced && x.tier >= 0 ? kick(0) : null]}>
           {side ? <View style={{ flexDirection: 'row', gap: u(16), alignItems: 'center', flexShrink: 1 }}><View style={{ gap: u(8) }}>{head}{stage}</View><View style={{ flex: 1, maxHeight: '100%' }}>{lower}</View></View> : <>{head}{stage}{lower}</>}
           {spin ? <Press accessibilityRole="button" accessibilityLabel={t('Stop the reel')} autoFocus noRing sound="none" onPress={() => g.nextTrade()} style={[fill, { zIndex: 2, cursor: 'pointer' } as never]} /> : null}
         </Animated.View>
@@ -157,13 +156,14 @@ function Reel({ id, gave, last, size, art }: { id: number; gave: Joker; last: st
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0 }, reelSpin(cell * (REEL_N - 1), TRADE_SPIN_MS)]}>
         {icons.map((e, n) => <View key={n} style={{ height: cell, alignItems: 'center', justifyContent: 'center' }}><Icon e={e} size={art} color={T.amber} weight={2} /></View>)}
       </Animated.View>
-      <View pointerEvents="none" style={[fill, grad(`linear-gradient(180deg, ${A.void(0.75)}, transparent 32%, transparent 68%, ${A.void(0.75)})`)]} />
+      <ReelEdges />
     </View>
   );
 }
 
 /** Light fanning out behind a good prize. */
 const Rays = ({ tone, big, size }: { tone: string; big: boolean; size: number }) => {
+  if (DOLL) return <View pointerEvents="none" style={[fill, { alignItems: 'center', justifyContent: 'center', overflow: 'visible' }]}><Searchlights up S={size * (big ? 3.4 : 2.6)} H={size * (big ? 3.4 : 2.6)} tone={tone} on={DP.plum} k={0.28} /></View>;
   const S = big ? 460 : 320, mask = 'radial-gradient(circle, black 22%, transparent 68%)';
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: u((size - S) / 2), top: u((size - S) / 2), width: u(S), height: u(S), borderRadius: u(S / 2), maskImage: mask, WebkitMaskImage: mask } as never, grad(`repeating-conic-gradient(from 0deg, ${tone}${big ? '66' : '3a'} 0deg 11deg, transparent 11deg 30deg)`), lvlRays(big ? 2600 : 1600)]} />;
 };
@@ -171,7 +171,7 @@ const Rays = ({ tone, big, size }: { tone: string; big: boolean; size: number })
 /** What the fixer says: a cream card with the fixer's magenta foot, like speech on the street. */
 function Says({ text, dots }: { text: string; dots: boolean }) {
   return (
-    <Animated.View style={[{ minHeight: u(36), minWidth: u(64), maxWidth: u(300), paddingVertical: u(7), paddingHorizontal: u(14), borderRadius: u(14), alignItems: 'center', justifyContent: 'center', backgroundColor: DOLL ? DP.cream : T.wellHi, borderWidth: 2, borderColor: DOLL ? DP.ink : `${T.magenta}66`, boxShadow: `0 ${u(4)}px 0 ${T.magenta}` } as never, fadeIn(140)]}>
+    <Animated.View style={[{ minHeight: u(36), minWidth: u(64), maxWidth: u(300), paddingVertical: u(7), paddingHorizontal: u(14), borderRadius: u(DOLL ? r.md : 14), alignItems: 'center', justifyContent: 'center', backgroundColor: DOLL ? DP.cream : T.wellHi, borderWidth: DOLL ? 0 : 2, borderColor: DOLL ? DP.ink : `${T.magenta}66`, boxShadow: `0 ${u(4)}px 0 ${T.magenta}` } as never, fadeIn(140)]}>
       {dots ? <View style={{ flexDirection: 'row', gap: u(5) }}>{[0, 160, 320].map((d) => <Animated.View key={d} style={[{ width: u(7), height: u(7), borderRadius: u(4), backgroundColor: DOLL ? DP.ink : T.ink }, blinkAt(900, d)]} />)}</View>
         : <Text style={word('base', '700', { color: DOLL ? DP.ink : T.ink, textAlign: 'center' })}>{text}</Text>}
     </Animated.View>
@@ -181,7 +181,7 @@ function Says({ text, dots }: { text: string; dots: boolean }) {
 /** One line about the trace: the odds before, what happened after (`hot`: slams in this much later, in red). */
 function Risk({ text, tone, icon, hot }: { text: string; tone: string; icon: string; hot?: number }) {
   return (
-    <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: u(7), minHeight: u(30), paddingVertical: u(6), paddingHorizontal: u(12), borderRadius: u(12) },
+    <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: u(7), minHeight: u(30), paddingVertical: u(6), paddingHorizontal: u(12), borderRadius: u(r.sm) },
       hot === undefined ? null : { backgroundColor: `${tone}2e`, borderWidth: 2, borderColor: tone }, hot ? slam(hot) : null]}>
       <Icon e={icon} size="md" color={tone} weight={2.2} />
       <Text style={font('md', '700', { color: hot === undefined ? tone : T.ink, flexShrink: 1 })}>{text}</Text>
@@ -202,11 +202,11 @@ function Hand({ hand, sel, per }: { hand: { j: Joker; wait: number }[]; sel: num
             return (
               <Press key={i} accessibilityRole="button" accessibilityLabel={`${RARITY[d.rarity].name} ${d.name}: ${d.text}`} accessibilityState={{ selected: on, disabled: wait > 0 }} autoFocus={on} disabled={wait > 0} sound="none"
                 onPress={() => g.selectTrade(i)} onFocusPad={() => g.selectTrade(i)} padPress={() => { g.selectTrade(i); g.nextTrade(); }}
-                style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, maxWidth: u(150), flexDirection: 'column', alignItems: 'center', gap: u(3), paddingVertical: u(9), paddingHorizontal: u(4), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? T.amber : T.line, backgroundColor: on ? `${T.amber}14` : T.wellHi, opacity: wait ? 0.45 : 1 },
-                  DOLL ? hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? T.amber : undefined }) : null]}>
-                <Icon e={wait ? 'battery' : d.icon} size="xl" color={on ? T.amber : tone} />
+                style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, maxWidth: u(150), flexDirection: 'column', alignItems: 'center', gap: u(3), paddingVertical: u(9), paddingHorizontal: u(4), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? T.pick : T.line, backgroundColor: on ? `${T.pick}14` : T.wellHi, opacity: wait ? 0.45 : 1 },
+                  DOLL ? hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? T.pick : undefined }) : null]}>
+                <Icon e={wait ? 'battery' : d.icon} size="xl" color={on ? T.pick : tone} />
                 <Text numberOfLines={1} style={word('sm', '800', { textAlign: 'center' })}>{d.name}</Text>
-                <Text style={[type.tele('xs', RARITY_INK[d.rarity]), { letterSpacing: 0 }]}>{RARITY[d.rarity].name.toUpperCase()}</Text>
+                <Text style={font('sm', '600', { color: RARITY_INK[d.rarity] })}>{RARITY[d.rarity].name}</Text>
               </Press>
             );
           })}

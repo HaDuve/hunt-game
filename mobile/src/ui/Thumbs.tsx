@@ -160,8 +160,8 @@ export function SwipeArea({ style, step, thumb, known, noHacks, onAct }: { style
     if ((!lit && known.includes(s)) || (noHacks && s === 'hacks')) return null;
     return (
       <View key={s} style={[{ position: 'absolute', flexDirection: row ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: u(3), opacity: lit ? 1 : 0.6 }, at]}>
-        <View style={arrow === 'up' ? { transform: [{ rotate: '180deg' }] } : null}><Icon e={arrow === 'up' ? 'chevD' : arrow} size="sm" color={lit ? T.amber : T.ink} /></View>
-        <Icon e={icon} size="lg" color={lit ? T.amber : T.ink} />
+        <View style={arrow === 'up' ? { transform: [{ rotate: '180deg' }] } : null}><Icon e={arrow === 'up' ? 'chevD' : arrow} size="sm" color={lit ? T.pick : T.ink} /></View>
+        <Icon e={icon} size="lg" color={lit ? T.pick : T.ink} />
       </View>
     );
   };
