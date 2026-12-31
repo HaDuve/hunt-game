@@ -537,7 +537,7 @@ export class Game {
     return {
       get s() { return g.s; }, get started() { return g.started; }, get cine() { return g.cine; }, get speed() { return g.speed; },
       get logOpen() { return g.logOpen; }, get view() { return g.view; }, get flags() { return g.flags; },
-      paused: () => g.paused(), later: (f, ms) => g.later(f, ms), emit: () => g.emit(), nextId: () => g.uid++,
+      paused: () => g.paused(), moment: () => g.moment(), later: (f, ms) => g.later(f, ms), emit: () => g.emit(), nextId: () => g.uid++,
       levelUp: (level, bonus, now) => { g.levelAt = now; g.lvlQueue.push({ level, bonus }); return g.levelReady(); },
     };
   }
@@ -1048,6 +1048,9 @@ export class Game {
     this.speed = i; sfx.sfx('speed'); if (!i) this.saveRun(); this.emit();
   }
   togglePause() { this.setSpeed(this.tip ? this.speed || 1 : this.speed ? 0 : 1); }
+  /** Something happened you may want to answer: fast forward only runs up to here (decisions 199, 365). Press it again to run on
+   *  to the next one. A safe night and a trip have their own pace and go on. */
+  private moment() { if (this.speed > 1) { this.speed = 1; this.emit(); } }
   /** The fast key is a toggle, like pause: normal speed is when neither is lit. A safe night is fast already: no key changes that. */
   toggleFast() { if (safeAsleep(this.s)) return; this.setSpeed(this.speed === 2 && !this.tip ? 1 : 2); }
   stop() { if (inputLocked(this.s)) return; if (this.s.scout) { this.callDrone(); return; } const r = this.s.runner; if (r.peek != null && !r.current && !r.queue.length) { this.duck(); return; } cancel(this.s, 0); this.emit(); }
@@ -3104,8 +3107,7 @@ export class Game {
       this.alertFor = s.spotted;
       const first = !this.spottedThisRun;
       this.spottedThisRun = true;
-      // Danger never comes at fast forward: the city drops back to normal speed (decision 199).
-      if (this.speed > 1) this.speed = 1;
+      this.moment();
       const stop = first && !this.plain;
       if (stop) this.spotFreezeUntil = now + SPOT_FREEZE_MS;
       this.alert = { hunter: s.spotted.hunter, until: now + (stop ? SPOT_FREEZE_MS : 1000), seen: s.spotted, ms: stop ? SPOT_FREEZE_MS : 1000 };
