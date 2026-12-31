@@ -59,6 +59,7 @@ function KeepAwake() {
 
 /** From this many design points of width on, the HUD is two corner plates and the tools stand bottom right. */
 const WIDE = 900, PLATE_W = 330, TOOLS_W = 372;
+const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 /** A console plate's first row. */
 const ROW = () => ({ flexDirection: 'row', alignItems: 'center', gap: u(7), minHeight: u(32) }) as const;
 
@@ -115,6 +116,7 @@ export function GameScreen() {
   const covered = hudOut || ui.screen !== 'none';
   const gone = { 'aria-hidden': covered, importantForAccessibility: covered ? 'no-hide-descendants' : 'auto' } as const;
   const away = !ui.started && Platform.OS === 'web' ? ({ visibility: 'hidden' } as never) : null;
+  const sheet = useGame((x) => x.settingsOpen || x.guideOpen || x.aboutOpen || x.customOpen || x.locksOpen || !!x.boardOpen);
   const ins2 = { top: ins.top, bottom: ins.bottom, left: ins.left, right: ins.right };
   return (
     <ScaleContext.Provider value={k}>
@@ -151,6 +153,8 @@ export function GameScreen() {
       <LeaveAsk maxWidth={Math.min(sheetW, 380)} />
       {ui.started && ui.screen === 'none' && !ui.idle ? <KeepAwake /> : null}
       <WorldWait width={width} height={height} />
+      {/* A sheet over a cover takes the screen reader with it. */}
+      <View pointerEvents="box-none" aria-hidden={sheet} importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'} style={FILL}>
       {ui.screen === 'title' ? <Title insets={ins2} /> : null}
       {ui.screen === 'slots' ? <SlotPicker insets={ins2} /> : null}
       {ui.screen === 'intro' ? <IntroShots insets={ins2} now={() => { const n = g.introNow(); return n && { id: n.id, shot: n.shot, ms: n.ms, count: n.count, line: n.line, alarm: n.alarm, plan: n.plan }; }} next={() => g.introNext()} skip={() => g.introDone()} /> : null}
@@ -161,6 +165,7 @@ export function GameScreen() {
       {ui.screen === 'result' ? ui.test ? <StreetResult insets={ins2} /> : <Result insets={ins2} /> : null}
       {ui.screen === 'finale' ? <Finale insets={ins2} /> : null}
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
+      </View>
       <EdgeGlow />
       <BoardSheet maxWidth={Math.min(sheetW, 460)} maxHeight={height} />
       <GuideSheet insets={ins2} />
@@ -182,12 +187,12 @@ function SkipOpening({ top }: { top: number }) {
   return <SkipBtn top={14 + top} onSkip={() => g.breakoutSkip()} autoFocus tip={t('Skip to GO')} />;
 }
 
-/** Pushing a controller past a menu's edge: a soft gold glow builds on that side of the screen until it closes and
- *  you walk on that way (decision 136). No text: the glow points where you're going. */
-const EDGE_SHADOW = { left: 'inset 26px 0 30px -18px', right: 'inset -26px 0 30px -18px', up: 'inset 0 26px 30px -18px', down: 'inset 0 -26px 30px -18px' } as const;
+/** Pushing a controller past a menu's edge: a bone edge comes up on that side of the screen until it closes and
+ *  you walk on that way (decision 136). No text: the edge shows where you're going. */
+const EDGE_SHADOW = { left: 'inset 12px 0 0', right: 'inset -12px 0 0', up: 'inset 0 12px 0', down: 'inset 0 -12px 0' } as const;
 function EdgeGlow() {
   const e = useGame((x) => (x.edgePush ? `${x.edgePush.dir}:${x.edgePush.since}` : ''));
   if (!e) return null;
   const dir = e.split(':')[0] as keyof typeof EDGE_SHADOW;
-  return <Animated.View key={e} pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, boxShadow: `${EDGE_SHADOW[dir]} ${A.amber(0.55)}` }, edgeRamp(EDGE_CLOSE_MS)]} />;
+  return <Animated.View key={e} pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, boxShadow: `${EDGE_SHADOW[dir]} ${A.cream(0.7)}` }, edgeRamp(EDGE_CLOSE_MS)]} />;
 }

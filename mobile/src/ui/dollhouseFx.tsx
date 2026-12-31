@@ -4,10 +4,11 @@
 import type { ReactNode } from 'react';
 import { View, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
+import Svg, { Polygon } from 'react-native-svg';
 import { BRAND, UI as PAL } from '../../../src/survival/brand';
 import { dollhouseUI } from '../../../src/survival/dollhouse/look';
-import { confetti, flashAt, fxPulse, fxRing, lvlNum, lvlRays, lvlRing, neonOn, pulseAlt } from './anim';
-import { grad, mix, tint, u } from './theme';
+import { beamIn, confetti, flashAt, fxPulse, fxRing, lvlNum, lvlRing, neonOn, pulseAlt } from './anim';
+import { mix, r, shadow, tint, u } from './theme';
 import { Icon } from './Icon';
 
 export const DOLL_FX = dollhouseUI();
@@ -20,7 +21,7 @@ export const stickerText = (size: number, colour: string): TextStyle => ({
 } as TextStyle);
 
 /** A sign: a flat plate in one colour with an ink edge and an ink lip. */
-export const enamel = (tone: string, radius = 10): ViewStyle => ({
+export const enamel = (tone: string, radius: number = r.md): ViewStyle => ({
   backgroundColor: tone, borderWidth: 3, borderColor: PAL.ink, borderRadius: u(radius), boxShadow: `0 ${u(4)}px 0 ${PAL.ink}`,
 } as ViewStyle);
 
@@ -37,8 +38,8 @@ export function Medal({ icon, tone, size = 44 }: { icon: string; tone: string; s
 export function AlarmSign({ children }: { children: ReactNode }) {
   return (
     <View style={{ transform: [{ rotate: '-2.5deg' }], flexDirection: 'row', alignItems: 'center' }}>
-      <View style={[enamel(PAL.danger, 8), { paddingVertical: u(9), paddingLeft: u(46), paddingRight: u(22), marginLeft: u(26) }]}>
-        <View style={[fill, { margin: u(4), borderRadius: u(4), borderWidth: 1.5, borderColor: PAL.ink }]} />
+      <View style={[enamel(PAL.danger), { paddingVertical: u(9), paddingLeft: u(46), paddingRight: u(22), marginLeft: u(26) }]}>
+        <View style={[fill, { margin: u(4), borderRadius: u(r.xs), borderWidth: 1.5, borderColor: PAL.ink }]} />
         {children}
       </View>
       <View style={{ position: 'absolute', left: 0 }}><Medal icon="alert" tone={PAL.amber} size={60} /></View>
@@ -47,7 +48,8 @@ export function AlarmSign({ children }: { children: ReactNode }) {
 }
 
 /** Paper confetti: discs, tiles and sticks flung out of the middle, always the same handful. */
-const BITS = Array.from({ length: 40 }, (_, i) => {
+const BITS = Array.from({ length: 40 }, (_, k) => {
+  const i = (k * 17) % 40; // any first few of them still fly every way
   const a = (i / 40) * Math.PI * 2 + (i % 3) * 0.13, d = 84 + ((i * 37) % 7) * 27;
   return { dx: Math.cos(a) * d, dy: Math.sin(a) * d, w: [18, 13, 8][i % 3], h: [18, 13, 24][i % 3], r: [9, 4, 4][i % 3], late: (i % 4) * 22 };
 });
@@ -62,7 +64,7 @@ export function Confetti({ tones, delay = 0, k = 1, n = BITS.length }: { tones: 
 export function DollFlash({ kind, ms }: { kind: string; ms: number }) {
   const reduced = useReducedMotion();
   const tone = { spot: PAL.danger, gold: PAL.amber, good: PAL.mint, data: PAL.cyan, joker: PAL.magenta, hack: PAL.magenta, ping: PAL.cream }[kind] ?? PAL.cream;
-  const wash = kind === 'white' ? { backgroundColor: PAL.cream } : grad(`radial-gradient(115% 88% at 50% 50%, transparent 52%, ${tint(tone, kind === 'spot' ? 0.6 : 0.42)})`);
+  const wash = kind === 'white' ? { backgroundColor: PAL.cream } : { borderWidth: u(kind === 'spot' ? 14 : 8), borderColor: tone };
   return (
     <View style={[fill, { alignItems: 'center', justifyContent: 'center' }]}>
       <Animated.View style={[fill, { opacity: 0 }, wash, fxPulse(ms)]} />
@@ -72,14 +74,26 @@ export function DollFlash({ kind, ms }: { kind: string; ms: number }) {
   );
 }
 
-/** The level-up burst's scenery: a turning paper sunburst in the poster's two reds, rings, confetti, and the coin the number stands on. */
+/** The poster's two searchlights, crossing behind whatever just happened, or with `up` rising from behind it. `S`: how wide; flat light, no fade. */
+export function Searchlights({ S = 640, H = 900, tone = BRAND.teal, on = PAL.ink, k = 0.3, delay = 0, up }: { up?: boolean; S?: number; H?: number; tone?: string; on?: string; k?: number; delay?: number }) {
+  const reduced = useReducedMotion(), light = tint(mix(on, tone, 0.9), k);
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', width: u(S), height: u(H) }}>
+      {([1, -1] as const).map((dir) => (
+        <Animated.View key={dir} style={[fill, { transformOrigin: up ? '50% 50%' : dir > 0 ? '12% 100%' : '88% 100%' } as ViewStyle, reduced ? null : beamIn(-14 * dir, delay)]}>
+          <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><Polygon points={up ? (dir > 0 ? '47,50 53,50 100,8 72,0' : '53,50 47,50 0,8 28,0') : dir > 0 ? '10,100 14,100 100,14 78,0' : '90,100 86,100 0,14 22,0'} fill={light} /></Svg>
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+/** The level-up burst's scenery: the searchlights find you, a ring goes out, a handful of paper flies. */
 export function LevelBurst({ big, hit }: { big: boolean; hit: number }) {
-  const S = 640, mask = 'radial-gradient(circle, black 30%, transparent 69%)';
   return (
     <>
-      <Animated.View style={[{ position: 'absolute', width: u(S), height: u(S), borderRadius: u(S / 2), maskImage: mask, WebkitMaskImage: mask } as ViewStyle, grad(`repeating-conic-gradient(from 0deg, ${BRAND.red} 0deg 15deg, ${BRAND.deep} 15deg 30deg)`), lvlRays(big ? 2400 : 1200)]} />
-      {(big ? [[0, PAL.cream], [140, PAL.mint]] as const : [[0, PAL.cream]] as const).map(([d, c]) => <Animated.View key={d} style={[{ position: 'absolute', width: u(160), height: u(160), borderRadius: u(80), borderWidth: u(6), borderColor: c, boxShadow: `0 0 0 ${u(2)}px ${PAL.ink}, inset 0 0 0 ${u(2)}px ${PAL.ink}` } as ViewStyle, lvlRing(hit + d, 1000)]} />)}
-      <Confetti tones={[PAL.cream, PAL.mint, PAL.ink, PAL.amber]} delay={hit} k={big ? 1.15 : 0.8} />
+      <Searchlights />
+      {(big ? [[0, PAL.cream], [140, PAL.mint]] as const : [[0, PAL.cream]] as const).map(([d, c]) => <Animated.View key={d} style={[{ position: 'absolute', width: u(160), height: u(160), borderRadius: u(80), borderWidth: u(6), borderColor: c } as ViewStyle, lvlRing(hit + d, 1000)]} />)}
+      <Confetti tones={[PAL.cream, PAL.mint, PAL.amber]} delay={hit} k={big ? 1.15 : 0.8} n={14} />
     </>
   );
 }
@@ -88,7 +102,7 @@ export function LevelCoin({ hit, wide, children }: { hit: number; wide?: boolean
   const d = 178;
   return (
     <Animated.View style={[{ minWidth: u(d), height: u(d), paddingHorizontal: wide ? u(30) : 0, borderRadius: u(d / 2), alignItems: 'center', justifyContent: 'center', borderWidth: u(4), borderColor: PAL.ink,
-      backgroundColor: PAL.ink, boxShadow: `inset 0 0 0 ${u(8)}px ${PAL.cream}, 0 ${u(8)}px 0 ${PAL.ink}` } as ViewStyle, lvlNum(Math.max(0, hit - 160))]}>
+      backgroundColor: PAL.cream, boxShadow: `0 ${u(8)}px 0 ${PAL.ink}` } as ViewStyle, lvlNum(Math.max(0, hit - 160))]}>
       {children}
     </Animated.View>
   );
@@ -122,11 +136,11 @@ export const porthole = (tone: string): ViewStyle => ({
   borderWidth: u(3), borderColor: PAL.ink, backgroundColor: mix(PAL.ink, tone, 0.16),
   boxShadow: `0 0 0 ${u(3.5)}px ${mix(PAL.cream, tone, 0.35)}, 0 0 0 ${u(5.5)}px ${PAL.ink}`,
 } as ViewStyle);
-/** A card of the director's layer (arrival, today's goals): an ink plate with a coloured trim. */
-export const director = (tone: string): ViewStyle => ({ ...enamel(PAL.plum, 10), borderWidth: 3, borderLeftWidth: 3, borderColor: PAL.ink, borderLeftColor: PAL.ink, outlineWidth: 2, outlineStyle: 'solid', outlineColor: mix(tone, PAL.ink, 0.15), outlineOffset: 0 } as ViewStyle);
+/** A card of the director's layer (arrival, today's goals): an ink plate on its lip. */
+export const director = (): ViewStyle => ({ backgroundColor: PAL.ink, borderWidth: 0, borderRadius: u(r.md), boxShadow: shadow.hud } as ViewStyle);
 /** One day survived, or still to go: a stud. */
 export const stud = (on: boolean, now: boolean, tone: string): ViewStyle => ({
   width: u(26), height: u(12), borderRadius: u(6), borderWidth: 2, borderColor: PAL.ink, backgroundColor: on ? tone : PAL.plumMid, ...(now ? { outlineWidth: 2, outlineStyle: 'solid', outlineColor: PAL.cream } : null),
 } as ViewStyle);
 /** A headline's plate: today's number, a shard found. */
-export const board = (tone: string): ViewStyle => ({ ...director(tone), paddingHorizontal: u(26), paddingTop: u(12), paddingBottom: u(14), alignItems: 'center', gap: u(2), maxWidth: '94%' });
+export const board = (): ViewStyle => ({ ...director(), paddingHorizontal: u(26), paddingTop: u(12), paddingBottom: u(14), alignItems: 'center', gap: u(2), maxWidth: '94%' });

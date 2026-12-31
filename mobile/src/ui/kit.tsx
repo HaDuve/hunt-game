@@ -47,11 +47,11 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
   const look = (s: St): StyleProp<ViewStyle> => {
     const hov = !!s.hovered && !disabled, down = s.pressed && !disabled;
     const move: ViewStyle = { transform: [{ translateY: down ? 1.5 : hov ? -1.5 : 0 }, { scale: down ? 0.97 : 1 }] };
-    if (disabled && DOLL) return [base, keycap({ locked: true }), { borderRadius: u(size === 'lg' ? r.md : r.sm) }];
+    if (disabled && DOLL) return [base, keycap({ locked: true }), { borderRadius: u(r.sm) }];
     if (disabled) return [base, { backgroundColor: T.well, borderWidth: 1, borderStyle: 'dashed', borderColor: T.lineHi, borderRadius: u(r.sm), opacity: 0.75 }];
-    if (DOLL && primary) return [base, move, clayPlate(T.act, hov, down), { borderRadius: u(size === 'lg' ? r.md : r.sm) }];
+    if (DOLL && primary) return [base, move, clayPlate(T.act, hov, down), { borderRadius: u(r.sm) }];
     if (DOLL && tier === 'secondary') return [base, move, keycap({ hovered: hov, pressed: down }), { borderRadius: u(r.sm) }];
-    if (DOLL && tier === 'danger') return [base, move, keycap({ hovered: hov, pressed: down }), { borderColor: T.coral, borderRadius: u(size === 'lg' ? 18 : r.sm) }];
+    if (DOLL && tier === 'danger') return [base, move, keycap({ hovered: hov, pressed: down }), { borderColor: T.coral, borderRadius: u(r.sm) }];
     if (primary) return [base, move, box ? null : { backgroundColor: T.act, borderRadius: u(r.sm) }];
     if (tier === 'ghost') return [base, move, { backgroundColor: hov || down ? T.well : 'transparent' }];
     if (tier === 'danger') return [base, move, { borderWidth: 1, borderColor: hov ? T.coral : `${T.coral}66`, backgroundColor: down ? `${T.coral}22` : hov ? `${T.coral}14` : 'transparent' }];
@@ -65,8 +65,8 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
       {(s) => (
         <>
           {primary && box && !disabled ? <Chamfer w={box.w} h={box.h} lit={!!(s as St).hovered} down={s.pressed} /> : null}
-          {icon ? <Icon e={icon} size={Math.round(FS[fs] * 1.3)} color={ink} /> : null}
-          {locked ? <Icon e="🔒" size={Math.round(FS[fs] * 1.1)} color={ink} /> : null}
+          {icon ? <Icon mono e={icon} size={Math.round(FS[fs] * 1.3)} color={ink} /> : null}
+          {locked ? <Icon mono e="🔒" size={Math.round(FS[fs] * 1.1)} color={ink} /> : null}
           {text !== null ? <Text numberOfLines={2} style={[primary ? { ...type.display(CTA[size]), color: ink, letterSpacing: u(0.8), textAlign: 'center', flexShrink: 1 } : word(fs, '700', { color: ink, letterSpacing: u(0.2), textAlign: 'center', flexShrink: 1 }), textStyle]}>{text}</Text> : children}
         </>
       )}
@@ -110,7 +110,7 @@ export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, glyph = 0
           DOLL ? { ...keycap({ hovered: hov, pressed: s.pressed, on }), borderRadius: u(r.sm) } : null,
           { ...(DOLL ? null : { boxShadow: s.pressed ? `inset 0 1px 2px ${A.black(0.45)}` : `inset 0 1px 0 ${A.white(0.06)}` }), transform: [{ translateY: u(s.pressed ? 1 : hov ? -1 : 0) }, { scale: s.pressed ? 0.94 : 1 }], opacity: dim ? 0.5 : 1 }, style];
       }}>
-      <Icon e={icon} size={Math.round(size * glyph)} color={on && !DOLL ? T.cyan : T.ink} />
+      <Icon mono e={icon} size={Math.round(size * glyph)} color={on && !DOLL ? T.cyan : T.ink} />
       {pad ? <PadGlyph btn={pad} size={16} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /> : null}
     </Press>
   );
@@ -130,7 +130,7 @@ export function Badge({ children, tone = 'neutral', icon, solid, style }: { chil
     <View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(5), alignSelf: 'flex-start', paddingVertical: u(4), paddingHorizontal: u(9), borderRadius: r.pill, borderWidth: 1 },
       solid ? { backgroundColor: c, borderColor: c } : { backgroundColor: tone === 'neutral' ? T.wellHi : `${c}1c`, borderColor: tone === 'neutral' ? T.line : `${c}55` },
       DOLL ? { borderWidth: 1.5, backgroundColor: solid ? c : tone === 'neutral' ? T.wellHi : mix(DP.plum, c, 0.16) } : null, style]}>
-      {lead ? <Icon e={lead} size="xs" color={solid ? T.bg : c} weight={2.2} /> : null}
+      {lead ? <Icon mono e={lead} size="xs" color={solid ? T.bg : c} weight={2.2} /> : null}
       {typeof children === 'string' ? <Text style={word('sm', '800', { color: solid ? T.bg : tone === 'neutral' ? T.ink : c, letterSpacing: u(0.2) })}>{words}</Text> : children}
     </View>
   );
@@ -138,15 +138,6 @@ export function Badge({ children, tone = 'neutral', icon, solid, style }: { chil
 /** "⏸ Game paused", the same everywhere. */
 export const Paused = () => <Badge tone="amber" icon="pause">{t('Game paused')}</Badge>;
 
-/** A telemetry kicker: a short accent bar and mono caps. */
-export function Kicker({ children, color = DOLL ? DP.creamShade : T.cyan, style }: { children: React.ReactNode; color?: string; style?: StyleProp<ViewStyle> }) {
-  return (
-    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(7) }, style]}>
-      <View style={DOLL ? { width: u(12), height: u(3), backgroundColor: T.act } : { width: u(10), height: u(2), backgroundColor: color }} />
-      <Text numberOfLines={1} style={[type.tele('xs', color), { flexShrink: 1 }]}>{children}</Text>
-    </View>
-  );
-}
 /** A section label inside a sheet: it stands alone, with air above it. */
 export function Section({ children, flush }: { children: string; flush?: boolean }) {
   return <Text style={[DOLL ? word('md', '700', { color: DP.creamShade }) : type.tele('xs', T.muted), { marginTop: flush ? 0 : u(16) }]}>{children}</Text>;
@@ -193,16 +184,15 @@ export function MicroGrid({ opacity = 0.5, step = 22, color = T.lineHi }: { opac
   );
 }
 
-/** The name of an open sheet, on one line: icon, title, ❚❚ while the run waits behind it, then what stands on the right
+/** The name of an open sheet, on one line: title, ❚❚ while the run waits behind it, then what stands on the right
  *  (close). `note`: a few quiet words after the title. */
-export function SheetHead({ title, icon, note, right, paused }: { title: string; icon?: string; note?: string | null; right?: React.ReactNode; paused?: boolean }) {
+export function SheetHead({ title, note, right, paused }: { title: string; note?: string | null; right?: React.ReactNode; paused?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), minHeight: ut(TOUCH) }}>
       <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-        {icon ? <Icon e={icon} size="lg" color={T.ink} /> : null}
         <Text accessibilityRole="header" numberOfLines={1} style={[type.title('xl'), { flexShrink: 1 }]}>{title}</Text>
         {note ? <Text numberOfLines={1} style={font('md', '700', { color: T.ink2, flexShrink: 0 })}>{note}</Text> : null}
-        {paused ? <View accessible accessibilityLabel={t('Game paused')} style={{ marginLeft: u(2) }}><Icon e="pause" size="md" color={T.ink2} /></View> : null}
+        {paused ? <View accessible accessibilityLabel={t('Game paused')} style={{ marginLeft: u(2) }}><Icon mono e="pause" size="md" color={T.ink2} /></View> : null}
       </View>
       {right}
     </View>

@@ -12,11 +12,11 @@ import { useGame, useGameObj } from './useGame';
 import { tipFor, type PadBtn } from '../game/game';
 import { finePointerNow } from './pointerMode';
 import { jokerWait, safeAsleep, UPLOAD_SEC } from '../../../src/survival/sim';
-import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, useViewport, ut, word } from './theme';
+import { A, DOLL, glass, r, RAW, T, TOUCH, type, u, useViewport, ut, word } from './theme';
 import { PILL_BESIDE } from '../game/pill';
 import { jglow, jtook, rise } from './anim';
 import { Icon } from './Icon';
-import { Btn, IconBtn, Kicker, Paused } from './kit';
+import { Btn, IconBtn, Paused } from './kit';
 import { HR, hudKey, plate, stickCap, well } from './hudLook';
 import { t } from '../../../src/survival/i18n';
 import { JOKER_DEFS } from '../../../src/survival/jokers';
@@ -90,8 +90,8 @@ function Speeds({ w }: { w: number }) {
   const on = useGame((x) => x.shownSpeed()), flying = useGame((x) => !!x.s.scout), night = useGame((x) => safeAsleep(x.s));
   const key = (icon: string, name: string, lit: boolean, press: () => void, off = false) => (
     <Press noFocus disabled={off} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: lit, disabled: off }} onPress={press} sound="none" tip={icon === 'pause' ? withKey(name, 'start') : withKey(name, 'rb')} noScale
-      style={(st) => { const hov = !!(st as { hovered?: boolean }).hovered; return [{ width: u(w), height: ut(TOUCH - 4), alignItems: 'center', justifyContent: 'center', borderRadius: u(HR.key), cursor: off ? 'default' : 'pointer', opacity: off && !lit ? 0.35 : 1 } as never, lit ? stickCap() : { backgroundColor: hov || st.pressed ? T.wellHi : 'transparent' }]; }}>
-      <Icon e={icon} size="md" color={lit ? T.bg : T.ink2} />
+      style={(st) => { const hov = !!(st as { hovered?: boolean }).hovered; return [{ width: u(w), height: ut(TOUCH), alignItems: 'center', justifyContent: 'center', borderRadius: u(HR.key), cursor: off ? 'default' : 'pointer', opacity: off && !lit ? 0.35 : 1 } as never, lit ? stickCap() : { backgroundColor: hov || st.pressed ? T.wellHi : 'transparent' }]; }}>
+      <Icon mono e={icon} size="md" color={lit ? T.bg : T.ink2} />
     </Press>
   );
   return (
@@ -108,7 +108,7 @@ function JokerButton() {
   // Ready to play (Burner phone jokers can be recharging).
   const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft, took: x.jokerTook, up: x.s.upload ? { j: x.s.upload.queue[0], n: x.s.upload.queue.length, k: Math.round((1 - x.s.upload.left / UPLOAD_SEC) * 20) / 20 } : null }));
   const glow = j.took > 0 && Date.now() - j.took < 1000;
-  const look = DOLL ? { ...hudKey(j.draft ? { tone: T.amber, lit: true } : j.n ? { tone: T.amber } : {}), ...(j.draft || j.n ? null : { opacity: 0.7 }) } : j.draft ? { backgroundColor: T.amber, borderColor: RAW.xffe08a } : !j.n ? { backgroundColor: T.well, borderColor: T.line, opacity: 0.65 } : { backgroundColor: `${T.amber}1a`, borderColor: `${T.amber}88` };
+  const look = DOLL ? { ...hudKey(j.draft ? { tone: T.amber, lit: true } : j.n ? { tone: T.cyan } : {}), ...(j.draft || j.n ? null : { opacity: 0.7 }) } : j.draft ? { backgroundColor: T.amber, borderColor: RAW.xffe08a } : !j.n ? { backgroundColor: T.well, borderColor: T.line, opacity: 0.65 } : { backgroundColor: `${T.amber}1a`, borderColor: `${T.amber}88` };
   return (
     <Press noFocus accessibilityRole="button" accessibilityLabel={t('{0}, {1} on your {2}{3}', CAT.joker.Many, j.n, DECK.one, j.draft ? t(', a new one to pick') : '') + (j.up ? `, ${t('Uploading {0}', JOKER_DEFS[j.up.j].name)}` : '')} onPress={() => g.toggleJokers()} sound="none" noScale
       tip={j.up ? t('Uploading {0}', JOKER_DEFS[j.up.j].name) : j.draft ? t('Something new to pick') : j.n ? t('{0}: {1} ready', CAT.joker.Many, j.n) : t('No {0} ready', CAT.joker.many)}
@@ -116,8 +116,8 @@ function JokerButton() {
       <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: u(58), height: u(48), borderRadius: u(r.sm), borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look,  j.draft ? jglow() : glow ? jtook : null]}>
         {/* A hack on its way fills the button from the bottom; it runs when it is full. The number is how many are still to come. */}
         {j.up ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), overflow: 'hidden', justifyContent: 'flex-end' }}><View style={{ height: `${j.up.k * 100}%`, backgroundColor: T.cyan, opacity: 0.55, transitionProperty: 'height', transitionDuration: 250 } as never} /></View> : null}
-        <Icon e={j.up ? JOKER_DEFS[j.up.j].icon : CAT.joker.glyph} size="xl" color={j.up ? T.ink : j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
-        <View style={{ position: 'absolute', top: u(-6), right: u(-6), minWidth: u(20), height: u(20), borderRadius: u(10), backgroundColor: j.up ? T.cyan : j.draft ? T.coral : T.ink, paddingHorizontal: u(5), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg }}>
+        <Icon mono={!j.up} e={j.up ? JOKER_DEFS[j.up.j].icon : CAT.joker.glyph} size="xl" color={j.up ? T.ink : j.draft ? T.amberInk : j.n ? T.cyan : T.muted} />
+        <View style={{ position: 'absolute', top: u(-6), right: u(-6), minWidth: u(20), height: u(20), borderRadius: u(10), backgroundColor: j.up ? T.cyan : T.ink, paddingHorizontal: u(5), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg }}>
           <Text style={[type.num('sm', '900'), { color: T.bg }]}>{j.up ? j.up.n : j.draft ? '!' : j.n}</Text>
         </View>
       </Animated.View>
@@ -140,10 +140,7 @@ function TipCard() {
         <View style={DOLL ? [hudKey(), { width: u(46), height: u(46), alignItems: 'center', justifyContent: 'center' }] : { width: u(42), height: u(42), borderRadius: u(r.md), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.pick}1f`, borderWidth: 1, borderColor: `${T.pick}66` }}>
           <Icon e={tm.icon} size="xl" color={T.pick} />
         </View>
-        <View style={{ gap: u(3), flex: 1 }}>
-          <Kicker color={T.amber}>{t('New')}</Kicker>
-          <Text style={type.title('lg')}>{tm.title}</Text>
-        </View>
+        <Text style={[type.title('lg'), { flex: 1 }]}>{tm.title}</Text>
       </View>
       <Text style={[type.body('md'), { color: T.ink, marginTop: u(9), marginBottom: u(11), marginHorizontal: u(2) }]}>{key === 'you' && mouse ? t("Left-click to move. Right-click people and things: the sign says what it does.") : tm.text}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: u(8) }}>

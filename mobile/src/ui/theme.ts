@@ -240,7 +240,7 @@ export function useViewport() {
  *  micro: counts on badges and meters. xs: keycaps, mono kickers. sm: meta lines, small labels. md: HUD text, card body.
  *  base: buttons, body. lg: card titles, CTAs, the clock. xl: sheet titles. xxl: headlines. d1, d2: screen titles.
  *  big, giant: the level-up spectacle only. */
-export const FS = { micro: DOLL ? 10 : 9, xs: DOLL ? 11 : 10, sm: DOLL ? 11.5 : 11, md: 12.5, base: 14, lg: 16, xl: 19, xxl: 24, d1: 30, d2: 36, big: 64, giant: 120 } as const;
+export const FS = { micro: DOLL ? 11 : 9, xs: DOLL ? 11 : 10, sm: DOLL ? 11.5 : 11, md: 12.5, base: 14, lg: 16, xl: 19, xxl: 24, d1: 30, d2: 36, big: 64, giant: 120 } as const;
 export type Fs = keyof typeof FS;
 /** The icon scale, in design points. Beside text an icon is about 1.25× the text (md text → sm/md icon). */
 export const IC = { xxs: 8, xs: 12, sm: 14, md: 16, lg: 20, xl: 24, xxl: 32, hero: 44 } as const;
@@ -282,44 +282,44 @@ export const type = {
   num: (size: Fs | number = 'base', weight: TextStyle['fontWeight'] = '800'): TextStyle => font(size, weight, { fontVariant: ['tabular-nums'], letterSpacing: 0 }),
 };
 
-/** Spacing and radii, in design points (read through `u()` like every length). Containers are crisp (r.sm / r.md);
- *  status badges are friendly pills (r.pill). */
+/** Spacing and radii, in design points (read through `u()` like every length). Everything you press or read on is cut
+ *  almost square, like the poster's letters; only a status is a pill (r.pill). */
 export const sp = { xs: 4, sm: 6, md: 10, lg: 14, xl: 18, xxl: 24 } as const;
-export const r = DOLL ? { xs: 4, sm: 8, md: 10, lg: 14, pill: 999 } : { xs: 3, sm: 5, md: 8, lg: 12, pill: 999 };
+export const r = DOLL ? { xs: 2, sm: 4, md: 6, lg: 6, pill: 999 } : { xs: 3, sm: 5, md: 8, lg: 12, pill: 999 };
 
 /** linear-gradient / radial-gradient backgrounds (RN 0.77+ and the browser both take CSS syntax). */
 export const grad = (css: string): ViewStyle => ({ backgroundImage: css } as ViewStyle);
 /** Frosted backdrop where the platform has it (browsers); native gets the denser fill alone. */
 export const frost: ViewStyle = Platform.OS === 'web' ? ({ backdropFilter: 'blur(14px) saturate(1.25)', WebkitBackdropFilter: 'blur(14px) saturate(1.25)' } as ViewStyle) : {};
 
-/** Elevation: one soft shadow, so a plate stands off the city; no bevels, no lit edges. */
+/** Elevation: a hard lip under a plate, like a printed card on a card; nothing blurs, nothing glows. */
 export const shadow = {
-  hud: `0 4px 14px ${tint('#0d0912', 0.5)}`,
-  sheet: `0 14px 44px ${tint('#0d0912', 0.7)}`,
+  hud: `0 3px 0 ${tint('#0d0912', 0.8)}`,
+  sheet: `0 4px 0 ${tint('#0d0912', 0.8)}`,
   card: `0 3px 0 ${tint('#0d0912', 0.55)}`,
   lift: `0 5px 0 ${tint('#0d0912', 0.55)}`,
 };
-/** The edge of a plate: ink lifted just enough to be seen on ink. */
-export const RIM = mix(PAL.plumMid, PAL.cream, 0.1);
-
-/** HUD plates: they sit over the moving city, solid ink. */
-export const glass: ViewStyle = { backgroundColor: PAL.ink, borderWidth: DOLL ? 2 : 1, borderColor: PAL.plumMid, borderRadius: r.md, boxShadow: shadow.hud };
+/** HUD plates: they sit over the moving city, solid ink. A plate at rest has no outline: one means picked, or danger. */
+export const glass: ViewStyle = { backgroundColor: PAL.ink, borderWidth: DOLL ? 0 : 1, borderColor: PAL.plumMid, borderRadius: r.md, boxShadow: shadow.hud };
 /** Sheets and modals (jokers, map, log, settings, overview). */
-export const panel: ViewStyle = { backgroundColor: PAL.plum, borderWidth: DOLL ? 2 : 1, borderColor: RIM, borderRadius: r.lg, boxShadow: shadow.sheet };
+export const panel: ViewStyle = { backgroundColor: PAL.plum, borderWidth: DOLL ? 0 : 1, borderColor: PAL.plumLight, borderRadius: r.lg, boxShadow: shadow.sheet };
+/** A card that lies on a cover: a plain plate on its lip. */
+export const slab = (): ViewStyle => ({ backgroundColor: PAL.plum, borderWidth: 0, borderRadius: u(r.md), boxShadow: shadow.card });
 /** A card inside a sheet or cover. */
-export const card: ViewStyle = { backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: r.md };
+export const card: ViewStyle = { backgroundColor: T.well, borderWidth: DOLL ? 0 : 1, borderColor: T.edge, borderRadius: r.md };
 
 /** A well: tracks, readouts, fields. Darker than what it lies in. */
 export const wellBox: ViewStyle = { backgroundColor: T.well, borderRadius: r.sm };
 /** A note's coloured left edge. Round dollhouse corners would bend it, so there the whole border carries the colour. */
 export const leftEdge = (c: string, w = 2): ViewStyle => (DOLL ? {} : { borderLeftWidth: w, borderLeftColor: c });
-/** A key: anything you can press. A flat plate on a hard lip; a picked one is rimmed in `tone`, a pressed one sinks, a locked one lies flat. */
+/** A key: anything you can press. A flat plate on a hard lip, no outline; a picked one is rimmed in `tone`, a pressed one sinks, a locked one lies flat. */
 export function keycap(st: { hovered?: boolean; pressed?: boolean; on?: boolean; locked?: boolean } = {}, tone: string = T.pick): ViewStyle {
   const { hovered, pressed, on, locked } = st;
-  if (locked) return { backgroundColor: mix(PAL.plum, PAL.ink, 0.5), borderWidth: 2, borderColor: PAL.plumMid, borderRadius: u(r.sm) };
+  const flat = mix(PAL.plum, PAL.ink, 0.5);
+  if (locked) return { backgroundColor: flat, borderWidth: 2, borderColor: flat, borderRadius: u(r.sm) };
   const face = mix(PAL.plumMid, PAL.plumLight, hovered ? 0.4 : 0);
   return {
-    backgroundColor: on ? mix(face, tone, 0.16) : face, borderWidth: 2, borderColor: on ? tone : mix(face, PAL.cream, 0.1), borderRadius: u(r.sm),
+    backgroundColor: on ? mix(face, tone, 0.16) : face, borderWidth: 2, borderColor: on ? tone : face, borderRadius: u(r.sm),
     boxShadow: `0 ${pressed ? 0 : hovered ? 4 : 3}px 0 ${T.void}`,
   };
 }

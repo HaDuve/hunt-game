@@ -4,7 +4,7 @@ import { Image, Platform, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import photo from '../../assets/about/hannes.webp';
 import { useGame, useGameObj } from './useGame';
-import { FocusLevel, Press } from './focus';
+import { dialog, FocusLevel, Press } from './focus';
 import { A, DOLL, DP, grad, keycap, panel, r, shadow, T, type, u, ut, useViewport, word } from './theme';
 import { NeedRing } from './hudLook';
 import { Icon } from './Icon';
@@ -54,7 +54,7 @@ function Sheet({ insets }: { insets: { top: number; bottom: number } }) {
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.8), alignItems: 'center', justifyContent: 'center', paddingTop: u(insets.top + 10), paddingBottom: u(insets.bottom + 10), paddingHorizontal: u(10) }, fadeIn(180)]}>
       <Press noFocus accessibilityLabel={t('Close')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeAbout()} />
       <FocusLevel.Provider value={3}>
-        <Animated.View style={[panel, rise(220), { width: u(sheet), maxHeight: u(room), overflow: 'hidden' }]}>
+        <Animated.View {...dialog(t('Hi, I’m Hannes'))} style={[panel, rise(220), { width: u(sheet), maxHeight: u(room), overflow: 'hidden' }]}>
           {DOLL ? null : <MicroGrid opacity={0.3} />}
           <View style={{ paddingTop: u(14), paddingHorizontal: u(18), paddingBottom: u(4) }}>
             <SheetHead title={t('Hi, I’m Hannes')} right={<CloseBtn onPress={() => g.closeAbout()} />} />

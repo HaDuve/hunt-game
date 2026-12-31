@@ -1240,13 +1240,6 @@ export function portraitBackdrop(ctx: CanvasRenderingContext2D, W: number, H: nu
   g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 }
-/** Who is coming: a head and shoulders in shadow on the backdrop, until the real picture is there (decision 358). */
-export function portraitShade(ctx: CanvasRenderingContext2D, W: number, H: number, opts: { bare?: boolean; full?: boolean } = {}) {
-  if (opts.bare || opts.full) return;
-  ctx.fillStyle = 'rgba(12,8,22,0.42)';
-  ctx.beginPath(); ctx.ellipse(W / 2, H * 0.4, H * 0.155, H * 0.2, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(W / 2, H * 1.04, H * 0.38, H * 0.4, 0, 0, Math.PI * 2); ctx.fill();
-}
 /** The neon rim round a framed portrait (NEON colours, #57), over the 3D snapshot. */
 export function portraitFrame(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, opts: { nemesis?: boolean; bare?: boolean } = {}) {
   if (opts.bare) return;

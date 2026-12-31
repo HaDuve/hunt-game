@@ -236,6 +236,19 @@ export function useFocusable(opts: { press: () => void; autoFocus?: boolean; onF
   return { ref, focused };
 }
 
+/** What was focused before each open sheet, so closing one puts you back where you were. */
+const before: (HTMLElement | null)[] = [];
+const enter = (n: unknown) => {
+  if (Platform.OS !== 'web') return;
+  if (!n) { const was = before.pop(); if (was?.isConnected) was.focus({ preventScroll: true }); return; }
+  before.push(document.activeElement as HTMLElement | null);
+  // The panel takes the focus for screen readers; the ring belongs to its buttons.
+  (n as HTMLElement).style.outline = 'none';
+  (n as HTMLElement).focus?.({ preventScroll: true });
+};
+/** A sheet's panel for screen readers: a dialog with its title as its name, over everything else. Spread it on the panel. */
+export const dialog = (label: string) => ({ ref: enter as never, role: 'dialog', 'aria-modal': true, 'aria-label': label, accessibilityViewIsModal: true, tabIndex: -1 } as const);
+
 /** The ring: a gold outline that follows the button's corners, plus a soft glow. */
 export const RING: ViewStyle = { outlineWidth: 3, outlineColor: T.pick, outlineStyle: 'solid', outlineOffset: 2, boxShadow: `0 0 0 1px ${T.void}` } as ViewStyle;
 

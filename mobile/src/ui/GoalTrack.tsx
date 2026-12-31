@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { HOODS, LEAKS } from '../../../src/survival/meta';
 import { A, DOLL, grad, r, T, type, u } from './theme';
-import { HR, plate, well } from './hudLook';
+import { plate, well } from './hudLook';
 import { Icon } from './Icon';
 import { Info, type HintBody } from './hint';
 import { blink, popChip } from './anim';
@@ -31,23 +31,23 @@ export function GoalTrack({ crew, ng, wins = 0, size = 'md', fresh, label = true
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {nodes.map((n, i) => {
         const lit = n.state === 'done';
-        const col = n.kind === 'copy' && lit ? hoodC(n.hood) : T.mint;
+        const col = DOLL ? T.mint : n.kind === 'copy' && lit ? hoodC(n.hood) : T.mint;
         const wireLit = i > 0 && nodes[i - 1].state === 'done';
         return (
           <View key={i} style={{ flexDirection: 'row', alignItems: 'center' }}>
             {i > 0 ? <View style={{ width: u(wire), height: u(size === 'sm' ? 1.5 : 2), backgroundColor: wireLit ? T.mint : T.lineHi, opacity: wireLit ? 0.9 : 0.6 }} /> : null}
             {n.kind === 'copy' ? (
-              <Animated.View style={[{ width: u(d), height: u(d), borderRadius: u(size === 'sm' ? 3 : 5), alignItems: 'center', justifyContent: 'center', borderWidth: size === 'sm' ? 1 : 1.5 },
-                lit ? { backgroundColor: col, borderColor: col, boxShadow: DOLL ? undefined : `0 0 ${size === 'sm' ? 6 : 12}px ${col}77` } : { borderColor: n.state === 'next' ? `${T.mint}cc` : T.lineHi, borderStyle: 'dashed', ...(DOLL ? { ...well(size === 'sm' ? 3 : 6), borderStyle: 'solid' } : null) },
-                fresh && lit && i === copies - 1 ? popChip : null, n.state === 'next' && size !== 'sm' ? blink(1600, 0.45) : null]}>
+              <Animated.View style={[{ width: u(d), height: u(d), borderRadius: u(DOLL ? r.xs : size === 'sm' ? 3 : 5), alignItems: 'center', justifyContent: 'center', borderWidth: size === 'sm' ? 1 : 1.5 },
+                lit ? { backgroundColor: col, borderColor: col, boxShadow: DOLL ? undefined : `0 0 ${size === 'sm' ? 6 : 12}px ${col}77` } : { borderColor: n.state === 'next' ? `${T.mint}cc` : T.lineHi, borderStyle: 'dashed', ...(DOLL ? { ...well(r.xs), borderStyle: 'solid' } : null) },
+                fresh && lit && i === copies - 1 ? popChip : null, !DOLL && n.state === 'next' && size !== 'sm' ? blink(1600, 0.45) : null]}>
                 {lit && size !== 'sm' ? <Icon e="check" size={size === 'lg' ? 'sm' : 'xs'} color={T.void} weight={3} /> : null}
               </Animated.View>
             ) : (
-              // The end: a stamped plate, lit once the third copy is out.
+              // The end: the front page, once the third copy is out.
               <View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(4), height: u(d), paddingHorizontal: u(size === 'sm' ? 3 : 7), borderRadius: u(size === 'sm' ? 3 : 4), borderWidth: size === 'sm' ? 1 : 1.5 },
-                n.state === 'done' ? { borderColor: T.amber, backgroundColor: A.amber(0.18), boxShadow: DOLL ? undefined : `0 0 14px ${A.amber(0.35)}` } : { borderColor: `${T.amber}88` }]}>
+                n.state === 'done' ? { borderColor: T.amber, backgroundColor: A.amber(0.18), boxShadow: DOLL ? undefined : `0 0 14px ${A.amber(0.35)}` } : { borderColor: `${T.amber}88` }, DOLL ? { borderWidth: 0, backgroundColor: 'transparent' } : null]}>
                 <Icon e="news" size={size === 'lg' ? 'sm' : 'xs'} color={T.amber} />
-                {size !== 'sm' ? <Text style={type.tele(size === 'lg' ? 'xs' : 'micro', T.amber)}>{c.end}</Text> : null}
+                {size !== 'sm' ? <Text style={type.label(size === 'lg' ? 'md' : 'sm')}>{c.end}</Text> : null}
               </View>
             )}
           </View>
@@ -60,12 +60,12 @@ export function GoalTrack({ crew, ng, wins = 0, size = 'md', fresh, label = true
   return (
     <Info pad hint={goalHint(ng, copies, wins)} label={a11y} style={{ borderRadius: u(r.md), alignSelf: size === 'md' ? 'flex-start' : 'stretch' }}>
       <View style={[{ gap: u(size === 'lg' ? 8 : 6), padding: u(size === 'lg' ? 12 : 9), paddingRight: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: `${T.mint}44`, borderLeftWidth: 2, borderLeftColor: T.mint },
-        DOLL ? { ...plate(), borderLeftWidth: 2, borderLeftColor: T.bg, borderRadius: u(HR.key + 2) } : grad(`linear-gradient(135deg, ${A.mint(0.10)}, ${A.sheet(0.9)} 65%)`)]}>
+        DOLL ? { ...plate(), borderLeftWidth: 0 } : grad(`linear-gradient(135deg, ${A.mint(0.10)}, ${A.sheet(0.9)} 65%)`)]}>
         {label ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-            <Text style={type.tele(size === 'lg' ? 'sm' : 'xs', T.mint)}>{c.kicker}</Text>
+            <Text style={type.label(size === 'lg' ? 'base' : 'md')}>{c.kicker}</Text>
             <View style={{ flex: 1 }} />
-            <Text style={type.tele(size === 'lg' ? 'sm' : 'xs', done ? T.amber : T.ink2)}>{`${copies}/${LEAKS}`}</Text>
+            <Text style={[type.num(size === 'lg' ? 'base' : 'md', '800'), { color: done ? T.mint : T.ink2 }]}>{`${copies}/${LEAKS}`}</Text>
           </View>
         ) : null}
         {track}

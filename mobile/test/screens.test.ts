@@ -330,7 +330,7 @@ describe('the title, save slots and finale render in neon noir (#62)', () => {
     expect(html).toContain('Stop the corporation: 2 of 3 copies of the evidence out, 1 copy to go');
     expect(html).toContain('Start run 5');
   });
-  it('the finale after a won campaign: the broadcast, one city screen per crew member, the herald and the danger-red chyron', async () => {
+  it('the finale after a won campaign: one front page with every crew member on it, and the run in one line', async () => {
     const { Finale } = await import('../src/ui/Campaign');
     g.meta.runs = 9; g.meta.wins = 3; g.meta.crew = crew(3);
     expect(g.resultStep()).toBe('finale');
@@ -342,14 +342,10 @@ describe('the title, save slots and finale render in neon noir (#62)', () => {
     expect(t).toContain('City Herald');
     expect(t).toContain('THE CORP FALLS');
     for (const c of g.meta.crew) expect(t.toUpperCase()).toContain(c.alias.toUpperCase());
-    // One city screen per copy out: the strip's label names the count and holds one 54 px screen per crew member.
-    expect(html).toContain('3 city screens show the leak');
-    const strip = html.slice(html.indexOf('3 city screens show the leak'), html.indexOf('City Herald'));
-    expect(strip.match(/&quot;height&quot;:54/g)).toHaveLength(3);
-    // The chyron: a plate in the one danger red, over the "N of 3 copies out" line.
-    const chy = html.slice(html.indexOf('Breaking news: the evidence is out'));
-    expect(chy.slice(0, chy.indexOf('copies out'))).toContain(`&quot;backgroundColor&quot;:&quot;${T.danger}&quot;`);
-    expect(t).toContain('Breaking');
+    // One front page: the headline once, the crew's faces on it, the numbers as one line, and nothing pretending to be live.
+    expect(t.match(/THE CORP FALLS/g)).toHaveLength(1);
+    expect(t).toContain('9 runs · 3 escapes');
+    expect(t).not.toContain('Breaking');
   });
   it('the finale in German counts in German (decision 308)', async () => {
     const { Finale } = await import('../src/ui/Campaign');
@@ -363,13 +359,13 @@ describe('the title, save slots and finale render in neon noir (#62)', () => {
     const { Btn } = await import('../src/ui/kit');
     expect(render(h(Btn, { label: 'Gesichtsunschärfe-Netz einbauen', onPress: () => {} }))).toContain('data-numberoflines="2"');
   });
-  it('the finale with two copies out says so and draws two city screens', async () => {
+  it('the finale with two copies out says so and shows the two who got out', async () => {
     const { Finale } = await import('../src/ui/Campaign');
     g.meta.crew = crew(2);
     g.toFinale();
     const html = render(h(Finale, { insets }));
     expect(text(html)).toContain('2 of 3 copies out');
-    expect(html).toContain('2 city screens show the leak');
+    for (const c of g.meta.crew) expect(text(html).toUpperCase()).toContain(c.alias.toUpperCase());
   });
   it('the save slots show the leak pips with their label and no stamp; a full leak says Leaked', async () => {
     const { SlotPicker } = await import('../src/ui/Campaign');
@@ -451,7 +447,7 @@ describe('the arrival card keeps its name readable in every district colour (#63
   const contrast = (a: number[], b: number[]) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
   /** The card's backing as it looks over the brightest possible street (white): the worst case for the text on it. */
   const backing = (bg: string) => { const m = bg.match(/rgba\(([^)]+)\)/)!; const p = m[1].split(',').map(Number); const a = p[3]; return [0, 1, 2].map((i) => p[i] * a + 255 * (1 - a)); };
-  it('the title text is ink with a district-colour glow, on a backing with at least 4.5:1 contrast, for every district', async () => {
+  it('the title text is flat ink, no glow, on a backing with at least 4.5:1 contrast, for every district', async () => {
     const { LOC_CARD } = await import('../src/ui/Effects');
     expect(LOC_CARD.text).toBe(T.ink);
     expect(contrast(rgb(LOC_CARD.text), backing(LOC_CARD.bg))).toBeGreaterThanOrEqual(4.5);
@@ -461,7 +457,7 @@ describe('the arrival card keeps its name readable in every district colour (#63
       const html = render(h(Effects, { h: 800, hud: 120 }));
       const title = html.slice(html.lastIndexOf(`>${d.name.toUpperCase()}<`) - 700, html.lastIndexOf(`>${d.name.toUpperCase()}<`));
       expect(title, d.name).toContain(`&quot;color&quot;:&quot;${T.ink}&quot;`);
-      expect(title, d.name).toContain(`&quot;textShadowColor&quot;:&quot;${d.color}&quot;`);
+      expect(title, d.name).not.toContain('textShadowColor');
     }
   });
 });
