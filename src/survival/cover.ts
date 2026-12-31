@@ -4,6 +4,8 @@
 import { N_, t } from './i18n';
 import { type Pos, centre, dist } from './world';
 import { CALL, type Npc, SPEED, type SimState, SNUB_MINUTES, WARM, callCorp, locked, mood, sees, solidAt } from './sim';
+import { CITY } from './city';
+import { DOORWAY, frontDoors, passing } from './homes';
 import { implant } from './rpg';
 import { dayOf, goTo, grid, hour, huntersHere, inChase, npcInBed, onRoof, pick, rand, runnerHidden, shuffled, toast, walk } from './simCore';
 import type { PlaceKind } from './places';
@@ -17,8 +19,8 @@ export const COVER = {
   near: 36,
   /** How near they come to greet you at a check (tiles), and how long they stand there for it (game minutes). */
   shout: 6, greets: 12,
-  /** How long the hunter's check holds for them while they come (game minutes), and how near a corner they may come round (tiles). */
-  comes: 24, corner: 5,
+  /** How long the hunter's check holds for them while they come (game minutes), and how near a door they may come out of (tiles). */
+  comes: 24, door: 5,
 } as const;
 /** `fits`: they believe it. `no`: what they say if not. */
 export type Answer = { say: string; fits: boolean; no?: string; name?: string; since?: number };
@@ -227,7 +229,7 @@ function visit(s: SimState, v: Vouch, hidden: (p: Pos) => boolean): Npc | null {
   v.npc = spare.id; v.d = s.d;
   return spare;
 }
-/** A check is going wrong: they set out to you, from the nearest street corner you can't see if they are further off than that.
+/** A check is going wrong: they set out to you, out of the front door nearest to you if they are further off than that.
  *  False if they can't come. */
 export function sendHelp(s: SimState): boolean {
   const v = vouches(s);
@@ -235,17 +237,18 @@ export function sendHelp(s: SimState): boolean {
   const g = grid(s), r = s.runner.pos, vis = sees(s), hidden = (p: Pos) => !vis.has(g.key(p)), n = v.d === s.d ? s.npcs[v.npc] : visit(s, v, hidden);
   if (!n || tied(s, n)) return false;
   if (hidden(n.pos)) {
-    const corners = g.FLOOR.filter((p) => g.cellAt(p) === '.' && dist(p, r) >= COVER.corner && dist(p, r) < 45 && hidden(p) && !solidAt(s, p, n)).sort((a, b) => dist(a, r) - dist(b, r)).slice(0, 12);
-    const way = (p: Pos) => g.path(p, r).length || Infinity, best = corners.map((p) => ({ p, d: way(p) })).sort((a, b) => a.d - b.d)[0];
-    if (best && best.d < way(n.pos)) { n.pos = { ...best.p }; n.progress = 0; n.drift = undefined; }
+    const doors = frontDoors(CITY[s.d]).map((q) => q.step).filter((p) => dist(p, r) >= COVER.door && dist(p, r) < 45 && !solidAt(s, p, n)).sort((a, b) => dist(a, r) - dist(b, r)).slice(0, 6);
+    const way = (p: Pos) => g.path(p, r).length || Infinity, best = doors.map((p) => ({ p, d: way(p) })).sort((a, b) => a.d - b.d)[0];
+    if (best && best.d < way(n.pos)) { n.pos = { ...best.p }; n.progress = 0; n.drift = undefined; n.through = { t: s.t, way: 'out', at: { ...best.p } }; }
   }
-  n.path = []; s.coming = { npc: n.id, until: s.t + COVER.comes };
+  n.path = []; s.coming = { npc: n.id, until: s.t + COVER.comes + (passing(n.through, s.t) ? DOORWAY.time : 0) };
   return true;
 }
 /** On their way to you: they hurry until they can call out. True while `n` is busy with that. */
 export function runHelp(s: SimState, n: Npc, dt: number): boolean {
   const c = s.coming;
   if (c?.npc !== n.id) return false;
+  if (passing(n.through, s.t) && n.through!.way === 'out') { n.path = []; return true; } // still in the doorway
   if (s.t >= c.until || inChase(s)) { s.coming = null; n.path = []; return false; }
   if (inEarshot(s, n)) { n.path = []; return true; }
   const end = n.path[n.path.length - 1];

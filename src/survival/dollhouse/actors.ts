@@ -13,6 +13,8 @@ import { blanket, flat, home } from './rooms';
 import { SIGHT_GLSL } from '../sight';
 import { VAN, vanMesh } from './van';
 import { backdoorMesh } from './backdoor';
+import { FRONT, FRONT_PAINT, HALL_PAINT, frontDoorMesh } from './frontDoor';
+import type { FrontDoor } from '../homes';
 import { DOOR, type Backdoor } from '../endfilm';
 import { BIRD, CAR, bikeMesh, birdMesh, carMesh } from './vehicles';
 import { CORP, corpCarMesh } from './corpCar';
@@ -41,13 +43,13 @@ export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike' | 'corp'; rider?: { j
 /** One pigeon: where it stands or flies (cells; `z` up, in tile widths of screen height), its heading, wings beating, head down. */
 export type Fowl = { x: number; y: number; z: number; dir: number; flap: boolean; peck: number; alpha: number };
 /** Everything else that moves this frame. `home`: the cell of the room you sleep in. */
-export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number; /** All of it: two cells each way. */ flat?: boolean } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells, and how high it stands (1: as it lies). */ blanket?: { x: number; y: number; rise?: number } | null; /** No red ring under the hunters (the run is over). */ plain?: boolean; /** The way out of the city: how far it is open (0..1), and whether it would let you through yet. */ door?: Backdoor & { open: number; way: boolean } };
+export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number; /** All of it: two cells each way. */ flat?: boolean } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells, and how high it stands (1: as it lies). */ blanket?: { x: number; y: number; rise?: number } | null; /** No red ring under the hunters (the run is over). */ plain?: boolean; /** The way out of the city: how far it is open (0..1), and whether it would let you through yet. */ door?: Backdoor & { open: number; way: boolean }; /** The front doors in view (homes.ts): how far each is open, and how solid its wall stands. */ fronts?: (FrontDoor & { open: number; alpha: number })[] };
 
 /** From the surface somebody sits or lies on up to their hip joints, figure units. */
 const SEAT_PAD = 1.9;
 /** World size of one figure unit (render3d.ts heads(): 0.0135 / KY), and of one storey. */
 const U = 0.0135 / 0.61237, SH = 0.2 / 0.61237;
-const THINGS = ['van', 'car', 'taxi', 'bike', 'corp', 'bird', 'home', 'flat', 'blanket', 'backdoor'] as const;
+const THINGS = ['van', 'car', 'taxi', 'bike', 'corp', 'bird', 'home', 'flat', 'blanket', 'backdoor', 'front'] as const;
 type Thing = (typeof THINGS)[number];
 type Kind = Folk | Thing;
 export const KINDS: readonly Kind[] = [...FOLKS, ...THINGS];
@@ -66,7 +68,7 @@ const SEEN = (k: Kind | Half) => HUNT(k) || k.includes(':') || HACKERS.some((h) 
 /** Hunters, whichever armour they wear. */
 const HUNT = (k: Kind | Half) => k === 'hunter' || k === 'marshal';
 /** How the things are built. Nothing is modelled until it is in view; people come from casting.ts. */
-export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, corp: corpCarMesh, bird: birdMesh, backdoor: backdoorMesh, home: () => { const k = new Clay(); home(k); return k; }, flat: () => { const k = new Clay(); flat(k); return k; }, blanket: () => { const k = new Clay(); blanket(k); return k; } };
+export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, corp: corpCarMesh, bird: birdMesh, backdoor: backdoorMesh, front: frontDoorMesh, home: () => { const k = new Clay(); home(k); return k; }, flat: () => { const k = new Clay(); flat(k); return k; }, blanket: () => { const k = new Clay(); blanket(k); return k; } };
 const person = (k: Kind): k is Folk => k in CAST;
 const ROWS = 160, TEX_W = BONES * 3 + SLOTS + 2;
 
@@ -335,6 +337,7 @@ export class Actors {
     if (more.home && row < ROWS) { this.M[0].makeTranslation(more.home.x, 0.004, more.home.y); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.home.x + 0.5, 0, more.home.y + 0.5); this.slot(row, SLOT.rim, '#000000'); put(this.model(more.home.flat ? 'flat' : 'home')!); }
     if (more.door && row < ROWS) { this.backdoor(row, more.door); put(this.model('backdoor')!); }
     if (more.blanket && row < ROWS) { this.M[0].makeTranslation(more.blanket.x, 0.004, more.blanket.y).multiply(this.t.makeScale(1, more.blanket.rise ?? 1, 1)); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.blanket.x + 0.4, 0, more.blanket.y); this.slot(row, SLOT.rim, '#000000'); put(this.model('blanket')!); }
+    for (const q of more.fronts ?? []) { if (row >= ROWS) break; this.front(row, q); put(this.model('front')!); }
     this.tex.needsUpdate = true;
     (this.pool.geometry as THREE.InstancedBufferGeometry).instanceCount = reds; this.pool.visible = reds > 0; this.pools.needsUpdate = this.dims.needsUpdate = true;
     for (const m of Object.values(this.meshes)) {
@@ -643,6 +646,19 @@ export class Actors {
     this.write(row, 3);
     this.slot(row, SLOT.glow, '#fff0c4', 0.06 + 1.1 * d.open); this.slot(row, SLOT.trim, d.way ? PAL.mint : PAL.amber); this.slot(row, SLOT.rim, '#8fb8ff', 0.4);
     this.misc(row, 1, 1, -9, d.x + d.nx * 0.3, 0, d.y + d.ny * 0.3);
+  }
+  /** Somebody's front door, and the lit hallway behind it while it is open. */
+  private front(row: number, d: FrontDoor & { open: number; alpha: number }) {
+    // Hinged on the side you don't look towards, so it swings out of the way of the hallway.
+    const m = this.M[0].set(d.nx, 0, -d.ny, d.x, 0, 1, 0, 0, d.ny, 0, d.nx, d.y, 0, 0, 0, 1), side = d.nx ? 1 : -1, hinge = side * FRONT.half;
+    this.M[1].copy(m).multiply(this.t.makeTranslation(0.018, 0, hinge)).multiply(this.t.makeRotationY(side * d.open * 1.5)).multiply(this.t.makeTranslation(-0.018, 0, -hinge));
+    // Nothing is behind a shut door.
+    for (const i of [2, 3]) if (d.open > 0.01 && (i === 3) === (d.nx > 0)) this.M[i].copy(m); else this.M[i].makeScale(0, 0, 0);
+    this.write(row, 4);
+    const [leaf, frame] = FRONT_PAINT[d.id % FRONT_PAINT.length];
+    this.slot(row, SLOT.top, leaf); this.slot(row, SLOT.trim, frame); this.slot(row, SLOT.rim, '#8fb8ff', 0.25);
+    const [paper, coat] = HALL_PAINT[(d.id * 5 + 1) % HALL_PAINT.length]; this.slot(row, SLOT.legs, paper); this.slot(row, SLOT.boots, coat);
+    this.misc(row, d.alpha, 1, -9, d.x + d.nx * 0.3, 0, d.y + d.ny * 0.3);
   }
   /** How a vehicle leans on its springs: nose up as it pulls away, down as it brakes, out of a bend, and what somebody climbing in does to it. */
   private ride = new Map<string, { x: number; y: number; dir: number; at: number; v: number; p: number; pv: number; r: number; rv: number }>();

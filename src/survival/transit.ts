@@ -4,6 +4,7 @@
 import { CITY, District, GATES, OUTWARD, Side, gateAt, gateDepth, gateStreet } from './city';
 import { Grid, Pos, SCALE, cellOf, dist, stepLength } from './world';
 import type { Appearance } from './meta';
+import type { Through } from './homes';
 
 export const TRANSIT = {
   /** How far down a pocket (0 at the street, 1 at the map's edge) someone starts to fade. */
@@ -18,6 +19,8 @@ export const TRANSIT = {
   maxWalk: 140,
   /** Fade over the last few tiles into a metro entrance (and the first few out of one). */
   metroFade: 4,
+  /** Out of a car's door (tiles). */
+  carFade: 1.4,
   /** How far down the metro stairs someone sinks out of sight (storeys): going down, and coming up. */
   stairs: 0.9,
 } as const;
@@ -49,6 +52,8 @@ export type Walker = {
   crew?: number;
   /** Runs to a car and gets in (follow.ts): fades out at its door. */
   car?: true;
+  /** Going through a front door, and whether they go in at one in the end (then `exit` is its step). */
+  through?: Through; home?: true;
   /** Came up the metro stairs (they rise out of them as they fade in). */
   up?: boolean;
   /** When you last tried to chat with them: they brushed you off, and are off the mark for a while (sim.ts `hail`). */
@@ -119,7 +124,8 @@ export function edgeFade(d: number, p: Pos): number {
 }
 /** How solid a walker looks: the pocket fade, or into a metro entrance the last few tiles. */
 export function walkerFade(d: number, w: Walker): number {
-  const appear = w.from ? Math.min(1, 0.25 + dist(w.pos, w.from) / TRANSIT.metroFade) : 1;
+  // Counted along the step under way, so nobody jumps into view.
+  const appear = w.from ? Math.min(1, (dist(w.pos, w.from) + (w.path.length ? Math.min(w.progress, stepLength(w.pos, w.path[0])) : 0)) / (w.up ? TRANSIT.metroFade : TRANSIT.carFade)) : 1;
   if (w.metro || w.car) return Math.min(appear, Math.max(0, Math.min(1, dist(w.pos, w.exit) / TRANSIT.metroFade)));
   return Math.min(appear, edgeFade(d, w.pos));
 }

@@ -359,7 +359,7 @@ describe('every perk is earned with a feat (decision 282)', () => {
 
 describe('bedtime (playtest feedback)', () => {
   it('people walk to their own door and go inside; by 02:00 nobody is left out on the street', () => {
-    const s = newSim(7);
+    const s = newSim(8);
     s.hunters = [];
     for (let i = 0; i < 4 * 60 * 20 && hour(s.t) !== 2; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; tick(s, 0.25); }
     const here = s.npcs.filter((n) => n.district === s.d);

@@ -351,7 +351,7 @@ describe('survival sim', () => {
   });
   it('strangers share mostly water, friends mostly food, and nothing twice in a row', () => {
     const got = { stranger: { food: 0, water: 0 }, friend: { food: 0, water: 0 } };
-    for (let seed = 1; seed <= 120; seed++) for (const who of ['stranger', 'friend'] as const) {
+    for (let seed = 1; seed <= 240; seed++) for (const who of ['stranger', 'friend'] as const) {
       const s = newSim(seed);
       calm(s);
       s.t = START + 2 * 60;
@@ -370,7 +370,7 @@ describe('survival sim', () => {
     expect(got.friend.food).toBeGreaterThan(got.friend.water * 1.5);
     expect(got.stranger.water).toBeGreaterThan(got.stranger.food * 1.5);
     // A friend always says yes, a stranger not.
-    expect(got.friend.food + got.friend.water).toBe(120);
+    expect(got.friend.food + got.friend.water).toBe(240);
     expect(got.stranger.food + got.stranger.water).toBeLessThan(110);
   });
 
@@ -498,7 +498,7 @@ describe('survival sim', () => {
     calm(s);
     const g = CITY[0].grid;
     s.t = START + 4 * 60; // 12:00
-    const n = s.npcs[2];
+    const n = s.npcs.find((x) => !x.staff && !x.fixer)!;
     n.loyal = true;
     n.pos = g.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
     s.talk = { npc: n.id, patience: 99, last: s.t };
@@ -532,7 +532,7 @@ describe('survival sim', () => {
     calm(s);
     const g = CITY[0].grid;
     s.t = START + 13 * 60; // 21:00
-    const n = s.npcs[2];
+    const n = s.npcs.find((x) => !x.staff && !x.fixer)!;
     n.loyal = true; // always says yes
     n.pos = g.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
     s.talk = { npc: n.id, patience: 99, last: s.t };
@@ -638,8 +638,8 @@ describe('survival sim', () => {
     calm(s);
     const g = CITY[0].grid;
     s.t = START + 13 * 60;
-    const n = s.npcs[2];
-    n.loyal = true;
+    const n = s.npcs.find((x) => !x.staff && !x.fixer)!;
+    n.loyal = true; n.stock.couch = 1;
     n.pos = g.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
     s.talk = { npc: n.id, patience: 99, last: s.t };
     queue(s, { kind: 'npc', npc: n.id, verb: 'couch' });

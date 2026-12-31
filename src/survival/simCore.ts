@@ -10,6 +10,7 @@ import { ROOF, roofsOf, seesAcross, type Roofs } from './roofs';
 import { vehicleAt, vehicleHides } from './traffic';
 import { stowedAway } from './stowaway';
 import { within } from './places';
+import { hash } from './props';
 import { rules } from './custom';
 import { t } from './i18n';
 
@@ -193,6 +194,10 @@ export function threat(s: SimState): Threat {
 }
 /** Bedtime (22:00–07:00): people walk to their own door and go in. Inside they can't be seen, met, or questioned. */
 export const bedtime = (tm: number) => { const h = hour(tm); return h >= 22 || h < 7; };
+/** Not everybody gets up at once: the last one steps out this long after seven (game minutes). */
+export const RISE = 50;
+/** In bed, or on the way there: from ten till they get up. */
+export const nightFor = (n: Npc, tm: number) => bedtime(tm) || (((tm % DAY) + DAY) % DAY) - 7 * 60 < Math.floor(hash(n.id, n.district, 71) * RISE);
 /** At work: whoever runs a room is at their post, and not in bed, for as long as it says (decision 223). */
 export const onShift = (n: Npc, tm: number) => !!n.staff && within((((tm / 60) % 24) + 24) % 24, n.staff.shift);
 /** A worker's day (decision 223): minutes at the door before opening, stepping out before closing, and locking up after it. */
@@ -213,7 +218,7 @@ export const doorOf = (n: Npc) => {
   return door;
 };
 /** Indoors at home: everybody at night, and whoever runs a room until they leave for work again. */
-export const npcInBed = (s: SimState, n: Npc) => (bedtime(s.t) || !!n.staff || (!!n.inside && s.t >= n.inside[0] && s.t < n.inside[1])) && !working(n, s.t) && dist(n.pos, doorOf(n)) < (n.inside ? 3 : 1.5) && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
+export const npcInBed = (s: SimState, n: Npc) => (nightFor(n, s.t) || !!n.staff || (!!n.inside && s.t >= n.inside[0] && s.t < n.inside[1])) && !working(n, s.t) && dist(n.pos, doorOf(n)) < (n.inside ? 3 : 1.5) && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
 export function note(s: SimState, kind: LogKind, text: string, extra: Partial<LogEntry> = {}) {
   s.log.push({ t: s.t, d: s.d, kind, text, ...extra });
 }

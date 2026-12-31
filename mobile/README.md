@@ -110,7 +110,7 @@ Renderer: [browser canvas vs Skia](docs/parity/skia-vs-canvas.jpg)
 | `test/game.test.ts` | Controller tests (run with the shared tests from the repo root) |
 | `test/parity/` | Skia vs browser canvas pixel diff |
 | `test/determinism/` | V8 vs Hermes replay check |
-| `test/e2e/` | Playwright smoke runs and perf for both builds; `overlays.cjs` shoots every in-run overlay, `custom.cjs` Custom Mode from its settings to the end of a run; `listen.cjs` plays a scene and records it as a WAV and a film, with its loudness |
+| `test/e2e/` | Playwright smoke runs and perf for both builds; `overlays.cjs` shoots every in-run overlay, `custom.cjs` Custom Mode from its settings to the end of a run; `homes.cjs` people coming out of and going in at their front doors, by day and night; `listen.cjs` plays a scene and records it as a WAV and a film, with its loudness |
 
 ## The 3D spike build
 

@@ -30,6 +30,7 @@ import { Cell, DIRS8, Grid, HUNTER_VIEW, INDOOR, inside, Pos, SCALE, SOLID, VIEW
 import { HUNTER_SPRINT, dashes, isClose, needsRest, runStyle, wantsSprint } from './stamina';
 import { besideBox, firstOf, nearestOf, sidesOf } from './around';
 import { doorSpots } from './door';
+import { type FrontDoor, LOCALS, type Through, doorAtStep, frontDoors, passing } from './homes';
 import { fmtLeft } from './timeLeft';
 import { besideLadder, heldUp, hunterOnIt, LINE, reachOnLadder, roomOn, turnAt, youOnIt } from './onLadder';
 import { ROOF, climbTime, islandAt, nearestLadder, overlook, roofFov, roofsOf, storeysAt } from './roofs';
@@ -39,7 +40,7 @@ import { type Buffs, type Joker, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS,
 import { t, N_, localize, lower, num } from './i18n';
 import { STORY_RULES, hackFits, hasLoot, rules } from './custom';
 import { oddBefore, sawYou } from './casefile';
-import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, bossOf, eyesOn, followed, goTo, grid, hhmm, hour, huntersHere, crewHere, onDuty, hz, inCell, inChase, inDen, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, huntOn, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
+import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, nightFor, dayOf, district, doorOf, bossOf, eyesOn, followed, goTo, grid, hhmm, hour, huntersHere, crewHere, onDuty, hz, inCell, inChase, inDen, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, huntOn, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
 import { type PingMark, joinTrail, waitAhead } from './trail';
 import { COMB, COMB_LEAD, YOU, type Comb, type Stop, closePings, combStops, inComb, nextStop, stopCost } from './comb';
 import { ASSIST, type Open, lineAhead, wayRound } from './steer';
@@ -400,6 +401,8 @@ export type Npc = Mover & {
   asked?: number; favour?: Favour;
   /** Gone in at their own door by day, from and until when (tail.ts). */
   inside?: [number, number];
+  /** Behind their own front door as far as the street knows, and going through it right now (homes.ts). */
+  indoors?: boolean; through?: Through;
   /** Calling out to you at a hunter's check until then (cover.ts): they stand and face you. */
   greetsUntil?: number;
   /** The day a chat with them last paid XP (once a day each). */
@@ -931,14 +934,21 @@ export const runnerSlow = (s: SimState) => (Object.keys(EMPTY_SLOW) as Need[]).r
 const emptyCount = (s: SimState) => (Object.keys(s.runner.needs) as Need[]).filter((k) => s.runner.needs[k] <= 0).length;
 
 // ---------- setup ----------
+/** Where somebody is if you only look now: wherever their day takes them, and at night behind their own door. */
+function whereNow(s: SimState, g: Grid, n: Npc): Pos {
+  const p = inCell(s, g, scheduleTarget(n, s.t));
+  return nightFor(n, s.t) ? { ...doorOf(n) } : p;
+}
 function makeNpcs(s: SimState, d: number): Npc[] {
   const c = CITY[d], g = c.grid;
-  const homes = g.spots('H'), works = [...g.spots('O'), ...g.spots('W'), ...g.spots('i'), ...g.spots('l'), ...g.spots('y'), ...g.spots('z')], cafes = [...g.spots('C'), ...g.spots('c')], parks = [...g.spots('P'), ...g.spots('B')];
+  const works = [...g.spots('O'), ...g.spots('W'), ...g.spots('i'), ...g.spots('l'), ...g.spots('y'), ...g.spots('z')], cafes = [...g.spots('C'), ...g.spots('c')], parks = [...g.spots('P'), ...g.spots('B')];
   const or = (a: Pos[], b: Pos[]) => (a.length ? a : b);
+  // A front door of their own for everybody (homes.ts). Whoever works in a café takes the nearest, so they are in bed soon after closing.
+  const free = [...frontDoors(c)], crew = cafeStaff(s, d, c.roles.length, free);
   const all = c.roles.map((role, id) => {
     const n: Npc = {
       id, district: d, role,
-      home: or(homes, c.streets)[id % or(homes, c.streets).length],
+      home: { ...(free.shift()?.step ?? c.streets[id % c.streets.length]) },
       work: or(works, cafes)[id % or(works, cafes).length],
       cafe: or(cafes, c.streets)[id % or(cafes, c.streets).length],
       park: pick(s, or(parks, c.streets)),
@@ -950,9 +960,9 @@ function makeNpcs(s: SimState, d: number): Npc[] {
     const roll = ([a, b]: readonly [number, number]) => a + Math.floor(rand(s) * (b - a + 1));
     n.stockMax = { food: roll(STOCK.food), water: roll(STOCK.water), couch: roll(STOCK.couch) };
     n.stock = { ...n.stockMax };
-    n.pos = inCell(s, g, scheduleTarget(n, s.t));
+    n.pos = whereNow(s, g, n);
     return n;
-  }).concat(cafeStaff(s, d, c.roles.length));
+  }).concat(crew);
   staffRooms(s, d, all);
   return all;
 }
@@ -1001,7 +1011,7 @@ const postOf = (g: Grid, c: Pos, job: Exclude<Job, 'server'>): Pos => {
 function staffRooms(s: SimState, d: number, all: Npc[]) {
   const g = CITY[d].grid, free = all.filter((n) => !n.staff);
   // Whoever lives closest, office workers before locals when it is about the same: a short walk to work and back.
-  const order = (n: Npc, c: Pos) => (n.role === 'worker' ? 0 : n.role === 'local' ? 1 : 2) * 30 + dist(n.home, centre(c));
+  const order = (n: Npc, c: Pos) => (n.role === 'worker' ? 0 : n.role === 'local' ? 1 : 2) * 90 + dist(n.home, centre(c));
   for (const cell of ['i', 'l', 'y', 'z'] as const) for (const c of g.cells(cell)) {
     const n = free.reduce<Npc | null>((a, b) => (!a || order(b, c) < order(a, c) ? b : a), null), kind = placeAt(CITY[d], c)!, job = PLACES[kind].job as Exclude<Job, 'server'>;
     if (!n) return;
@@ -1012,8 +1022,8 @@ function staffRooms(s: SimState, d: number, all: Npc[]) {
   }
 }
 /** A barista inside every café, and a server on the terrace when the café opens onto one (playtest feedback). */
-function cafeStaff(s: SimState, d: number, first: number): Npc[] {
-  const g = CITY[d].grid, homes = g.spots('H'), out: Npc[] = [];
+function cafeStaff(s: SimState, d: number, first: number, homes: FrontDoor[]): Npc[] {
+  const g = CITY[d].grid, out: Npc[] = [];
   const at = (c: Pos, dx: number, dy: number) => ({ x: c.x + dx, y: c.y + dy });
   const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (const cc of g.cells('c')) {
@@ -1027,11 +1037,11 @@ function cafeStaff(s: SimState, d: number, first: number): Npc[] {
     for (const p of posts) {
       const id = first + out.length, inside = p.job === 'barista', post = inside ? postOf(g, p.cell, 'barista') : g.nearestWalkable(centre(p.cell));
       const shift = inside ? shiftOf(placeAt(CITY[d], cc)!) : CAFE_HOURS;
-      // Staff live a short walk from work (one of the five nearest homes), so they're in bed soon after closing.
-      const near = [...homes].sort((a, b) => dist(a, post) - dist(b, post)).slice(0, 5);
+      const near = homes.length ? homes.reduce((a, b) => (dist(b.step, post) < dist(a.step, post) ? b : a)) : null;
+      if (near) homes.splice(homes.indexOf(near), 1);
       const n: Npc = {
         id, district: d, role: 'worker', staff: { job: p.job, post, shift, lead: 0 },
-        home: near.length ? near[(id * 7) % near.length] : post, work: post, cafe: post, park: post,
+        home: { ...(near?.step ?? post) }, work: post, cafe: post, park: post,
         pos: { ...post }, path: [], progress: 0, idleUntil: 0, affinity: 0, loyal: false,
         suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, snubUntil: 0, memory: null,
         stock: { food: 1, water: 2, couch: 0 }, stockMax: { food: 1, water: 2, couch: 0 },
@@ -1565,6 +1575,7 @@ function wake(s: SimState, why: string) {
     if (st.npc === null) { toast(s, why); toast(s, t('🏠 You lock the safehouse behind you. Back on the streets.')); return; }
     const host = s.npcs[st.npc];
     host.pos = g.nearestWalkable({ x: st.door.x + 2, y: st.door.y + 1 }); host.path = []; host.idleUntil = s.t + 10;
+    host.indoors = false; host.through = { t: s.t, way: 'out', at: { ...st.door } };
     toast(s, why);
     const bye = pick(s, [t('Take care out there!'), t('Door\'s always open. Mostly.'), t('Good luck, stranger.'), t('Stay safe, okay?')]);
     toast(s, `🙂 "${bye}"`, host.pos, { kind: 'npc', id: host.id }, bye);
@@ -2508,7 +2519,7 @@ function arrive(s: SimState) {
   s.runner.pos = { ...tr.at }; s.runner.z = 0;
   for (const h of huntersHere(s)) if (hz(h) || h.climb) { h.z = 0; h.climb = null; h.via = null; h.pos = g.nearestWalkable(h.pos); }
   // The district carried on without you: people are wherever their day takes them.
-  for (const n of s.npcs) { n.pos = n.staff ? onTheWay(n, s.t) : inCell(s, g, scheduleTarget(n, s.t)); n.path = []; }
+  for (const n of s.npcs) { n.pos = n.staff ? onTheWay(n, s.t) : whereNow(s, g, n); n.path = []; n.indoors = undefined; n.through = undefined; }
   if (s.t - ((s.leftAt ?? {})[s.d] ?? -1e9) >= AWAY) settleLaundry(s, s.d);
   for (const h of huntersHere(s)) { h.suspicion = 0; h.rise = undefined; if (h.mode !== 'patrol') { h.mode = 'patrol'; h.target = null; h.path = []; } }
   // Nobody stands where you step out (decision 85): hunters too close or in view move off out of sight.
@@ -3011,12 +3022,15 @@ function runWalkers(s: SimState, dt: number) {
       const a = sides[Math.floor(ki(2) * sides.length)], rest = sides.length > 1 ? sides.filter((x) => x !== a) : sides, b = rest[Math.floor(ki(3) * rest.length)];
       const la = Math.floor(ki(4) * 3), lb = a === b ? (la + 1 + Math.floor(ki(5) * 2)) % 3 : Math.floor(ki(5) * 3);
       // Up out of the metro (a step apart), or in from a road; out by a road, or down into the metro.
-      const from = up ? g.nearestWalkable({ x: metros[0].x + (i % 2 ? 1 : -1) * i, y: metros[0].y + 1 }) : pocketEnd(g, a, la);
-      const down = !up && metros.length > 0 && ki(6) < 0.25;
-      const exit = down ? metros[Math.floor(ki(8) * metros.length)] : pocketEnd(g, b, lb);
+      // Those who live here come out of a house, or go home into one (homes.ts); never where somebody is in the doorway or on the step.
+      const doors = frontDoors(d), free = (q: FrontDoor) => ![s.runner, ...s.npcs, ...ws].some((m) => dist(m.pos, q.step) < 3), door = (j: number) => { const q = doors[Math.floor(ki(j) * doors.length)]; return q && free(q) ? q : null; };
+      const out = !up && ki(20) < LOCALS.out[hr < 12 ? 0 : 1] ? door(21) : null, home = ki(22) < LOCALS.in[hr < 17 ? 0 : 1] ? door(23) : null, into = home && home !== out ? home : null;
+      const from = out ? { ...out.step } : up ? g.nearestWalkable({ x: metros[0].x + (i % 2 ? 1 : -1) * i, y: metros[0].y + 1 }) : pocketEnd(g, a, la);
+      const down = !into && !up && metros.length > 0 && ki(6) < 0.25;
+      const exit = into ? { ...into.step } : down ? metros[Math.floor(ki(8) * metros.length)] : pocketEnd(g, b, lb);
       const id = (s.walkerSeq = (s.walkerSeq ?? 0) + 1);
-      ws.push({ kind: 'npc', id, pos: from, path: [], progress: 0, exit, to: down ? -1 : d.gates[b]!, metro: down, speed: TRANSIT.npcSpeed * (0.9 + ki(9) * 0.25),
-        look: PASSER_LOOKS[Math.floor(ki(6) * PASSER_LOOKS.length)], app: stranger(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, ...(up ? { from: { ...from }, born: s.t, up: true } : {}) });
+      ws.push({ kind: 'npc', id, pos: from, path: [], progress: 0, exit, to: down || into ? -1 : d.gates[b]!, metro: down, speed: TRANSIT.npcSpeed * (0.9 + ki(9) * 0.25),
+        look: PASSER_LOOKS[Math.floor(ki(6) * PASSER_LOOKS.length)], app: stranger(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, ...(up ? { from: { ...from }, born: s.t, up: true } : {}), ...(out ? { through: { t: s.t, way: 'out' as const, at: { ...out.step } } } : {}), ...(into ? { home: true as const } : {}) });
     }
   }
   if (!ws.length) return;
@@ -3028,8 +3042,12 @@ function runWalkers(s: SimState, dt: number) {
   for (const w of ws) others.push(w.pos);
   for (const [i, w] of [...ws].entries()) {
     if (faced(s, `w${w.id}`)) continue; // a hunter looks at them (comb.ts)
+    if (passing(w.through, s.t)) continue; // in their doorway
     others[first + i] = NOWHERE;
-    const gone = stepWalker(g, w, dt, others, blocked);
+    let gone = w.through?.way === 'in';
+    if (!gone && stepWalker(g, w, dt, others, blocked)) {
+      if (w.home && doorAtStep(d, w.exit) && dist(w.pos, w.exit) < 1.5) { w.through = { t: s.t, way: 'in', at: { ...w.exit } }; w.path = []; w.progress = 0; } else gone = true;
+    }
     if (gone) ws.splice(ws.indexOf(w), 1); else others[first + i] = w.pos;
   }
 }
@@ -3157,8 +3175,10 @@ function runTraffic(s: SimState, dt: number) {
       const out = wayOut(s.d, at, ds.length ? ds[Math.floor(k(1) * ds.length)] : -1);
       if (!out) continue;
       const id = (s.walkerSeq = (s.walkerSeq ?? 0) + 1);
-      ws.push({ kind: 'npc', id, pos: at, path: [], progress: 0, exit: out.exit, to: -1, metro: out.metro, speed: TRANSIT.npcSpeed,
-        look: PASSER_LOOKS[Math.floor(k(2) * PASSER_LOOKS.length)], app: stranger(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, from: at, born: s.t });
+      // Out of the car's door: the first step is from its side to the curb.
+      const off = dist(e.at, at) || 1, side = { x: at.x + ((e.at.x - at.x) / off) * 1.4, y: at.y + ((e.at.y - at.y) / off) * 1.4 };
+      ws.push({ kind: 'npc', id, pos: side, path: [at], progress: 0, exit: out.exit, to: -1, metro: out.metro, speed: TRANSIT.npcSpeed,
+        look: PASSER_LOOKS[Math.floor(k(2) * PASSER_LOOKS.length)], app: stranger(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, from: side, born: s.t });
       continue;
     }
     // A honk or a hard brake: only heard and seen near you.
@@ -3535,10 +3555,12 @@ export function guestAt(s: SimState, n: Npc) {
   const r = s.runner, g = grid(s);
   // Their place is 3–5 blocks away: pick a home front in that ring (nearest to 4 blocks).
   const here = cellOf(r.pos), blocks = (p: Pos) => { const c = cellOf(p); return (Math.abs(c.x - here.x) + Math.abs(c.y - here.y)) / 3; };
-  const homes = g.spots('H');
+  // Not the door of somebody whose way to work is measured from it.
+  const homes = frontDoors(district(s)).map((q) => q.step).filter((p) => !s.npcs.some((x) => x.staff && eq(x.home, p)));
   const ring = homes.filter((h) => blocks(h) >= HOME_BLOCKS[0] && blocks(h) <= HOME_BLOCKS[1]);
   const pool = ring.length ? ring : homes.slice().sort((a2, b2) => Math.abs(blocks(a2) - 4) - Math.abs(blocks(b2) - 4)).slice(0, 3);
-  if (pool.length) n.home = pick(s, pool);
+  // One door each: whoever lived there takes theirs.
+  if (pool.length) { const to = pick(s, pool), was = s.npcs.find((x) => x !== n && eq(x.home, to)); if (was) was.home = { ...n.home }; n.home = { ...to }; }
   s.escort = { npc: n.id, at: g.nearestWalkable(n.home), since: s.t }; s.goal = null;
   goTo(g, n, s.escort.at);
   goTo(g, r, s.escort.at);
@@ -3825,7 +3847,7 @@ function runRunner(s: SimState, dt: number) {
     if (e.lift === undefined && arrived(s, e, 3)) {
       // Both go in through their front door; the house is the building next to it.
       const hc = cellOf(e.at), rows = g.rows;
-      const house = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([dx, dy]) => ({ x: hc.x + dx, y: hc.y + dy })).find((c) => rows[c.y]?.[c.x] === '#') ?? hc;
+      const house = doorAtStep(district(s), e.at)?.cell ?? [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([dx, dy]) => ({ x: hc.x + dx, y: hc.y + dy })).find((c) => rows[c.y]?.[c.x] === '#') ?? hc;
       if (e.npc !== null) { const host = s.npcs[e.npc]; host.path = []; host.pos = { ...e.at }; }
       s.stay = { npc: e.npc, door: { ...e.at }, house, since: s.t };
       s.escort = null;
@@ -4182,6 +4204,15 @@ function runNeeds(s: SimState, dt: number) {
 const unreported = (s: SimState) => buffOn(s, 'badge') || implant(s, 'kingpin');
 /** Did the clock pass hour `h` in the last `dt` minutes? */
 const crossed = (s: SimState, h: number, dt: number) => Math.floor((s.t - h * 60) / DAY) > Math.floor((s.t - dt - h * 60) / DAY);
+/** Nobody is just gone, or just there: they go in at their own front door and come out of it (homes.ts). True while they stand on
+ *  the step on their way out. Going in they are home at once, as before; only the street still sees them walk through the door. */
+function frontDoor(s: SimState, n: Npc): boolean {
+  const home = npcInBed(s, n), was = n.indoors;
+  n.indoors = home;
+  if (was !== undefined && was !== home) { const at = doorOf(n); if (doorAtStep(district(s), at)) n.through = { t: s.t, way: home ? 'in' : 'out', at: { ...at } }; }
+  if (n.through && !passing(n.through, s.t)) { n.through = undefined; if (home) n.pos = { ...doorOf(n) }; }
+  return n.through?.way === 'out';
+}
 function runNpcs(s: SimState, dt: number) {
   const g = grid(s);
   // The conversation ends if you walk off, or go quiet for too long.
@@ -4209,8 +4240,8 @@ function runNpcs(s: SimState, dt: number) {
     const e = s.escort?.npc === n.id ? s.escort : s.goal?.npc === n.id ? s.goal : null;
     if (e) { if (!n.path.length && dist(n.pos, e.at) > 2) goTo(g, n, e.at); if (!hostWaits(s, n)) walk(s, n, SPEED.npc, dt); continue; }
     // Night: straight to the front door, then inside till morning (no crowd dozing on the street).
-    if (npcInBed(s, n)) { n.path = []; continue; }
-    if ((bedtime(s.t) || n.staff) && !working(n, s.t)) { if (!n.path.length) goTo(g, n, doorOf(n)); walk(s, n, SPEED.npc, dt); continue; }
+    if (frontDoor(s, n) || npcInBed(s, n)) { n.path = []; continue; }
+    if ((nightFor(n, s.t) || n.staff) && !working(n, s.t)) { if (!n.path.length) goTo(g, n, doorOf(n)); walk(s, n, SPEED.npc, dt); continue; }
     runLaundry(s, n);
     const wash = laundryGoal(n), goal = streetGoal(s, n, wash ?? scheduleTarget(n, s.t));
     const there = !wash && dist(n.pos, goal) < 6;

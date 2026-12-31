@@ -7,7 +7,7 @@ import { GUESTS } from './dollhouse/crowd';
 import { CAFE_LOOKS, isCafeKind } from './dollhouse/trades';
 import { type Facing, PLACES, type PlaceKind, boxOf } from './places';
 import { defaultSetup, doorstep, newSim, queue, spotsNear, staffOnPost, tick, whoIs } from './sim';
-import { onShift } from './simCore';
+import { onShift, working } from './simCore';
 import { stranger } from './meta';
 
 afterAll(() => buildCity(STARTER));
@@ -29,6 +29,7 @@ describe('rooms (indoor audit)', () => {
       const s = newSim(11, { ...defaultSetup(), keys: all.slice(i, i + 4) });
       for (let d = 0; d < CITY.length; d++) {
         s.d = d; s.npcs = s.people[d]; s.hunters = []; s.ping.next = 1e9; s.t = 1440 * 2 + 5 * 60;
+        for (const n of s.npcs) if (!working(n, s.t)) n.pos = { ...n.home }; // the clock jumped: everybody has slept at home
         for (let m = 0; m < 1440; m += 5) {
           s.runner.needs = { hunger: 100, thirst: 100, energy: 100 }; s.runner.pos = { x: 1, y: 1 };
           for (let k = 0; k < 10; k++) tick(s, 0.5);
