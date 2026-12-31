@@ -53,7 +53,7 @@ const placeRow = (k: (typeof PLACE_TIPS)[number]): GuideRow => ({
   icon: TIPS[k].icon, name: TIPS[k].title,
   text: ({
     fountain: t('Free water.'), cafe: t('Leftovers in the evening.'), shop: t('Browse, and nobody looks twice.'), boutique: t('Steal an outfit that fits in here.'), laundry: t('Clothes in the dryers.'), library: t('Leads to shards.'),
-    shelter: t('Soup, and a safe bed.'), board: t('A lead to a shard or the backdoor, marked on your map.'), clothes: t('A new outfit.'), line: t('Somebody’s clothes, at night.'), bin: t('Scraps, or a hiding place.'), phone: t('Send hunters the wrong way.'),
+    shelter: t('Soup, and a bed. Hunters check the beds at night.'), board: t('A lead to a shard or the backdoor, marked on your map.'), clothes: t('A new outfit.'), line: t('Somebody’s clothes, at night.'), bin: t('Scraps, or a hiding place.'), phone: t('Send hunters the wrong way.'),
   } satisfies Record<typeof k, string>)[k],
 });
 /** What an outfit is seen doing, where and when, one line each. */
@@ -112,12 +112,12 @@ export function guide(): Guide {
       {
         id: 'chase', icon: 'shield', title: t('Hunters'), gist: t('Spotted? Run and break their line of sight.'),
         facts: [
-          t('Corners, doors, fences and ladders shake them off.'),
+          t('Corners, fences and ladders shake them off.'),
+          t('Lost you by a door? They look inside. In there, stay calm.'),
           t('Stay out of the corners of the map: often a dead end.'),
           t('Sprint in short bursts, before you run out of breath.'),
           t('A dumpster hides you if nobody sees you climb in. Listen for heavy boots.'),
-          t('Each time they spot you, you get a wanted star. Stars make hunters faster.'),
-          t('Lie low and the stars fade.'),
+          t('Spotted means a star, and stars make them faster. Lie low, and they fade.'),
         ],
       },
       {
@@ -145,7 +145,7 @@ export function guide(): Guide {
       {
         id: 'pings', icon: 'ping', title: t('Pings'), gist: t('Every few hours the corp learns roughly where you are.'),
         facts: [
-          t('Get under a roof before it lands: they search a wider area.'),
+          t('Get under a roof before it lands: they search wider, and look into places.'),
           t('Then move on and change direction.'),
           t('Pinged twice in one place? They check everyone and every hiding spot.'),
           t('Stay near people. Alone, you are the one they check.'),

@@ -42,6 +42,7 @@ import { STORY_RULES, hackFits, hasLoot, rules } from './custom';
 import { oddBefore, sawYou } from './casefile';
 import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, nightFor, dayOf, district, doorOf, bossOf, eyesOn, followed, goTo, grid, hhmm, hour, huntersHere, crewHere, onDuty, hz, inCell, inChase, inDen, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rankOf, rgrid, huntOn, roadsShut, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
 import { type PingMark, joinTrail, waitAhead } from './trail';
+import { BEDS_LEAD, LOOK_IN, type LookIn, type LookWhy, bedsDue, doorsNear, doorsOf } from './lookin';
 import { COMB, COMB_LEAD, YOU, type Comb, type Stop, closePings, combStops, inComb, nextStop, stopCost } from './comb';
 import { ASSIST, type Open, lineAhead, wayRound } from './steer';
 import { STREET, type PartAct, type Slip, type Street, bare, checkNext, checking, dressStreet, npcPart, partNow, partOption, patrolGoal, runStreet, slipNow, startActing, streetGoal, unwatch, watch } from './street';
@@ -454,7 +455,11 @@ export type Hunter = Mover & {
   role?: HuntRole;
   /** Checking the hiding places between two close pings (comb.ts): the one they are on (its place in the list), and since when
    *  they have been looking into it. */
-  comb?: { stop: number; since?: number; /** Somebody they look at on the way (Comb.seen names them), since when, and when they let them go. */ face?: { who: string; since?: number; late: number } };
+  comb?: { stop: number; since?: number; /** You have heard them at your door. */ told?: boolean; /** Somebody they look at on the way (Comb.seen names them), since when, and when they let them go. */ face?: { who: string; since?: number; late: number } };
+  /** On the way into a place to look round, or in there doing it (lookin.ts). */
+  lookIn?: LookIn;
+  /** They have just looked into a place: no other door on a hunch before this game minute. */
+  doorsAgain?: number;
   /** Still running for a moment after the chase turned into a search (decision 176): until this game minute. */
   runUntil?: number;
   /** Their own sprint (decision 211): on now, the breath left, out of it until it recovers, and getting it back slower for having run dry. */
@@ -618,6 +623,8 @@ export type SimState = {
     decoy: { d: number; at: Pos } | null; skipped?: number; /** Minutes the sweep has waited for a speedhunt to end. */ held?: number };
   /** Two pings close together: the search of that block under way (comb.ts). */
   comb?: Comb | null;
+  /** When a hunter last looked into each place (lookin.ts), and the last night they came round to each shelter's beds. */
+  lookedIn?: Record<string, number>; bedRounds?: Record<string, number>;
   /** The other hackers the corp is hunting, and their own dice (so they never reshuffle your run). Absent in old saves. */
   rivals?: Rival[]; rivalRng?: number;
   /** People crossing your district between roads out (owner, Dec 2026, transit.ts): passers-by and hunters heading off
@@ -2740,9 +2747,10 @@ function runRole(s: SimState, h: Hunter) {
   const hunt = huntHere(s), g = grid(s);
   if (!hunt) { h.role = undefined; h.giveUpAt = Math.min(h.giveUpAt, s.t); return; }
   if (hunt.phase === 'search' && (h.role === 'flank' || (h.role === 'block' && s.t >= hunt.searchSince + SEARCH.hold))) { h.role = 'search'; h.target = null; }
-  if (h.role === 'search' && (!h.target || (dist(h.pos, h.target) < 2 && !h.path.length))) {
-    const lead = leaderIn(s);
-    h.target = searchPoint(g, hunt, searchRadius((s.t - hunt.searchSince) * (lead && corpHas(s, 'sweep', lead) ? SKILL_K.sweep : 1)), () => rand(s)); h.tz = 0; h.repathAt = 0;
+  if (h.role === 'search' && !h.lookIn && (!h.target || (dist(h.pos, h.target) < 2 && !h.path.length))) {
+    const lead = leaderIn(s), R = searchRadius((s.t - hunt.searchSince) * (lead && corpHas(s, 'sweep', lead) ? SKILL_K.sweep : 1));
+    if (searchDoors(s, h, R)) return;
+    h.target = searchPoint(g, hunt, R, () => rand(s)); h.tz = 0; h.repathAt = 0;
   }
 }
 /** The close pings' search in your district, if one is on. */
@@ -2801,6 +2809,7 @@ function runComb(s: SimState, h: Hunter): boolean {
     return false;
   }
   if (h.climb) return false;
+  if (st.kind === 'room') heardComing(s, h, st.cell);
   if (h.comb!.since === undefined && lookAt(s, h, c, st)) return false;
   if (h.comb!.since === undefined) {
     if (hz(h) === st.z && h.target && dist(h.pos, h.target) < 2.5) {
@@ -2810,6 +2819,7 @@ function runComb(s: SimState, h: Hunter): boolean {
       toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, COMB_SAY[shut ? 'locked' : st.kind]));
       // The last moment to get out.
       if (inHere(s, h, st)) toast(s, t('⚠️ A hunter is about to look in here.'));
+      if (st.kind === 'room') outOfBed(s, h, st.cell);
     } else if (s.t >= st.late!) { st.done = true; joinComb(s, h); }
     return false;
   }
@@ -2875,11 +2885,132 @@ function clearedYou(s: SimState) {
 }
 /** Are you hidden in the place this hunter has just looked into: under that lid, or behind that room's restroom door? */
 function inHere(s: SimState, h: Hunter, st: Stop): boolean {
-  const r = s.runner, room = roomIn(s);
+  const r = s.runner;
   if (s.travel || s.onboard) return false;
   if (st.kind === 'bin') return r.hiding && !!r.bin && eq(cellOf(r.bin), st.cell);
-  return st.kind === 'room' && inRestroom(s) && !!room && eq(room, st.cell) && eq(cellOf(h.pos), st.cell);
+  return st.kind === 'room' && behindDoor(s, h, st.cell);
 }
+// ---------- going into a place to look (lookin.ts) ----------
+const LOOK_SAY = localize({
+  suspicious: ['They went in here. I know it.', 'Somebody just came in here. Who was it?'],
+  beds: ['Bed check. Faces up, please.', 'Just looking who sleeps here tonight.'],
+  ping: ['The ping was close. Nobody leaves.', 'I\'m having a look round. Stay where you are.'],
+  expected: ['This is where I\'d hide.', 'They have to be somewhere here.'],
+} satisfies Record<LookWhy, string[]>);
+/** What a hunter came for when nothing about you did: no reason to look into the places near it. */
+const NOT_YOU: ReadonlySet<string> = new Set([N_('a car alarm'), N_('the stolen tapes'), N_('a ticket check'), N_('a hacker on the run'), N_('another hacker\'s ping'), N_('an alarm in a closed place'), N_('a door left ajar')]);
+/** Send this hunter into the room at `cell`. */
+function goIn(s: SimState, h: Hunter, cell: Pos, why: LookWhy, nth = 1) {
+  const g = grid(s), at = g.nearestWalkable(centre(cell));
+  h.lookIn = { cell, why, at, nth, late: s.t + (dist(h.pos, at) / SPEED.investigate) * 3 + LOOK_IN.slack };
+  h.mode = 'investigate'; h.tail = undefined;
+  h.target = { ...at }; h.tz = 0; h.repathAt = 0; h.path = []; h.giveUpAt = h.lookIn.late + LOOK_IN.look;
+  (s.lookedIn ??= {})[roomKey(s, cell)] = s.t;
+}
+/** The nearest of these rooms worth a look: not locked, not looked into lately, and nobody is on the way there. */
+function worthALook(s: SimState, at: Pos, reach: number, since: number): Pos | null {
+  const crew = huntersHere(s);
+  return doorsNear(district(s), at, reach).find(({ cell }) => !locked(s, cell) && (s.lookedIn?.[roomKey(s, cell)] ?? -Infinity) < since && !crew.some((o) => o.lookIn && eq(o.lookIn.cell, cell)))?.cell ?? null;
+}
+/** A hunter got to where something sent them and you are not to be seen. Is there a door you may have gone through? Then in they go. */
+function tryDoors(s: SimState, h: Hunter, nth = 1): boolean {
+  if (bare(s) || s.travel || hz(h) || h.climb || h.op || h.role || h.comb || h.prey !== undefined || NOT_YOU.has(h.lead ?? '') || nth > LOOK_IN.most || (nth === 1 && s.t < (h.doorsAgain ?? 0))) return false;
+  const p = s.ping.last, pinged = !!p && p.d === s.d && s.t - p.t <= PING.search + LOOK_IN.slack && (h.lead === 'a ping' || !h.lead);
+  const lately = s.t - LOOK_IN.again;
+  if (pinged) {
+    const near = worthALook(s, p.at, p.r + LOOK_IN.beside, Math.max(lately, p.t));
+    if (near) { goIn(s, h, near, 'ping', nth); return true; }
+    const ahead = nth === 1 && worthALook(s, h.pos, LOOK_IN.door, lately);
+    if (ahead) goIn(s, h, ahead, 'expected', nth);
+    return !!ahead;
+  }
+  // They lost you at this door: it does not matter who looked in there before.
+  const door = nth === 1 && h.lead !== BEDS_LEAD && worthALook(s, h.pos, LOOK_IN.door, s.t);
+  if (door) goIn(s, h, door, 'suspicious', nth);
+  return !!door;
+}
+/** Searching after a chase, the places near where they expect you come first. */
+function searchDoors(s: SimState, h: Hunter, reach: number): boolean {
+  const hunt = huntHere(s), cell = hunt && !hz(h) && !h.climb && worthALook(s, hunt.at, reach + LOOK_IN.beside, hunt.since);
+  if (cell) goIn(s, h, cell, 'expected');
+  return !!cell;
+}
+/** Once a night somebody comes round to the shelter's beds. */
+function runBeds(s: SimState) {
+  if (bare(s) || !within(hour(s.t), ROOMS.shelter.beds) || huntOn(s)) return;
+  const night = nightOf(s.t), c = district(s);
+  for (const { cell, step } of doorsOf(c)) {
+    const key = roomKey(s, cell);
+    if (placeAt(c, cell) !== 'shelter' || s.bedRounds?.[key] === night) continue;
+    const due = bedsDue(s.rng0, cell, night);
+    if (s.t < due) continue;
+    // Too late for tonight, or somebody has been through the beds already.
+    const h = s.t > due + LOOK_IN.again || (s.lookedIn?.[key] ?? -Infinity) > due - LOOK_IN.again ? null
+      : huntersHere(s).filter((o) => o.mode === 'patrol' && onDuty(o) && !o.op && !o.base && o.holds === undefined && !hz(o) && !o.climb).sort((a, b) => dist(a.pos, step) - dist(b.pos, step))[0];
+    // Nobody free: as soon as somebody is.
+    if (h === undefined) continue;
+    (s.bedRounds ??= {})[key] = night;
+    if (!h) continue;
+    h.lead = BEDS_LEAD; goIn(s, h, cell, 'beds');
+  }
+}
+/** You are in the room at `cell` (its doorway counts). */
+const youIn = (s: SimState, cell: Pos) => { const c = roomIn(s); return !!c && eq(c, cell); };
+/** You hear them at the door, in time to get up or get out. Nobody sleeps through it. */
+function heardComing(s: SimState, h: Hunter, cell: Pos) {
+  const me = h.lookIn ?? h.comb;
+  if (!me || me.told || !youIn(s, cell) || dist(h.pos, doorstep(grid(s), cell)) > LOOK_IN.warn) return;
+  me.told = true;
+  const say = t('⚠️ A hunter is coming in here.');
+  if (s.runner.sleep) wake(s, say); else toast(s, say);
+}
+/** They stand before the bed you went back to: up you get. In hacker gear you have a moment to run. */
+function outOfBed(s: SimState, h: Hunter, cell: Pos) {
+  if (!s.runner.sleep || !youIn(s, cell)) return;
+  wake(s, t('🛏️ A hunter pulls your blanket away.'));
+  h.reelUntil = Math.max(h.reelUntil ?? 0, s.t + COMB.startle);
+}
+/** One tick of a hunter who goes into a place to look. True when they have just found you behind the restroom door. */
+function runLookIn(s: SimState, h: Hunter, sees: boolean): boolean {
+  const me = h.lookIn!, there = h.target && dist(h.target, me.since === undefined ? me.at : h.pos) < 1;
+  // Something else came up.
+  if (h.mode !== 'investigate' || (h.role && h.role !== 'search') || h.tail || h.check || h.comb || h.prey !== undefined || !there) { h.lookIn = undefined; return false; }
+  heardComing(s, h, me.cell);
+  // You are in there with them: they want to see your face.
+  if (sees && youIn(s, me.cell) && dist(h.pos, me.at) < SCALE && s.t >= h.blindUntil && !checksOn(s) && !inChase(s)) {
+    h.lookIn = undefined;
+    h.suspicion = Math.max(h.suspicion, LONE.floor); h.tail = { since: s.t, seenAt: s.t }; h.role = undefined; h.doorsAgain = s.t + LOOK_IN.rest;
+    toast(s, t('👀 A hunter looks round in here and stops at you: stay calm.'), h.pos, { kind: 'hunter', id: h.id }, line(s, h, COMB_SAY.you));
+    note(s, 'tracked', t('A hunter came in and had a look at you'));
+    return false;
+  }
+  if (me.since === undefined) {
+    if (dist(h.pos, me.at) < 2.5 || (!h.path.length && eq(cellOf(h.pos), me.cell))) {
+      const mid = centre(me.cell);
+      me.since = s.t; h.doorsAgain = s.t + LOOK_IN.rest; h.target = { ...h.pos }; h.path = []; h.giveUpAt = s.t + LOOK_IN.look + 1;
+      h.peek = { a: Math.atan2(mid.y - h.pos.y, mid.x - h.pos.x), until: s.t + LOOK_IN.look };
+      toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, LOOK_SAY[me.why]));
+      if (behindDoor(s, h, me.cell)) toast(s, t('⚠️ A hunter is about to look in here.'));
+      outOfBed(s, h, me.cell);
+    } else if (s.t >= me.late || locked(s, me.cell)) doneLooking(s, h);
+    return false;
+  }
+  if (s.t < me.since + LOOK_IN.look) return false;
+  if (behindDoor(s, h, me.cell)) { h.lookIn = undefined; return true; }
+  doneLooking(s, h);
+  return false;
+}
+/** Nobody in there: on to the next place, back to the search, or back on patrol. */
+function doneLooking(s: SimState, h: Hunter) {
+  const { cell, nth, why } = h.lookIn!;
+  h.lookIn = undefined;
+  s.lookedIn![roomKey(s, cell)] = s.t;
+  if (h.role === 'search') { h.target = null; h.giveUpAt = huntHere(s)?.until ?? s.t; return; }
+  if (why !== 'beds' && tryDoors(s, h, nth + 1)) return;
+  h.giveUpAt = s.t; h.waitUntil = undefined; h.doorsAgain = s.t + LOOK_IN.rest;
+}
+/** Are you behind the restroom door of the room this hunter stands in? */
+const behindDoor = (s: SimState, h: Hunter, cell: Pos) => inRestroom(s) && youIn(s, cell) && eq(cellOf(h.pos), cell);
 /** They found you in there: out you come, and the hunter needs a moment. */
 function flush(s: SimState, h: Hunter) {
   const r = s.runner;
@@ -3703,7 +3834,7 @@ function bedDown(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
   if (a.spot === 'den') { r.sleep = { quality: 'rough' }; toast(s, t('💤 You crawl under the little roof and doze off.')); return; }
   if (a.verb === 'sleep') { r.sleep = { quality: 'rough' }; witnessOOC(s, 30, N_('sleeping rough')); toast(s, t('💤 You bed down in the open.')); return; }
   r.sleep = { quality: a.verb === 'bed' ? 'couch' : 'rough', until: a.verb === 'nap' ? s.t + LIMIT.napMax : undefined };
-  toast(s, a.verb === 'bed' ? t('🛏️ A bed in the shelter. Out of sight till morning.') : t('💤 You doze off indoors, out of sight.'));
+  toast(s, a.verb === 'bed' ? t('🛏️ A bed in the shelter. Hunters may come and check the beds.') : t('💤 You doze off indoors, out of sight.'));
 }
 /** Is this place open for that right now? */
 export const bedsOpen = (s: SimState) => within(hour(s.t), ROOMS.shelter.beds);
@@ -4600,6 +4731,7 @@ function runHunters(s: SimState, dt: number) {
   if (runs && !r.ran) deed(s, 'sprint');
   r.ran = runs;
   const slow = eased(s, acts);
+  runBeds(s);
   for (const h of huntersHere(s)) {
     if (rising(s, h)) continue;
     const d = dist(h.pos, r.pos), reach = inGrabReach(s, h);
@@ -4618,9 +4750,9 @@ function runHunters(s: SimState, dt: number) {
     const suspect = !!comb && !comb.seen.includes(YOU) && inComb(comb, r.pos) && (checks ? s.street!.checker === null && h.recheckAt === undefined && s.t >= (h.openUntil ?? 0) : h.tailedPing !== s.ping.last?.t)
       && !huntersHere(s).some((o) => o !== h && (o.tail || o.check || o.recheckAt !== undefined));
     if (suspect) suspectYou(s, h, comb!, checks);
-    const lone = !suspect && !checks && sees && s.t >= h.blindUntil && h.mode !== 'chase' && !h.role && h.tailedPing !== s.ping.last?.t && aloneInPing(s, h);
+    const lone = !suspect && !h.lookIn && !checks && sees && s.t >= h.blindUntil && h.mode !== 'chase' && !h.role && h.tailedPing !== s.ping.last?.t && aloneInPing(s, h);
     // The only one out at night (owner QA, Dec 2026): a hunter who notices you on an empty street follows to make sure.
-    const loneNight = !checks && !lone && sees && d <= range && !r.sleep && s.t >= h.blindUntil && h.mode !== 'chase' && !h.role && h.prey === undefined
+    const loneNight = !checks && !lone && !h.lookIn && sees && d <= range && !r.sleep && s.t >= h.blindUntil && h.mode !== 'chase' && !h.role && h.prey === undefined
       && (h.tail ? !!h.tail.night : s.t >= (h.nightTailAfter ?? -Infinity)) && aloneAtNight(s, h);
     if (loneNight) {
       h.suspicion = Math.max(h.suspicion, LONE.floor);
@@ -4661,7 +4793,7 @@ function runHunters(s: SimState, dt: number) {
         if (s.t >= h.repathAt) { h.path = []; h.repathAt = s.t + 1; }
         if (actsOdd(s) && s.t >= h.blindUntil) { if (!slow) h.suspicion = 100; }
         else if (s.t - h.tail.since >= TAIL.clear) { clearedYou(s); dropTail(s, h, line(s, h, [t('Just a local. Moving on.'), t('Nah. Not them.')])); }
-      } else if (s.t - h.tail.seenAt >= TAIL.lost) dropTail(s, h, line(s, h, [t('📻 Lost the one I was tailing. Back to the sweep.'), t('📻 They\'re gone. Sweeping the area.')]));
+      } else if (s.t - h.tail.seenAt >= TAIL.lost && !tryDoors(s, h)) dropTail(s, h, line(s, h, [t('📻 Lost the one I was tailing. Back to the sweep.'), t('📻 They\'re gone. Sweeping the area.')]));
     }
     if (s.street && !checks) unwatch(s, h);
     const had = h.suspicion;
@@ -4690,7 +4822,7 @@ function runHunters(s: SimState, dt: number) {
       else if (odd && rate > 0 && h.suspicion >= ODD_LOOK && !h.tail) lookInto(s, h, odd, r.pos, false);
     }
     // They looked right where you hide (comb.ts): no doubt left.
-    const found = !!h.comb && runComb(s, h);
+    const found = h.comb ? runComb(s, h) : !!h.lookIn && runLookIn(s, h, sees);
     if (found) { sees = true; h.suspicion = 100; }
     // Done with whatever came up: back to the search they were sent on.
     if (!h.comb && h.mode === 'patrol' && !h.check && !h.climb && onDuty(h)) { const c = combHere(s); if (c?.crew.includes(h.id) && nextStop(c.stops, h.pos, SPEED.investigate)) joinComb(s, h); }
@@ -4842,8 +4974,8 @@ function runHunters(s: SimState, dt: number) {
     if (h.op && h.mode === 'chase' && !inHq(s, r.pos)) h.giveUpAt = Math.min(h.giveUpAt, s.t);
     const lost = h.mode === 'chase'
       ? !sees && (s.t >= h.giveUpAt || s.t >= h.chaseUntil)
-      : !sees && (s.t >= h.giveUpAt || (!h.role && !h.tail && !h.comb && s.t >= (h.waitUntil ?? 0) && h.target && dist(h.pos, h.target) < 2 && !h.path.length));
-    if (h.mode !== 'patrol' && lost) {
+      : !sees && (s.t >= h.giveUpAt || (!h.role && !h.tail && !h.comb && !h.lookIn && s.t >= (h.waitUntil ?? 0) && h.target && dist(h.pos, h.target) < 2 && !h.path.length));
+    if (h.mode !== 'patrol' && lost && (h.mode === 'chase' || h.lookIn || !tryDoors(s, h))) {
       // Lost you: they calm down, so breaking line of sight is a real escape. Both of you keep running for a moment.
       const hunt = h.mode === 'chase' && !hz(h) ? huntHere(s) : null;
       if (h.mode === 'chase') {
@@ -5224,6 +5356,7 @@ function runPing(s: SimState, dt: number) {
   }
   note(s, 'ping', jammed ? t('Your jammer sent the ping to the wrong street') : decoyed ? t('Ping hit your decoy') : t('Ping{0}: {1} hunter{2} sent', covered ? t(' (under cover, vague)') : '', hs.length, hs.length === 1 ? '' : 's'), { d });
   toast(s, jammed ? t('📡 PING! Your jammer sends it to the wrong street.') : decoyed ? t('📡 PING! It hits your 🎭 decoy.')
+    : shelterBed(s) ? t('📡 PING! The walls blur it. {0} hunter{1} sent. They may look in here.', hs.length, hs.length === 1 ? '' : 's')
     : s.stay || r.sleep?.quality === 'couch' ? t('📡 PING! The walls blur it. {0} hunter{1} search outside; you\'re safe in here.', hs.length, hs.length === 1 ? '' : 's')
     : comb ? t('📡 PING! Same block as the last one. {0} hunter{1} will look at everyone and into every hiding spot.', hs.length, hs.length === 1 ? '' : 's')
     : t('📡 PING! {0} hunter{1} closing in on where you were.', hs.length, hs.length === 1 ? '' : 's'));

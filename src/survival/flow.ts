@@ -380,7 +380,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       drink('sink');
       add(o('soup'), (a) => soup(s, a), need.hunger < NEED_OK);
       add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', changeLoss(s, ''), 'neutral', a), !outfitGood(s));
-      add(o('bed'), (a) => step('bed', 'bed', t('Take a bed'), danger ? t('Hunters can’t follow you in') : t('Sleep well and safe'), '', 'neutral', a, { runs: true, big: true, preview: fills(s, 'energy', 50) }), sleepy);
+      add(o('bed'), (a) => step('bed', 'bed', t('Take a bed'), danger ? t('Out of sight till they look') : t('Sleep well'), '', 'neutral', a, { runs: true, big: true, preview: fills(s, 'energy', 50) }), sleepy);
       break;
     case 'phone': {
       add(o('tip'), (a) => step('tip', 'phone', t('Fake tip'), t('The nearest hunter leaves'), t('1 in 5: they trace you'), 'neutral', a), huntersHere(s).some((h) => h.mode !== 'chase'));

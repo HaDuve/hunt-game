@@ -91,7 +91,7 @@ export const sameTrain = (late: number) => Math.min(1, Math.max(0, 1 - FOLLOW.la
 function setOff(s: SimState, h: Hunter, to: number) {
   const from = h.district >= 0 ? h.district : h.road?.from ?? s.d;
   release(s, h);
-  h.z = 0; h.tz = 0; h.climb = null; h.via = null; h.path = []; h.progress = 0; h.role = undefined; h.tail = undefined; h.comb = undefined; h.prey = undefined; h.rise = undefined;
+  h.z = 0; h.tz = 0; h.climb = null; h.via = null; h.path = []; h.progress = 0; h.role = undefined; h.tail = undefined; h.comb = undefined; h.lookIn = undefined; h.prey = undefined; h.rise = undefined;
   h.mode = 'chase'; h.district = -1; h.road = { from, to, at: Infinity, why: 'chase' };
 }
 /** Their chase is over: back to their own district. */
