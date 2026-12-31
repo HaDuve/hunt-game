@@ -116,7 +116,7 @@ describe('breaks', () => {
     const h = huntersHere(s).find((q) => !q.op && q.mode === 'patrol')!, post = postOf(h);
     for (const q of s.hunters) if (q.needs) q.needs = { hunger: 90, energy: 90 };
     h.needs = { hunger: 5, energy: 60 };
-    run(s, 200, () => h.base?.why === 'rest'); expect(h.district).toBe(s.corp!.d); expect(onDuty(h)).toBe(false);
+    run(s, 200, () => h.base?.why === 'rest'); expect(s.toasts.some((q) => q.text.startsWith('🏢') && q.text.includes(h.name))).toBe(false); expect(h.district).toBe(s.corp!.d); expect(onDuty(h)).toBe(false);
     run(s, 300, () => h.district === post && !h.road && !h.base); expect(h.district).toBe(post); expect(h.needs!.hunger).toBeGreaterThan(80);
   });
   it('never too many at once', () => {
