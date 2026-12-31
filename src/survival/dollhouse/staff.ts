@@ -90,7 +90,14 @@ const helper: Gear = (k, f) => {
   carry(k, () => { k.lathe(0, 0, [[0, -0.4], [1.7, -0.4], [1.75, 1.6], [1.6, 1.6], [0, 1.2]], steel, 18); k.lathe(0, 0, [[0, 1.32], [1.62, 1.34]], { c: '#d8863a' }, 18); for (const s of [-1, 1]) k.bend([[0, 1.1, s * 1.7], [0, 1.2, s * 2.3], [0, 0.6, s * 2.3], [0, 0.5, s * 1.7]], 0.14, rubber, 6, 5); }); inHand(k, () => { k.tube([[0, 2.6, 0], [0, -3.4, 0]], 0.13, steel, 6); k.lathe(0, 0, [[0.2, -3.9], [0.75, -3.6], [0.85, -3.0], [0.75, -3.05]], steel, 12); });
 };
 
+/** Couriers: a name tag, a scanner on the belt, a taped parcel with a label on the arm. */
+const courier: Gear = (k, f) => {
+  badge(k, f); f.belt(k, 0.99, 0.03, 0.007, inky); k.b = B.hips; k.box(0.17, -0.06, 0.88, 0.22, 0.02, 1.0, { ...inky, r: 0.01, hi: 0.3 }); k.box(0.216, -0.045, 0.94, 0.224, 0.005, 0.985, glow());
+  carry(k, () => { k.box(-1.7, -0.2, -2.3, 1.7, 2.6, 2.3, { c: '#c79a62', r: 0.12, hi: 0.3, under: true }); k.box(-1.74, -0.22, -0.35, 1.74, 2.64, 0.35, { c: '#e6cfa0', r: 0.05 }); k.box(1.68, 1.0, 0.7, 1.75, 2.0, 1.9, cream); });
+};
+
 export const STAFF = {
+  driver: pair('capF', 'capM', { gear: courier, top: ['#7a5230', 0.95], legs: ['#4a3220', 0.95], trim: ['#5c3d24', 0.95], glow: '#ffd24a', carry: true }),
   barista: pair('apronF', 'apronM', { gear: barista, trim: ['#2f7a56', 0.95], top: ['#e8dcc8', 0.9], legs: ['#33302e', 0.9], glow: '#ffd27a', carry: true }),
   waiter: pair('waiterF', 'waiterM', { gear: waiter, top: ['#2a2430', 0.9], trim: ['#f2ece2', 0.95], legs: ['#242028', 0.9], glow: '#ffd27a', carry: true }),
   baker: pair('chefF', 'chefM', { gear: baker, top: ['#f4f0e8', 0.5], glow: '#ffd27a', carry: true, tuck: 0.05 }),
@@ -108,6 +115,6 @@ export const STAFF = {
 /** Which uniform goes with a room (places.ts) or, for whoever serves outside, a job (`Appearance.work`). */
 const WORK: Record<string, keyof typeof STAFF> = {
   cafe: 'barista', cafeIn: 'barista', coffeeKiosk: 'barista', server: 'waiter', lobbyBar: 'waiter', club: 'waiter', bakery: 'baker', foodHall: 'foodhall', shop: 'clerk', cornerShop: 'clerk', kiosk: 'clerk', ticketHall: 'tickets', arcade: 'arcade', boutique: 'boutique',
-  library: 'librarian', courthouse: 'court', lectureHall: 'lecturer', laundromat: 'laundry', shelter: 'helper', soupKitchen: 'helper',
+  courier: 'driver', library: 'librarian', courthouse: 'court', lectureHall: 'lecturer', laundromat: 'laundry', shelter: 'helper', soupKitchen: 'helper',
 };
 export const uniform = (work: string): keyof typeof STAFF => WORK[work] ?? 'clerk';

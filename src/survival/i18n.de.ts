@@ -2042,6 +2042,7 @@ export const DE: Record<string, string> = {
   "📡 Ping in {0} min.": "📡 Ping in {0} Min.",
   "📡 Radios tapped for {0} min.": "📡 Funk abgehört für {0} Min.",
   "📦 The doors slam. The van pulls out.": "📦 Die Türen knallen zu. Der Lieferwagen fährt los.",
+  "📦 You pull the doors shut. The driver noticed nothing.": "📦 Du ziehst die Türen zu. Der Fahrer hat nichts gemerkt.",
   "📦 You hide between parcels": "📦 Du versteckst dich zwischen Paketen",
   "📯 HONK! A driver leans on the horn at you. Heads turn.": "📯 HUUUP! Ein Fahrer hupt dich an. Köpfe drehen sich.",
   "📰 A small item on radio interference: a 📶 shard signal {0}.": "📰 Eine Kurzmeldung über Funkstörungen: ein 📶 Shard-Signal {0}.",

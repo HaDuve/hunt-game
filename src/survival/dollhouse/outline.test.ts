@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { outside } from '../hit';
 import { Clay } from './clay';
-import { ladderOutline, mastOutline, propOutline, traceModel, type Loops } from './outline';
+import { ladderOutline, mastOutline, propOutline, traceModel, vanOutline, type Loops } from './outline';
 import { fountain } from './props';
 
 const screen = (x: number, y: number, z: number) => ({ x: (x - z) / 2, y: (x + z) / 4 - y * 0.61237 });
@@ -21,8 +21,8 @@ describe('hover outline', () => {
     for (let i = 0; i < k.pos.length; i += 3) expect(out(loops, screen(k.pos[i], k.pos[i + 1], k.pos[i + 2]))).toBeLessThan(0.012);
   });
   it('traces every usable object', () => {
-    for (const t of 'bTBKNSVCF') expect(propOutline(t, 5, 6, []).length, t).toBeGreaterThan(0);
-    for (const l of [mastOutline(0.8), ladderOutline('S', 1, 1), ladderOutline('E', 1, 1)]) expect(l.length).toBe(1);
+    for (const t of 'bTBKNSCF') expect(propOutline(t, 5, 6, []).length, t).toBeGreaterThan(0);
+    for (const l of [mastOutline(0.8), ladderOutline('S', 1, 1), ladderOutline('E', 1, 1), vanOutline(Math.PI)]) expect(l.length).toBe(1);
   });
   it('sinks a ladder with its wall', () => {
     const tall = (f: number) => { const ys = ladderOutline('S', 1, f)[0].map((q) => q.y); return Math.max(...ys) - Math.min(...ys); };

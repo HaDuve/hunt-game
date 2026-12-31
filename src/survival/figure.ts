@@ -6,6 +6,8 @@ import { Pos, dist, doorFacing } from './world';
 import { type PieceId, boxOf } from './places';
 import { turnTo, turnToThing } from './around';
 import { clipFor, drive, ease, playing, poseState, type PoseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
+import { bayCurb, bayOf } from './traffic';
+import { stowAt } from './stowaway';
 import { SIDED, grid, onRoof, pieceMid, roomIn, DURATION, Npc, SimState, inChase } from './sim';
 import { strideAt } from './gait';
 import { hash } from './props';
@@ -386,6 +388,7 @@ export function aimAt(s: SimState): Pos | null {
   const c = q.piece && q.piece !== 'floor' ? roomIn(s) : null, f = c && doorFacing(g.rows, c.x, c.y);
   if (c && f) return turnTo(c, boxOf(q.piece!, f), r.pos);
   if (q.spot === 'clue' || q.spot === 'bags') return dist(q.at, r.pos) > 0.6 ? q.at : null;
+  if (q.spot === 'van') { const c = bayOf(s.d, q.at); return c && bayCurb(s.d, c).pos; }
   return SIDED.has(q.spot) ? turnToThing(g, q.at, r.pos) : null;
 }
 /** `booth`: you are using a phone booth (booth.ts), which says when your hands are at the phone. `seat`: what you
@@ -397,6 +400,9 @@ export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView |
   let want: string | null = null, u = -1;
   // In a home for the night it is the figure in that room who sleeps (render.ts livingRoom); in the morning you stand at its door.
   if (s.stay) { ARC.on = false; return drive(RPS, null, -1, now, true); }
+  // Into the back of a van or out of it (stowaway.ts).
+  const van = s.onboard?.mode === 'van' && !s.travel ? s.traffic?.cars.find((v) => v.id === s.onboard!.car) : undefined, stow = van && stowAt(s.onboard!, van, s.t);
+  if (stow) { ARC.on = false; return drive(RPS, stow.clip, stow.u, now, false); }
   if (booth && (!cur || (cur.action.kind === 'spot' && cur.action.spot === 'phone'))) want = booth.busy >= 0 ? clipFor(booth.verb, 'phone') : null;
   else if (deskJack(s)) { want = 'jack:phone'; faceTo(a, r.pos, pieceSpot(s, deskJack(s)!.piece)); }
   else if (r.hiding && cur?.action.kind === 'spot' && cur.action.verb === 'sleep') want = 'hidden';

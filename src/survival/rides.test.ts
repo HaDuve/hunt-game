@@ -106,7 +106,7 @@ describe('rides on screen (owner QA, Dec 2026)', () => {
     for (let i = 0; i < 800 && s.onboard?.phase === 'drive'; i++) { tick(s, 0.25); if (myCar(s)) expect(onRoad(to, myCar(s)!.pos)).toBe(true); }
     expect(s.onboard?.phase).toBe('out');
     expect(inputLocked(s)).toBe(true);
-    for (let i = 0; i < 40 && s.onboard; i++) tick(s, 0.25);
+    for (let i = 0; i < 80 && s.onboard; i++) tick(s, 0.25);
     expect(s.onboard).toBeFalsy();
     expect(inputLocked(s)).toBe(false);
     expect(CITY[to].grid.walkable({ x: Math.round(s.runner.pos.x), y: Math.round(s.runner.pos.y) })).toBe(true);

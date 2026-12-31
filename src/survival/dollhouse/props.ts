@@ -199,11 +199,26 @@ export function fountain(k: Clay) {
     for (let i = 0; i < 5; i++) { const a = i * 1.257; k.bend([[Math.cos(a) * 0.14, 0.325, Math.sin(a) * 0.14], [Math.cos(a) * 0.2, 0.3, Math.sin(a) * 0.2], [Math.cos(a) * 0.225, 0.115, Math.sin(a) * 0.225]], 0.009, { c: '#cfeef5', glow: '#234a55', foot: 1 }, 5, 4, 0.014); }
   }, [0, Math.PI / 8, 0]);
 }
-/** A van parked for good: the courier's model with its lights off, where the old box van stands. */
-export function parkedVan(k: Clay, x: number, y: number) {
-  const [body, stripe] = [['#f2ead8', PAL.clay], ['#8fb0b4', PAL.cream], ['#e3b85c', PAL.teal]][Math.floor(hash(x, y, 806) * 3)];
-  k.at([0.5, 0, 0.475], () => k.stamp(vanMesh(), { [SLOT.top]: body, [SLOT.trim]: stripe, [SLOT.skin]: '#d9d2c4', [SLOT.hair]: '#8a2f3a' }), [0, 0, 0], [0.122, 0.155, 0.122]);
+/** What a courier unloads at a van bay: parcels stacked on two pallets, some still on the hand truck. The driver stands at the free
+ *  corner in front (stowaway.ts POST); the van itself is out in the street. */
+export function parcels(k: Clay, x: number, y: number) {
+  const box = (x0: number, y0: number, z0: number, w: number, h: number, d: number, c: string) => {
+    k.box(x0, y0, z0, x0 + w, y0 + h, z0 + d, { c, r: 0.006, hi: 0.25, foot: 0.8 }); k.box(x0 + w * 0.42, y0 - 0.001, z0 - 0.002, x0 + w * 0.56, y0 + h + 0.003, z0 + d + 0.002, { c: '#ead7ae', r: 0.002 });
+    k.box(x0 + w * 0.64, y0 + h * 0.5, z0 + d - 0.001, x0 + w * 0.9, y0 + h * 0.82, z0 + d + 0.004, { c: '#f4efe4', r: 0.002 });
+  };
+  const C = ['#c79a62', '#b98a55', '#d9b27c', '#a97c4a'], c = (i: number) => C[Math.floor(hash(x * 7 + i, y, 806) * C.length)];
+  for (const u of [0.17, 0.46]) { for (let i = 0; i < 4; i++) k.box(u, 0.022, 0.315 + i * 0.052, u + 0.26, 0.032, 0.355 + i * 0.052, wood(PAL.wood, { r: 0.003 })); for (const w of [0.0, 0.11, 0.22]) k.box(u + w, 0, 0.315, u + w + 0.035, 0.022, 0.51, wood(PAL.woodDark, { r: 0.003 })); }
+  box(0.18, 0.032, 0.325, 0.12, 0.1, 0.17, c(1)); box(0.305, 0.032, 0.33, 0.115, 0.13, 0.16, c(2)); box(0.2, 0.132, 0.335, 0.095, 0.08, 0.14, c(3));
+  box(0.47, 0.032, 0.325, 0.115, 0.15, 0.17, c(4)); box(0.59, 0.032, 0.33, 0.12, 0.1, 0.16, c(5)); box(0.6, 0.132, 0.335, 0.1, 0.09, 0.13, c(6)); box(0.475, 0.182, 0.34, 0.09, 0.06, 0.12, c(7));
+  // The hand truck with its load.
+  k.at([0.76, 0, 0.5], () => {
+    for (const s of [-1, 1]) { k.at([0, 0.03, s * 0.052], () => k.lathe(0, 0, [[0.03, -0.01], [0.03, 0.01], [0, 0.012]], { c: '#17121f', hi: 0 }, 10), [Math.PI / 2, 0, 0]); k.tube([[0.005, 0.03, s * 0.042], [0.045, 0.31, s * 0.042]], 0.007, { c: PAL.clay, gloss: 0.4 }, 5); }
+    k.bend([[0.045, 0.31, -0.042], [0.06, 0.345, 0], [0.045, 0.31, 0.042]], 0.007, { c: PAL.ink }, 6, 5); k.box(-0.095, 0.012, -0.055, 0.01, 0.022, 0.055, { c: PAL.steel, r: 0.003 });
+    k.box(-0.09, 0.024, -0.06, -0.004, 0.125, 0.06, { c: c(8), r: 0.006, hi: 0.25 }); k.box(-0.08, 0.127, -0.05, 0.008, 0.2, 0.05, { c: c(9), r: 0.006, hi: 0.25 }); k.box(-0.092, 0.024, -0.01, -0.002, 0.128, 0.01, { c: '#ead7ae', r: 0.002 });
+  });
 }
+/** The courier's van as it stands before its bay with everything shut, for its outline: from its middle, heading `dir`. */
+export const vanShut = (k: Clay, dir: number) => k.at([0, 0, 0], () => k.stamp(vanMesh(true), {}), [0, -dir, 0], [0.125, 0.16, 0.125]);
 /** Slatted crates; which ones stand where is the same roll as today's (render.ts crates). */
 export function crates(k: Clay, x: number, y: number) {
   const crate = (x0: number, z0: number, x1: number, z1: number, h: number, c: string) => {

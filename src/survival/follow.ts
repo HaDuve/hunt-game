@@ -164,11 +164,11 @@ function carAfter(s: SimState, van: Vehicle, crew: { h: Hunter; pos: Pos }[]): T
   for (const p of tries) {
     const curb = curbBeside(s.d, p, 'corp');
     if (dist(curb.pos, van.pos) < FOLLOW.behind - 1) continue;
-    const v: Vehicle = { ...parkedAt(s.d, 'corp', curb, s.t, ++tr.seq, trafficDice(s.rng0, s.t, 5100), false, true), tail: 'led', stopUntil: undefined, paint: 0 };
+    const v: Vehicle = { ...parkedAt(s.d, 'corp', curb, s.t, ++tr.seq, trafficDice(s.rng0, s.t, 5100), true), tail: 'led', stopUntil: undefined, paint: 0 };
     if (!rideOver(s.d, v, here)) continue;
     const trail = [{ ...v.pos }, ...v.route];
     v.route = [];
-    tr.cars = tr.cars.filter((o) => o === van || o.lift || o.mine || dist(o.pos, v.pos) > 7);
+    tr.cars = tr.cars.filter((o) => o === van || o.lift || o.mine || o.bay || dist(o.pos, v.pos) > 7);
     tr.cars.push(v);
     crew.forEach(({ h, pos }, i) => jumpIn(s, h, pos, v, i));
     return { d: s.d, van: van.id, id: v.id, trail, goAt: s.t + FOLLOW.go };

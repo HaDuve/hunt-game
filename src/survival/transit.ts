@@ -45,6 +45,8 @@ export type Walker = {
   waited: number;
   /** Where they came into view out of nowhere (up a metro exit, out of a car), and when: they fade in there. */
   from?: Pos; born?: number;
+  /** The driver of that courier van, walking off from it (stowaway.ts). */
+  crew?: number;
   /** Runs to a car and gets in (follow.ts): fades out at its door. */
   car?: true;
   /** Came up the metro stairs (they rise out of them as they fade in). */

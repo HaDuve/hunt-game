@@ -11,7 +11,7 @@ import type { Dye } from './crew';
 import { DYE_FRAG, DYE_VERT, dressed, dyeUniforms, arrived, scan, type Scan } from './folk';
 import { blanket, flat, home } from './rooms';
 import { SIGHT_GLSL } from '../sight';
-import { vanMesh } from './van';
+import { VAN, vanMesh } from './van';
 import { backdoorMesh } from './backdoor';
 import { DOOR, type Backdoor } from '../endfilm';
 import { BIRD, CAR, bikeMesh, birdMesh, carMesh } from './vehicles';
@@ -34,7 +34,7 @@ export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; se
   /** A projection of them in this colour, not the person: scan lines, no shadow (the decoy, the ping's suspect, tapped radios). `x`: shows through walls. */ holo?: { c: string; x?: boolean };
   /** A lit contour in this colour: whatever the action button would talk to, or who counts as your crowd. */ pick?: { c: string; k: number } } };
 /** One vehicle: centre and heading in cells, its paint, how solid it is and its lamps. A bike's rider brings a coat and a skin tone. */
-export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike' | 'corp'; rider?: { jacket: string; skin: string }; x: number; y: number; dir: number; body: string; stripe: string; alpha: number; lamp: number; hazard: boolean; seed: number; /** The corp's car: how far its back door on the camera's side is open, 0..1. */ open?: number };
+export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike' | 'corp'; rider?: { jacket: string; skin: string }; x: number; y: number; dir: number; body: string; stripe: string; alpha: number; lamp: number; hazard: boolean; seed: number; /** The corp's car: how far its back door on the camera's side is open, 0..1. */ open?: number; /** A van: how far its back doors and the driver's door stand open, 0..1. */ rear?: number; cab?: number };
 
 /** One pigeon: where it stands or flies (cells; `z` up, in tile widths of screen height), its heading, wings beating, head down. */
 export type Fowl = { x: number; y: number; z: number; dir: number; flap: boolean; peck: number; alpha: number };
@@ -417,7 +417,8 @@ export class Actors {
       const moved = Math.hypot(dx, dy);
       m.still = moved > 0.004 && mv > 0 ? 0 : m.still + dt;
       const want = o.yaw !== undefined ? o.yaw : lie > 0.05 ? (a.face > 0 ? -Math.PI / 4 : Math.PI * 0.75) : moved > 0.004 && mv > 0 && moved < 8 ? Math.atan2(dy, dx) : P || m.still > 900 ? rest : m.yaw;
-      m.yaw = turn(m.yaw, want, calm ? 1 : 1 - Math.exp(-dt / (m.still ? 160 : 70))); m.x = a.x; m.y = a.y; m.at = now;
+      // Out of sight for a moment (in the back of a van, behind a door): they come out facing the way they go.
+      m.yaw = turn(m.yaw, want, calm || now - m.at > 400 ? 1 : 1 - Math.exp(-dt / (m.still ? 160 : 70))); m.x = a.x; m.y = a.y; m.at = now;
     }
     const cy = Math.cos(m.yaw), sy = Math.sin(m.yaw), s = U * (o.size ?? (o.big ? 1.15 : 1)), sq = P ? P[SQ] : 0;
     // Builds: hunters stand a head over everyone; citizens come short, tall, slight and broad.
@@ -614,7 +615,13 @@ export class Actors {
       if (o > 0.01) { this.M[CORP.door].copy(this.M[0]).multiply(this.t.makeTranslation(CORP.hinge, 0, side * 1.09)).multiply(this.t.makeRotationY(side * o * 1.3)); this.M[CORP.hole].copy(this.M[0]).multiply(this.t.makeTranslation(CORP.hinge - 0.61, 0, 0)).multiply(this.t.makeRotationY(side > 0 ? 0 : Math.PI)); }
       else { this.M[CORP.door].makeScale(0, 0, 0); this.M[CORP.hole].makeScale(0, 0, 0); }
     }
-    this.write(row, 3);
+    if (kind === 'van') {
+      // The back doors swing round to the sides, the driver's forward; what is behind them shows only then.
+      const rear = v.rear ?? 0, cab = v.cab ?? 0, hide = (...b: number[]) => { for (const i of b) this.M[i].makeScale(0, 0, 0); };
+      if (rear > 0.01) { for (const [b, s] of [[VAN.rearL, -1], [VAN.rearR, 1]] as const) this.M[b].copy(this.M[0]).multiply(this.t.makeTranslation(VAN.rear.x, 0, s * VAN.rear.z)).multiply(this.t.makeRotationY(-s * rear * 1.9)); this.M[VAN.bed].copy(this.M[0]); } else hide(VAN.rearL, VAN.rearR, VAN.bed);
+      if (cab > 0.01) { this.M[VAN.cab].copy(this.M[0]).multiply(this.t.makeTranslation(VAN.door.x, 0, VAN.door.z)).multiply(this.t.makeRotationY(-cab * 1.15)); this.M[VAN.seat].copy(this.M[0]); } else hide(VAN.cab, VAN.seat);
+    }
+    this.write(row, kind === 'van' ? VAN.bones : 3);
     const blink = v.hazard && Math.floor(now / 400) % 2 === 0;
     this.slot(row, SLOT.top, v.body); this.slot(row, SLOT.trim, v.stripe); this.slot(row, SLOT.glow, kind === 'taxi' ? '#ffb52e' : kind === 'car' ? [PAL.cyan, PAL.magenta, PAL.mint][v.seed % 3] : kind === 'bike' ? v.body : v.stripe); this.slot(row, SLOT.skin, v.hazard ? (blink ? '#ffb020' : '#5a4020') : '#fff0c8', 0.25 + 0.75 * v.lamp); this.slot(row, SLOT.hair, v.hazard ? (blink ? '#ffb020' : '#5a2020') : '#ff3b4a', 0.25 + 0.75 * v.lamp);
     if (v.rider) { this.slot(row, SLOT.legs, blend(v.rider.jacket, PAL.creamShade, 0.3)); this.slot(row, SLOT.boots, v.rider.skin); }

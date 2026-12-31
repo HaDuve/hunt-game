@@ -51,6 +51,7 @@ import type { TitleScene } from './titleScene';
 import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
+import { courierApp, courierSeed, crewAt, stowAt } from './stowaway';
 import { bagSpots } from './laundry';
 import { linesOut, washLines } from './washline';
 import { spotWait, shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, VISION, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, locked, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
@@ -901,27 +902,26 @@ function subway(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('M', p.x, p.y - sh * 2.4);
 }
-function van(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, now: number) {
+/** What a courier unloads at a van bay: two stacks of parcels and a hand truck (the van itself is in the traffic). */
+const PARCELS = [[0.17, 0.32, 0.3, 0.5, 0.42], [0.31, 0.33, 0.43, 0.5, 0.5], [0.46, 0.32, 0.59, 0.5, 0.56], [0.6, 0.33, 0.72, 0.5, 0.7], [0.7, 0.44, 0.8, 0.56, 0.6]] as const;
+function parcels(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) {
   const sh = v.tw * 0.2;
-  box(ctx, v, x, y, x + 0.7, y + 0.35, sh * 1.1, '#f2f2f2', '#e4e4e4', '#c9c9c9');
-  box(ctx, v, x + 0.55, y, x + 0.7, y + 0.35, sh * 0.8, '#bfe3ff', '#2d7be0', '#2566bd');
-  const a = toScreen(v, x + 0.1, y + 0.35), b = toScreen(v, x + 0.5, y + 0.35);
-  ctx.fillStyle = '#e2574c';
-  ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y) - sh * 0.7, Math.abs(b.x - a.x), sh * 0.15);
-  ctx.fillStyle = '#222';
-  for (const u of [0.15, 0.55]) { const p = toScreen(v, x + u, y + 0.35); ctx.beginPath(); ctx.ellipse(p.x, p.y, v.tw * 0.04, v.tw * 0.03, 0, 0, 7); ctx.fill(); }
-  void now;
+  PARCELS.forEach(([x0, y0, x1, y1, h], i) => box(ctx, v, x + x0, y + y0, x + x1, y + y1, sh * h, i % 2 ? '#d9b27c' : '#c79a62', i % 2 ? '#c79a62' : '#b98a55', i % 2 ? '#a97c4a' : '#96703f'));
 }
 /** How solid someone getting in or out of a ride looks (owner QA, Dec 2026): they fade into the door over the second half
  *  of getting in, and out of it over the first half of getting out; going down the metro stairs they fade as they sink. */
 export function boardAlpha(s: SimState, o: Onboard): number {
   const k = onboardK(s, o);
   if (o.phase === 'drive') return 0;
+  // Through the back doors of a van you are seen all the way (stowaway.ts).
+  if (o.mode === 'van' && dollhouse()) return 1;
   const sm = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
   return o.phase === 'in' ? 1 - sm((k - 0.45) / 0.55) : sm(k / 0.55);
 }
 /** How far down the metro stairs you are (storeys, ≤ 0). */
 export const stairsSink = (s: SimState, o: Onboard) => (o.mode !== 'subway' ? 0 : -RIDE.stairs * (o.phase === 'in' ? onboardK(s, o) : 1 - onboardK(s, o)));
+/** A van's load bed above the street, in storeys (dollhouse/van.ts, drawn 1.28 as tall). */
+const LOAD_BED = (0.85 * 0.16) / (0.2 / 0.61237);
 /** Traffic on screen (decision 188): how long a honk's label stays up (game minutes), headlight pools at night. */
 export const TRAFFIC_LOOK = { honk: 0.5, beam: 4, beamR: 6, beamK: 0.75, hazard: '#ffb020' } as const;
 /** A vehicle's boxes where it stands; at night head and tail lamps glow, and a hacked alarm blinks them amber. */
@@ -2263,10 +2263,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // out down the road-out pocket under its sign (or into the metro). A hunter keeps their own key, so the hand-off is seamless.
   if (!s.travel) for (const w of s.walkers ?? []) {
     if (!inLid(w.pos) || underRoof(d, w.pos)) continue;
-    const key = w.kind === 'hunter' ? `h${w.id}` : `p${w.id}`;
+    const key = w.kind === 'hunter' ? `h${w.id}` : w.crew !== undefined ? `crew${w.crew}` : `p${w.id}`;
     const fa = fadeOf(key, seen(w.pos), now, dtMs) * walkerFade(s.d, w);
     if (fa <= 0.01) continue;
-    const a = animate(key, glide(w), dtMs), cc = tileToCell(a), seed = w.kind === 'hunter' ? hash(w.id, 9, 2) : hash(w.id, 77, 4);
+    const a = animate(key, glide(w), dtMs), cc = tileToCell(a), seed = w.kind === 'hunter' ? hash(w.id, 9, 2) : w.crew !== undefined ? courierSeed(w.app) : hash(w.id, 77, 4);
     const o = { app: w.app, nemesis: !!w.nemesis, alpha: fa }, sink = walkerSink(w);
     sprites.push({
       depth: cc.x + cc.y,
@@ -2284,7 +2284,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const vehs3: VehFrame[] = [], vans: Van[] = [], modelVans = dollhouse();
   if (doorBoxes) vehs3.push({ parts: doorBoxes, alpha: 1 });
   if (blocks.length) vehs3.push({ parts: blocks, alpha: 1 });
+  const myVan = !s.travel && s.onboard?.mode === 'van' ? s.traffic?.cars.find((x) => x.id === s.onboard!.car) : undefined, stow = myVan ? stowAt(s.onboard!, myVan, s.t) : null;
   if (!s.travel && s.traffic?.d === s.d) for (const veh of s.traffic.cars) {
+    // The driver of a courier van on foot: at the parcels, getting out, or on the way back.
+    const crew = veh.kind === 'van' ? crewAt(s.d, veh, s.t) : null, driver = `crew${veh.id}`;
+    if (crew && inLid(crew.pos)) {
+      const fa = fadeOf(driver, seen(crew.pos), now, dtMs) * crew.alpha * vehFade(s.d, veh, s.t), a = animate(driver, crew.pos, dtMs), cc = tileToCell(crew.pos), app = courierApp(veh.paint);
+      if (fa > 0.01) sprites.push({ depth: cc.x + cc.y, draw: () => { people.push({ x: cc.x, y: cc.y, z: crew.lift * LOAD_BED, look: 'worker', a, seed: courierSeed(app), o: { app, alpha: fa, yaw: crew.yaw } }); } });
+    }
     if (!inLid(veh.pos)) continue;
     // The hunters' car shows as soon as its nose or tail does: standing in its spot, its middle is round the corner from their door.
     const end = (k: number) => seen({ x: veh.pos.x + Math.cos(veh.dir) * k, y: veh.pos.y + Math.sin(veh.dir) * k }), L2 = VEH.corp.len / 2;
@@ -2299,7 +2306,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (modelVans) {
           // Dollhouse traffic is modelled, with its own soft shade (dollhouse/actors.ts).
           const [body, stripe] = VEH_PAINT[veh.kind][veh.paint % VEH_PAINT[veh.kind].length];
-          vans.push({ kind: veh.kind, rider: veh.kind === 'bike' ? riderOf(veh.id) : undefined, x: cc.x, y: cc.y, dir: veh.dir, body, stripe, alpha: fa, lamp: nightK > 0.3 ? 1 : 0, hazard: alarm, seed: veh.id });
+          vans.push({ kind: veh.kind, rider: veh.kind === 'bike' ? riderOf(veh.id) : undefined, x: cc.x, y: cc.y, dir: veh.dir, body, stripe, alpha: fa, lamp: nightK > 0.3 ? 1 : 0, hazard: alarm, seed: veh.id, rear: veh === myVan ? stow?.doors : 0, cab: crew?.cab });
         } else vehs3.push({ parts, alpha: fa });
         const p = toScreen(v, cc.x, cc.y), top = (VEH[veh.kind].tall ? 1.4 : 0.9) * v.tw * 0.2;
         if (alarm) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa * (blink ? 1 : 0.55); plate(ctx, p.x, p.y - top - 10 * scale, t('ALARM'), scale, NEON.danger, 'bang'); ctx.restore(); });
@@ -2322,7 +2329,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Sitting, lying down or climbing into something you are drawn walking up to it, and then on it (seat.ts).
     const rest = L && !v.scene && !filmed && !booth ? yourRest(s) : null, seat: SeatView | null = L && !v.scene && !filmed && !booth ? seatStep('runner', rest, at0, dtMs, !!r.drive || sprinting(s) || inChase(s)) : null;
     const a = animate('runner', booth?.pos ?? seat?.stand ?? at0, dtMs, filmed ? filmed.run : runnerRuns(s));
-    const rp = runnerPose(s, a, now, booth, filmed && film!.ms >= FILM.act ? filmed.act : undefined, seat), sat = onSeat('runner', rp, tileToCell(a), seat, RPS), bk = booth?.inside ?? 0, bz = (bk * BOOTH.floor) / STOREY;
+    const rp = runnerPose(s, a, now, booth, filmed && film!.ms >= FILM.act ? filmed.act : undefined, seat), sat = onSeat('runner', rp, tileToCell(a), seat, RPS), bk = booth?.inside ?? 0, bz = (bk * BOOTH.floor) / STOREY + (stow ? stow.lift * LOAD_BED : 0);
     // At the phone you face it; once the call is on you turn round to look out.
     const byaw = booth && booth.busy >= 0 ? (booth.verb === 'jack' || booth.busy < BOOTH_ANIM.lift ? -Math.PI / 2 : 0.75) : undefined;
     if (L && booth && booth.busy >= 0 && booth.verb === 'jack') sig.boothHack(L, booth, BOOTH.floor, now, !!v.calm, booth.step);
@@ -2359,7 +2366,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Getting in or out of your ride (owner QA, Dec 2026): you fade into the door, or down the metro stairs.
     const ob = s.onboard, sink = steps ? steps.y / STOREY : ob ? stairsSink(s, ob) : L && !filmed && !high ? stairsUnder(d.grid.rows, cc.x, cc.y) / STOREY : 0;
     // Into the restroom you go through its door, and out of it again.
-    const ra = (seat?.seat?.bin ? 1 : clip === 'hideIn' ? 1 - RPS.u : clip === 'emerge' ? Math.min(1, RPS.u / 0.15) : 1) * (1 - RS.wcK) * (1 - RS.homeK) * (steps ? steps.alpha : ob ? boardAlpha(s, ob) : 1) * (filmed?.alpha ?? 1);
+    const ra = (seat?.seat?.bin ? 1 : clip === 'hideIn' ? 1 - RPS.u : clip === 'emerge' ? Math.min(1, RPS.u / 0.15) : 1) * (1 - RS.wcK) * (1 - RS.homeK) * (steps ? steps.alpha : stow && dollhouse() ? stow.show : ob ? boardAlpha(s, ob) : 1) * (filmed?.alpha ?? 1);
     sprites.push({
       depth: liftDepth(cc, high),
       draw: () => {
@@ -2368,7 +2375,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const breath = Math.min(1, (r.breath ?? breathMax(s)) / breathMax(s)), gauge = inChase(s) || sprinting(s) || breath < 1;
         if (!hidden) {
           // In a booth its floor is under you, not the pavement.
-          if (v.scene || v.over || steps || (seat?.seat?.bin && sat) || (me.climb && me.climb.over < 0.7 && me.h > 0)) { /* no ring under you on the title, in an ending or on a ladder */ } else if (L) { if (bk < 0.5) { if (gauge) sig.breathRing(L, cc, me.h + sink, breath, !!r.winded, danger, now, !!v.calm); else sig.youDisc(L, cc, me.h + sink, danger, now, !!v.calm); } }
+          if (v.scene || v.over || steps || (stow && stow.lift > 0.05) || (seat?.seat?.bin && sat) || (me.climb && me.climb.over < 0.7 && me.h > 0)) { /* no ring under you on the title, in an ending or on a ladder */ } else if (L) { if (bk < 0.5) { if (gauge) sig.breathRing(L, cc, me.h + sink, breath, !!r.winded, danger, now, !!v.calm); else sig.youDisc(L, cc, me.h + sink, danger, now, !!v.calm); } }
           else {
           // Selection disc under you, in the colour of your cover; while you run it is your breath.
           const col = danger === 'hunted' ? dangerRGB : gauge && danger !== 'dodging' ? '46,230,255' : danger === 'safe' ? '61,220,132' : '255,176,46';
@@ -2378,7 +2385,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           if (left > 0) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke(); }
           }
           if (L && bagOnYou(s) && !s.stay && !high && !s.travel && !v.scene && !v.over && ra > 0.5) sig.bagAtHip(L, cc, a.face, sig.YOUR_BAG, ra, now, !!v.calm);
-          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && RS.useYaw === undefined && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps, solid: !!steps, climb: filmed ? undefined : me.climb, yaw: steps ? steps.yaw : me.climb && !filmed ? Math.atan2(me.climb.dy, me.climb.dx) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? RS.useYaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (!s.stay && ra > 0.02) people.push({ x: cc.x, y: cc.y, z: high + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5 && RS.useYaw === undefined && !(seat?.seat?.bin && sat) && film?.kind !== 'win' && !steps && !stow, solid: !!steps || !!stow, climb: filmed ? undefined : me.climb, yaw: steps ? steps.yaw : stow ? stow.yaw : me.climb && !filmed ? Math.atan2(me.climb.dy, me.climb.dx) : byaw ?? dyaw ?? filmed?.yaw ?? sat?.yaw ?? seat?.yaw ?? RS.useYaw ?? (RS.wcK > 0 ? -Math.PI / 2 : undefined) ?? (a.moving <= 0.3 ? v.meYaw : undefined), perch: sat?.perch, lying: !!r.sleep && !filmed && !seat, abed: inBed && RS.blanket.k > 0.6, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         // Nothing floats over your head: the ring is the only mark on you. In a dumpster it goes round the dumpster.
         if (inBin && !s.stay && !v.scene && !v.over) {
@@ -2780,12 +2787,7 @@ function useProps(fake: CanvasRenderingContext2D, rv: View, x: number, y: number
     boxes.push({ x0: x + 0.2, y0: y + 0.27, x1: x + 0.8, y1: y + 0.8, b: 0, h: 0.04, top: '#2c3440', left: '#2c3440' }, { x0: x + 0.84, y0: y + 0.84, x1: x + 0.87, y1: y + 0.87, b: 0, h: 0.5, top: '#666677', left: '#666677' }, { x0: x + 0.485, y0: y + 0.185, x1: x + 0.515, y1: y + 0.215, b: 0.6, h: 2.9, top: '#666677', left: '#666677' });
     signs.push({ x: x + METRO_SIGN.x, y: y + METRO_SIGN.y, z: METRO_SIGN.z * SHW, text: 'M', size: METRO_SIGN.r, disc: '#1f6fff' });
   }
-  if (tm === 'V') {
-    const vx = x + 0.15, vy = y + 0.3;
-    van(fake, rv, vx, vy, 0);
-    boxes.push({ x0: vx + 0.1, y0: vy + 0.35, x1: vx + 0.5, y1: vy + 0.358, b: 0.55, h: 0.15, top: '#e2574c', left: '#e2574c' });
-    for (const u of [0.15, 0.55]) balls.push({ x: vx + u, y: vy + 0.35, z: 0.045, rx: 0.055, ry: 0.055, color: '#222222' });
-  }
+  if (tm === 'V') parcels(fake, rv, x, y);
   if (tm === 'T') {
     phoneBooth(fake, rv, x, y, false);
     boxes.push({ x0: x + 0.41, y0: y + 0.62, x1: x + 0.59, y1: y + 0.628, b: 0.55, h: 1.3, top: '#d2ebff', left: '#d2ebff', glow: '#ffe696' }, { x0: x + 0.62, y0: y + 0.41, x1: x + 0.628, y1: y + 0.59, b: 0.55, h: 1.3, top: '#d2ebff', left: '#d2ebff', glow: '#ffe696' });

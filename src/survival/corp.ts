@@ -273,7 +273,7 @@ function place(s: SimState): Vehicle | undefined {
   v.mine = undefined; v.paint = 0;
   tr.seq++;
   // Whatever was standing there drove off before you came.
-  tr.cars = tr.cars.filter((o) => o.mine || o.lift || dist(o.pos, v!.pos) > 7);
+  tr.cars = tr.cars.filter((o) => o.mine || o.lift || o.bay || dist(o.pos, v!.pos) > 7);
   tr.cars.push(v);
   return v;
 }

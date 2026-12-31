@@ -6,7 +6,7 @@ import type { Backdoor } from '../door';
 import { backdoor } from './backdoor';
 import { Clay, withDetail } from './clay';
 import { board, metro } from './kerbside';
-import { bench, booth, boothDoor, clothesBin, dumpster, dumpsterLid, fountain, parkedVan, terrace } from './props';
+import { bench, booth, boothDoor, clothesBin, dumpster, dumpsterLid, fountain, terrace, vanShut } from './props';
 import { type Facing, PLACES, type PieceId, boxOf } from '../places';
 import { cableMast, den } from './rooftops';
 import { type Room, ROOMS, fitOut } from './rooms';
@@ -119,10 +119,12 @@ export function propOutline(tm: string, x: number, y: number, badges: Badge[]): 
   return traceModel((k) => {
     if (tm === 'b') { dumpster(k, x, y); dumpsterLid(k, x, y); }
     else if (tm === 'T') { booth(k, x, y); boothDoor(k, x, y); } else if (tm === 'B') bench(k, x, y); else if (tm === 'K') clothesBin(k, x, y);
-    else if (tm === 'N') board(k, x, y); else if (tm === 'S') metro(k, false); else if (tm === 'V') parkedVan(k, x, y);
+    else if (tm === 'N') board(k, x, y); else if (tm === 'S') metro(k, false);
     else if (tm === 'C') terrace(k, k, x, y, false); else if (tm === 'F') { fountain(k); k.ball(0.5, 1.25 * (0.2 / UP), 0.5, 0.05, 0.12, 0.05, { c: '#ffffff' }); }
   }, badges);
 }
+/** The courier's van before its bay, from its middle, heading `dir`. */
+export const vanOutline = (dir: number) => traceModel((k) => vanShut(k, dir));
 /** A den, from its cell's corner. */
 export const denOutline = () => traceModel((k) => den(k, '#ffffff', '#ffffff', '#ffffff', 0));
 /** A cable mast `h` (world units) tall, from its foot. */

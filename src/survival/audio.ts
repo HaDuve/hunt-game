@@ -306,7 +306,9 @@ const FX = {
   pickup: [glass(2, 0.14, 0, 0.12)], no: [{ k: 'uiDeny', gain: 0.1, rate: 0.85, wet: 0.04 }], bad: [{ k: 'uiDeny', gain: 0.13, rate: 0.7, wet: 0.08 }], joker: [{ k: 'hack', gain: 0.125, wet: 0.03 }], decoy: [{ k: 'decoy', gain: 0.155, wet: 0.1 }],
   // Travel. A station: the gate's beep, then the train; `rails` keeps it rolling until the next one.
   gate: [{ k: 'bigWhoosh', gain: 0.14, wet: 0.1 }], station: [{ k: 'gateBeep', gain: 0.14, wet: 0.08 }], subway: [{ k: 'gateBeep', gain: 0.1, wet: 0.08 }, { k: 'metro', gain: 0.18, at: 0.35, wet: 0.08 }], rails: [{ k: 'rails', gain: 0.15, wet: 0.05 }],
-  lift: [{ k: 'truckDoor', gain: 0.2, wet: 0.06 }, { k: 'carPass', gain: 0.17, at: 0.7, wet: 0.05 }], van: [{ k: 'truckDoor', gain: 0.21, rate: 0.85, wet: 0.08 }, { k: 'vanPass', gain: 0.17, at: 0.9, wet: 0.05 }],
+  // A van's own doors: the two at the back eased open and pulled to, or torn open; the driver's.
+  vanOpen: [{ k: 'truckDoor', gain: 0.07, rate: 1.12, wet: 0.05 }], vanShut: [{ k: 'truckDoor', gain: 0.09, rate: 0.95, wet: 0.05 }], vanRush: [{ k: 'truckDoor', gain: 0.18, rate: 1.1, wet: 0.06 }], cabDoor: [{ k: 'carDoor', gain: 0.15, wet: 0.06 }],
+  lift: [{ k: 'truckDoor', gain: 0.2, wet: 0.06 }, { k: 'carPass', gain: 0.17, at: 0.7, wet: 0.05 }], van: [{ k: 'vanPass', gain: 0.17, wet: 0.05 }],
   // The street
   drone: [{ k: 'drone', gain: 0.16, rate: 1, wet: 0.12 }], caught: [{ k: 'shutter', gain: 0.24, wet: 0.12 }, { k: 'uiDeny', gain: 0.1, at: 0.35, wet: 0.05 }],
   bolt: [{ k: 'bolt', gain: 0.36, wet: 0.08 }], unlock: [{ k: 'unlock', gain: 0.3, wet: 0.06 }], drawer: [{ k: 'drawer', gain: 0.24, wet: 0.05 }], arcade: [{ k: 'arcade', gain: 0.36, wet: 0.05 }], vending: [{ k: 'vending', gain: 0.14, wet: 0.05 }],

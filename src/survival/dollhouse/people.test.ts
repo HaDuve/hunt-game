@@ -83,7 +83,7 @@ describe('people', () => {
   });
   it('whoever runs a place wears a uniform nobody walks the street in, women and men each their own', () => {
     const jobs = new Set<Folk>();
-    for (const work of [...Object.keys(PLACES), 'server']) for (const fem of [true, false]) {
+    for (const work of [...Object.keys(PLACES), 'server', 'courier']) for (const fem of [true, false]) {
       const k = castOf('local', { app: app({ work, fem }) }); expect(AT_WORK.has(k), work).toBe(true); expect(k.endsWith(fem ? 'F' : 'M')).toBe(true); jobs.add(k);
     }
     // Every uniform is somebody's.
