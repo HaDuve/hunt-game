@@ -226,3 +226,10 @@ export function guide(): Guide {
     ],
   };
 }
+
+/** The rules that can be read on their own, without their title: one of them stands on the loading screen (`roll`: 0 to 1). */
+const ALONE: readonly TopicId[] = ['blend', 'chase', 'sight', 'pings', 'people', 'travel', 'night', 'campaign'];
+export function loadingLine(roll: number): string {
+  const lines = guide().topics.filter((x) => ALONE.includes(x.id));
+  return lines[Math.min(lines.length - 1, Math.floor(roll * lines.length))].gist;
+}

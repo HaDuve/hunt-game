@@ -24,6 +24,7 @@ import { LOOP } from '../../src/survival/sim';
 import { hostLook } from '../../src/survival/dollhouse/look';
 import { motion } from './rn-mock';
 import { setAudioPlatform } from '../../src/survival/audio';
+import { STACK } from '../src/brand/logoPaths';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 
@@ -325,7 +326,7 @@ describe('the title, save slots and finale render in neon noir (#62)', () => {
     g.meta.runs = 4; g.meta.wins = 2; g.meta.crew = crew(2);
     const html = render(h(Title, { insets }));
     expect(html).toContain('aria-label="Survive the City"');
-    expect(html).toContain('SURVIVE'); expect(html).toContain('THE CITY');
+    expect(html).toContain(STACK.letters.slice(0, 80)); // the logo is drawn, not written
     expect(html).toContain('Stop the corporation: 2 of 3 copies of the evidence out, 1 copy to go');
     expect(html).toContain('Start run 5');
   });

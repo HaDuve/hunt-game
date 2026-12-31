@@ -7,6 +7,7 @@ import { Canvas, Picture, Skia, createPicture } from '@shopify/react-native-skia
 import { useSharedValue } from 'react-native-reanimated';
 import { useGameObj } from './useGame';
 import { set3DProblem, useNo3D } from './No3D';
+import { worldDrawn } from '../brand/ready';
 import { has3D, loadGLView, startNative3D, type GL, type Running3D } from './gl3d';
 import { setLayerFactory } from '../../../src/survival/render';
 import { Skia2D, SkiaLayer, SkiaEnv, recordFrame } from '../canvas/skia2d';
@@ -49,7 +50,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
       f = stepFilter(f, ft.to, ft.secs, now - last); last = now;
       const draw = (c: CanvasRenderingContext2D) => {
         if (!run3.current) { g.draw(c, now); return; }
-        try { g.draw(c, now); run3.current.present(); } catch (e) { fail(e); }
+        try { g.draw(c, now); run3.current.present(); worldDrawn(); } catch (e) { fail(e); }
       };
       pic.value = recordFrame(skiaEnv, ctx, width, height, (c) => {
         if (isNone(f)) { draw(c); return; }

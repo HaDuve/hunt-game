@@ -7,6 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      },
       "supportsTablet": true,
       "bundleIdentifier": "com.haduve.survivethecity",
       "requireFullScreen": false,
@@ -19,7 +24,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0b0e15",
+        "backgroundColor": "#ee3a30",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -51,9 +56,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0b0e15",
-          "image": "./assets/splash-icon.png",
-          "imageWidth": 200
+          "backgroundColor": "#ee3a30",
+          "image": "./assets/splash-logo.png",
+          "imageWidth": 260,
+          "android": {
+            "image": "./assets/splash-android.png",
+            "imageWidth": 288
+          }
         }
       ],
       "expo-observe"
