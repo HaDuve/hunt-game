@@ -198,7 +198,9 @@ describe('between two sounds it is quiet', () => {
   });
   it('what is far away is quieter than a hunter near you', () => {
     const loud = (play: () => void) => { nodes = []; play(); return Math.max(...playing().map((n) => reach(n))); };
-    const boot = loud(() => sfx.footfall({ boots: true, run: false, ground: 'street', place: NEAR }));
+    // Every step is a little louder or softer by chance; the one in the middle counts.
+    const chance = vi.spyOn(Math, 'random').mockReturnValue(0.5), boot = loud(() => sfx.footfall({ boots: true, run: false, ground: 'street', place: NEAR }));
+    chance.mockRestore();
     for (const k of FAR) expect(loud(() => sfx.far(k, 0))).toBeLessThan(boot * 0.8);
   });
 });
