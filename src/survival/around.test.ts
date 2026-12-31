@@ -53,8 +53,8 @@ describe('things are used from the side you come to', () => {
       expect(off.x * n.x + off.y * n.y).toBeGreaterThanOrEqual(0); expect(Math.hypot(off.x, off.y)).toBeLessThanOrEqual(0.2);
     }
   });
-  it('has the sides the thing really has: never over the bonnet, never from the posts', () => {
-    expect(AROUND.V!.sides).not.toContain(0); expect(AROUND.N!.sides).toEqual([1, 3]);
+  it('has the sides the thing really has: never from the posts', () => {
+    expect(AROUND.N!.sides).toEqual([1, 3]);
     for (const k of ['F', 'b', 'K'] as Cell[]) expect(AROUND[k]!.sides).toHaveLength(4);
     expect(SIDED.size).toBe(Object.keys(AROUND).length);
   });

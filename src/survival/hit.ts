@@ -9,6 +9,7 @@ import type { Pos } from './world';
 import { SCALE, cellOf } from './world';
 import type { District } from './city';
 import { type Facing, PIECES, PLACES, ROOM_SPOTS, type PieceId, type PlaceKind, boxOf } from './places';
+import { VEH, bayCurb, partCorners } from './traffic';
 import { DEN, type Roofs, cableAt } from './roofs';
 import { type View, propBoxes, toScreen, wallStands } from './render';
 import type { Backdoor } from './door';
@@ -16,7 +17,7 @@ import { LINES, type WashLine } from './washline';
 import { DOOR } from './endfilm';
 import { INTERIOR } from './props';
 import { dollhouse } from './dollhouse/look';
-import { type Badge, type Loops, backdoorOutline, denOutline, ladderOutline, mastOutline, pieceOutline, propOutline, washlineOutline } from './dollhouse/outline';
+import { type Badge, type Loops, backdoorOutline, denOutline, ladderOutline, mastOutline, pieceOutline, propOutline, vanOutline, washlineOutline } from './dollhouse/outline';
 
 /** A box in cell units on the ground, `b` and `h` its base and height in stories (the same as render.ts `box`). */
 export type HitBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number };
@@ -80,6 +81,12 @@ function lineLoop(c: Roofs['cables'][number]): XY[] {
   for (let i = 0; i <= n; i++) { const q = cableAt(c, i / n), x = (q.x - fx - (q.y - fy)) / 2, y = (q.x - fx + q.y - fy) / 4 - (q.h - c.fromH) * 0.2; up.push({ x, y: y - t }); down.unshift({ x, y: y + t }); }
   return [...up, ...down];
 }
+/** The courier van of bay (x, y), where it stands (traffic.ts bayCurb): its body and cab as two boxes. */
+function vanObject(d: District, x: number, y: number): HitObj {
+  const at = bayCurb(d.id, { x, y }), { len, wid } = VEH.van, w = wid / 2 + 0.2, part = (a0: number, a1: number, h: number): P3[] => partCorners(at.pos, at.dir, { a0, a1, c0: -w, c1: w, b: 0, h, top: '', side: '' }).flatMap((q) => [{ ...q, z: 0 }, { ...q, z: h }]);
+  const c = { x: (at.pos.x + 0.5) / SCALE, y: (at.pos.y + 0.5) / SCALE };
+  return { spot: 'van', p: cellTile(x, y), level: 'street', island: -1, parts: [part(-len / 2 - 0.1, len / 2, 1.28)], depth: c.x + c.y, whole: true, art: once(() => ({ at: { ...c, z: 0 }, loops: vanOutline(at.dir) })) };
+}
 const cache = new WeakMap<District, HitObj[]>();
 /** Every usable object of a district that never moves: street props, then roof gear (ladders count twice: climb from the
  *  street, climb down from their roof). Built once per district. */
@@ -90,6 +97,8 @@ export function staticObjects(d: District, R: Roofs): HitObj[] {
   for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) {
     const spot = PROP_SPOT[rows[y][x]];
     if (!spot) continue;
+    // The van you hide in stands in the street before its bay.
+    if (spot === 'van') { out.push(vanObject(d, x, y)); continue; }
     const boxes = propBoxes(d, x, y);
     if (!boxes.length) continue;
     out.push({ spot, p: cellTile(x, y), level: 'street', island: -1, parts: [boxes.flatMap(corners)], depth: x + y + 1, whole: true, art: once(() => ({ at: { x, y, z: 0 }, loops: propOutline(rows[y][x], x, y, badgesOf(rows[y][x])) })) });

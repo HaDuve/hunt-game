@@ -9,7 +9,8 @@ import { type District, STARTER, buildCity } from './city';
 import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, alongStreets, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
 import { type OnlyWay, headOff, onlyWay } from './corners';
 import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
-import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rideIn, rideOut, stepTraffic, trafficDice, under, vehicleAt } from './traffic';
+import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, bayKey, bayOf, bayVanAt, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rideIn, rideOut, stepTraffic, trafficDice, VEH_PAINT, under, vanDoors, vehicleAt } from './traffic';
+import { DRIVER, courierApp, crewAt, driverOff, onVan, footsteps, roundFront, stowAt, stowFor } from './stowaway';
 import { BENCH, TERRACE, hash as hash3, terraceAt } from './props';
 import { lineAt, linesOut } from './washline';
 import { askCode, carrier, errandGoal, runErrand, tickErrand } from './bagSwap';
@@ -506,6 +507,8 @@ export type Runner = Mover & {
   z?: 0 | 1; stun?: boolean;
 };
 export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos;
+  /** The paint of the van you hide in: the same one drives in at the other end. */
+  paint?: number;
   /** Riding the metro's loop (decision 209): the stations in order, how many you have passed, and how it ends: you get
    *  off (`off`) or are thrown out (`caught`) at `to`. `trace`: someone saw you go down. `carried`: stops from earlier rides
    *  that still count; `boarded`: the check on the first leg is done.
@@ -520,6 +523,10 @@ export type Onboard = {
   mode: 'lift' | 'van' | 'subway'; phase: 'in' | 'drive' | 'out'; since: number; started: number;
   /** In a van: hunters were after you when it pulled out, and what became of that is settled (follow.ts). */
   chased?: boolean;
+  /** Getting in or out of a van with hunters after you: no sneaking (stowaway.ts). */
+  quick?: boolean;
+  /** The van's paint: it is the same one at both ends. */
+  paint?: number;
   /** An inspector threw you out: a hunter waits up there, so the way up is shown from the street. */
   thrown?: boolean;
   car?: number; to: number | null; from: Pos; door: Pos;
@@ -618,6 +625,8 @@ export type SimState = {
   /** Cars, taxis, vans and bikes on your district's streets (owner QA, Dec 2026, traffic.ts): drawn and in the way, with
    *  their own dice. Cleared when you leave; filled again when you arrive. `honkAt`: the last honk near you (for sound). */
   traffic?: Traffic | null; honkAt?: number;
+  /** Which paint of van stands at a van bay now (traffic.ts bayKey), where a ride of yours changed it: the one you came in stays there. */
+  vans?: Record<string, number>;
   /** Your ride in or out of the district, while it's on screen (see Onboard). */
   onboard?: Onboard | null;
   /** When another hacker was last on your streets (decision 154). */
@@ -1366,6 +1375,8 @@ function bySide(s: SimState, a: Action): Action {
 function useTiles(s: SimState, a: Pick<SpotOption, 'at' | 'spot' | 'verb' | 'piece'>): readonly Pos[] | null {
   const g = grid(s);
   if (SIDED.has(a.spot)) return sidesOf(g, a.at);
+  // A van you get into by its back doors, out in the street before its bay.
+  if (a.spot === 'van') { const c = bayOf(s.d, a.at); return c && vanDoors(s.d, c); }
   if (onSeat(a)) return [a.at];
   const c = a.piece && a.verb !== 'act' ? roomCell(g, a.at) : null;
   return c ? pieceTiles(g, c, a.piece!) : null;
@@ -1373,7 +1384,7 @@ function useTiles(s: SimState, a: Pick<SpotOption, 'at' | 'spot' | 'verb' | 'pie
 /** On a bench or a café stool: you go right up to the seat, or you would sit down on air. */
 const onSeat = (a: Pick<SpotOption, 'spot' | 'verb'>) => (a.spot === 'cafe' && a.verb === 'sit') || (a.spot === 'bench' && (a.verb === 'sit' || a.verb === 'sleep'));
 /** What stands free in the street and is used from its sides. */
-export const SIDED: ReadonlySet<SpotKind> = new Set<SpotKind>(['fountain', 'bin', 'clothes', 'board', 'van']);
+export const SIDED: ReadonlySet<SpotKind> = new Set<SpotKind>(['fountain', 'bin', 'clothes', 'board']);
 /** The floor nearest to `to`, but not in a room, unless it is the one at `to` or the one `from` is in. */
 function floorBy(g: Grid, to: Pos, from: Pos): Pos | null {
   const meant = [roomCell(g, to), roomCell(g, from)], ok = (p: Pos) => { const c = roomCell(g, p); return !c || meant.some((m) => m && eq(m, c)); };
@@ -2223,10 +2234,10 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   const at = mode === 'walk' ? gateArrival(to, s.d, lane)
     : mode === 'subway' && stop ? stationTop(cellOf(stop)) : stop ? dest.grid.nearestWalkable(stop)
     : pick(s, dest.streets.filter((p) => dist(p, { x: dest.grid.W / 2, y: dest.grid.H / 2 }) < 60));
-  // The trip takes TRAVEL_MIN door to door: the drive you see at either end comes off the time in between.
-  const arrive = s.t + Math.max(RIDE_GAP, TRAVEL_MIN[mode] - rideSoFar(s, mode) - rideInEst(to, s.d, mode, at));
   // Hunters on your heels come along (follow.ts). Then nobody else needs to tell them where you went.
+  // The trip takes TRAVEL_MIN door to door: the drive you see at either end comes off the time in between.
   const chased = mode === 'van' ? !!s.onboard?.chased || followVan(s, to, null, FOLLOW_HOOKS) : inChase(s);
+  const arrive = s.t + Math.max(RIDE_GAP, TRAVEL_MIN[mode] - rideSoFar(s, mode) - rideInEst(to, s.d, mode, at, followed(s)));
   const first = tracesOf(s, mode, driver).filter((x) => !chased || (x.kind !== 'seen' && x.kind !== 'crime'))[0];
   // The metro runs in a loop: whoever saw you go down hears where you come up.
   const loop: Travel['loop'] = mode === 'subway' ? { order: loopOrder(s), i: 0, passed: 0, start: s.d, carried: stopsCarried(s), trace: first && { delay: first.delay, why: first.why } } : undefined;
@@ -2238,6 +2249,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   r.sleep = null; r.queue = []; r.current = null; r.path = []; s.goal = null;
   s.talk = null; s.flow = null;
   s.travel = loop ? { mode, from: s.d, to: loop.order[0], depart: s.t, arrive: s.t + LOOP.leg, at: stationOf(loop.order[0]), loop } : { mode, from: s.d, to, depart: s.t, arrive, at };
+  if (mode === 'van') s.travel.paint = leaveBay(s);
   s.walkers = []; s.traffic = null; s.onboard = null;
   if (loop) { toast(s, s.perks.includes('transit') ? t('🚇 The cloned pass opens the barrier. The trains run in a circle.') : forgedLeft(s) ? t('🚇 Your ticket opens the barrier. The trains run in a circle.') : t('🚇 You jump the barrier. The trains run in a circle.')); return; }
   const how = { walk: t('🚶 You head out on foot'), lift: t('🚗 You ride along'), subway: t('🚇 You jump the barrier'), van: t('📦 You hide between parcels') }[mode];
@@ -2332,15 +2344,15 @@ export const RIDE_GAP = 3;
 const rideSoFar = (s: SimState, mode: TravelMode) => (mode !== 'walk' && s.onboard && s.onboard.to !== null ? s.t - s.onboard.started : 0);
 /** Minutes the end of a trip will take on screen: the drive in from the road to the curb (by the blocks between), then
  *  getting out; up the metro stairs. */
-function rideInEst(to: number, from: number, mode: TravelMode, at: Pos): number {
+function rideInEst(to: number, from: number, mode: TravelMode, at: Pos, quick: boolean): number {
   if (mode === 'walk') return 0;
   if (mode === 'subway') return RIDE.alight;
   const p = wayIn(to, from);
-  return RIDE.alight + (p ? (Math.abs(p.x - at.x) + Math.abs(p.y - at.y)) / (VEH[mode === 'van' ? 'van' : 'car'].speed * TRAFFIC.mine) : 0);
+  return (mode === 'van' ? stowFor({ phase: 'out', quick }) : RIDE.alight) + (p ? (Math.abs(p.x - at.x) + Math.abs(p.y - at.y)) / (VEH[mode === 'van' ? 'van' : 'car'].speed * TRAFFIC.mine) : 0);
 }
 const mixPos = (a: Pos, b: Pos, k: number): Pos => { const e = k * k * (3 - 2 * k); return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }; };
 /** How far through getting in (or out) you are, 0 to 1. */
-export const onboardK = (s: SimState, o: Onboard) => (o.phase === 'drive' ? 1 : Math.min(1, Math.max(0, (s.t - o.since) / (o.phase === 'in' ? RIDE.board : RIDE.alight))));
+export const onboardK = (s: SimState, o: Onboard) => (o.phase === 'drive' ? 1 : Math.min(1, Math.max(0, (s.t - o.since) / (o.mode === 'van' ? stowFor(o) : o.phase === 'in' ? RIDE.board : RIDE.alight))));
 /** The top of the metro stairs at the station nearest `p` in district `d` (tiles), or null if it has no metro. */
 export function stairsNear(d: number, p: Pos): Pos | null {
   const cs = CITY[d].grid.cells('S');
@@ -2348,20 +2360,25 @@ export function stairsNear(d: number, p: Pos): Pos | null {
   const at = (c: Pos) => ({ x: (c.x + 0.5) * SCALE - 0.5, y: (c.y + 0.54) * SCALE - 0.5 });
   return cs.map(at).reduce((a, b) => (dist(b, p) < dist(a, p) ? b : a));
 }
-const ensureTraffic = (s: SimState): Traffic => (s.traffic && s.traffic.d === s.d ? s.traffic : (s.traffic = fillTraffic(s.d, s.t, s.rng0)));
-/** Make room at a curb: anything standing within a car's length of it drives on. */
-const clearCurb = (tr: Traffic, at: Pos, keep?: Vehicle) => { tr.cars = tr.cars.filter((o) => o === keep || dist(o.pos, at) >= 7); };
-/** The courier van loading at the van bay by `at`: the one you hide in. If none is loading right now, one pulls up. */
+const ensureTraffic = (s: SimState): Traffic => (s.traffic && s.traffic.d === s.d ? s.traffic : (s.traffic = fillTraffic(s.d, s.t, s.rng0, s.vans)));
+/** Make room at a curb: anything standing within a car's length of it drives on, but for the van of a bay. */
+const clearCurb = (tr: Traffic, at: Pos) => { tr.cars = tr.cars.filter((o) => o.bay || dist(o.pos, at) >= 7); };
+/** The courier van of the van bay by `at`: the one you hide in, standing where you see it. A run saved before every bay had one gets it now. */
 function bayVan(s: SimState, at: Pos): Vehicle | null {
-  const cs = grid(s).cells('V');
-  if (!cs.length) return null;
-  const c = cs.reduce((a, b) => (dist(centre(b), at) < dist(centre(a), at) ? b : a)), curb = bayCurb(s.d, c), tr = ensureTraffic(s);
-  const v = tr.cars.find((o) => o.kind === 'van' && o.stopUntil !== undefined && dist(o.pos, curb.pos) < 6);
-  if (v) return v;
+  const c = bayOf(s.d, at);
+  if (!c) return null;
+  const curb = bayCurb(s.d, c), tr = ensureTraffic(s), v = tr.cars.find((o) => o.kind === 'van' && o.stopUntil !== undefined && dist(o.pos, curb.pos) < 6);
+  if (v) { v.bay = true; return v; }
   clearCurb(tr, curb.pos);
-  const nv = parkedAt(s.d, 'van', curb, s.t, ++tr.seq, trafficDice(s.rng0, s.t, tr.seq), true, true);
+  const nv = bayVanAt(s.d, c, s.t, ++tr.seq, s.rng0, s.vans);
   tr.cars.push(nv);
   return nv;
+}
+/** Your van leaves the district: another one takes its place at the bay, in another paint. Returns the paint of yours. */
+function leaveBay(s: SimState): number | undefined {
+  const paint = s.onboard?.paint, c = paint === undefined ? null : bayOf(s.d, s.onboard!.from);
+  if (c) (s.vans ??= {})[bayKey(s.d, c)] = (paint! + 1) % VEH_PAINT.van.length;
+  return paint;
 }
 /** A friend's car waits at the curb by the lift's meeting point, a real car in the traffic (it fades in there, a block or
  *  two off). Once no lift is planned it drives off. `at`: the meeting point now (getting in). */
@@ -2371,12 +2388,13 @@ function liftCar(s: SimState, at?: Pos): Vehicle | null {
   const goal = at ?? (s.escort?.lift !== undefined ? s.escort.at : s.goal?.lift !== undefined && s.goal.d === s.d ? s.goal.at : null);
   const waiting = tr.cars.filter((v) => v.lift && v.stopUntil === Infinity && s.onboard?.car !== v.id);
   if (!goal) { for (const v of waiting) v.stopUntil = s.t + 2; return null; }
-  const curb = curbBeside(s.d, goal, 'car');
+  // Never on top of a bay's van: behind it then, clear of its back doors.
+  const near = curbBeside(s.d, goal, 'car'), by = tr.cars.find((o) => o.bay && dist(o.pos, near.pos) < 7), curb = by ? curbBeside(s.d, { x: by.pos.x - Math.cos(by.dir) * 9, y: by.pos.y - Math.sin(by.dir) * 9 }, 'car') : near;
   const v = waiting.find((x) => dist(x.pos, curb.pos) < 3);
   if (v) return v;
   clearCurb(tr, curb.pos);
   const host = s.escort?.npc ?? s.goal?.npc ?? 0;
-  const nv = parkedAt(s.d, 'car', curb, s.t, ++tr.seq, trafficDice(s.rng0, host * 101 + s.d, 5), false, true);
+  const nv = parkedAt(s.d, 'car', curb, s.t, ++tr.seq, trafficDice(s.rng0, host * 101 + s.d, 5), true);
   nv.lift = true; nv.stopUntil = Infinity;
   tr.cars.push(nv);
   return nv;
@@ -2393,16 +2411,21 @@ function board(s: SimState, mode: Onboard['mode'], to: number, car: Vehicle | nu
   const door = stairs ?? carDoor(car!, 1);
   s.onboard = {
     mode, phase: 'in', since: s.t, started: s.t, car: car?.id, to, from: { ...r.pos }, door,
-    ...(driver && car ? { driver: driver.id, driverFrom: { ...driver.pos }, driverDoor: carDoor(car, -1) } : {}),
+    ...(driver && car ? { driver: driver.id, driverFrom: { ...driver.pos }, driverDoor: carDoor(car, -1) } : {}), ...(mode === 'van' && car ? { paint: car.paint } : {}), ...(mode === 'van' && inChase(s) ? { quick: true } : {}),
   };
+  // The driver drops the parcels and gets in: once you are inside and quiet, or at a run when all hell breaks loose.
+  if (mode === 'van' && car) car.crew = { way: 'in', at: s.t, ...(s.onboard.quick ? { quick: true } : {}), ...(car.crew?.way === 'off' && s.t - car.crew.at < DRIVER.away * MIN_PER_SEC ? { away: true } : {}) };
 }
 /** Pulled up at the curb at the end of your ride in: out of the door onto the sidewalk. */
 function stepOut(s: SimState, v: Vehicle | null) {
   const o = s.onboard!, r = s.runner, g = grid(s);
-  const door = v ? carDoor(v, 1) : { ...r.pos }, out = g.nearestWalkable(v ? carDoor(v, 1, 1.6) : r.pos);
+  const door = v ? carDoor(v, 1) : { ...r.pos }, out = g.nearestWalkable(v ? carDoor(v, 1, v.kind === 'van' ? 1.5 : 1.6) : r.pos);
   o.phase = 'out'; o.since = s.t; o.door = door; o.from = out;
   r.pos = { ...door };
-  if (v) v.stopUntil = Math.min(v.stopUntil ?? Infinity, s.t + RIDE.alight + 2);
+  // The van stays where it parked, and its driver gets out first (stowaway.ts). A friend drives on.
+  if (o.mode === 'van') o.quick = inChase(s) || undefined;
+  if (v && o.mode === 'van') { v.stopUntil = Infinity; v.v = 0; v.crew = { way: 'out', at: s.t }; }
+  else if (v) v.stopUntil = Math.min(v.stopUntil ?? Infinity, s.t + RIDE.alight + 2);
 }
 /** Your ride in, on screen (see Onboard): a car or van in down the road from where you came, to the curb by `tr.at`
  *  (a van to the van bay, if there is one); up the metro stairs. Walking needs neither. */
@@ -2416,13 +2439,16 @@ function rideInto(s: SimState, tr: Travel) {
     r.pos = { ...st };
     return;
   }
-  const traffic = ensureTraffic(s), kind = tr.mode === 'van' ? 'van' : 'car', bays = tr.mode === 'van' ? g.cells('V') : [];
-  const curb = bays.length ? bayCurb(s.d, bays.reduce((a, b) => (dist(centre(b), tr.at) < dist(centre(a), tr.at) ? b : a))) : curbBeside(s.d, tr.at, kind);
-  clearCurb(traffic, curb.pos);
-  const v = rideIn(s.d, kind, tr.from, curb, traffic.seq + 1, s.t, trafficDice(s.rng0, s.t, 77));
+  const kind = tr.mode === 'van' ? 'van' : 'car', bay = tr.mode === 'van' ? bayOf(s.d, tr.at) : null;
+  // The bay is yours: from now on the van you came in is the one that stands there.
+  if (bay && tr.paint !== undefined) (s.vans ??= {})[bayKey(s.d, bay)] = tr.paint;
+  const traffic = ensureTraffic(s), curb = bay ? bayCurb(s.d, bay) : curbBeside(s.d, tr.at, kind);
+  if (bay) traffic.cars = traffic.cars.filter((o) => dist(o.pos, curb.pos) >= 7); else clearCurb(traffic, curb.pos);
+  const v = rideIn(s.d, kind, tr.from, curb, traffic.seq + 1, s.t, trafficDice(s.rng0, s.t, 77), tr.paint);
   if (!v) return;
   traffic.seq++;
-  traffic.cars = traffic.cars.filter((o) => dist(o.pos, v.pos) >= 9);
+  if (bay) v.bay = true;
+  traffic.cars = traffic.cars.filter((o) => o.bay || dist(o.pos, v.pos) >= 9);
   traffic.cars.push(v);
   s.onboard = { mode: tr.mode, phase: 'drive', since: s.t, started: s.t, car: v.id, to: null, from: { ...tr.at }, door: { ...v.pos } };
   r.pos = { ...v.pos };
@@ -2432,15 +2458,18 @@ function runOnboard(s: SimState) {
   const o = s.onboard!, r = s.runner, v = carOf(s, o.car), drv = o.driver !== undefined ? s.npcs[o.driver] : undefined;
   r.path = []; r.queue = []; r.drive = null; r.current = null; r.idle = null;
   const k = onboardK(s, o);
+  const stow = v ? stowAt(o, v, s.t) : null;
   if (o.phase === 'in') {
-    r.pos = mixPos(o.from, o.door, k);
+    r.pos = stow?.pos ?? mixPos(o.from, o.door, k);
     if (drv && o.driverFrom && o.driverDoor) { drv.pos = mixPos(o.driverFrom, o.driverDoor, k); drv.path = []; }
     if (k < 1) return;
     if (o.mode === 'van' && !o.chased) o.chased = followVan(s, o.to!, v ?? null, FOLLOW_HOOKS);
     if (o.mode === 'subway' || !v || !rideOut(s.d, v, o.to!, trafficDice(s.rng0, s.t, v.id))) { if (drv && o.driverFrom) drv.pos = { ...o.driverFrom }; depart(s, o.mode, o.to!, drv); return; }
-    v.stopUntil = undefined; v.v = 0;
+    v.stopUntil = undefined; v.v = 0; v.crew = undefined;
+    // On the road it is a van like any other.
+    v.bay = undefined;
     o.phase = 'drive'; o.since = s.t;
-    toast(s, o.mode === 'van' ? t('📦 The doors slam. The van pulls out.') : t('🚗 Doors shut. You pull away from the curb.'));
+    toast(s, o.mode === 'van' ? o.quick ? t('📦 The doors slam. The van pulls out.') : t('📦 You pull the doors shut. The driver noticed nothing.') : t('🚗 Doors shut. You pull away from the curb.'));
     return;
   }
   if (o.phase === 'drive') {
@@ -2453,8 +2482,9 @@ function runOnboard(s: SimState) {
     r.pos = { ...v.pos };
     return;
   }
-  r.pos = mixPos(o.door, o.from, k);
-  if (k >= 1) { r.pos = { ...o.from }; s.onboard = null; }
+  r.pos = stow?.pos ?? mixPos(o.door, o.from, k);
+  // The van is a parked one from now on.
+  if (k >= 1) { r.pos = { ...o.from }; s.onboard = null; if (v && o.mode === 'van') v.mine = undefined; }
 }
 
 function arrive(s: SimState) {
@@ -3069,22 +3099,40 @@ function onFoot(s: SimState): Person[] {
   let n = 0;
   const put = (pos: Pos, who: Person['who'], id: number) => { const p = FOOT[n] ?? (FOOT[n] = { pos, who, id }); p.pos = pos; p.who = who; p.id = id; n++; };
   const r = s.runner;
-  if (!onRoof(s) && !runnerHidden(s)) put(r.pos, 'runner', 0);
+  if (!onRoof(s) && !runnerHidden(s) && s.onboard?.mode !== 'van') put(r.pos, 'runner', 0);
   for (const x of s.npcs) if (x && !npcInBed(s, x) && s.stay?.npc !== x.id && s.onboard?.driver !== x.id) put(x.pos, 'npc', x.id);
   for (const h of huntersHere(s)) if (!hz(h) && !h.climb) put(h.pos, 'hunter', h.id);
   for (const w of s.walkers ?? []) put(w.pos, 'walker', w.id);
+  // The driver getting out of the van you came in: cars wait for them.
+  const out = s.onboard?.mode === 'van' && s.onboard.phase === 'out' ? carOf(s, s.onboard.car) : undefined, crew = out?.crew?.way === 'out' ? crewAt(s.d, out, s.t) : null;
+  if (crew) put(crew.pos, 'walker', -1);
   for (const x of s.rivals ?? []) if (x.body && x.d === s.d && !x.body.z) put(x.body.pos, 'rival', x.id);
   FOOT.length = n;
   return FOOT;
+}
+/** The driver of the van you came in, where it has no bay to unload at: round the front to the sidewalk, and off to their next door. */
+function driverWalksOff(s: SimState) {
+  const v = s.traffic!.cars.find((x) => driverOff(x, s.t)), at = v && crewAt(s.d, v, s.t), g = grid(s);
+  if (!v || !at) return;
+  v.crew = { way: 'off', at: s.t };
+  const [front, side] = roundFront(v), walk = g.nearestWalkable(side), back = onVan(v, -VEH.van.len / 2 - 1.4, 0);
+  // Away from the van, never past the back doors you are about to come out of.
+  const far = (from: Pos, e: { exit: Pos }) => g.path(from, e.exit).slice(0, 24), past = (e: { exit: Pos }) => Math.min(...far(walk, e).map((p) => dist(p, back)), 8);
+  const out = [...Object.values(district(s).gates), -1].flatMap((to) => { const e = typeof to === 'number' ? wayOut(s.d, walk, to) : null; return e ? [{ ...e, past: past(e) }] : []; }).sort((x, y) => y.past - x.past)[0];
+  if (!out) return;
+  // Round the front of the van to the sidewalk, unless they would only turn there and come back.
+  const turns = far(walk, out).some((p) => dist(p, front) < 2), way = turns ? [front, g.nearestWalkable(front)] : [front, side, walk];
+  (s.walkers ??= []).push({ kind: 'npc', id: (s.walkerSeq = (s.walkerSeq ?? 0) + 1), pos: at.pos, path: footsteps([at.pos, ...way]), progress: 0, exit: out.exit, to: -1, metro: out.metro, speed: TRANSIT.npcSpeed, look: 'worker', app: courierApp(v.paint), waited: 0, crew: v.id });
 }
 /** Traffic (owner QA, Dec 2026, traffic.ts): moves the cars and reacts to what they did. Drivers honk at people in the
  *  road (at you, it turns heads: hunters who see you grow suspicious); people jump at a near miss; a passenger gets out at
  *  a stop and walks off; a van you ride that leaves down a road out takes you to the next district. */
 function runTraffic(s: SimState, dt: number) {
   if (s.travel || s.result) return;
-  if (!s.traffic || s.traffic.d !== s.d) s.traffic = fillTraffic(s.d, s.t, s.rng0);
+  if (!s.traffic || s.traffic.d !== s.d) s.traffic = fillTraffic(s.d, s.t, s.rng0, s.vans);
   const r = s.runner, g = grid(s);
   liftCar(s);
+  driverWalksOff(s);
   s.traffic.shut = roadsShut(s);
   const ev = stepTraffic(s.traffic, s.t, dt, s.rng0, onFoot(s));
   runTailCar(s, dt);

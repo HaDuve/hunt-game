@@ -73,7 +73,8 @@ export const FOOT = {
   clothes: [0.4, 0.4, 0.75, 0.7],
   /** Under the parasol: the table you can't walk through, not the parasol you walk under. Or the noodle cart that stands there (`terraceAt`). */
   cafeTable: [0.2, 0.2, 0.38, 0.38], noodleCart: [0.1, 0.18, 0.6, 0.46],
-  van: [0.15, 0.3, 0.85, 0.65],
+  /** A van bay's parcels and hand truck, and the free corner before them where the driver works (stowaway.ts). */
+  parcels: [0.15, 0.3, 0.85, 0.65],
   subwayRail: [0.15, 0.15, 0.85, 0.25],
   /** The rails down both sides of the steps: you go down from the front, not through them. */
   subwayLeft: [0.15, 0.25, 0.2, 0.86], subwayRight: [0.8, 0.25, 0.85, 0.86],
@@ -100,8 +101,6 @@ export function terraceAt(x: number, y: number): { cart: boolean; stools: readon
 /** The phone booth as it is built: its walls in the cell (both ways, its door on the far one), its floor's height, and the middle of the
  *  receiver on its hook (across, up, in). */
 export const BOOTH = { a: 0.345, b: 0.655, floor: 0.05, hook: [0.6, 0.51, 0.44] } as const;
-/** The van's wheels, along its body from its left end, on its front edge. */
-export const VAN_WHEELS = [0.15, 0.55] as const;
 /** A planter's corner in its cell (home fronts and office forecourts), and its size. */
 export const PLANTERS: Partial<Record<Cell, readonly (readonly [number, number])[]>> = { H: [[0.2, 0.2]], O: [[0.15, 0.6], [0.6, 0.15]] };
 export const PLANTER = 0.22;
@@ -180,7 +179,7 @@ export function cellFootprint(rows: readonly string[], x: number, y: number, lam
     case 'N': put(FOOT.board); break;
     case 'K': put(FOOT.clothes); break;
     case 'C': put(terraceAt(x, y).cart ? FOOT.noodleCart : FOOT.cafeTable); break;
-    case 'V': put(FOOT.van); for (const u of VAN_WHEELS) disc(FOOT.van[0] + u, FOOT.van[3], 0.055); break;
+    case 'V': put(FOOT.parcels); break;
     case 'S': put(FOOT.subwayRail); put(FOOT.subwayLeft); put(FOOT.subwayRight); put(FOOT.subwayPole); break;
     case 'W': { const c = cratesAt(x, y); if (c.a) put(FOOT.crateA); if (c.b) put(FOOT.crateB); break; }
     case 'H': case 'O': for (const [u, w] of PLANTERS[t]!) emit(u, w, u + PLANTER, w + PLANTER); break;

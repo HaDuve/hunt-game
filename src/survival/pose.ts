@@ -415,6 +415,35 @@ const DEFS: Record<string, ClipDef> = {
     mode: 'real', ms: 620,
     keys: [{ u: 0 }, { u: 0.35, e: 'out', lean: 0.24, fx: 5, fy: 1.2, bx: 1.4, by: 4 }, { u: 0.45 }, { u: 0.75, e: 'back', lean: -0.26, ff: 0.8, fx: 1.2, fy: 1.8, bx: -1, by: 4.6 }, { u: 1, e: 'io', ...REST, lean: 0, ff: 0 }],
   },
+  /** At a van's back doors: a glance round, reach for the handle, ease them open. */
+  'go:van': {
+    mode: 'sim', ms: 700,
+    keys: [{ u: 0 }, { u: 0.3, e: 'out', drop: 1.2, lean: 0.1, hx: -0.4 }, { u: 0.55, e: 'io', hx: 0.4 }, { u: 1, e: 'io', drop: 1.6, lean: 0.16, hx: 0, fx: 4.6, fy: 1.6, bx: 0.8, by: 4.8 }],
+  },
+  /** Into the back of a van, unseen (stowaway.ts has the times): the doors, then on hands and knees over the edge. */
+  'stow:in': {
+    mode: 'sim', ms: 2200,
+    keys: [{ u: 0, drop: 1.6, lean: 0.16, fx: 4.6, fy: 1.6, bx: 0.8, by: 4.8 }, { u: 0.2, e: 'io', drop: 2, lean: 0.2, fx: 5, fy: 1.4, bx: 4.4, by: 1.8 }, { u: 0.33, e: 'back', lean: 0.04, drop: 1.4, fx: 2.4, fy: 1.6, bx: 2, by: 2 },
+      { u: 0.44, e: 'io', lean: 1.2, drop: 6, fx: 5.4, fy: 3, bx: 5, by: 3.4 }, { u: 0.62, e: 'io', lean: 1.5, drop: 9, ff: -3.2, hy: -0.6, fx: 3.6, fy: 5, bx: 4.4, by: 4.6 }, { u: 0.66 }, { u: 1, e: 'io', lean: 0.4, drop: 3, ff: 0, hy: 0 }],
+    osc: [['fx', 1.4, 420], ['bx', 1.4, 420, Math.PI], ['ff', 0.8, 420]], oscIn: [0.4, 0.64],
+  },
+  /** Out again: the head through the gap, a look, out on hands and knees, down into a crouch, and the doors pushed to. */
+  'stow:out': {
+    mode: 'sim', ms: 3500,
+    keys: [{ u: 0, lean: 0.4, drop: 3 }, { u: 0.4, e: 'io', lean: 1.5, drop: 9, ff: -3.2, hy: -0.6, fx: 3.6, fy: 5, bx: 4.4, by: 4.6 }, { u: 0.5 }, { u: 0.55, e: 'out', hx: 0.5, hy: -1 }, { u: 0.6, e: 'io', hx: -0.3 }, { u: 0.67, e: 'io', hx: 0.2, hy: -0.6 },
+      { u: 0.78, e: 'io', lean: 1.4, drop: 8.5, ff: -1, fx: 5, fy: 4.6, bx: 4.4, by: 5 }, { u: 0.86, e: 'in', lean: 0.55, drop: 4, ff: 1, hx: 0, hy: 0, fx: 3, fy: 4.4, bx: 1.6, by: 4.8 },
+      { u: 0.92, e: 'io', lean: 0.24, drop: 2, ff: 0.3, fx: 5, fy: 1.4, bx: 4.8, by: 1.6 }, { u: 1, e: 'io', ...REST, lean: 0, drop: 0, ff: 0 }],
+    osc: [['fx', 1.2, 420], ['bx', 1.2, 420, Math.PI]], oscIn: [0.66, 0.84],
+  },
+  /** The same with hunters behind you: doors torn open, a dive between the parcels; and out with a jump. */
+  'stow:dive': {
+    mode: 'sim', ms: 900,
+    keys: [{ u: 0, fx: 4.6, fy: 1.4, bx: 4.4, by: 1.6, lean: 0.2 }, { u: 0.16, e: 'out', lean: 0.1, fx: 1, fy: 2, bx: 0.6, by: 2.4, drop: 1.6 }, { u: 0.45, e: 'out', lean: 1.35, drop: 5, ff: -3.4, fx: 5.8, fy: -1, bx: 5.6, by: -0.6 }, { u: 0.75, e: 'io', lean: 1.45, drop: 9, fx: 4.4, fy: 4 }, { u: 1, e: 'io', lean: 0.8, drop: 4 }],
+  },
+  'stow:leap': {
+    mode: 'sim', ms: 900,
+    keys: [{ u: 0, lean: 1.1, drop: 5, fx: 4, fy: 3, bx: 4, by: 3 }, { u: 0.4, e: 'out', lean: 0.5, drop: 2, ff: 1.6, lift: 1.6, fx: 3.4, fy: -1, bx: -1.6, by: 1 }, { u: 0.7, e: 'in', lean: 0.45, drop: 4, ff: 0.6, lift: 0, fx: 3, fy: 4, bx: 1.4, by: 4.4 }, { u: 1, e: 'io', ...REST, lean: 0, drop: 0, ff: 0 }],
+  },
   /** Spotted: a start, arms up, then into the run (the legs keep running). */
   flinch: {
     mode: 'real', ms: 380, upper: true,

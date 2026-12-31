@@ -8,6 +8,7 @@ import { DIRS8, Grid, Pos, SCALE, dist, stepLength } from './world';
 import { BOSS, ROOKIE, type Rank } from './ranks';
 import { ROOF, roofsOf, seesAcross, type Roofs } from './roofs';
 import { vehicleAt, vehicleHides } from './traffic';
+import { stowedAway } from './stowaway';
 import { within } from './places';
 import { rules } from './custom';
 import { t } from './i18n';
@@ -175,7 +176,7 @@ export function walk(s: SimState, m: Mover, speed: number, dt: number, solid: (p
 export const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.nearestWalkable(to)); if (!m.path.length) m.progress = 0; };
 /** Behind the locked door of a restroom (decision 223). */
 export const inRestroom = (s: SimState) => s.runner.idle?.verb === 'restroom';
-export const runnerHidden = (s: SimState) => !!s.stay || s.runner.sleep?.quality === 'couch' || s.runner.hiding || inRestroom(s) || !!s.travel || s.onboard?.phase === 'drive';
+export const runnerHidden = (s: SimState) => !!s.stay || s.runner.sleep?.quality === 'couch' || s.runner.hiding || inRestroom(s) || !!s.travel || s.onboard?.phase === 'drive' || stowedAway(s.onboard, s.t);
 /** Hunters who chased you are still on their way into the district you are in, or ride the metro with you (follow.ts). */
 export const followed = (s: SimState) => !!s.follow?.by.length;
 export const inChase = (s: SimState) => followed(s) || s.hunters.some((h) => h.district === s.d && h.mode === 'chase');

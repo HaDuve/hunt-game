@@ -26,6 +26,7 @@ import { type Mood, personaOf } from '../../../src/survival/babble';
 import { Feet, HEAR, HOVER, Wheels, carries, doing, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
 import { BUBBLE_FADE, Bubble, View, puddleAt, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
 import { hhmm, inChase, roadsShut } from '../../../src/survival/simCore';
+import { crewAt, stowAt } from '../../../src/survival/stowaway';
 import { carNow } from '../../../src/survival/follow';
 import { hasLoot, plain, rules } from '../../../src/survival/custom';
 import { N_, t, untranslate } from '../../../src/survival/i18n';
@@ -309,7 +310,8 @@ export class Presenter {
       if (loop.passed !== this.stops) { this.stops = loop.passed; this.snd.sfx('subway'); this.railsAt = now + RAILS_MS + 500; }
       else if (now >= this.railsAt && (s.travel!.arrive - s.t) / loopPace(loop) > RAILS_MS / 1000) { this.snd.sfx('rails'); this.railsAt = now + RAILS_MS; }
     }
-    if (s.travel || s.result || !this.host.started) { this.lastPos = null; return; }
+    if (s.travel || s.result || !this.host.started) { this.lastPos = null; this.vanDoors = [0, 0]; return; }
+    this.vanSound();
     if (this.lastPos) this.stepAcc += dist(this.lastPos, r.pos);
     this.lastPos = { ...r.pos };
     const cell = grid(s).cellAt(r.pos) as string;
@@ -324,6 +326,16 @@ export class Presenter {
     }
     if (this.stepAcc > step * 2) this.stepAcc = step;
     this.pigeonSound(now);
+  }
+  /** The doors of the van you are getting in or out of (decision 361): how far the back ones and the driver's stood open last frame. */
+  private vanDoors = [0, 0];
+  private vanSound() {
+    const s = this.host.s, o = s.onboard, v = o?.mode === 'van' ? s.traffic?.cars.find((c) => c.id === o.car) : undefined;
+    const back = (v && stowAt(o!, v, s.t)?.doors) ?? 0, cab = (v && crewAt(s.d, v, s.t)?.cab) ?? 0, [was, cabWas] = this.vanDoors;
+    if (back > 0.02 && was <= 0.02) this.snd.sfx(o!.quick ? 'vanRush' : 'vanOpen');
+    else if (v && back < 0.2 && was >= 0.2) this.snd.sfx(o!.quick ? 'vanRush' : 'vanShut');
+    if (cab < 0.3 && cabWas >= 0.3) this.snd.sfx('cabDoor');
+    this.vanDoors = [back, cab];
   }
   /** Pigeons you can hear (decision 152): soft coos near a flock on the ground or perched, wings when the nearest takes off or lands. */
   private pigeonSound(now: number) {

@@ -81,7 +81,7 @@ describe('rides on screen (owner QA, Dec 2026)', () => {
     tick(s, 1);
     expect(dist(s.runner.pos, s.onboard!.door)).toBeLessThan(dist(start, s.onboard!.door) + 1e-6);
     expect(runnerHidden(s)).toBe(false);
-    for (let i = 0; i < 40 && s.onboard?.phase === 'in'; i++) tick(s, 0.25);
+    for (let i = 0; i < 100 && s.onboard?.phase === 'in'; i++) tick(s, 0.25);
     expect(s.onboard?.phase).toBe('drive');
     expect(runnerHidden(s)).toBe(true);
     // It drives the street grid, you inside (the camera follows you), until it turns down a road out.
@@ -106,7 +106,7 @@ describe('rides on screen (owner QA, Dec 2026)', () => {
     for (let i = 0; i < 800 && s.onboard?.phase === 'drive'; i++) { tick(s, 0.25); if (myCar(s)) expect(onRoad(to, myCar(s)!.pos)).toBe(true); }
     expect(s.onboard?.phase).toBe('out');
     expect(inputLocked(s)).toBe(true);
-    for (let i = 0; i < 40 && s.onboard; i++) tick(s, 0.25);
+    for (let i = 0; i < 120 && s.onboard; i++) tick(s, 0.25);
     expect(s.onboard).toBeFalsy();
     expect(inputLocked(s)).toBe(false);
     expect(CITY[to].grid.walkable({ x: Math.round(s.runner.pos.x), y: Math.round(s.runner.pos.y) })).toBe(true);

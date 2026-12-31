@@ -16,8 +16,6 @@ export const AROUND: Partial<Record<Cell, Around>> = {
   K: { box: FOOT.clothes, sides: [0, 1, 2, 3] },
   // Papers hang on both faces, none on the posts.
   N: { box: FOOT.board, sides: [1, 3] },
-  // The sliding door on either flank and the rear doors, not over the bonnet.
-  V: { box: FOOT.van, sides: [1, 2, 3] },
 };
 
 const cache = new WeakMap<Grid, Map<number, readonly Pos[]>>();

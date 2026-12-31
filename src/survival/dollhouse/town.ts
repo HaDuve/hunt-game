@@ -7,7 +7,7 @@ import type { Piece } from '../dressing';
 import { Clay, type GeoSink, type Paint, type V3 } from './clay';
 import type { Steps } from '../work';
 import { PAL } from './look';
-import { bench, booth, boothDoor, boothReceiver, clothesBin, crates, cup, dumpster, dumpsterLid, fountain, lamp, parkedVan, planter, stool, terrace } from './props';
+import { bench, booth, boothDoor, boothReceiver, clothesBin, crates, cup, dumpster, dumpsterLid, fountain, lamp, parcels, planter, stool, terrace } from './props';
 import { icon, screen, signFace, wallSign } from './signs';
 import { quarter, pickOf, type Quarter } from './districts';
 import { canvas, club, container, curtain, deck, finish, pillar, ribs, shed, tentTop } from './facade';
@@ -520,7 +520,7 @@ export class TownBuilder {
     const { k } = this; k.cell = [-1, -1, 0];
     this.base();
     for (const p of this.town.props) { yield; k.at([p.x, 0, p.y], () => {
-      if (p.kind === 'B') bench(k, p.x, p.y); else if (p.kind === 'T') { booth(k, p.x, p.y); this.boothAt.push({ x: p.x, y: p.y }); } else if (p.kind === 'K') clothesBin(k, p.x, p.y); else if (p.kind === 'C') { this.thin.cell = [-2.29 - p.x, -2.29 - p.y, 0]; const l = this.sc.lamps.find((q) => Math.hypot(q.x - p.x - 0.3, q.y - p.y - 0.3) < 0.42); this.thin.at([p.x, 0, p.y], () => terrace(this.thin, k, p.x, p.y, !!l)); } else if (p.kind === 'F') fountain(k); else if (p.kind === 'V') parkedVan(k, p.x, p.y); else if (p.kind === 'W') crates(k, p.x, p.y);
+      if (p.kind === 'B') bench(k, p.x, p.y); else if (p.kind === 'T') { booth(k, p.x, p.y); this.boothAt.push({ x: p.x, y: p.y }); } else if (p.kind === 'K') clothesBin(k, p.x, p.y); else if (p.kind === 'C') { this.thin.cell = [-2.29 - p.x, -2.29 - p.y, 0]; const l = this.sc.lamps.find((q) => Math.hypot(q.x - p.x - 0.3, q.y - p.y - 0.3) < 0.42); this.thin.at([p.x, 0, p.y], () => terrace(this.thin, k, p.x, p.y, !!l)); } else if (p.kind === 'F') fountain(k); else if (p.kind === 'V') parcels(k, p.x, p.y); else if (p.kind === 'W') crates(k, p.x, p.y);
       else { dumpster(k, p.x, p.y); this.binAt.push({ x: p.x, y: p.y }); }
     }); }
     for (const l of this.sc.lamps) this.thin.cell = [-2 - l.x, -2 - l.y, 0], this.thin.at([l.x, 0, l.y], () => lamp(this.thin, 0.55 / 0.61237, hash(l.x * 8, l.y * 8, 3), this.inWay(l.x, l.y)));
