@@ -14,6 +14,8 @@ import { type Pos, dist } from './world';
 export const TAPES = {
   /** How near the shelf you stand to take them, and how far you may stray from whoever tells you about it (tiles). */
   reach: 5, range: 9,
+  /** This near a way in you are at it, and the GPS leads on through it (tiles). */
+  door: 4,
   /** Out of the HQ's own district, one friend in so many asks for the tapes, not for a bag. */
   odds: 0.4,
   /** How long they wait before they ask again after you walked off (game minutes). */
@@ -31,6 +33,8 @@ export function shelfAt(s: SimState): Pos | null {
   const c = s.corp;
   return c && c.tapes === undefined && c.d === s.d && !s.travel ? spotsOf(s)!.tapes : null;
 }
+/** The same, while you are in the HQ: its roof is off, so you see them glow from every room. */
+export const shelfHere = (s: SimState): Pos | null => (inHq(s, s.runner.pos) && !onRoof(s) ? shelfAt(s) : null);
 /** Can a friend ask for them (favours.ts)? */
 export const tapesNow = (s: SimState) => !!s.corp && s.corp.tapes === undefined && !s.heist;
 /** Everybody has one thing on their mind: near the HQ it is the tapes. */
@@ -68,11 +72,11 @@ export function heistReply(s: SimState, i: number): boolean {
 }
 /** Still to be stolen for a friend. */
 export const heistOn = (s: SimState) => s.heist?.phase === 'go' && s.corp?.tapes === undefined;
-/** Where the GPS leads in the HQ's district: to the nearest way in, then to the shelf. */
+/** Where the GPS leads in the HQ's district: to the nearest way in, and from there to the shelf. Never to where you stand. */
 export function heistGoal(s: SimState): Pos | null {
   if (!heistOn(s) || s.corp!.d !== s.d || s.travel) return null;
-  const spots = spotsOf(s)!, me = s.runner.pos;
-  return inHq(s, me) && !onRoof(s) ? spots.tapes : spots.steps.reduce((a, b) => (dist(b, me) < dist(a, me) ? b : a));
+  const spots = spotsOf(s)!, me = s.runner.pos, way = spots.steps.reduce((a, b) => (dist(b, me) < dist(a, me) ? b : a));
+  return !onRoof(s) && (inHq(s, me) || dist(way, me) <= TAPES.door) ? spots.tapes : way;
 }
 /** You have the tapes and are still in there. */
 export const tapesOnYou = (s: SimState) => s.corp?.tapes !== undefined && s.corp.out === undefined;

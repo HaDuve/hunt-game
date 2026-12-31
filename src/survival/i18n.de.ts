@@ -3218,7 +3218,6 @@ export const DE: Record<string, string> = {
   "📼 You have the tapes. Now get out of here.": "📼 Du hast die Bänder. Jetzt raus hier.",
   "📼 Out with the tapes. No camera knows you any more, and {0} is loyal now.": "📼 Raus mit den Bändern. Keine Kamera kennt dich mehr, und {0} hält jetzt zu dir.",
   "📼 Out with the tapes. No camera knows you any more.": "📼 Raus mit den Bändern. Keine Kamera kennt dich mehr.",
-  "To the tapes": "Zu den Bändern",
   "After the camera tapes": "Holt die Kamerabänder",
   "THEIR HQ": "IHRE ZENTRALE",
   "Walking into their HQ": "In ihre Zentrale gehen",

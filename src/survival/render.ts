@@ -53,6 +53,7 @@ import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { courierApp, courierSeed, crewAt, stowAt, vanRock } from './stowaway';
 import { bagSpots } from './laundry';
+import { shelfHere } from './tapes';
 import { linesOut, washLines } from './washline';
 import { spotWait, shutIn, inRestroom, binSide, BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, doorIn, doorLead, bagReady, MOOD_ICON, PING, rivalColour, type Rival, inkOn, blackout, revealing, seesHunter, watchOf, VISION, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, locked, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, FAST_FF, MIN_PER_SEC, breathMax, sprinting, passerBy, guestHere, turnedToYou, type Onboard } from './sim';
 import { glide, hhmm, roadsShut, streetPing, threat } from './simCore';
@@ -1031,7 +1032,8 @@ function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: num
     }
     if (onward) return;
     if (exact) { const wc = tileToCell(e.at), d = Math.hypot(wc.x - gc.x, wc.y - gc.y), n = Math.min(12, Math.floor(d / 0.22)); for (let i = 1; i < n; i++) L.floor('dot', wc.x + ((gc.x - wc.x) * i) / n, wc.y + ((gc.y - wc.y) * i) / n, 0, 0.04, sig.GOLD); }
-    sig.goalPin(L, gc, now, true);
+    // In the HQ the tapes glow by themselves: no pin over them.
+    if (!shelfHere(s)) sig.goalPin(L, gc, now, true);
     return;
   }
   const r = s.runner, ring = (p: Pos, R: number) => ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2 / SCALE, (R * th(v)) / Math.SQRT2 / SCALE, 0, 0, 7);
@@ -1962,6 +1964,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (L) { sig.shardCase(L, cc, fa, now, hash(c.at.x, c.at.y, 5)); continue; }
     sprites.push({ depth: cc.x + cc.y, draw: () => { ctx.save(); ctx.globalAlpha = fa; deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)); ctx.restore(); } });
   }
+  // The camera tapes, from every room of the HQ (its roof is off as one).
+  const shelf = L && !v.over ? shelfHere(s) : null;
+  if (L && shelf) sig.tapesGlow(L, cellOf(shelf), now, !!v.calm);
   // The one bag waiting on a laundromat's floor (decision 220).
   if (L && !s.travel) for (const q of bagSpots(s)) if (inLid(q.bag)) {
     const cc = tileToCell(q.bag), fa = fadeOf(`l${s.d}:${q.site}`, seen(q.bag), now, dtMs);
@@ -2044,7 +2049,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (goal?.lift !== undefined && !lid) {
     const cc = tileToCell(goal.at);
     sprites.push({ depth: cc.x + cc.y + 0.2, draw: () => { const p = toScreen(v, cc.x, cc.y); overlays.push(() => badge(ctx, p.x, p.y - v.tw * 0.42, WORLD_SIGN.lift, 7 * scale, GPS)); } });
-  } else if (goal && !lid) {
+  } else if (goal && !lid && !(goal.tapes && shelfHere(s))) {
     // A couch or the safehouse: the pin's badge over the front door.
     const cc = tileToCell(goal.at);
     sprites.push({ depth: cc.x + cc.y + 0.2, draw: () => { const p = toScreen(v, cc.x, cc.y); overlays.push(() => badge(ctx, p.x, p.y - v.tw * 0.42, goalIcon(goal), 7 * scale, GPS)); } });
