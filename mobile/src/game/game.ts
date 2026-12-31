@@ -50,7 +50,7 @@ import { jackedIn } from '../../../src/survival/booth';
 import { PILL_BESIDE, PILL_STILL_MS, pillFull } from './pill';
 import { radarFrame, radarLabels } from './radar';
 import { Glide, HAND_ZOOM, type ZoomLevel } from './zoom';
-import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
+import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, implant, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, duckMark, fleeMark, helloMark, leaveMark, loopStep, spentStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
@@ -229,6 +229,8 @@ export const PICK = { ahead: 0.5, front: 1.5, around: 8, look: 20, wide: 30 };
 const LOOK_ASIDE = 2 * Math.sin((PICK.wide * Math.PI) / 360);
 /** The second click of a double one may land this far (px) from the first. */
 const CLICK_SLIP = 8;
+/** The same for a finger. */
+const TAP_SLIP = 40;
 /** Tiles of walking that settle which way you face: a tapped walk zigzags from tile to tile. */
 const FACE_TURN = 1.5;
 /** How fast the right stick, pushed all the way, scrolls a menu (points a second); a light push is slower. */
@@ -454,6 +456,8 @@ export class Game {
   private alertFor: unknown = null;
   /** Sprint wanted by: Shift or a controller's right trigger, a thumb held after swiping up, a double tap. Never by how far a stick is pushed (decision 204). */
   private sprintKey = false; private sprintThumb = false; private sprintTap = false; private lastTapAt = 0;
+  /** Where the click that started the sprint landed. */
+  private sprintAt = { x: 0, y: 0 };
   /** An action taken on the run (decision 324): you sprint all the way to it, whatever you let go of meanwhile. */
   private sprintGo = false;
   /** Play time (ms) in which you still count as running: the thumb that sprints lifts before it taps, and the first click of a
@@ -1427,7 +1431,10 @@ export class Game {
     // One click too many after a double one: it must not walk you off what you just started.
     if (how === 'move' && tapNow - this.doubleAt < DOUBLE_MS) { this.clickSpent = true; return; }
     if (go) {
-      this.sprintTap = tapNow - this.lastTapAt < DOUBLE_MS; this.sprintGo = false;
+      // Breath never ends a sprint with the overclocked heart, so there a click anywhere else always does (decision 364).
+      const stop = this.sprintTap && implant(s, 'overclock') && Math.hypot(sx - this.sprintAt.x, sy - this.sprintAt.y) > (how === 'move' ? CLICK_SLIP : TAP_SLIP);
+      this.sprintTap = !stop && tapNow - this.lastTapAt < DOUBLE_MS; this.sprintGo = false;
+      if (this.sprintTap) this.sprintAt = { x: sx, y: sy };
       this.lastTapAt = tapNow;
     }
     if (this.overview) { this.endOverview(); return; }
@@ -3120,7 +3127,8 @@ export class Game {
     // Busy states take turns: the next waiting screen (level-up, joker draft, ...) opens once nothing is busy.
     // Right after the director, so the headline of the same moment (the lockdown and its pick) is up first.
     this.busy.pump(now, this.stageFree());
-    if (this.sprintTap && !s.runner.path.length && !s.runner.queue.length) this.sprintTap = false;
+    // Steering always has a step ahead of it, so only breath ended a double click's run there; the overclocked heart has no end to it.
+    if (this.sprintTap && !s.runner.queue.length && (!s.runner.path.length || (s.runner.drive && implant(s, 'overclock')))) this.sprintTap = false;
     if (this.sprintGo && (!s.runner.queue.length || s.runner.current)) this.sprintGo = false;
     const run = this.sprintKey || this.sprintThumb || this.sprintTap || this.sprintGo;
     // An order just given has no path yet, and a slow frame counts as little as it does for the city.
