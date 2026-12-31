@@ -66,7 +66,7 @@ const RULES: Rule[] = localize([
   [/^🛡️ .*arrives from next door/u, warn('BACKUP')],
   [/^🛡️ The whole crew/u, warn('WHOLE CREW COMING')],
   [/^🛡️ A hunter tracked you/u, warn('TRACKED')],
-  [/^👀 .*A hunter comes to check/u, warn('COMING TO LOOK')],
+  [/^👀 .*A hunter comes to (check|look)/u, warn('COMING TO LOOK')],
   [/hunter questioned someone you met/u, warn('WITNESS TALKED')],
   [/^🛸 A drone is up/u, warn('DRONE UP')],
   [/^🛸 The drone has you/u, warn('DRONE LOCK')],

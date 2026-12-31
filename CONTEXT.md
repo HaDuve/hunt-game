@@ -51,7 +51,7 @@ Your last three pings, as the hunters remember them. They expect you to go strai
 _Avoid_: Trace, history
 
 **Block search**:
-What the hunters do after two pings on one block: they take it that you hide there and check every dumpster, roof, shop and park at or between the two. In the code: comb.
+What one or two hunters are sent to do after two pings on one block: they take it that you are there, look at everyone they meet and check every dumpster, roof, shop and park at or between the two. In the code: comb.
 _Avoid_: Sweep (that is the ping itself), raid
 
 ### Saves
