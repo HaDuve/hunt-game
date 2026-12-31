@@ -23,30 +23,34 @@ export type Custom = {
   /** Pings on you, and the hours between them. */
   pings: boolean; pingHours: number;
   /** Speedhunts, how many a day at most, and whether they shut every way out. (Saves up to Dec 2026 have
-   *  `speedBlocks`, on unless you touched it. It is not read any more, so there too the roads are open until you say so.) */
-  speed: boolean; speedPerDay: number; speedShuts: boolean;
+   *  `speedBlocks`, on unless you touched it. It is not read any more, so there too the roads are open until you say so.
+   *  They also have `speedPerDay`, 2 unless you touched it: any other number is your own choice and is kept.) */
+  speed: boolean; speedDaily: number; speedShuts: boolean;
   /** From how far hunters notice you, and how fast they run in a chase (percent). */
   sight: number; pace: number;
 };
 type Num = { [K in keyof Custom]: Custom[K] extends number ? K : never }[keyof Custom];
 type Bool = Exclude<keyof Custom, Num>;
-/** Quick play's rules: what Custom Mode starts from. */
+/** Quick play's rules, with one speedhunt a day: what Custom Mode starts from. */
 export const DEFAULT_CUSTOM: Readonly<Custom> = {
   days: 2, shards: 3, story: false, hacks: false, mods: false, xp: false, xpRate: 100, quests: true, needs: true, needsRate: 100,
-  pings: true, pingHours: 8, speed: true, speedPerDay: 2, speedShuts: false, sight: 100, pace: 100,
+  pings: true, pingHours: 8, speed: true, speedDaily: 1, speedShuts: false, sight: 100, pace: 100,
 };
-/** Story-Mode: all of it, as designed. Its days and shards are the usual ones (sim.ts `runDays`, `shardsNeeded`). */
-export const STORY_RULES: Readonly<Custom> = { ...DEFAULT_CUSTOM, days: 4, story: true, hacks: true, mods: true, xp: true };
+/** Story-Mode: all of it, as designed. Its shards are the usual ones (sim.ts `shardsNeeded`). */
+export const STORY_RULES: Readonly<Custom> = { ...DEFAULT_CUSTOM, days: 2, story: true, hacks: true, mods: true, xp: true };
 /** Every slider's ends and step. */
 export const CUSTOM_RANGE: Readonly<Record<Num, readonly [min: number, max: number, step: number]>> = {
-  days: [1, 7, 1], shards: [1, 3, 1], xpRate: [25, 400, 25], needsRate: [25, 300, 25], pingHours: [2, 16, 1], speedPerDay: [1, 4, 1],
+  days: [1, 7, 1], shards: [1, 3, 1], xpRate: [25, 400, 25], needsRate: [25, 300, 25], pingHours: [2, 16, 1], speedDaily: [1, 4, 1],
   sight: [50, 150, 10], pace: [50, 150, 10],
 };
 /** A value on its slider: inside its ends, on a step. */
 export const onRange = (k: Num, v: number): number => { const [a, b, st] = CUSTOM_RANGE[k]; return Math.min(b, Math.max(a, a + Math.round((v - a) / st) * st)); };
+/** How many speedhunts a day `speedPerDay` allowed when nobody had touched it. */
+export const OLD_SPEED_DAILY = 2;
 /** Settings as saved, by an older or a newer build or by hand: what is missing or makes no sense is the default. */
 export function parseCustom(raw: unknown): Custom {
-  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, out = { ...DEFAULT_CUSTOM } as Custom;
+  const o = (raw && typeof raw === 'object' ? { ...raw } : {}) as Record<string, unknown>, out = { ...DEFAULT_CUSTOM } as Custom;
+  if (o.speedDaily === undefined && o.speedPerDay !== OLD_SPEED_DAILY) o.speedDaily = o.speedPerDay;
   for (const k of Object.keys(DEFAULT_CUSTOM) as (keyof Custom)[]) {
     const v = o[k];
     if (k in CUSTOM_RANGE) { if (typeof v === 'number' && Number.isFinite(v)) out[k as Num] = onRange(k as Num, v); }

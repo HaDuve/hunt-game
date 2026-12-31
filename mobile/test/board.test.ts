@@ -1,8 +1,8 @@
 // The leaderboard (decision 170): shared boards only, no board kept on the device, and never a crash offline.
 import { describe, expect, it } from 'vitest';
 import { Game, Store, type Clock } from '../src/game/game';
-import { Board, type Net } from '../src/game/board';
-import { LIMITS } from '../../backend/leaderboard/src/board';
+import { BOARD_V, Board, FOUR_DAYS_V, type Net } from '../src/game/board';
+import { LIMITS, parseEntry } from '../../backend/leaderboard/src/board';
 import { setAudioPlatform } from '../../src/survival/audio';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
@@ -33,7 +33,7 @@ describe('the shared leaderboard', () => {
     expect(s.online).toEqual({ day: 2, all: 7 });
     expect(s.best).toBe(true);
     expect(changed).toBe(1);
-    expect(JSON.parse(posted!)).toMatchObject({ score: 500, v: 1 });
+    expect(JSON.parse(posted!)).toMatchObject({ score: 500, v: BOARD_V });
   });
   it('a run under the player\'s best is not a new best', async () => {
     const s = new Board(memStore(), 'https://b.test', answer(true, { rank: { day: 4, all: 9 }, best: 900 })).record(e(500));
@@ -85,7 +85,7 @@ describe('a run that could not be posted', () => {
     b.up = true;
     await new Board(st, 'https://b.test', b.net).resend();
     expect(b.posts).toHaveLength(1);
-    expect(b.posts[0]).toMatchObject({ score: 500, name: 'Rook', v: 1, player: st.m.get('survive.pid') });
+    expect(b.posts[0]).toMatchObject({ score: 500, name: 'Rook', v: BOARD_V, player: st.m.get('survive.pid') });
     await new Board(st, 'https://b.test', b.net).resend();
     expect(b.posts).toHaveLength(1);
   });
@@ -155,6 +155,15 @@ describe('the board sheet', () => {
     await flush(); await flush();
     expect(g.boardOpen).toMatchObject({ kind: 'all', loading: false });
     expect(g.boardOpen!.rows!.map((r) => r.name)).toEqual(['Vex']);
+  });
+  it('the backend takes an escape after two days; a run begun with four goes to the board from before', async () => {
+    for (const [days, v] of [[undefined, BOARD_V], [4, FOUR_DAYS_V]] as const) {
+      const g = new Game(memStore(), clock), sent: string[] = [];
+      g.board = new Board(memStore(), 'https://b.test', async (_u, i) => { if (i?.body) sent.push(i.body); return { ok: true, json: async () => ({}) }; });
+      g.startAs(false); if (days) g.s.setup.days = days;
+      g.s.runner.clues = 3; g.s.result = { kind: 'win' } as never; g.settleRun(); await flush();
+      expect(parseEntry(JSON.parse(sent[0]))).toMatchObject({ won: true, days: days ?? 2, v });
+    }
   });
   it('a Custom Mode run is never posted, whatever its settings', async () => {
     for (const c of [{}, { story: true, hacks: true, mods: true, xp: true, days: 4 }]) {

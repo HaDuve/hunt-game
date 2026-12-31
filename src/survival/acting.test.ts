@@ -76,7 +76,7 @@ describe('acting in the normal game', () => {
     let checks = 0;
     // Seeds whose bot gets caught or out before the cap: with laundry (decision 220) the bot of 23758 outlives it, still busy on day 6; with rarer favours (219) so does 1; without pointless implants (267) so does 4.
     for (const seed of [7, 7920, 2]) {
-      const r = playRun(seed, undefined, (s) => { if (!s.rpg) throw new Error('no implants'); }, undefined, setup(seed));
+      const r = playRun(seed, 5, (s) => { if (!s.rpg) throw new Error('no implants'); }, undefined, setup(seed));
       expect(r.result).not.toBe('timeout'); checks += r.checks!.seen;
     }
     expect(checks).toBeGreaterThan(0);

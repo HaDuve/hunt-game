@@ -327,7 +327,7 @@ export class Presenter {
     if (this.stepAcc > step * 2) this.stepAcc = step;
     this.pigeonSound(now);
   }
-  /** The doors of the van you are getting in or out of (decision 359): how far the back ones and the driver's stood open last frame. */
+  /** The doors of the van you are getting in or out of (decision 361): how far the back ones and the driver's stood open last frame. */
   private vanDoors = [0, 0];
   private vanSound() {
     const s = this.host.s, o = s.onboard, v = o?.mode === 'van' ? s.traffic?.cars.find((c) => c.id === o.car) : undefined;

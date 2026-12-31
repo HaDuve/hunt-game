@@ -1,5 +1,6 @@
-// Two pings close together (owner, Dec 2026): the hunters take it that you are hiding there, and check every hiding place at or
-// between the two spots: each dumpster, each roof a ladder reaches, each shop and each park.
+// Two pings close together (owner, Dec 2026): one or two hunters are sent to the small area round and between the two spots. They
+// take it that you are there, so they are suspicious: they look at everyone they meet (you, locals, passers-by) and check every
+// hiding place: each dumpster, each roof a ladder reaches, each shop and each park.
 // Pure geometry, no dice: sim.ts sends the hunters round (`runComb`) and decides what they find.
 import type { District } from './city';
 import { islandAt, roofsOf, climbTime, ROOF } from './roofs';
@@ -8,12 +9,25 @@ import type { PingMark } from './trail';
 import { N_ } from './i18n';
 import { SCALE, centre, dist, type Cell, type Pos } from './world';
 
-export type StopKind = 'bin' | 'park' | 'room' | 'roof';
+/** `spot`: where a ping hit. */
+export type StopKind = 'bin' | 'park' | 'room' | 'roof' | 'spot';
 /** One place to check: where the hunter stands for it, on which level, and the cell it is about. `by`: whose it is; `late`: when
  *  they give it up because they can't get there. */
 export type Stop = { kind: StopKind; at: Pos; z: 0 | 1; cell: Pos; storeys?: number; by?: number; late?: number; done?: boolean };
 /** The search under way in district `d`. `until`: at most till then. `lead`: what the case file says sent them. */
-export type Comb = { d: number; since: number; until: number; lead: string | null; stops: Stop[] };
+export type Comb = {
+  d: number; since: number; until: number; lead: string | null; stops: Stop[];
+  /** The two pings, and how far beside the line between them the area reaches (tiles). */
+  a: Pos; b: Pos; blur: number;
+  /** The hunters sent (ids): whatever else comes up, they come back to it. */
+  crew: number[];
+  /** Whom they have had a look at: `YOU`, `n` and a local's id, `w` and a passer-by's. */
+  seen: string[];
+};
+/** You, among the people they look at. */
+export const YOU = 'you';
+/** Is `p` in the area being searched? */
+export const inComb = (c: Comb, p: Pos): boolean => offLine(p, c.a, c.b) <= c.blur + SCALE / 2;
 
 /** What sent them, for the case file (casefile.ts LEADS). */
 export const COMB_LEAD = N_('two pings close together');
@@ -23,9 +37,12 @@ export const COMB = {
   /** How far beside the line between the pings they look at least (tiles): a plain ping's circle. A vaguer one: as far as you can be from it. */
   beside: PING.radius,
   /** Game minutes a look takes. */
-  look: { bin: 6, park: 4, room: 6, roof: 4 } satisfies Record<StopKind, number>,
+  look: { bin: 6, park: 4, room: 6, roof: 4, spot: 4 } satisfies Record<StopKind, number>,
   /** At most this long (game minutes); the next ping ends it sooner. */
   lasts: 240,
+  /** People: how near one has to be (tiles) for a hunter to walk up to them, how close they step, how long they look, and how long
+   *  they try to catch up with somebody (game minutes). */
+  face: { reach: 14, stand: 3, look: 4, chase: 16 },
   /** Found in there: game minutes before that hunter can grab you. */
   startle: 8,
   /** Extra time to get to a stop before it is given up. */

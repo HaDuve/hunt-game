@@ -1,4 +1,4 @@
-// The courier van you hide in (decision 359): one van all the way, its driver, and you at its back doors.
+// The courier van you hide in (decision 361): one van all the way, its driver, and you at its back doors.
 import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
 import { newSim, queue, runnerHidden, tick, type SimState } from './sim';

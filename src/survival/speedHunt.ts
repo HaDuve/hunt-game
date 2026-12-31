@@ -1,5 +1,5 @@
 // The speedhunt (owner, Dec 2026): the boss picks one hacker, and for the next hours the hunters may ping that hacker four
-// times, whenever it helps them most. Twice a day at most. The roads stay open, unless Custom Mode shuts them (`speedShuts`).
+// times, whenever it helps them most. Once a day at most, or as often as Custom Mode says (`speedDaily`). The roads stay open, unless Custom Mode shuts them (`speedShuts`).
 //
 //   Who may:  only the boss. Any other hunter radios who they have found and asks for one; the boss says yes or no.
 //   When:     somebody has just been seen or cleanly pinged, and enough hunters are close. Too few: the boss calls more over
@@ -25,7 +25,9 @@ import { rules } from './custom';
 import { t, N_, localize } from './i18n';
 
 export const SPEED_HUNT = {
-  perDay: 2, pings: 4, lasts: 480,
+  pings: 4, lasts: 480,
+  /** Up to this many a day the boss is as sure and as patient as ever; more need a boss who is keener (`eager`). */
+  keen: 2,
   /** Game minutes: none this soon after the run starts, none this soon after the last one. */
   grace: 480, gap: 240,
   /** What makes the boss sure (minutes old at most): a sighting, a clean ping. */
@@ -70,7 +72,7 @@ export type SpeedHooks = {
   locate: (s: SimState, radius: number) => Fix | null;
   /** Call hunters over from other districts, to stay until `until`: `n` calm ones, or everybody. How many come. */
   callOver: (s: SimState, d: number, at: Pos, n: number | 'all', until: number) => number;
-  /** These hunters check every hiding place between the last two pings, if those are close together (comb.ts). */
+  /** These hunters search the block of the last two pings, if those are close together (comb.ts). */
   comb: (s: SimState, hs: Hunter[], lead: string | null) => boolean;
   /** Can you hear the hunters' radio? */
   hears: (s: SimState) => boolean;
@@ -109,8 +111,8 @@ function say(s: SimState, h: Hunter | null, lines: readonly string[], who: Speed
 /** Do speedhunts shut the roads in this run? If not, nobody talks about roads. */
 const shuts = (s: SimState) => rules(s).speedShuts;
 const roadless = (s: SimState, lines: readonly string[]) => (shuts(s) ? lines : lines.slice(0, -1));
-/** More than the usual number a day: the boss says yes that much more often, and waits that much less between two. */
-const eager = (s: SimState) => Math.max(1, rules(s).speedPerDay / SPEED_HUNT.perDay);
+/** More than `keen` a day: the boss says yes that much more often, and waits that much less between two. */
+const eager = (s: SimState) => Math.max(1, rules(s).speedDaily / SPEED_HUNT.keen);
 
 /** The best chance on the table that the boss has not judged yet, the freshest first. */
 function chance(s: SimState, judged: Speed['judged']): Chance | null {
@@ -137,7 +139,7 @@ export function runSpeedHunt(s: SimState, k: SpeedHooks) {
   if (sp.day !== dayOf(s.t)) { sp.day = dayOf(s.t); sp.calls = 0; }
   if (sp.plan) { runPlan(s, sp, sp.plan, boss, k); return; }
   // Once the backdoor is open the lockdown takes over (sim.ts runRewards).
-  if (sp.calls >= rules(s).speedPerDay || s.t < sp.ready || s.rpg?.lockdown) return;
+  if (sp.calls >= rules(s).speedDaily || s.t < sp.ready || s.rpg?.lockdown) return;
   const c = chance(s, sp.judged);
   if (c) judge(s, sp, c, boss, k);
 }
@@ -251,7 +253,7 @@ function surround(s: SimState, f: Fix, until: number, k: SpeedHooks) {
     h.mode = 'investigate'; h.role = slots.has(h.id) ? 'block' : 'search'; h.target = slots.get(h.id)?.at ?? at;
     h.tz = 0; h.tail = undefined; h.repathAt = 0; h.path = []; h.giveUpAt = until; h.lead = lead;
   }
-  // Pinged close to the last time: the nearest check every hiding place there while the others hold the ring.
+  // Pinged close to the last time: the nearest two search the block (comb.ts) while the others hold the ring.
   if (k.comb(s, crew.slice(0, PING.hunters), lead)) return;
   if (first) say(s, first, RADIO.fix);
   if (rest[0]) say(s, rest[0], u ? RADIO.ahead : RADIO.copy);

@@ -50,8 +50,9 @@ export const MIND_K: Record<Mind, Zones> = {
   high: [1.6, 1.8, 2],
   chase: [2, 2, 2],
 };
-export const mindOf = (h: { mode: string; suspicion: number }): Mind =>
-  h.mode === 'chase' ? 'chase' : h.suspicion >= MIND_AT.high ? 'high' : h.suspicion >= MIND_AT.suspicious ? 'suspicious' : h.mode === 'investigate' ? 'searching' : 'regular';
+/** `comb`: searching the block of two close pings (comb.ts), where anybody might be you. */
+export const mindOf = (h: { mode: string; suspicion: number; comb?: unknown }): Mind =>
+  h.mode === 'chase' ? 'chase' : h.suspicion >= MIND_AT.high ? 'high' : h.comb || h.suspicion >= MIND_AT.suspicious ? 'suspicious' : h.mode === 'investigate' ? 'searching' : 'regular';
 
 /** Which zone lies `d` tiles off, for zones ending at `edges`, or null past the last. */
 export const zoneAt = (edges: Zones, d: number): Zone | null => (d <= edges[0] ? 0 : d <= edges[1] ? 1 : d <= edges[2] ? 2 : null);

@@ -8,7 +8,7 @@ import { nextSkill, type CorpSkill } from './ranks';
 import { BOSS, Corps, ELITES, ELITE_RANK, KIT_BOSS, KIT_ELITE, Officer, Rank, RankChange, Reads, ROOKIE, kitFor, promote, rankIn, remember } from './ranks';
 import { CAT, JOKER_NAME, PERK_NAME } from './names';
 import { t, localize } from './i18n';
-import { DEFAULT_CUSTOM, featFits, parseCustom, perkFits, type Custom } from './custom';
+import { DEFAULT_CUSTOM, STORY_RULES, featFits, parseCustom, perkFits, type Custom } from './custom';
 
 // ---------- looks ----------
 /** How a person looks: indices into the renderer's palettes, plus hair length. */
@@ -315,7 +315,7 @@ export function planRun(m: Meta, seed: number): RunSetup {
     startAt: m.runs >= 1 ? Math.floor(r() * 96) * 15 : 8 * 60,
     ng: m.ng, crew: m.ng ? rivalCrew(m) : undefined,
     // In Custom Mode the hacks and implants against a speedhunt need no catch first: you asked for the speedhunts.
-    ...(c ? { custom: { ...c }, days: c.days, shards: c.shards, speedKit: c.speed, ...(c.mods ? { feats: lockedPerks(m).filter((k) => featFits(c, k)) } : null) } : { feats: lockedPerks(m), speedKit: m.speedKit }),
+    ...(c ? { custom: { ...c }, days: c.days, shards: c.shards, speedKit: c.speed, ...(c.mods ? { feats: lockedPerks(m).filter((k) => featFits(c, k)) } : null) } : { days: STORY_RULES.days, feats: lockedPerks(m), speedKit: m.speedKit }),
   };
 }
 /** New Game+ (decision 151): the old crew as the other hackers, one per handle, never the handle you run as now. */

@@ -44,7 +44,7 @@ const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sor
 describe('the console leads with one thing', () => {
   it('a quiet street: the day in words, no stars, no score, no numbers on the needs', () => {
     const out = text(board());
-    expect(out).toContain('Day 1 of 4'); expect(out).not.toMatch(/Score|%/);
+    expect(out).toContain('Day 1 of 2'); expect(out).not.toMatch(/Score|%/);
     expect(board()).not.toMatch(/Wanted level/);
   });
   it('stars show from one star up', () => { g.s.wanted = 1; expect(board()).toContain('Wanted level 1 of 3'); });

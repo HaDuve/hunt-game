@@ -1,6 +1,6 @@
 // How you get into the back of a courier van and out of it again, and what its driver does meanwhile (owner, Dec 2026: "hacker open
 // the van backdoor and should enter sneakily in the back", "first a npc-worker exits through the driver door, and walks away, 1 second
-// later the hacker exits through the back door sneakily again"; decision 359). Pure: everything is read off the game clock, so the
+// later the hacker exits through the back door sneakily again"; decision 361). Pure: everything is read off the game clock, so the
 // rules (who can see you), the model's doors and both people always agree, and a saved run comes back to the same moment.
 import type { Appearance } from './meta';
 import { bodyAt, through, type BodyAt, type P3, type Track } from './bodyTrack';

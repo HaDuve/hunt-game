@@ -5,7 +5,9 @@
 import type { Store } from './game';
 
 /** The rules version the boards are for: raise it after a balance change and they start fresh. */
-export const BOARD_V = 1;
+export const BOARD_V = 2;
+/** Runs of four days, from before Dec 2026: one still under way when the game got shorter goes to its own board. */
+export const FOUR_DAYS_V = 1;
 export const BOARD_URL: string = process.env.EXPO_PUBLIC_BOARD_URL ?? '';
 const PID = 'survive.pid', UNSENT = 'survive.unsent';
 /** The backend takes one score per address every 20 seconds (LIMITS.gap there): a waiting run follows a fresh one after this. */
@@ -38,10 +40,10 @@ export class Board {
   }
   /** Post a finished run to the shared boards; `onChange` fires when the backend has answered. Never throws. The run is
    *  kept on the device until the backend has it, so one that can't be posted goes out with the next start or run. */
-  record(entry: BoardEntry, onChange: () => void = () => {}): Standing {
+  record(entry: BoardEntry, onChange: () => void = () => {}, v = BOARD_V): Standing {
     const st: Standing = { entry, best: false, online: this.online ? 'sending' : 'off' };
     if (!this.online) return st;
-    const mine: Unsent = { ...entry, v: BOARD_V }, was = this.unsent();
+    const mine: Unsent = { ...entry, v }, was = this.unsent();
     if (!was || !covers(was, mine)) this.keep(mine);
     void this.post(mine).then((a) => {
       st.online = typeof a === 'string' ? a : a.rank;

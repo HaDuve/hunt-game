@@ -1,4 +1,4 @@
-// Getting in and out of the courier van, measured on the models as drawn (decision 359): nobody sticks out of its roof or walls, hands
+// Getting in and out of the courier van, measured on the models as drawn (decision 361): nobody sticks out of its roof or walls, hands
 // are on the handles while a door moves, and feet and knees rest where they are said to.
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Onboard } from '../sim';

@@ -1,4 +1,4 @@
-// Every movement at a van's back doors and its cab door, close up (decision 359): getting in, then out again on the same spot.
+// Every movement at a van's back doors and its cab door, close up (decision 361): getting in, then out again on the same spot.
 // node vanclose.cjs <webDir> <outDir> [ms between frames = 100] ; BAY=<n> which bay (they face different ways) ; QUICK=1: hunters after you ; ONLY=in|out ; HOUR=22
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');

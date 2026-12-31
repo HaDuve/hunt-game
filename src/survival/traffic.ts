@@ -80,7 +80,7 @@ export type Vehicle = {
   curb?: boolean;
   /** Yours (a ride you take, see `RIDE`): it never brakes for you, and its stop at the curb is where you step out. */
   mine?: boolean;
-  /** The courier van of a van bay (`bayCurb`): the one you hide in. Every bay has exactly one, and it stays (decision 359). */
+  /** The courier van of a van bay (`bayCurb`): the one you hide in. Every bay has exactly one, and it stays (decision 361). */
   bay?: boolean;
   /** Its driver on foot (stowaway.ts): climbing out since `at`, off down the street, or on the way back in to drive off. Without it the driver of a bay's
    *  van is at the parcels beside it, and nobody else's driver is outside. */

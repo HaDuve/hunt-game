@@ -1,4 +1,4 @@
-// Movements with contact (decision 359): where the hips go, and what each hand and foot holds on to, for how long. In between, a hand
+// Movements with contact (decision 361): where the hips go, and what each hand and foot holds on to, for how long. In between, a hand
 // or foot travels in an arc to the next hold; while it holds, it does not move, whatever the body does. That is what makes a climb or a
 // crawl look heavy: a pose (pose.ts) only swings limbs from the body, so hands miss the door and knees slide over the floor.
 // Pure. Points are in the frame of the thing you climb on (a van: tiles ahead of its middle, tiles to its right, height); `BodyAt` is

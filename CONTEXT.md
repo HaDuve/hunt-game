@@ -51,17 +51,17 @@ Your last three pings, as the hunters remember them. They expect you to go strai
 _Avoid_: Trace, history
 
 **Block search**:
-What the hunters do after two pings on one block: they take it that you hide there and check every dumpster, roof, shop and park at or between the two. In the code: comb.
+What one or two hunters are sent to do after two pings on one block: they take it that you are there, look at everyone they meet and check every dumpster, roof, shop and park at or between the two. In the code: comb.
 _Avoid_: Sweep (that is the ping itself), raid
 
 ### Saves
 
 **Story-Mode**:
-A save played with everything the game has: the opening film, hacks, mods, implants and hints, in runs of four days. The default of a new save, every save from before the choice, and the only mode with a leaderboard.
+A save played with everything the game has: the opening film, hacks, mods, implants and hints, in runs of two days. The default of a new save, every save from before the choice, and the only mode with a leaderboard.
 _Avoid_: Arcade, normal, campaign
 
 **Custom Mode**:
-A save whose runs have in them what the player switched on: story, hacks, mods, XP, side quests, needs, pings, speedhunts, and how much of each. It starts with two plain days and no hacks, mods or XP. No leaderboard. Saves store it as `hardcore`, its first name; it was Quick play after that. In the code: `custom.ts`, `rules(s)`.
+A save whose runs have in them what the player switched on: story, hacks, mods, XP, side quests, needs, pings, speedhunts, and how much of each. It starts with one speedhunt a day at most and no hacks, mods or XP. No leaderboard. Saves store it as `hardcore`, its first name; it was Quick play after that. In the code: `custom.ts`, `rules(s)`.
 _Avoid_: Quick play, hardcore, normal mode
 
 **Plain run**:

@@ -10,6 +10,7 @@ import { kitFor, ROOKIE } from './ranks';
 import { type DistrictKey, type Role, CITY, onStreetLine, roadAxis } from './city';
 import { type Cell, type Grid, type Pos, cellOf, centre, dist, eq, stepLength } from './world';
 import { errandPart } from './bagSwap';
+import { YOU } from './comb';
 import { helpHere, sendHelp, speakUp, vouches } from './cover';
 import { goTo, grid, hour, hz, note, rand, toast } from './simCore';
 import { N_, t } from './i18n';
@@ -364,6 +365,7 @@ function verdict(s: SimState, h: Hunter, left = false) {
   const known = heard ?? (!left && (slip || !(row || inCompany(s))) && vouches(s) ? speakUp(s) : null);
   if (known || (!slip && (row || inCompany(s)))) {
     st.fails = 0; st.tally.passes++;
+    s.comb?.seen?.push(YOU);
     if (!row && s.talk) s.talk.checked = true;
     if (!row && s.cover) s.cover.checked = true;
     if (row && !known) st.stale.push({ place: row.place, at: { ...s.runner.pos } });
