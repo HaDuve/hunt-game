@@ -52,21 +52,4 @@ describe('keyboard', () => {
     expect(button.blur).toHaveBeenCalledOnce();
     expect(press('Space', { tagName: 'INPUT', blur() {} })).toEqual([]);
   });
-  it('a Shift whose release never arrived is let go by the next event without it (decision 363)', async () => {
-    vi.resetModules();
-    const on: Record<string, ((e: unknown) => void)[]> = {};
-    const fire = (t: string, e: object) => { for (const f of on[t] ?? []) f({ ...e, type: t, target: { tagName: 'BODY', blur() {} }, preventDefault() {}, stopImmediatePropagation() {} }); };
-    vi.stubGlobal('document', { body: {} });
-    vi.stubGlobal('window', { addEventListener: (t: string, f: (e: unknown) => void, capture?: boolean) => { const l = (on[t] ??= []); if (capture) l.unshift(f); else l.push(f); } });
-    vi.stubGlobal('navigator', {});
-    const { readPad } = await import('../src/game/pad');
-    readPad();
-    const runs = () => { readPad(); return readPad()!.down.has('run'); };
-    for (const [type, e] of [['pointermove', {}], ['pointerdown', {}], ['keydown', { code: 'KeyW' }], ['keyup', { code: 'MetaLeft' }]] as const) {
-      fire('keydown', { code: 'ShiftLeft', shiftKey: true });
-      fire('pointermove', { shiftKey: true }); fire('keydown', { code: 'KeyD', shiftKey: true });
-      expect(runs()).toBe(true);
-      fire(type, { ...e, shiftKey: false }); expect(runs()).toBe(false);
-    }
-  });
 });

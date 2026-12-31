@@ -229,8 +229,6 @@ export const PICK = { ahead: 0.5, front: 1.5, around: 8, look: 20, wide: 30 };
 const LOOK_ASIDE = 2 * Math.sin((PICK.wide * Math.PI) / 360);
 /** The second click of a double one may land this far (px) from the first. */
 const CLICK_SLIP = 8;
-/** A finger's two taps land further apart (px). */
-const TAP_SLIP = 40;
 /** Tiles of walking that settle which way you face: a tapped walk zigzags from tile to tile. */
 const FACE_TURN = 1.5;
 /** How fast the right stick, pushed all the way, scrolls a menu (points a second); a light push is slower. */
@@ -455,7 +453,7 @@ export class Game {
   private draftShown: unknown = null;
   private alertFor: unknown = null;
   /** Sprint wanted by: Shift or a controller's right trigger, a thumb held after swiping up, a double tap. Never by how far a stick is pushed (decision 204). */
-  private sprintKey = false; private sprintThumb = false; private sprintTap = false; private lastTapAt = 0; private lastTapPt = { x: 0, y: 0 };
+  private sprintKey = false; private sprintThumb = false; private sprintTap = false; private lastTapAt = 0;
   /** An action taken on the run (decision 324): you sprint all the way to it, whatever you let go of meanwhile. */
   private sprintGo = false;
   /** Play time (ms) in which you still count as running: the thumb that sprints lifts before it taps, and the first click of a
@@ -1425,12 +1423,9 @@ export class Game {
     this.clicked = null; this.clickSpent = false;
     // One click too many after a double one: it must not walk you off what you just started.
     if (how === 'move' && tapNow - this.doubleAt < DOUBLE_MS) { this.clickSpent = true; return; }
-    // Only where the last one was: a quick click somewhere else is a new one, and a single click walks (decision 363).
-    let quick = false;
     if (go) {
-      quick = tapNow - this.lastTapAt < DOUBLE_MS;
-      this.sprintTap = quick && Math.hypot(sx - this.lastTapPt.x, sy - this.lastTapPt.y) <= (how === 'move' ? CLICK_SLIP : TAP_SLIP); this.sprintGo = false;
-      this.lastTapAt = tapNow; this.lastTapPt = { x: sx, y: sy };
+      this.sprintTap = tapNow - this.lastTapAt < DOUBLE_MS; this.sprintGo = false;
+      this.lastTapAt = tapNow;
     }
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
@@ -1460,7 +1455,7 @@ export class Game {
     if (how === 'move') {
       const pt = { x: sx, y: sy }, x = this.clickable(pt);
       // The second click counts for what the first one was on: you set off at once, so the city has moved under the mouse.
-      if (first && quick && (Math.hypot(sx - first.pt.x, sy - first.pt.y) <= CLICK_SLIP || (x && thingKey(x) === thingKey(first.x)))) {
+      if (first && this.sprintTap && (Math.hypot(sx - first.pt.x, sy - first.pt.y) <= CLICK_SLIP || (x && thingKey(x) === thingKey(first.x)))) {
         this.sprintTap = false; this.clickSpent = true; this.doubleAt = tapNow;
         this.take(first.x); return;
       }
@@ -3120,8 +3115,7 @@ export class Game {
     // Busy states take turns: the next waiting screen (level-up, joker draft, ...) opens once nothing is busy.
     // Right after the director, so the headline of the same moment (the lockdown and its pick) is up first.
     this.busy.pump(now, this.stageFree());
-    // Steering always has a step ahead of it, so an empty path alone never ended a double click's run: it went on for as long as you pushed.
-    if (this.sprintTap && !s.runner.queue.length && (s.runner.drive || !s.runner.path.length)) this.sprintTap = false;
+    if (this.sprintTap && !s.runner.path.length && !s.runner.queue.length) this.sprintTap = false;
     if (this.sprintGo && (!s.runner.queue.length || s.runner.current)) this.sprintGo = false;
     const run = this.sprintKey || this.sprintThumb || this.sprintTap || this.sprintGo;
     // An order just given has no path yet, and a slow frame counts as little as it does for the city.

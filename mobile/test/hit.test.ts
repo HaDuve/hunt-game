@@ -229,23 +229,6 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
       expect(sprints()).toBe(true);
     });
 
-    it('one click during that sprint walks, however soon it comes, and quick clicks all over the ground never sprint (decision 363)', () => {
-      const apart = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.y - q.y);
-      /** Bare ground a good way off, clear of the last click. */
-      const ground = (last: Pt | null) => { const me = g.s.runner.pos; return bareGround(4).filter((q) => !last || apart(q.pt, last) > 45).sort((p, q) => dist(q.p, me) - dist(p.p, me))[0].pt; };
-      for (const how of ['move', 'tap'] as const) for (const wait of [60, 200, DOUBLE_MS - 20, DOUBLE_MS + 20, 900]) {
-        atLadder(); clk.advance(900, g);
-        const a = ground(null);
-        g.tap(a.x, a.y, how); clk.advance(120, g); g.tap(a.x, a.y, how); expect(sprints(), `${how}, double`).toBe(true);
-        clk.advance(wait - 50, g);
-        const b = ground(a);
-        g.tap(b.x, b.y, how); expect(sprints(), `${how}, ${wait} ms later`).toBe(false);
-      }
-      atLadder(); clk.advance(900, g);
-      let last: Pt | null = null;
-      for (let i = 0; i < 8; i++) { last = ground(last); g.tap(last.x, last.y, 'move'); expect(sprints()).toBe(false); clk.advance(100, g); }
-    });
-
     it('a third click, or the second one held a little long, does not walk you off again', () => {
       const { pt } = ladder();
       twice(pt); clk.advance(150, g); g.tap(pt.x, pt.y, 'move');

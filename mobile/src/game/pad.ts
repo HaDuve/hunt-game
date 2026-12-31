@@ -21,10 +21,6 @@ function listen() {
   if (listening || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
   listening = true;
   const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
-  // The system can swallow the moment Shift comes up (a Mac's ⌘⇧4 for a screenshot): the next key or mouse event that says it
-  // isn't down lets go of it, or the hero would sprint on until Shift is pressed again.
-  const shiftUp = (e: { shiftKey: boolean }) => { if (e.shiftKey === false) { held.delete('ShiftLeft'); held.delete('ShiftRight'); } };
-  for (const type of ['keydown', 'keyup', 'pointermove', 'pointerdown'] as const) window.addEventListener(type, shiftUp, true);
   window.addEventListener('keydown', (e) => {
     if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (!e.repeat && !MODIFIERS.has(e.code)) keyHit = true;
