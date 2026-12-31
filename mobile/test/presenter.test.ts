@@ -24,12 +24,12 @@ const recorder = () => {
 const setup = (seed = 424242) => {
   const s: SimState = newSim(seed);
   const timers: { at: number; f: () => void }[] = [];
-  let now = 0, id = 1, paused = false;
+  let now = 0, id = 1, paused = false, stops = 0;
   const host: PresenterHost & { paused(): boolean } = {
     s, started: true, cine: null, speed: 1, logOpen: false,
     view: { w: 390, h: 844, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 },
     flags: { chased: false, starving: false },
-    paused: () => paused, later: (f, ms) => { timers.push({ at: now + ms, f }); }, emit: () => {}, nextId: () => id++,
+    paused: () => paused, later: (f, ms) => { timers.push({ at: now + ms, f }); }, emit: () => {}, moment: () => { stops++; }, nextId: () => id++,
     levelUp: () => true,
   };
   const snd = recorder();
@@ -37,6 +37,8 @@ const setup = (seed = 424242) => {
   return {
     s, p, snd, host,
     pause: (v: boolean) => { paused = v; },
+    /** Whether fast forward was told to stop since the last time you asked. */
+    stopped: () => { const n = stops; stops = 0; return n > 0; },
     /** Moves the clock to `t`, firing timers on the way. */
     at: (t: number) => { now = t; for (const x of timers.filter((x) => x.at <= t)) { timers.splice(timers.indexOf(x), 1); x.f(); } return t; },
   };
@@ -437,5 +439,45 @@ describe('doors', () => {
   it('only small shops ring: a ticket hall slides, a clothes shop has glass, a club a heavy door', () => {
     expect(at(['id.'], 'cornerShop')).toBe('door');
     expect(at(['id.'], 'ticketHall')).toBe('doorSlide'); expect(at(['id.'], 'boutique')).toBe('doorGlass'); expect(at(['cd.'], 'club')).toBe('doorHeavy');
+  });
+});
+
+describe('fast forward runs up to the next thing that matters (decision 365)', () => {
+  const running = () => {
+    const k = setup(); let t = 100;
+    k.s.hunters.forEach((h) => { h.mode = 'patrol'; h.suspicion = 0; h.check = undefined; });
+    k.p.director(k.at(t)); k.stopped();
+    /** One frame later: did it stop? */
+    const after = (change: () => void) => { change(); k.p.director(k.at(t += 100)); k.p.updateToasts(t); k.p.nightCues(t); return k.stopped(); };
+    return { ...k, after };
+  };
+  const here = (s: SimState) => { const h = s.hunters[0]; h.district = s.d; return h; };
+  const say = (s: SimState, text: string) => { s.toasts.push({ t: s.t, text }); };
+
+  it('stops at pings, hunters, stars, waking up and a new district, once each', () => {
+    const { s, after } = running(), h = here(s), nothing = () => {};
+    expect(after(nothing), 'nothing going on').toBe(false);
+    const cases: [string, () => void][] = [
+      ['ping announced', () => { s.ping.warned = true; }],
+      ['ping lands', () => { s.ping.warned = false; s.ping.last = { d: s.d, at: { ...s.runner.pos }, r: 10, t: s.t }; }],
+      ['a hunter gets sure about you', () => { h.suspicion = 60; }],
+      ['the chase starts', () => { h.mode = 'chase'; }],
+      ['the chase is over', () => { h.mode = 'patrol'; h.suspicion = 0; }],
+      ['a wanted star', () => { s.wanted += 1; }],
+      ['a star fades', () => { s.wanted -= 1; }],
+      ['a local is about to call', () => { s.callWarn = { npc: 0, d: s.d, until: s.t + 10 }; }],
+      ['a shard', () => { s.runner.clues += 1; }],
+      ['another district', () => { s.d = (s.d + 1) % CITY.length; }],
+    ];
+    for (const [name, change] of cases) { expect(after(change), name).toBe(true); expect(after(nothing), `${name}: only once`).toBe(false); }
+    expect(after(() => { s.runner.sleep = { quality: 'rough' }; }), 'falling asleep').toBe(false);
+    expect(after(() => { s.runner.sleep = null; }), 'waking up').toBe(true);
+  });
+  it('stops at warnings and leads, not at small news or what you did yourself', () => {
+    const { s, after } = running();
+    expect(after(() => say(s, '⚠️ Parched! You\'re slower. 6h until you collapse.'))).toBe(true);
+    expect(after(() => say(s, '📌 A crew tag scrawled on a flyer narrows the 📶 signal down.'))).toBe(true);
+    expect(after(() => say(s, '🗑️ Nothing but wet cardboard.'))).toBe(false);
+    expect(after(() => say(s, '👕 You rummage out a new outfit: you look like a worker now.'))).toBe(false);
   });
 });
