@@ -18,6 +18,7 @@ import { storage } from './src/platform/storage';
 import { setupSound } from './src/platform/sound';
 import { holdLoops, onAway } from './src/platform/away';
 import { onBrowserBack } from './src/platform/browserBack';
+import { markInteractive, reportError } from './src/platform/observe';
 import { finePointerNow } from './src/ui/pointerMode';
 import { No3D } from './src/ui/No3D';
 
@@ -26,7 +27,8 @@ export default function App() {
   useEffect(() => {
     void (async () => {
       // Chakra Petch + IBM Plex Mono; never rejects: on failure or timeout the system fonts stay (decision 155).
-      await loadFonts(); // (the store is loaded already: index.ts)
+      const f = await loadFonts(); // (the store is loaded already: index.ts)
+      if (!f.loaded) reportError(new Error(`fonts: ${f.reason}`), 'fonts');
       setupSound();
       const g = new Game(storage, undefined, finePointerNow(), startUi(Dimensions.get('window').width, Dimensions.get('window').height));
       // Window lost focus or the app went to the background: save and pause the run, and let the picture rest (its sound stops in setupSound).
@@ -42,6 +44,8 @@ export default function App() {
     const { width, height } = Dimensions.get('screen');
     if (Platform.OS !== 'web' && Math.min(width, height) < 600) void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
   }, []);
+  // The title is on screen and takes presses.
+  useEffect(() => { if (game) markInteractive(); }, [game]);
   return (
     <SafeAreaProvider>
       <StatusBar style="light" hidden />

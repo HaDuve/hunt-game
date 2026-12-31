@@ -27,6 +27,10 @@ Both typecheck and run the tests first. `release` deploys the web build to https
 
 A native change still needs new store builds, and the iOS one counts as that day's iOS release: `npx eas-cli@latest build -p all --profile production`. Native changes are new native packages, permissions, icons, or a version bump in app.json. Each store build serves its own `runtimeVersion` (the app version).
 
+## Expo Observe
+
+Start-up times, crashes and errors from the iOS and Android store builds, in the [Observe tab](https://expo.dev/accounts/haduve/projects/survive-the-city/observe) or with `npx eas-cli@latest observe:metrics-summary`. Anonymous (one random ID per installation) and never on the web. The app talks to it only through `src/platform/observe.ts`: a store build from before Observe lacks its native half and still gets today's JavaScript over the air, so nothing else may import `expo-observe`. Errors the game gets over are sent with `reportError(e, where)`. Store builds and updates upload their source maps, so a stack trace names our files.
+
 ## Leaderboard
 
 Only Story-Mode has a leaderboard. Its finished runs go to shared daily and all-time boards when `EXPO_PUBLIC_BOARD_URL` points at the Worker in `../backend/leaderboard` (deploy steps in its README). If the board can't be reached, the best unsent run stays on the device and is posted with the next start or run.
