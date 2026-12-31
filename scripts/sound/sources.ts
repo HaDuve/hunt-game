@@ -18,6 +18,7 @@ export const SOURCES = {
   golf: { id: 39120, by: 'Uganda', title: 'CAR PASS, Volkswagen Golf,  Medium speed, left to right, on gritty country road.wav', file: 'fsd50k/dev/39120.wav' },
   citycar: { id: 411841, by: 'SamuelGremaud', title: 'CAR PASSAGE - 1', file: 'fsd50k/dev/411841.wav' },
   pickup: { id: 406498, by: 'kyles', title: 'pickup truck or minivan shuttle throaty drive by pass dirt road goes offmic after pass.wav', file: 'fsd50k/dev/406498.wav' },
+  bigCar: { id: 413908, by: 'kyles', title: 'dune buggy muscle car approach and pass nearby medium speed heavy rev up hill.wav', file: 'fsd50k/dev/413908.wav' },
   motorbike: { id: 432804, by: 'JanIsAGuy', title: 'Passing motorcycle.wav', file: 'fsd50k/dev/432804.wav' },
   motorbike2: { id: 3188, by: 'Pingel', title: 'PassingMotorCycle03.wav', file: 'fsd50k/dev/3188.wav' },
   horn: { id: 164626, by: 'Adam_N', title: 'Car_horn_mid.wav', file: 'fsd50k/dev/164626.wav' },
@@ -103,6 +104,8 @@ export const CUTS: Record<string, Cut | Cut[]> = {
     { from: 'citycar', at: [[3.89, 3]], peak: -5, low: 60, high: 6000, soft: 0.5, tail: 1.4 },
   ],
   vanPass: { from: 'pickup', at: [[20.27, 3.2]], peak: -5, low: 45, high: 3500, soft: 0.5, tail: 1.5 },
+  // The hunters' black car: always the same engine, so you learn to know it. It runs as long as the car drives.
+  corpEngine: { from: 'bigCar', at: [[14, 5]], peak: -4, low: 35, high: 2400, loop: true },
   bikePass: [{ from: 'motorbike', at: [[2.07, 2.2]], peak: -5, low: 80, high: 7000, soft: 0.4, tail: 1 }, { from: 'motorbike2', at: [[2.59, 2.8]], peak: -5, low: 80, high: 6000, soft: 0.5, tail: 1.4 }],
   horn: [{ from: 'horn', at: [[0.81, 0.55]], peak: -5, low: 200, high: 6000, tail: 0.12, sharp: true }, { from: 'horn2', at: [[0, 0.36], [1.44, 0.6]], peak: -5, low: 150, high: 6000, tail: 0.12 }],
   skid: { from: 'skid', at: [[0.02, 1.4]], peak: -4, low: 200, tail: 0.3 },

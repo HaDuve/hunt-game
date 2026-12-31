@@ -3,12 +3,29 @@
 // OfflineAudioContext that waits for every frame, so a slow computer drops nothing and two builds can be compared.
 // node listen.cjs <webDir> <outDir> [scene] [name] [film: 1|0] [lang] [only]
 // only: all, music, sound (all but the music), or one layer of it: far (traffic too), steps, voice, breath, lid, rain, splash, fx (all other effects).
+// The scenes table1 to table3 play every effect of the game one after the other and say how loud each is (decision 353): its loudest
+// 0.4 s (LUFS), and the same between 2 and 6 kHz, where sound hurts. Run them after you add or change an effect.
 // NATIVE=1: mixed as on iOS and Android, which have no compressor.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
 const serve = require('./serve.cjs');
 const [dir, out, scene = 'container', name = scene, film = '1', lang = 'en', only = 'all'] = process.argv.slice(2);
 const FPS = 30, EVERY = 2, W = 390, H = 700, RATE = 44100;
+
+/** The scenes `table1` to `table3`: every effect the game has, one after the other in a standing, dry street without music, and how loud each is. */
+/** How long each gets before the next one starts: none may ring into another's turn (seconds). */
+const turn = (what) => (/^flatline/.test(what) ? 12 : /^(subway|alarm\(\)|triumph|star)/.test(what) ? 7 : 4.2), NEAR = `{ gain: 0.7, pan: 0.3, dull: 0, far: 0.2 }`;
+const TABLE = (() => {
+  const src = fs.readFileSync(path.join(__dirname, '../../../src/survival/audio.ts'), 'utf8'), fx = src.slice(src.indexOf('const FX = {'), src.indexOf('} satisfies Record<string, Shot[]>'));
+  return [
+    ...[...fx.matchAll(/(?:^|, |\s)(\w+): \[/g)].map((m) => [m[1], `sfx('${m[1]}')`]),
+    ...['boom()', 'tick()', 'glitch()', 'alarm()', 'heartbeat()', 'torchClick()', 'warnSting()', 'smokeBomb()', 'whoosh(1)', 'whoosh(2)', 'sting()', 'fanfare()', 'levelUp()', 'epicDrop(true)', 'chime()', 'pickup(3)', 'relief()', 'squelch()', 'radar()', 'clock()', 'slam()', 'star(1)', 'star(3)', 'triumph()', 'flatline()', 'lid("up")', 'lid("down")', 'breath("out")', "step('street')"].map((f) => [f, f]),
+    ['hunter step', `footfall({ boots: true, run: false, ground: 'street', place: ${NEAR} })`], ['hunter runs', `footfall({ boots: true, run: true, ground: 'street', place: ${NEAR} })`], ['shoes', `footfall({ boots: false, run: false, ground: 'street', place: ${NEAR} })`],
+    ...['car', 'van', 'bike'].map((k) => [`${k} passes`, `pass({ id: 1, kind: '${k}', place: ${NEAR} })`]), ['a horn there', `honk(${NEAR})`], ['car splash', `carSplash({ id: 1, kind: 'car', place: ${NEAR} })`], ['their car drives', `engine(${NEAR})`], ['their car stops', `engine(null) || X.snd.pullUp?.(${NEAR})`], ['drone', `hover(-1, ${NEAR}, 1)`], ['drone beeps', `chirp(${NEAR})`],
+    ['someone talks', `speak({ text: 'Have you seen the news?', who: { voice: 'nova', rate: 1 }, mood: 'flat', place: ${NEAR} })`], ['hunter shouts', `speak({ text: 'Over there!', who: { voice: 'onyx', rate: 1 }, mood: 'alert', place: ${NEAR} })`],
+  ];
+})();
+const PART = Math.ceil(TABLE.length / 3);
 
 /** Runs in the page before the game: a clock that can be stepped, and an audio context that is stepped with it. */
 const shim = ([RATE, native, takes, solo]) => {
@@ -22,7 +39,7 @@ const shim = ([RATE, native, takes, solo]) => {
   window.clearTimeout = window.clearInterval = (k) => { if (!timers.delete(k)) { real.ct(k); real.ci(k); } };
   window.setInterval = (f, ms = 0, ...a) => { if (!held) return real.si(f, ms, ...a); timers.set(++id, { at: now + ms, every: Math.max(1, ms), f: () => f(...a) }); return id; };
   // One layer by itself: whoever isn't in it never starts. A sound is known by the sheet it is cut from (`takes`: what stands on it, in order).
-  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', splash: 'splash', carSplash: 'splash', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', carPass: 'far', vanPass: 'far', bikePass: 'far', horn: 'far', carDoor: 'far', metroFar: 'far', wetTyres: 'far', rainStreet: 'rain', rainPane: 'rain', rainLid: 'rain' };
+  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', splash: 'splash', carSplash: 'splash', corpEngine: 'far', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', carPass: 'far', vanPass: 'far', bikePass: 'far', horn: 'far', carDoor: 'far', metroFar: 'far', wetTyres: 'far', rainStreet: 'rain', rainPane: 'rain', rainLid: 'rain' };
   let cutting = [];
   const layers = new WeakMap(), files = new WeakMap(), sheets = new WeakMap(), P = BaseAudioContext.prototype, make = P.createBuffer, decode = P.decodeAudioData, get = window.fetch.bind(window), samples = AudioBuffer.prototype.getChannelData;
   window.fetch = async (...a) => { const got = await get(...a), whole = got.arrayBuffer.bind(got); got.arrayBuffer = async () => { const x = await whole(); files.set(x, /\b(foley|cues|voices)\b/.exec(got.url)?.[1]); return x; }; return got; };
@@ -94,6 +111,13 @@ const SCENES = {
     [1, (X) => X.talk(0, -4, 4, 'Sure, take this sandwich!')], [5, (X) => X.talk(1, 5, -4, 'Have you seen the news?')], [9, (X) => X.talk(0, -4, 4, '😤 Leave me alone, I am working.')],
     [10, (X) => X.walk(0, [-14, 16], [16, -14])], [18, (X) => X.stroll()],
   ] },
+  // What your own hands do, in the same street with its music: hacking, dialing, smoke, eating, drinking, and then somebody spots you.
+  hands: { secs: 26, hour: 13, cues: [
+    [2, (X) => X.snd.sfx('joker')], [6, (X) => X.snd.sfx('phone')], [10, (X) => X.snd.smokeBomb()], [14, (X) => X.snd.sfx('eat')], [16, (X) => X.snd.sfx('rummage')], [18, (X) => X.snd.sfx('drink')], [22, (X) => X.snd.sting()],
+  ] },
+  // The hunters' black car comes from the next district and pulls up near you: in the street, and heard from a dumpster.
+  blackcar: { secs: 30, hour: 20, hq: 2, cues: [[0.1, (X) => X.car()]] },
+  blackcarlid: { secs: 30, hour: 20, hq: 2, cues: [[0.1, (X) => X.car(true)]] },
   // A hunter runs after you, shouting.
   chase: { secs: 20, hour: 20, cues: [[0.3, (X) => X.stroll([-90, 60])], [4, (X) => X.hunt(0, [12, 14])]] },
   // A shower on the third day (render.ts `weatherAt`): you walk in it, a hunter passes, you climb into a dumpster and they come by again.
@@ -106,6 +130,11 @@ const SCENES = {
   dawn: { secs: 24, hour: 6, cues: [] }, day: { secs: 24, hour: 13, cues: [] }, evening: { secs: 24, hour: 20, cues: [] }, night: { secs: 24, hour: 1, cues: [] },
 };
 
+for (const n of [1, 2, 3]) {
+  let t = 1;
+  const part = TABLE.slice((n - 1) * PART, n * PART).map(([what, f]) => { const from = t; t += turn(what); return { what, f, from, to: t }; });
+  SCENES[`table${n}`] = { secs: t + 1, hour: 13, table: part, cues: [[0.05, '(X) => X.still()'], ...part.map((p) => [p.from, `(X) => X.snd.${p.f.split('(')[0]} && X.snd.${p.f}`])] };
+}
 (async () => {
   const S = SCENES[scene];
   if (!S) throw new Error(`no scene "${scene}": ${Object.keys(SCENES).join(', ')}`);
@@ -125,7 +154,7 @@ const SCENES = {
   await wait(1000);
   // Straight to a run in the same city every time.
   await p.waitForFunction(() => { const g = window.__game; if (g.screen === 'title') g.introDone(); g.skipLineup(); g.closeControls(); g.breakoutSkip(); return g.screen === 'none' && !g.breakout && g.started; }, null, { timeout: 30000, polling: 400 });
-  await G(() => { const g = window.__game; g.skipTips(); g.closeControls(); g.tipsOff = true; g.clk.seed = () => 4242; g.runSeed = 4242; g.setup = { run: 1, keys: ['oldtown', 'downtown', 'harbor', 'riverside'], mirror: false, start: 1, perks: [], nemesis: null, nemesisAt: 1, contacts: [] }; g.loadRun(4242, g.setup); g.started = true; g.screen = 'none'; g.emit(); });
+  await G((hq) => { const g = window.__game; g.skipTips(); g.closeControls(); g.tipsOff = true; g.clk.seed = () => 4242; g.runSeed = 4242; g.setup = { run: 1, keys: ['oldtown', 'downtown', 'harbor', 'riverside'], mirror: false, start: 1, perks: [], nemesis: null, nemesisAt: 1, contacts: [], hq }; g.loadRun(4242, g.setup); g.started = true; g.screen = 'none'; g.emit(); }, S.hq);
   await wait(600);
   await G(() => { const g = window.__game; g.introDone(); g.skipLineup(); g.breakoutSkip(); g.skipTips(); g.closeControls(); g.tipsOff = true; });
   await wait(1500);
@@ -147,8 +176,19 @@ const SCENES = {
     window.__X = {
       /** Every frame: nobody but the cast, no pings, no needs, no tips, no level-ups (a jump by days earns some). */
       keep() { if (s.rpg) s.rpg.picks = 0; s.ping.next = s.t + 500; r.needs.thirst = r.needs.hunger = r.needs.energy = 85; if (s.result && !window.__over) { window.__over = true; console.log(`listen: THE RUN ENDED ${s.result.text}`); } g.tip = null; g.lvl = null; g.dayCard = null; g.dayPending = null; for (const h of s.hunters) { h.blindUntil = on.has(h.id) && h.live ? 0 : 1e9; if (!on.has(h.id)) away(h); } },
+      /** Nobody moves, and nothing sounds by itself. */
+      still() { g.setSpeed(0); g.cues.farAt = g.cues.nextCooAt = 1e12; g.cues.snd = { ...g.cues.snd, engine() {} }; }, snd: g.cues.snd,
       /** Local `i` says something from that side of you. */
       talk(i, dx, dy, say) { const n = s.npcs[i]; n.pos = grid.nearestWalkable({ x: r.pos.x + dx, y: r.pos.y + dy }); n.path = []; s.toasts.push({ t: s.t, text: '', who: { kind: 'npc', id: n.id }, say }); },
+      /** The hunters' car is on its way to a parking place, and you stand near it, by the dumpster next to it or in that. */
+      car(hide) {
+        const c = s.corp, tr = s.traffic, bins = rows.flatMap((q, y) => [...q].map((k, x) => (k === 'b' ? { x: x * 8 + 4, y: y * 8 + 4 } : null))).filter(Boolean), far = (v, b) => Math.hypot(v.pos.x - b.x, v.pos.y - b.y);
+        const [spot, bin] = tr.cars.filter((v) => v.kind !== 'corp' && v.stopUntil !== undefined).flatMap((v) => bins.map((b) => [v, b])).sort((a, b) => far(...a) - far(...b))[0];
+        r.pos = grid.nearestWalkable({ x: (spot.pos.x + bin.x * 2) / 3, y: (spot.pos.y + bin.y * 2) / 3 }); r.path = []; g.view.cam = { x: r.pos.x / 8, y: r.pos.y / 8 };
+        if (hide) r.queue = [{ kind: 'spot', spot: 'bin', verb: 'hide', at: bin }];
+        c.breakAt = c.round = 1e12; c.brief = undefined; c.jobs = []; tr.cars = tr.cars.filter((v) => v.kind !== 'corp');
+        Object.assign(c.car, { d: s.d, to: s.d, from: (s.d + 1) % 4, leg: 'in', until: s.t, run: false, job: null, aboard: [], goal: { pos: { ...spot.pos }, dir: spot.dir, cell: { x: Math.floor(spot.pos.x / 8), y: Math.floor(spot.pos.y / 8) } } });
+      },
       climbIn() { r.queue = [{ kind: 'spot', spot: 'bin', verb: 'hide', at }]; },
       /** Out in front of the nearest room, and then into it. */
       indoors(go) { const c = rows.flatMap((q, y) => [...q].map((k, x) => ('icly'.includes(k) ? { x: x * 8 + 4, y: y * 8 + 4 } : null))).filter(Boolean).sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0], path = grid.path(near(0, 9), grid.nearestWalkable(c)); if (go) r.queue = [{ kind: 'walk', to: grid.nearestWalkable(c) }]; else r.pos = path[Math.max(0, path.length - 22)]; r.path = []; },
@@ -159,7 +199,7 @@ const SCENES = {
       search(i, from, to) { const h = cast[i]; on.add(h.id); h.pos = near(...from); h.mode = 'investigate'; h.target = near(...to); h.path = grid.path(h.pos, h.target); h.giveUpAt = s.t + 60; },
       leave(i, to) { const h = cast[i]; h.mode = 'patrol'; h.target = null; h.path = grid.path(h.pos, near(...to)); },
       hunt(i, from) { const h = cast[i]; on.add(h.id); h.pos = near(...from); h.live = true; h.mode = 'chase'; h.suspicion = 100; h.target = { ...r.pos }; h.chaseUntil = s.t + 200; },
-      state: () => ({ t: Math.round(s.t % 1440), ...(g.paused() ? { paused: g.screen } : {}), hiding: r.hiding, me: [r.pos.x | 0, r.pos.y | 0], hunters: cast.filter((h) => on.has(h.id)).map((h) => `${h.mode} ${(h.pos.x - r.pos.x) | 0},${(h.pos.y - r.pos.y) | 0}`), say: (g.cues?.bubbles ?? []).filter((x) => x.at > performance.now() - 1000).map((x) => x.say) }),
+      state: () => ({ t: Math.round(s.t % 1440), ...((v) => (v ? { car: [v.pos.x - r.pos.x | 0, v.pos.y - r.pos.y | 0, v.stopUntil === undefined ? 'drives' : 'stands'].join() } : {}))(s.traffic?.cars.find((q) => q.kind === 'corp')), ...(g.paused() ? { paused: g.screen } : {}), hiding: r.hiding, me: [r.pos.x | 0, r.pos.y | 0], hunters: cast.filter((h) => on.has(h.id)).map((h) => `${h.mode} ${(h.pos.x - r.pos.x) | 0},${(h.pos.y - r.pos.y) | 0}`), say: (g.cues?.bubbles ?? []).filter((x) => x.at > performance.now() - 1000).map((x) => x.say) }),
     };
     for (const h of s.hunters) away(h);
   }, [S.hour, S.day ?? 0]);
@@ -208,5 +248,10 @@ const SCENES = {
   console.log((lufs.split('Summary:')[1] ?? 'ffmpeg not found: no loudness').replace(/\s+/g, ' ').trim());
   if (film === '1') { const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS / EVERY), '-i', path.join(frames, '%05d.jpg'), '-i', file, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', path.join(out, `${name}.mp4`)], { encoding: 'utf8' }); if (r.status) console.log(r.stderr); }
   fs.rmSync(frames, { recursive: true });
+  if (S.table) {
+    // The loudest 400 ms of each (LUFS), over everything and over what hurts: 2 to 6 kHz.
+    const loud = ['', 'highpass=f=2000,lowpass=f=6000,'].map((f) => [...(spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-af', `${f}ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-`, '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 1e8 }).stdout ?? '').matchAll(/pts_time:([\d.]+)\s+lavfi\.r128\.M=(-?[\d.]+|nan)/g)].map((m) => [Number(m[1]), Number(m[2])]));
+    S.table.forEach(({ what, from, to }) => { const [all, sharp] = loud.map((x) => Math.max(-99, ...x.filter(([t, v]) => t > from && t < to && v === v).map((v) => v[1]))); console.log(`table ${what.padEnd(16)} ${all.toFixed(1).padStart(6)} ${sharp.toFixed(1).padStart(6)}`); });
+  }
   if (errs.length) { console.log('errors', errs); process.exitCode = 1; }
 })().catch((e) => { console.error(e); process.exit(1); });

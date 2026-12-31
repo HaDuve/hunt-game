@@ -124,6 +124,8 @@ export type Pass = { id: number; kind: VehKind; place: Place };
 export type Side = { id: number; pan: number };
 /** You hear a car this many tiles off, and it is loudest this long after it began (ms): the recordings swell that long. */
 const WHEELS = { reach: 18, lead: 1000, apart: 1300, /** So long a recording follows its car (ms). */ rings: 3400, /** The same car splashes again after this (ms), another one after `next`. */ splash: 2500, next: 400 };
+/** The hunters' black car (corp.ts): its engine is deep and carries further than any other. `fast`: so many tiles a ms are full speed. */
+const CORP = { reach: 26, fast: 0.017 };
 /** Every vehicle that drives past you, once, just before it does. */
 export class Wheels {
   private seen = new Map<number, { pos: Pos; v: number; at: number; done: boolean }>();
@@ -131,7 +133,24 @@ export class Wheels {
   private heard = new Map<number, number>();
   /** Who is in a puddle now, and when they last splashed. */
   private water = new Map<number, { in: boolean; at: number }>(); private splashed = -1e9;
-  clear() { this.seen.clear(); this.heard.clear(); this.water.clear(); }
+  clear() { this.seen.clear(); this.heard.clear(); this.water.clear(); this.stood.clear(); }
+  /** The black cars that stood when you last heard of them. */
+  private stood = new Map<number, boolean>();
+  /** The hunters' car has just pulled up near you: where. Its doors tell you that somebody gets out. */
+  pullsUp(s: SimState): Place[] {
+    const out: Place[] = [];
+    if (s.traffic?.d === s.d) for (const c of s.traffic.cars) if (c.kind === 'corp') {
+      const stands = c.stopUntil !== undefined, place = stands && this.stood.get(c.id) === false ? hear(s, c.pos, CORP.reach) : null;
+      this.stood.set(c.id, stands);
+      if (place) out.push(place);
+    }
+    return out;
+  }
+  /** The hunters' car drives within earshot: where, and how fast (0..1). It never just passes: you hear it come, turn, slow down and stop. Call after `next`. */
+  engine(s: SimState): { place: Place; pace: number } | null {
+    const c = s.traffic?.d === s.d ? s.traffic.cars.find((q) => q.kind === 'corp' && q.stopUntil === undefined) : undefined, place = c && hear(s, c.pos, CORP.reach);
+    return place ? { place, pace: Math.min(1, (this.seen.get(c!.id)?.v ?? 0) / CORP.fast) } : null;
+  }
   /** Every vehicle that drives into a puddle near you. Call after `next`, which knows how fast they are. */
   splashes(s: SimState, now: number, puddle: (at: Pos) => boolean): Pass[] {
     const out: Pass[] = [], cars = s.traffic?.d === s.d ? s.traffic.cars : [];
@@ -163,7 +182,7 @@ export class Wheels {
       if (!q || now - q.at > 500 || d > reach * 2) { this.seen.set(c.id, { pos: { ...c.pos }, v: 0, at: now, done: !!q?.done && d <= reach * 2 }); continue; }
       const dx = c.pos.x - q.pos.x, dy = c.pos.y - q.pos.y, moved = Math.hypot(dx, dy);
       q.v += (moved / dt - q.v) * Math.min(1, dt / 150); q.pos = { ...c.pos }; q.at = now;
-      if (q.done || moved < 1e-3 || q.v < 0.002) continue;
+      if (q.done || c.kind === 'corp' || moved < 1e-3 || q.v < 0.002) continue;
       // How far it still has to go until it is beside you, and how far to the side it passes.
       const ux = dx / moved, uy = dy / moved, ahead = (me.x - c.pos.x) * ux + (me.y - c.pos.y) * uy;
       if (ahead < 0) { q.done = d < reach; continue; }
