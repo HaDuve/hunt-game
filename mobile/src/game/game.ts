@@ -3115,7 +3115,8 @@ export class Game {
     // Busy states take turns: the next waiting screen (level-up, joker draft, ...) opens once nothing is busy.
     // Right after the director, so the headline of the same moment (the lockdown and its pick) is up first.
     this.busy.pump(now, this.stageFree());
-    if (this.sprintTap && !s.runner.path.length && !s.runner.queue.length) this.sprintTap = false;
+    // Steering always has a step ahead of it, so an empty path alone never ended a double click's run: it went on for as long as you pushed.
+    if (this.sprintTap && !s.runner.queue.length && (s.runner.drive || !s.runner.path.length)) this.sprintTap = false;
     if (this.sprintGo && (!s.runner.queue.length || s.runner.current)) this.sprintGo = false;
     const run = this.sprintKey || this.sprintThumb || this.sprintTap || this.sprintGo;
     // An order just given has no path yet, and a slow frame counts as little as it does for the city.

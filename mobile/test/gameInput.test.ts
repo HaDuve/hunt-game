@@ -231,6 +231,22 @@ describe('thumb sticks and controllers (decision 116)', () => {
     g.steer(0, 0);
   });
 
+  it('a run started with a double click or on the way to an action ends as soon as you steer (decision 363)', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const w = g as unknown as { sprintTap: boolean; sprintGo: boolean }, gr = grid(g.s);
+    for (const how of ['sprintTap', 'sprintGo'] as const) {
+      const me = { ...g.s.runner.pos };
+      w[how] = true; queue(g.s, { kind: 'walk', to: gr.FLOOR.filter((p) => gr.path(me, p).length > 14)[0] });
+      clk.advance(300, g); expect(g.s.runner.sprint).toBe(true);
+      // Steering takes over in the middle of it: a walk, for as long as the push lasts, whatever carried you before.
+      let ran = 0;
+      for (let i = 0; i < 60; i++) { pad.x = i < 30 ? 1 : -1; clk.advance(50, g); if (i && g.s.runner.sprint) ran++; }
+      expect(g.s.runner.drive).toBeTruthy(); expect(ran).toBe(0);
+      pad.x = 0; clk.advance(700, g);
+    }
+  });
+
 
   it('pushing past the edge of an in-run overlay closes it too, but never settings', async () => {
     pad.name = null; // a keyboard: on a controller only Ⓑ leaves the hacks (decision 231)
