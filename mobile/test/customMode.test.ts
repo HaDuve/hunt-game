@@ -176,14 +176,14 @@ describe('Custom Mode: the settings', () => {
     g.openCustom(); g.resetCustom(); g.closeCustom(); expect(g.rules.pings).toBe(true);
   });
   it('with the story you get its film and briefing, in your days', () => {
-    g.setCustom({ story: true, days: 1, shards: 1 }); g.startAs(true);
+    g.setCustom({ story: true, days: 1, keyShards: 1 }); g.startAs(true);
     expect([g.plain, g.screen]).toEqual([false, 'intro']);
     for (let i = 0; i < 4; i++) g.introNext();
     clk.advance(1500, g); expect(g.introNow()!.line!.text).toBe('Find 1 key shard and the hidden backdoor. It opens at 08:00 on day 2.');
   });
   it('the console and the dock show only what is in the run', async () => {
     const { Dock } = await import('../src/ui/Dock'), { CorpBoard } = await import('../src/ui/Hud'), dock = () => text(h(Dock, { frame: null }));
-    g.setCustom({ needs: false, pings: false, shards: 2, hacks: true }); g.startAs(true); clk.advance(COUNT + 100, g);
+    g.setCustom({ needs: false, pings: false, keyShards: 2, hacks: true }); g.startAs(true); clk.advance(COUNT + 100, g);
     expect(needs(g)).toEqual([]); expect(dock()).toMatch(/Hacks/); expect(dock()).toContain('Today');
     const board = text(h(CorpBoard)); expect(board).toContain('0 of 2 shards'); expect(board).not.toContain('Next ping');
   });

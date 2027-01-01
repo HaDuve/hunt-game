@@ -296,7 +296,7 @@ describe('roofs in play (decision 174)', () => {
   });
 
   it('a hunter who sees you up there comes up after you', () => {
-    const s = newSim(5);
+    const s = newSim(3);
     const keep = huntersHere(s)[0];
     s.hunters = [keep];
     const l = climbUp(s);

@@ -317,7 +317,7 @@ export function planRun(m: Meta, seed: number): RunSetup {
     startAt: m.runs >= 1 ? Math.floor(r() * 96) * 15 : 8 * 60,
     ng: m.ng, crew: m.ng ? rivalCrew(m) : undefined,
     // In Custom Mode the hacks and implants against a speedhunt need no catch first: you asked for the speedhunts.
-    ...(c ? { custom: { ...c }, days: c.days, shards: c.shards, speedKit: c.speed, ...(c.mods ? { feats: lockedPerks(m).filter((k) => featFits(c, k)) } : null) } : { days: STORY_RULES.days, feats: lockedPerks(m), speedKit: m.speedKit }),
+    ...(c ? { custom: { ...c }, days: c.days, shards: c.keyShards, speedKit: c.speed, ...(c.mods ? { feats: lockedPerks(m).filter((k) => featFits(c, k)) } : null) } : { days: STORY_RULES.days, shards: STORY_RULES.keyShards, feats: lockedPerks(m), speedKit: m.speedKit }),
   };
 }
 /** New Game+ (decision 151): the old crew as the other hackers, one per handle, never the handle you run as now. */

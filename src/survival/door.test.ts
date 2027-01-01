@@ -137,7 +137,7 @@ describe('a false trail', () => {
 
 describe('runs saved before you had to look for it', () => {
   it('whoever has the whole key still knows the door, everybody else starts looking', () => {
-    for (const [clues, lead] of [[CLUES, 'found'], [1, 'lost']] as const) {
+    for (const [clues, lead] of [[CLUES, 'found'], [CLUES - 1, 'lost']] as const) {
       const s = calm(10); s.d = (s.exit.d + 1) % CITY.length; s.npcs = s.people[s.d];
       s.exit = { d: s.exit.d, at: s.exit.at }; s.runner.clues = clues;
       run(s, 0.5);
@@ -150,7 +150,7 @@ describe('the escape plan', () => {
   it('asks for the shards and the door, then offers the false trail, and says when to leave', () => {
     const s = calm(11); s.d = (s.exit.d + 1) % CITY.length;
     const say = () => escapePlan(s).steps.map((x) => `${x.done ? '✓' : '○'} ${x.text}`);
-    expect(say()).toEqual(['○ Find 3 more shards', '○ Find the backdoor']);
+    expect(say()).toEqual(['○ Find 1 more shard', '○ Find the backdoor']);
     expect(escapePlan(s)).toMatchObject({ way: null, leave: null, go: null });
     s.exit.known = true;
     expect(say()[1]).toBe(`○ Find the backdoor in ${CITY[s.exit.d].name}`);

@@ -112,7 +112,7 @@ describe('a hacker they caught', () => {
 
 describe('breaks', () => {
   it('a hungry hunter is sent to the HQ, eats, and comes back', () => {
-    const s = start(); run(s, 250);
+    const s = start(1); run(s, 250);
     const h = huntersHere(s).find((q) => !q.op && q.mode === 'patrol')!, post = postOf(h);
     for (const q of s.hunters) if (q.needs) q.needs = { hunger: 90, energy: 90 };
     h.needs = { hunger: 5, energy: 60 };

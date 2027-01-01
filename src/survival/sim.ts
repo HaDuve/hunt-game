@@ -99,7 +99,8 @@ export const DISGUISED_RANGE = 13; // hunters only notice a disguised runner thi
 /** Once hunters know your outfit (a hunter saw you, or a local described you), they pick it out this much farther away, until you change clothes. */
 export const OUTFIT = { known: 1.15 };
 export const MEMORY = 240; // game minutes an NPC remembers you
-export const CLUES = 3;
+/** Key shards a run asks for, and has hidden in the city. */
+export const CLUES = STORY_RULES.keyShards;
 /** Radius of the rumoured area drawn around each clue (doubled from 24: playtest feedback). */
 export const CLUE_HINT = 48;
 // HUNTERS_PER_DISTRICT: see simCore.ts.
@@ -1145,7 +1146,7 @@ function unlockSkill(s: SimState, h: Hunter | null, k: CorpSkill) {
   toast(s, t('⚡ {0} unlocked {1} {2}: {3}', who, sk.icon, sk.name, sk.text), h && h.district === s.d ? h.pos : undefined, h && h.district === s.d ? { kind: 'hunter', id: h.id } : undefined, h && h.district === s.d ? t('📻 New orders. I\'m stepping it up.') : undefined);
 }
 /** Default run (tests, bot): the four starter districts in their classic places, start in slot 0. */
-export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [], days: SURVIVE_DAYS });
+export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [], days: SURVIVE_DAYS, shards: CLUES });
 
 export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()): SimState {
   buildCity(setup.keys, setup.mirror, setup.layout, setup.hq);
@@ -1185,8 +1186,8 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   // The crew's hideout (decision 154): you start on the street outside the nearest room door that is as safe as your spot.
   s.hideout = hideoutNear(g, s.runner.pos, (p) => huntersHere(s).every((h) => dist(h.pos, p) > VIEW + 15 && !g.lineOfSight(h.pos, p)));
   if (s.hideout) s.runner.pos = { ...s.hideout.out };
-  // One clue in each of three different districts: you have to travel. Custom Mode may ask for fewer.
-  const ds = shuffled(s, CITY.map((c) => c.id)).slice(0, s.setup.custom ? shardsNeeded(s) : CLUES);
+  // Each clue is in a district of its own. Custom Mode may ask for more than one: then you have to travel.
+  const ds = shuffled(s, CITY.map((c) => c.id)).slice(0, shardsNeeded(s));
   s.clues = ds.map((d) => {
     const gg = CITY[d].grid;
     // Never in a road-out pocket: walking in to pick it up would set you off for the next district.

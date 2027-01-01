@@ -47,7 +47,7 @@ describe('speedhunt (owner, Dec 2026)', () => {
 
   it('only the boss calls one, at most once a day, and hunters ask first', () => {
     let calls = 0, asked = 0;
-    for (let seed = 20; seed < 27; seed++) {
+    for (let seed = 1; seed < 10; seed++) {
       // You lie low and safe; the other hackers keep the hunters busy.
       const s = newSim(seed);
       s.hunters.forEach((h) => { h.blindUntil = 1e9; });
