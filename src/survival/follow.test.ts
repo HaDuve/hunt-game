@@ -102,7 +102,7 @@ describe('a van with hunters after you', () => {
     expect(car / rides).toBeGreaterThan(0.13); expect(car / rides).toBeLessThan(0.37);
   }, 60000);
   it('it follows the van, stops behind it, and out they come', () => {
-    const s = seedFor(van, (x) => !!x.follow?.car), crew = after(s).map((h) => h.id);
+    const s = seedFor((i) => van(i + 20), (x) => !!x.follow?.car), crew = after(s).map((h) => h.id);
     expect(crew.length).toBeGreaterThan(0); expect(crew.length).toBeLessThanOrEqual(4);
     expect(carNow(s)?.kind).toBe('corp');
     expect(until(s, () => !!s.travel)).toBe(true);

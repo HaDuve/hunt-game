@@ -51,7 +51,7 @@ export const TIPS: Record<string, Tip> = localize({
   speedhunt: { icon: '🚧', title: 'Speedhunt', text: 'One hacker gets ping after ping. Is it you? Keep moving.' },
   known: { icon: '👁', title: 'They know your outfit', text: 'Every hunter now spots those clothes from further off. Change them.' },
   joker: { icon: CAT.joker.emoji, title: CAT.joker.Many, text: CAT.joker.blurb },
-  clue: { icon: '💾', title: 'Dead drop', text: 'All shards together are the key to the backdoor.' },
+  clue: { icon: '💾', title: 'Dead drop', text: 'The shard in here is a key to the backdoor.' },
   exit: { icon: '🚪', title: 'The backdoor', text: 'Your way out. The door says when it opens. Bring the whole key.' },
   area: { icon: '🚪', title: 'Backdoor area', text: 'The way out is in here somewhere. Look for a steel door.' },
   dark: { icon: '🌑', title: 'The dark', text: 'Out of the light, a hunter has to get close to make you out.' },

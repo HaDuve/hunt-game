@@ -37,7 +37,7 @@ import { bagSpots } from '../../../src/survival/laundry';
 import { linesOut, washLines } from '../../../src/survival/washline';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, lineObject, belongs, clueObject, doorObject, findObject, groundGap, shelfObject, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
-  JACK, exitAt, freshNotice, type Notice, traversal, checksOn, shardsNeeded, FAST_FF, safeAsleep, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
+  JACK, exitAt, freshNotice, type Notice, traversal, checksOn, shardsNeeded, FAST_FF, safeAsleep, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, CLUES, runDays, doorLead, doorWhen, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, queueUpload, runUpload, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, newSim, npcInBed, hail, type Stranger, queue, rewalk, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binEdge, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, loopPace, liftable, liftHolds, outOfCharacter,
@@ -54,9 +54,9 @@ import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, implant, levelNee
 import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, duckMark, fleeMark, helloMark, leaveMark, loopStep, spentStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
-import { BOARD_V, Board, FOUR_DAYS_V, type BoardKind, type BoardRow, type Standing } from './board';
+import { BOARD_V, Board, FOUR_DAYS_V, THREE_SHARDS_V, type BoardKind, type BoardRow, type Standing } from './board';
 import * as shots from '../../../src/survival/dollhouse/shots';
-import { type RunPlace, BARS, ROOM_SIZE, CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, IntroFrame, debriefData, endWord, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, vanSpots, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
+import { type RunPlace, BARS, ROOM_SIZE, CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, IntroFrame, debriefData, shardsText, endWord, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, vanSpots, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, streetTip, urgentTip } from './tips';
 import { carNow } from '../../../src/survival/follow';
@@ -2076,7 +2076,7 @@ export class Game {
     const sig = s.clues.find((c) => c.known && c.d !== s.d);
     const lines = [
       t('{0}! Keep moving!', x.name), t('Go {0}, they\'re slow!', x.name), t('Stay off the main roads, {0}!', x.name), t('See you outside, {0}!', x.name),
-      left > 0 ? t('{0} shard{1} still out there, {2}!', left, left > 1 ? 's' : '', x.name) : t('I\'ve got the shards, {0}! Run!', x.name),
+      left > 0 ? t('{0} shard{1} still out there, {2}!', left, left > 1 ? 's' : '', x.name) : shardsNeeded(s) === 1 ? t('I\'ve got the shard, {0}! Run!', x.name) : t('I\'ve got the shards, {0}! Run!', x.name),
       sig ? t('Signal\'s in {0}, {1}!', CITY[sig.d].name, x.name) : t('Watch the pings, {0}!', x.name),
     ];
     this.shoutAt.set(id, this.frameNow);
@@ -2438,9 +2438,9 @@ export class Game {
   introNow(): (IntroFrame & { line: ReturnType<typeof introLine>; count: number }) | null {
     if (this.screen !== 'intro') return null;
     const f = introFrame(this.introIdx, this.clk.now() - this.introT0, this.reducedMotion, this.introHunt);
-    // Custom Mode may ask for other days or fewer shards than the story's narrator knows.
+    // Custom Mode may ask for other days or more shards than the story's narrator knows.
     const said = introLine(this.introIdx, f.ms), c = this.setup.custom;
-    const line = said && c && f.id === 'plan' ? { ...said, text: c.shards === 1 ? t('Find 1 key shard and the hidden backdoor. It opens at {0}.', exitAt(c.days)) : t('Find {0} key shards and the hidden backdoor. It opens at {1}.', c.shards, exitAt(c.days)) } : said;
+    const line = said && c && f.id === 'plan' ? { ...said, text: c.keyShards === 1 ? t('Find 1 key shard and the hidden backdoor. It opens at {0}.', exitAt(c.days)) : t('Find {0} key shards and the hidden backdoor. It opens at {1}.', c.keyShards, exitAt(c.days)) } : said;
     return { ...f, line, count: INTRO_SHOTS.length };
   }
   private runIntro(now: number) {
@@ -2741,7 +2741,7 @@ export class Game {
     // Custom Mode has no leaderboard: no two of its runs are alike.
     if (this.custom) { this.standing = null; return; }
     const sum = runSummary(s), tally = runTally(s);
-    this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: tally.days, shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => { this.emit(); this.loadBoard(); }, runDays(s) > SURVIVE_DAYS ? FOUR_DAYS_V : BOARD_V);
+    this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: tally.days, shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => { this.emit(); this.loadBoard(); }, runDays(s) > SURVIVE_DAYS ? FOUR_DAYS_V : shardsNeeded(s) > CLUES ? THREE_SHARDS_V : BOARD_V);
   }
   /** The board sheet: the shared boards as they load (rows stay null when offline or the backend did not answer). */
   openBoard(kind: BoardKind = 'day') {
@@ -3008,7 +3008,7 @@ export class Game {
       this.cine = null;
       this.flags.cinebars = true;
       const tally = runTally(s);
-      this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : t('{0} days · {1} shards', `${tally.days}/${runDays(s)}`, `${tally.shards}/${shardsNeeded(s)}`), endWord('win'), '');
+      this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : `${t('{0} days', `${tally.days}/${runDays(s)}`)} · ${shardsText(`${tally.shards}/${shardsNeeded(s)}`)}`, endWord('win'), '');
       const over = this.view.film, still = (f: () => void) => () => { if (this.view.film === over && this.s.result?.kind === 'win') f(); };
       const land = still(() => { this.flags.word = true; sfx.fanfare(); sfx.buzz([30, 60, 30, 60, 120, 60, 200]); this.emit(); });
       if (over) { sfx.sfx('door'); this.later(still(() => sfx.whoosh(1.2)), FILM.act); this.later(still(() => sfx.sfx('door')), FILM.through); this.later(land, FILM.word); } else land();

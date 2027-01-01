@@ -117,7 +117,7 @@ describe('survival sim', () => {
   it('without the whole key the backdoor does nothing, even when open', () => {
     const s = newSim(7);
     calm(s);
-    s.runner.clues = 2;
+    s.runner.clues = CLUES - 1;
     s.d = s.exit.d;
     s.npcs = s.people[s.d];
     s.t = START + SURVIVE_DAYS * DAY;

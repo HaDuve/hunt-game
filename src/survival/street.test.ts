@@ -82,9 +82,9 @@ describe('the street test district (#189)', () => {
     queue(s, { kind: 'walk', to: s.exit.at }); run(s, 300);
     expect(s.result?.kind).toBe('win');
   });
-  it('the normal game keeps its needs, its implants, its hacks and all its shards', () => {
+  it('the normal game keeps its needs, its implants, its hacks and its shard', () => {
     const s = newSim(5);
-    expect(s.setup.street).toBeUndefined(); expect(s.rpg).toBeDefined(); expect(s.jokers.length).toBeGreaterThan(0); expect(s.clues.length).toBe(3);
+    expect(s.setup.street).toBeUndefined(); expect(s.rpg).toBeDefined(); expect(s.jokers.length).toBeGreaterThan(0); expect(s.clues.length).toBe(1);
   });
 });
 
