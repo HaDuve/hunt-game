@@ -20,9 +20,11 @@ import type * as Audio from '../../../src/survival/audio';
 import { coming, sweeping } from '../../../src/survival/bugHunt';
 import { TAIL } from '../../../src/survival/tail';
 import { nearFlock } from '../../../src/survival/pigeons';
+import { NEED_RED } from './pill';
 import { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, type DayCard } from './dayGoal';
 import { anims } from '../../../src/survival/figure';
 import { type Mood, personaOf } from '../../../src/survival/babble';
+import type { Lack } from '../../../src/survival/score';
 import { Doors, Feet, HEAR, HOVER, Wheels, carries, doing, doorBetween, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
 import { BUBBLE_FADE, Bubble, View, puddleAt, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
 import { hhmm, inChase, roadsShut } from '../../../src/survival/simCore';
@@ -66,8 +68,12 @@ const TOAST_FX: Record<string, string> = {
   '👣': 'uneasy', '⚠️': 'uneasy', '👀': 'uneasy', '🚨': 'uneasy', '🚘': 'uneasy', '📡': 'soon', '📞': 'phone', '💔': 'no', '🔋': 'off',
 };
 
-/** How far gone you are, 0..1: from a quarter left of your lowest need down to nothing. The music goes dull with you. */
-export const wearyOf = (s: SimState) => Math.min(1, Math.max(0, (25 - Math.min(...Object.values(s.runner.needs))) / 25));
+/** What you need most, from the moment its sign on the console turns red (`NEED_RED`), and how badly: 0 to 1. The music plays it
+ *  (score.ts). `was`: the one it played last; another has to be clearly worse to take its place. */
+export const lackOf = (s: SimState, was?: Need): Lack | null => {
+  const left = s.runner.needs, worst = (Object.keys(left) as Need[]).reduce((a, b) => (left[b] < left[a] ? b : a)), need = was && left[was] < left[worst] + 3 ? was : worst;
+  return left[need] > NEED_RED ? null : { need, much: Math.min(1, 1 - left[need] / NEED_RED) };
+};
 
 type DoorSound = Parameters<typeof Audio.doorAt>[0];
 /** How the door of each kind of place sounds. Only a small shop rings when you come in. */
@@ -452,6 +458,7 @@ export class Presenter {
     }
   }
   private mutterAt = 0;
+  private lack: Lack | null = null;
   musicFor(): MusicState {
     const s = this.host.s, r = s.runner, here = huntersHere(s);
     if (s.result) return 'off';
@@ -594,7 +601,7 @@ export class Presenter {
     this.movementSound(now);
     this.surroundings(now);
     const sky = weatherAt(s.t); this.snd.rain(sky.rain, sky.wet, this.host.paused());
-    if (!this.host.cine && !s.result) this.snd.music(this.musicFor(), s.wanted, wearyOf(s));
+    if (!this.host.cine && !s.result) this.snd.music(this.musicFor(), s.wanted, (this.lack = lackOf(s, this.lack?.need)));
     if (!this.prev) { this.prev = p; return; }
     const o = this.prev;
     if (chasing !== o.chase) this.snd.chase(chasing, 132 + s.wanted * 14);

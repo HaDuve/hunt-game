@@ -9,6 +9,8 @@ import type { Box } from '../../../src/survival/dollhouse/bubbles';
 export const PILL_STILL_MS = 400;
 /** At or below this a need is low: its tube shows on the console, and a step that fills it says so at once. */
 export const NEED_LOW = 55;
+/** At or below this its sign is red, and the music plays it. */
+export const NEED_RED = 25;
 /** Below this many design points of screen height the pill stands beside you, not over your head. */
 export const PILL_BESIDE = 420;
 

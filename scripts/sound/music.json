@@ -112,5 +112,29 @@
   "by": "orchestra",
   "bpm": 85,
   "from": 2.8235
+ },
+ "hungry": {
+  "text": "You are hungry: low cellos growl like a stomach, and two plucked ones knock on an empty box. Joins any calm piece.",
+  "key": "D minor",
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235,
+  "solo": true
+ },
+ "thirsty": {
+  "text": "You are thirsty: a tap drips, on a marimba, dry. Joins any calm piece.",
+  "key": "D minor",
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235,
+  "solo": true
+ },
+ "tired": {
+  "text": "You are tired: an electric piano nods off. Every phrase falls and comes later, and its last note sinks. Joins any calm piece.",
+  "key": "D minor",
+  "by": "orchestra",
+  "bpm": 85,
+  "from": 2.8235,
+  "solo": true
  }
 }

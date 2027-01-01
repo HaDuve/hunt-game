@@ -155,7 +155,7 @@ export function guide(): Guide {
       {
         id: 'needs', icon: 'water', title: t('Water, food, sleep'), gist: t('Run out, and you get slow. Then you collapse.'),
         rows: (['thirst', 'hunger', 'energy'] satisfies Need[]).map(needRow),
-        more: [t('There is no money. You ask, find or steal.')],
+        more: [t('There is no money. You ask, find or steal.'), t('Listen: when one runs low, the music plays it.')],
       },
       {
         id: 'people', icon: 'smile', title: t('People'), gist: t('Locals share water, food, rumours and a couch.'),
