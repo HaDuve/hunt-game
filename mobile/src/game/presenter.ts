@@ -23,7 +23,7 @@ import { nearFlock } from '../../../src/survival/pigeons';
 import { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, type DayCard } from './dayGoal';
 import { anims } from '../../../src/survival/figure';
 import { type Mood, personaOf } from '../../../src/survival/babble';
-import { Feet, HEAR, HOVER, Wheels, carries, doing, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
+import { Doors, Feet, HEAR, HOVER, Wheels, carries, doing, doorBetween, earOf, farOff, groundAt, hear, mutter, nearestHunter } from '../../../src/survival/hearing';
 import { BUBBLE_FADE, Bubble, View, puddleAt, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
 import { hhmm, inChase, roadsShut } from '../../../src/survival/simCore';
 import { crewAt, stowAt } from '../../../src/survival/stowaway';
@@ -69,15 +69,22 @@ const TOAST_FX: Record<string, string> = {
 /** How far gone you are, 0..1: from a quarter left of your lowest need down to nothing. The music goes dull with you. */
 export const wearyOf = (s: SimState) => Math.min(1, Math.max(0, (25 - Math.min(...Object.values(s.runner.needs))) / 25));
 
+type DoorSound = Parameters<typeof Audio.doorAt>[0];
 /** How the door of each kind of place sounds. Only a small shop rings when you come in. */
-const DOOR_FX: Record<PlaceKind, string> = {
+const DOOR_FX: Record<PlaceKind, DoorSound> = {
   shop: 'door', cornerShop: 'door', kiosk: 'doorSlide', ticketHall: 'doorSlide', arcade: 'doorSlide', foodHall: 'doorSlide', boutique: 'doorGlass', lobbyBar: 'doorGlass', laundromat: 'doorGlass',
   coffeeKiosk: 'doorWood', cafe: 'doorWood', cafeIn: 'doorWood', bakery: 'doorWood', club: 'doorHeavy', library: 'doorHeavy', lectureHall: 'doorHeavy', courthouse: 'doorHeavy', shelter: 'doorMetal', soupKitchen: 'doorMetal',
 };
-/** The sound of the door at `p`. Null for a garden: its way in is an arch without a door. */
-export const doorFx = (d: District, p: Pos) => { const c = roomCell(d.grid, p), kind = c && placeAt(d, c); return kind ? DOOR_FX[kind] : null; };
+/** The sound of the door at `p`. The hunters' HQ has two leaves of glass. Null for a garden: its way in is an arch without a door. */
+export const doorFx = (d: District, p: Pos): DoorSound | null => { if (d.grid.cellAt(p) === 'e') return 'doorGlass'; const c = roomCell(d.grid, p), kind = c && placeAt(d, c); return kind ? DOOR_FX[kind] : null; };
+/** How big a place sounds: small and full of things, bare walls and machines, or a high hall. */
+const AIR: Record<PlaceKind, Audio.Air> = {
+  shop: 'snug', cornerShop: 'snug', kiosk: 'snug', boutique: 'snug', lobbyBar: 'snug', coffeeKiosk: 'snug', cafe: 'snug', cafeIn: 'snug', bakery: 'snug',
+  arcade: 'bare', laundromat: 'bare', shelter: 'bare', soupKitchen: 'bare', club: 'bare', foodHall: 'hall', ticketHall: 'hall', library: 'hall', lectureHall: 'hall', courthouse: 'hall',
+};
+export const airAt = (d: District, p: Pos): Audio.Air => { const c = roomCell(d.grid, p), kind = c && placeAt(d, c); return kind ? AIR[kind] : 'hall'; };
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
-export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'carSplash' | 'engine' | 'pullUp' | 'steer' | 'hush' | 'music' | 'rain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk' | 'hover' | 'chirp'>;
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'speak' | 'step' | 'footfall' | 'breath' | 'lid' | 'ear' | 'far' | 'pass' | 'carSplash' | 'engine' | 'pullUp' | 'doorAt' | 'steer' | 'hush' | 'music' | 'rain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'star' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick' | 'honk' | 'hover' | 'chirp'>;
 export type MusicState = Audio.MusicState;
 
 /** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
@@ -149,7 +156,7 @@ export class Presenter {
   private seenToast = new WeakSet<object>();
   private prev: Prev | null = null;
   private nextCooAt = 0; private flockSeen: { key: string; st: string } | null = null;
-  private stepAcc = 0; private lastStepAt = 0; private lastPos: Pos | null = null; private lastCell = ''; private lastTravel: Travel | null = null;
+  private stepAcc = 0; private lastStepAt = 0; private lastPos: Pos | null = null; private lastCell = ''; private lastAt: Pos | null = null; private lastTravel: Travel | null = null;
   /** The metro: stations passed so far, and when the rails sound again (real ms). */
   private stops = 0; private railsAt = 0;
   private honkHeard: number | undefined;
@@ -316,14 +323,14 @@ export class Presenter {
       if (loop.passed !== this.stops) { this.stops = loop.passed; this.snd.sfx('subway'); this.railsAt = now + RAILS_MS + 500; }
       else if (now >= this.railsAt && (s.travel!.arrive - s.t) / loopPace(loop) > RAILS_MS / 1000) { this.snd.sfx('rails'); this.railsAt = now + RAILS_MS; }
     }
-    if (s.travel || s.result || !this.host.started) { this.lastPos = null; this.vanDoors = [0, 0]; return; }
+    if (s.travel || s.result || !this.host.started) { this.lastPos = this.lastAt = null; this.vanDoors = [0, 0]; return; }
     this.vanSound();
     if (this.lastPos) this.stepAcc += dist(this.lastPos, r.pos);
     this.lastPos = { ...r.pos };
     const cell = grid(s).cellAt(r.pos) as string;
-    const door = cell === 'd' && this.lastCell !== 'd' ? doorFx(district(s), r.pos) : null;
+    const door = this.lastAt && doorBetween(this.lastCell, cell) ? doorFx(district(s), cell === 'd' || cell === 'e' ? r.pos : this.lastAt) : null;
     if (door) this.snd.sfx(door);
-    this.lastCell = cell;
+    this.lastCell = cell; this.lastAt = { ...r.pos };
     // One sound a step, as long as the drawn stride (gait.ts).
     const step = (anims.get('runner')?.stride ?? 5) / 2;
     if (this.stepAcc >= step && now - this.lastStepAt > 240 && !r.sleep && !r.hiding) {
@@ -358,6 +365,8 @@ export class Presenter {
   }
   // ---------- what you hear around you (decision 326) ----------
   private feet = new Feet();
+  /** Doors other people go through. */
+  private doors = new Doors();
   private wheels = new Wheels();
   private heardAt = 0;
   /** In the dumpster: whether the lid is shut, cracked open or you are out; whether you hold your breath, and when your heart beats next. */
@@ -373,14 +382,16 @@ export class Presenter {
   private surroundings(now: number) {
     const s = this.host.s, r = s.runner, live = this.host.started && !s.result && !s.travel, dt = now - this.heardAt;
     this.heardAt = now;
-    this.snd.ear(this.host.started ? earOf(s) : 'away');
+    const ear = this.host.started ? earOf(s) : 'away';
+    this.snd.ear(ear, ear === 'room' ? airAt(district(s), r.pos) : undefined);
     const still = this.host.speed === 0 || this.host.paused();
-    if (!live) { this.feet.clear(); this.wheels.clear(); this.near.clear(); this.box = 'out'; this.snd.hush(0); this.snd.engine(null); return; }
+    if (!live) { this.feet.clear(); this.doors.clear(); this.wheels.clear(); this.near.clear(); this.box = 'out'; this.snd.hush(0); this.snd.engine(null); return; }
     if (dt < 250) for (const f of this.feet.next(s, now, dt)) {
       this.snd.footfall({ boots: f.boots, run: f.run, ground: groundAt(grid(s).cellAt(f.pos) as string), place: f.place, puddle: this.puddle(f.pos) });
       // Under a lid, boots this close go through the tin into your hands: with the sound off, you still know.
       if (f.boots && r.hiding && r.peek == null && dist(f.pos, r.pos) < HEAR.feel) this.snd.buzz(8);
     }
+    if (dt < 250) for (const m of this.doors.next(s, now)) { const fx = m.home ? (m.home === 'open' ? 'homeOpen' : 'homeShut') : doorFx(district(s), m.at); if (fx) this.snd.doorAt(fx, m.place); }
     if (dt < 250) for (const w of this.wheels.next(s, now, dt)) this.snd.pass(w);
     for (const w of this.wheels.sides(s, now)) this.snd.steer(w);
     const motor = still ? null : this.wheels.engine(s);

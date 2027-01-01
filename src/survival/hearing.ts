@@ -1,10 +1,11 @@
 // What you hear of the people around you (decision 326): where each sound is (which side of the screen, how far, how much
 // wall is in between) and whose foot just came down. Pure reads of the sim: no rule asks this file, and it makes no sound itself.
 // The presenter turns it into sound (audio.ts).
-import { glide, grid, huntersHere, npcInBed } from './simCore';
+import { district, glide, grid, huntersHere, npcInBed } from './simCore';
 import type { Hunter, SimState } from './sim';
 import type { VehKind } from './traffic';
-import { type Pos, dist } from './world';
+import { doorway, type Through } from './homes';
+import { type Cell, HQ, type Pos, SCALE, dist } from './world';
 import { strideAt } from './gait';
 import { t } from './i18n';
 
@@ -17,12 +18,14 @@ export type Place = { gain: number; pan: number; dull: number; far: number };
 
 /** How far things carry (tiles; half a phone's width is about 22). Under a lid there is nothing to see and nothing of your own to
  *  hear, so your ears reach further. `murmur`: a hunter's radio call you can't understand is still somebody talking. */
-export const HEAR = { boots: 22, shoes: 11, talk: 26, shout: 42, horn: 50, murmur: 12, lid: 1.3, /** A hunter this close to your lid: you hold your breath. */ hold: 6, /** This close: it quickens. */ tense: 14, /** Boots this close: you feel them through the tin. */ feel: 9 };
+export const HEAR = { boots: 22, shoes: 11, talk: 26, shout: 42, horn: 50, murmur: 12, lid: 1.3, /** A hunter this close to your lid: you hold your breath. */ hold: 6, /** This close: it quickens. */ tense: 14, /** A door somebody goes through. */ door: 22, /** Boots this close: you feel them through the tin. */ feel: 9 };
 
 /** A drone near you (tail.ts): its place among the vehicles you hear, how often its motors sound again (ms; the recording is 3.2 s long),
  *  and how far they carry (tiles). */
 export const HOVER = { id: -1, every: 2500, reach: 26 } as const;
-const ROOMS = ['i', 'c', 'l', 'y', 'z'];
+const ROOMS = ['i', 'c', 'l', 'y', 'z', ...HQ];
+/** From one cell to the next, does a door move? A room has it in a cell of its own, the hunters' HQ on the edge of its way in. */
+export const doorBetween = (was: string | undefined, is: string) => was !== undefined && (is === 'd' ? was !== 'd' : is === 'e' ? !HQ.has(was as Cell) : was === 'e' && !HQ.has(is as Cell));
 export const groundAt = (cell: string): Ground => (['P', 'B', 'f'].includes(cell) ? 'grass' : ROOMS.includes(cell) || cell === 'd' ? 'floor' : 'street');
 
 export function earOf(s: SimState): Ear {
@@ -95,6 +98,52 @@ export class Feet {
       if (place) out.push({ key: w.key, pos: w.pos, boots: w.boots, run: w.run, place });
     }
     if (this.gaits.size > 80) for (const [k, q] of this.gaits) if (now - q.seen > 4000) this.gaits.delete(k);
+    return out;
+  }
+}
+
+// ---------- doors ----------
+/** A door you hear: where it is, and what it does. `home`: somebody's front door opens or falls shut; none: they go into a place or out of it. */
+export type DoorMoves = { at: Pos; place: Place; home?: 'open' | 'shut' };
+/** Every door somebody else goes through near you. You hear them come in behind you, and leave a house round the corner. */
+export class Doors {
+  private cells = new Map<string, { cell: string; pos: Pos; seen: number }>();
+  private fronts = new Map<number, { at: Pos; open: number; /** It has been heard to open, and not yet to shut. */ ajar: boolean }>();
+  private rang = new Map<string, number>();
+  clear() { this.cells.clear(); this.fronts.clear(); this.rang.clear(); }
+  /** `now` in real ms. */
+  next(s: SimState, now: number): DoorMoves[] {
+    const out: DoorMoves[] = [], g = grid(s), d = district(s), home = new Map<number, { at: Pos; open: number }>(), near = carries(s, HEAR.door) + 4;
+    const cellOf = (p: Pos) => [Math.floor(p.x / SCALE), Math.floor(p.y / SCALE)], mine = cellOf(s.runner.pos), inside = earOf(s) === 'room';
+    const add = (at: Pos, home?: DoorMoves['home']) => {
+      const place = hear(s, at, HEAR.door), [x, y] = cellOf(at);
+      // The door of the room you are in: nothing is between you and it.
+      if (place) out.push({ at, place: inside && Math.abs(x - mine[0]) + Math.abs(y - mine[1]) <= 1 ? { ...place, gain: place.gain / (1 - 0.45 * place.dull), dull: 0 } : place, home });
+    };
+    const goes = (key: string, pos: Pos, through?: Through) => {
+      if (dist(pos, s.runner.pos) > near) { this.cells.delete(key); return; }
+      const w = through && doorway(d, through, pos, s.t);
+      if (w) { const at = through.at, was = home.get(w.door.id); home.set(w.door.id, { at, open: Math.max(was?.open ?? 0, w.open) }); }
+      const cell = g.cellAt(pos) as string, q = this.cells.get(key), known = q && now - q.seen < 500 && dist(q.pos, pos) < 6;
+      this.cells.set(key, { cell, pos: { ...pos }, seen: now });
+      if (!known || !doorBetween(q.cell, cell)) return;
+      // Two who go in together open it once.
+      const c = cell === 'd' || cell === 'e' ? pos : q.pos, id = `${Math.floor(c.x / SCALE)},${Math.floor(c.y / SCALE)}`;
+      if (now - (this.rang.get(id) ?? -1e9) < 1200) return;
+      this.rang.set(id, now); add({ ...c });
+    };
+    for (const h of huntersHere(s)) goes(`h${h.id}`, glide(h));
+    for (const w of s.walkers ?? []) goes(`p${w.id}`, glide(w), w.through);
+    for (const x of s.rivals ?? []) if (x.body && x.d === s.d) goes(`x${x.id}`, glide(x.body));
+    for (const n of s.npcs) goes(`n${s.d}:${n.id}`, glide(n), n.through);
+    // A front door sounds as it starts to open and as it falls shut. One that stands open when you come near says nothing until it does.
+    for (const [id, { at, open }] of home) {
+      const q = this.fronts.get(id) ?? { at, open: 0, ajar: false };
+      if (!q.ajar && open > 0.02 && open > q.open) { q.ajar = true; if (open < 0.6) add(at, 'open'); }
+      else if (q.ajar && open < 0.15 && open < q.open) { q.ajar = false; add(at, 'shut'); }
+      q.open = open; this.fronts.set(id, q);
+    }
+    for (const [id, q] of this.fronts) if (!home.has(id)) { this.fronts.delete(id); if (q.ajar) add(q.at, 'shut'); }
     return out;
   }
 }

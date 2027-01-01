@@ -1,7 +1,7 @@
 // What you hear around you (decision 326): sides, distances, walls, whose foot comes down, and that listening changes nothing.
 import { describe, expect, it } from 'vitest';
 import { toScreen, type View } from './render';
-import { Feet, HEAR, type Pass, STEPS_AT_ONCE, Wheels, carries, doing, earOf, farOff, hear, mutter, walkersNear } from './hearing';
+import { Doors, Feet, HEAR, type Pass, STEPS_AT_ONCE, Wheels, carries, doing, earOf, farOff, hear, mutter, walkersNear } from './hearing';
 import { grid, huntersHere, newSim, tick, type SimState } from './sim';
 import { CITY } from './city';
 import type { Vehicle } from './traffic';
@@ -112,6 +112,46 @@ it('listening changes nothing in the run', () => {
 
 it('far away: only what the game shows, and the metro only where there is a station', () => {
   expect(new Set(farOff(false))).toEqual(new Set(['traffic', 'car', 'horn'])); expect(farOff(true)).toContain('metro');
+});
+
+describe('doors', () => {
+  /** You stand near the door of a place, and somebody walks along `line` (cells of the grid, one a quarter second). */
+  const city = () => {
+    const { s } = scene(), g = grid(s), doors = new Doors(); let now = 0;
+    const cells = g.rows.flatMap((q, y) => [...q].map((k, x) => ({ k, x, y }))), mid = (c: { x: number; y: number }): Pos => ({ x: c.x * SCALE + SCALE / 2, y: c.y * SCALE + SCALE / 2 });
+    const door = cells.find((c) => c.k === 'd' && [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([x, y]) => 'icly'.includes(g.rows[c.y + y]?.[c.x + x] ?? ' ')))!;
+    const by = (k: (v: string) => boolean) => { const [x, y] = [[0, 1], [0, -1], [1, 0], [-1, 0]].find(([x, y]) => k(g.rows[door.y + y]?.[door.x + x] ?? ' '))!; return mid({ x: door.x + x, y: door.y + y }); };
+    const walk = (who: { pos: Pos }[], ...to: Pos[]) => to.flatMap((p) => { for (const w of who) { w.pos = { ...p }; } now += 250; return doors.next(s, now); });
+    return { s, doors, walk, door: mid(door), room: by((k) => 'icly'.includes(k)), street: by((k) => k === '.') };
+  };
+  const between = (a: Pos, b: Pos) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  it('somebody goes in and out again: the door sounds each time, once, also when two go in together', () => {
+    const { s, walk, door, room, street } = city(), h = s.hunters.slice(0, 2);
+    for (const q of h) { q.district = s.d; q.path = []; q.progress = 0; }
+    s.runner.pos = { x: street.x + 3, y: street.y + 2 };
+    const inside = [street, between(street, door), door, between(door, room), room];
+    expect(walk(h, ...inside)).toHaveLength(1);
+    expect(walk(h, room, room, room, room)).toHaveLength(0);
+    const out = walk(h, ...[...inside].reverse()); expect(out).toHaveLength(1); expect(out[0].home).toBeUndefined();
+  });
+  it('from inside the room nothing is in between; far away and for whoever is only put there it is silent', () => {
+    const { s, doors, walk, door, room, street } = city(), h = s.hunters.slice(0, 1);
+    h[0].district = s.d; h[0].path = []; h[0].progress = 0;
+    s.runner.pos = { ...room };
+    const [heard] = walk(h, street, between(street, door), door); expect(heard.place.dull).toBe(0);
+    doors.clear(); expect(walk(h, door)).toHaveLength(0);
+    s.runner.pos = grid(s).nearestWalkable({ x: door.x > 90 ? 20 : 170, y: door.y > 90 ? 20 : 170 });
+    expect(walk(h, street, between(street, door), door, room)).toHaveLength(0);
+  });
+  it('a front door opens and falls shut behind them', () => {
+    const { s } = scene(), doors = new Doors(), n = s.people[s.d][0], at = n.home;
+    s.npcs = [n]; n.path = []; n.progress = 0; n.pos = { ...at }; s.runner.pos = { x: at.x + 4, y: at.y + 4 };
+    n.through = { t: s.t, way: 'out', at: { ...at } };
+    const heard: { t: number; what?: string }[] = [], from = s.t;
+    for (let i = 0; i < 60 * 3; i++) { for (const m of doors.next(s, i * 16)) heard.push({ t: s.t - from, what: m.home }); s.t += 4 / 60; }
+    expect(heard.map((q) => q.what)).toEqual(['open', 'shut']);
+    expect(heard[0].t).toBeLessThan(0.5); expect(heard[1].t).toBeGreaterThan(5);
+  });
 });
 
 describe('traffic', () => {
