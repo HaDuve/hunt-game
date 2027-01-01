@@ -56,10 +56,10 @@ npx -y eas-cli@latest submit -p <ios|android> --profile production --id <id> --n
 
 `store.config.json` is the App Store listing (English and German) and holds the long description for both stores. `store-listing-play.md` holds what only Google Play has.
 
-1. **Still true?** Read what changed since the last edit: `git log --oneline "$(git log -1 --format=%H -- store.config.json store-listing-play.md)"..HEAD`. Change a text only if a player would now read something false or miss a big new feature. Both languages, and both stores.
+1. **Still true?** Read what changed since the last edit: `git log --oneline "$(git log -1 --format=%H -- store.config.json store-listing-play.md)"..HEAD`. Change a text only if a player would now read something false or miss a big new feature. Both languages, and both stores. Write the German from the facts, don't translate the English. Claim only what the iOS app really does (no keyboard or controller there).
 2. **Limits:** name and subtitle 30, promotional text 170, keywords 100 joined with commas, description 4000. Play: title 30, short 80.
 3. **Version:** `apple.version` equals `expo.version` in `app.json`. From the second App Store version on, add `releaseNotes` per language. Apple refuses them on the first.
-4. **Pictures:** they live in the project files, `brand/app-store/<en|de>/<size>/`, and are copied to the git-ignored `mobile/store/<en|de>/<size>/`. Without local copies the push keeps the ones Apple has. Retake them only when the game's look changed (`brand/source/`). Sizes must match exactly: `APP_IPHONE_67` 1320×2868, `APP_IPHONE_61` 1206×2622, `APP_IPAD_PRO_3GEN_129` 2064×2752.
+4. **Pictures:** they live in the project files, `brand/app-store/<en|de>/<size>/`, and are copied to the git-ignored `mobile/store/<en|de>/<size>/`. Without local copies the push keeps the ones Apple has. Retake them only when the game's look changed (`brand/source/`). Their headlines are approved (owner, Jan 2027), leave the wording. Sizes must match exactly: `APP_IPHONE_67` 1320×2868, `APP_IPHONE_61` 1206×2622, `APP_IPAD_PRO_3GEN_129` 2064×2752.
 5. **Look before you overwrite:** `node scripts/store-diff.mjs` lists where App Store Connect differs from our file. Don't run `metadata:pull` here: it overwrites `store.config.json`.
 
    Text in App Store Connect that is newer than ours (the owner edited it there)? Take it over into our file.

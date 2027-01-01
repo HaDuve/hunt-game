@@ -13,26 +13,26 @@
       "en-US": {
         "title": "Survive the City",
         "subtitle": "Stealth, disguise, manhunt",
-        "description": "You are a hacker on the run. The corporation froze your accounts, sent out its hunters and scans the whole city for you. You have no money, no safe place and the one thing they want back: the evidence.\n\nHide in plain sight. Break their line of sight. Get out.\n\nTHEY HUNT YOU BY YOUR HABITS\nHunters watch what you do, talk to each other and come back smarter. Take the same way twice and somebody is waiting there. Get caught, and the one who caught you becomes your nemesis.\n\nHIDE IN PLAIN SIGHT\nChange clothes. Sweep a street, sit in a café, browse a shop. Act like the people around you and a hunter walks right past. One wrong move and the whole block is running after you.\n\nA CITY THAT LIVES\nPeople go to work, meet friends, do their laundry and remember your face. Ask for water, share a rumour, earn a couch for the night. Or steal what you need and hope nobody looked.\n\nTHE NIGHT IS YOURS\nLamps go on, shops go dark, flashlights sweep the rain. Climb the roofs, slip into the metro, duck under a dumpster lid and listen to the footsteps pass.\n\nBEND THE RULES\nCollect hacks, implants and mods. Fake a ping, black out a street, send the hunters after somebody else.\n\nEVERY RUN IS A NEW HUNT\nNew streets, new hunters, new plans. Pick one of nine hackers, find the shards, open the backdoor and smuggle the evidence out until the story breaks.\n\n• Single player, made for short sessions and long chases\n• Story Mode, or Custom Mode with your own rules\n• Play with thumbs, taps, mouse, keyboard or controller\n• English and German\n\nThe city is full of people. Be one of them.",
+        "description": "You have evidence against the corporation. It has frozen your accounts, locked down the city and sent hunters after you. Last two days, find the three pieces of the key, then find the door that gets you out.\n\nFIT IN\nChange clothes and do what people dressed like that do: sweep the street, sit in a café, browse a shop. A hunter will walk right past you. Sprint, hop a fence or steal something, and they come to look.\n\nGET AWAY\nSpotted? Run. Turn a corner, go through a door, climb a ladder to the roofs. Or get into a dumpster while nobody is looking, and listen to the footsteps.\n\nLAST THE NIGHT\nYou need water, food and sleep, and you have no money. Ask people for a drink, pick up rumors, spend the night on somebody's couch. Some will help you. Some will call the corporation.\n\nYOUR NEMESIS\nThe hunter who catches you is back in the next game, and remembers how you hide. If it was always dumpsters, that is where they look first.\n\nHACKS\nSend their scan to a decoy. Kill the street lights. Lay smoke and disappear.\n\nThe districts, the hunters and the hiding places of the key change every time.\n\n• Single player\n• Nine hackers to choose from\n• Story Mode with a leaderboard, or Custom Mode with your own rules\n• iPhone and iPad: two thumbs, or tap to move\n• English and German\n• No ads, no account\n\nThe city is full of people. Be one of them.",
         "keywords": [
-          "stealth",
           "hide",
-          "seek",
-          "survival",
           "hacker",
           "cyberpunk",
           "escape",
           "chase",
-          "disguise",
           "roguelike",
-          "sim",
+          "hunter",
+          "undercover",
+          "sneak",
+          "fugitive",
+          "crowd",
+          "spy",
           "action",
-          "thriller",
-          "spy"
+          "sim"
         ],
-        "promoText": "They know your face. They are learning your habits. Dress like the crowd, act like the crowd, and get the evidence out before the hunters close in.",
+        "promoText": "Two days in a city that is looking for you. Change clothes, act like a local, and get the evidence out before a hunter works out who you are.",
         "marketingUrl": "https://survive-the-city.expo.app",
-        "supportUrl": "https://nahtlos.ai/de/impressum/",
+        "supportUrl": "https://nahtlos.ai/en/impressum/",
         "privacyPolicyUrl": "https://survive-the-city.expo.app/privacy.html",
         "screenshots": {
           "APP_IPHONE_67": [
@@ -66,20 +66,21 @@
       "de-DE": {
         "title": "Survive the City",
         "subtitle": "Schleichen, tarnen, entkommen",
-        "description": "Du bist auf der Flucht. Der Konzern hat deine Konten gesperrt, seine Jäger losgeschickt und sucht die ganze Stadt nach dir ab. Du hast kein Geld, kein Versteck und das Einzige, was sie zurückwollen: die Beweise.\n\nVersteck dich vor aller Augen. Brich den Sichtkontakt. Brich aus.\n\nSIE JAGEN DEINE GEWOHNHEITEN\nJäger beobachten dich, reden miteinander und lernen dazu. Nimm zweimal denselben Weg, und jemand wartet dort. Wer dich schnappt, wird dein Erzfeind.\n\nTAUCH IN DER MENGE UNTER\nZieh dich um. Feg die Straße, setz dich ins Café, stöber im Laden. Benimm dich wie die Leute um dich herum, und der Jäger geht vorbei. Ein falscher Schritt, und der ganze Block rennt dir nach.\n\nEINE STADT, DIE LEBT\nDie Leute gehen zur Arbeit, treffen Freunde, waschen Wäsche und merken sich dein Gesicht. Bitte um Wasser, tausch Gerüchte, verdien dir eine Couch für die Nacht. Oder klau, was du brauchst, und hoff, dass keiner hinsieht.\n\nDIE NACHT GEHÖRT DIR\nLaternen gehen an, Läden aus, Taschenlampen suchen im Regen. Kletter aufs Dach, verschwinde in der Metro, zieh den Containerdeckel zu und hör, wie die Schritte vorbeigehen.\n\nBRICH DIE REGELN\nSammle Hacks, Implantate und Mods. Täusch einen Ping vor, leg eine Straße lahm, hetz die Jäger auf jemand anderen.\n\nJEDER LAUF IST EINE NEUE JAGD\nNeue Straßen, neue Jäger, neue Pläne. Wähl einen von neun Hackern, finde die Shards, öffne die Hintertür und schmuggle die Beweise raus, bis die Story platzt.\n\n• Einzelspieler, für kurze Pausen und lange Verfolgungen\n• Story-Modus oder Custom Mode mit deinen eigenen Regeln\n• Steuerung mit Daumen, Tippen, Maus, Tastatur oder Controller\n• Deutsch und Englisch\n\nDie Stadt ist voller Menschen. Sei einer von ihnen.",
+        "description": "Du hast Beweise gegen den Konzern. Der hat deine Konten gesperrt, die Stadt abgeriegelt und seine Jäger auf dich angesetzt. Halte zwei Tage durch, finde die drei Teile des Schlüssels und dann die Tür, durch die du rauskommst.\n\nNICHT AUFFALLEN\nZieh dich um und tu, was Leute in diesen Klamotten eben tun: die Straße fegen, im Café sitzen, im Laden stöbern. Dann geht ein Jäger einfach an dir vorbei. Wer rennt, über Zäune klettert oder klaut, macht ihn neugierig.\n\nABHAUEN\nErwischt? Dann lauf. Um die Ecke, durch eine Tür, über die Leiter aufs Dach. Oder steig in einen Müllcontainer, solange keiner hinsieht, und hör zu, wie draußen die Schritte vorbeigehen.\n\nDURCH DIE NACHT KOMMEN\nDu brauchst Wasser, Essen und Schlaf, und Geld hast du keins. Bitte jemanden um etwas zu trinken, hör dich um, übernachte bei Leuten auf der Couch. Manche helfen dir. Manche rufen den Konzern.\n\nDEIN ERZFEIND\nDer Jäger, der dich schnappt, ist beim nächsten Mal wieder da. Und er weiß noch, wie du dich versteckst. Waren es immer Müllcontainer, sucht er dort zuerst.\n\nHACKS\nLenk ihre Ortung auf einen Köder. Schalte die Laternen aus. Verschwinde im Rauch.\n\nViertel, Jäger und die Verstecke der Schlüsselteile sind jedes Mal andere.\n\n• Für einen Spieler\n• Neun Hacker zur Auswahl\n• Story-Modus mit Bestenliste oder Custom Mode mit deinen eigenen Regeln\n• Auf iPhone und iPad: mit zwei Daumen oder durch Antippen\n• Deutsch und Englisch\n• Keine Werbung, kein Konto\n\nDie Stadt ist voller Leute. Misch dich drunter.",
         "keywords": [
           "stealth",
           "verstecken",
-          "schleichen",
           "hacker",
           "cyberpunk",
           "flucht",
+          "jäger",
           "verfolgung",
-          "tarnung",
+          "undercover",
           "roguelike",
-          "simulation"
+          "agent",
+          "untertauchen"
         ],
-        "promoText": "Sie kennen dein Gesicht. Jetzt lernen sie deine Gewohnheiten. Zieh dich an wie die Leute, benimm dich wie die Leute und bring die Beweise raus.",
+        "promoText": "Zwei Tage in einer Stadt, die nach dir sucht. Zieh dich um, misch dich unter die Leute und bring die Beweise raus, bevor dich ein Jäger erkennt.",
         "marketingUrl": "https://survive-the-city.expo.app",
         "supportUrl": "https://nahtlos.ai/de/impressum/",
         "privacyPolicyUrl": "https://survive-the-city.expo.app/privacy.html",
