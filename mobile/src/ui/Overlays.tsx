@@ -32,7 +32,7 @@ import { closeIn, fadeIn, pinDown, slideIn, youRing } from './anim';
 import Carriage, { warmCarriage } from './Carriage';
 import { rideLabel, rideShown } from './ridePicture';
 import { UI as PAL } from '../../../src/survival/brand';
-import { allReadouts } from './readouts';
+import { type Readout, allReadouts, implants } from './readouts';
 import { youTagAt, youTagText, youTagWidth } from './youTag';
 import { CityArt, DistrictLabel, ShutArt, YOU_GLOW, YouGlow, YouHere, hqOnMap, mapCentre, metroPath, planBox, plateAt } from './CityPlan';
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
@@ -241,8 +241,8 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
       rows: s.toasts.filter((tm) => tm.text).slice(-LAST_LINES).reverse().map((tm) => { const c = toastCue(untranslate(tm.text)); return { time: clock(tm.t).split(' · ')[1], text: tm.text, bad: c?.tone === 'bad' && !!c.big }; }),
     };
   });
-  const signs = useGame((x) => x.logOpen && x.logView === 'signs');
-  if (signs) return <Signs maxWidth={maxWidth} maxHeight={maxHeight} />;
+  const signs = useGame((x) => x.logOpen && x.logView !== 'log' && x.logView);
+  if (signs) return <Signs own={signs === 'implants'} maxWidth={maxWidth} maxHeight={maxHeight} />;
   if (!l) return null;
   return (
     <SheetBackdrop onClose={() => g.closeLog()} maxWidth={maxWidth}>
@@ -296,12 +296,12 @@ export function LeaveAsk({ maxWidth }: { maxWidth: number }) {
 }
 /** Every sign on the console with its name, how it stands and what it means, in the order the console shows them. Behind a
  *  tap on the console, and a button in the log for the keyboard and a controller. */
-function Signs({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
-  const g = useGameObj(), rows = useGame(allReadouts);
+function Signs({ own, maxWidth, maxHeight }: { /** Only your implants. */ own: boolean; maxWidth: number; maxHeight: number }) {
+  const g = useGameObj(), rows: Readout[] = useGame((x) => (own ? implants(x.s) : allReadouts(x))), title = own ? t('Your implants') : t('What the signs mean');
   return (
     <SheetBackdrop onClose={() => g.closeLog()} maxWidth={maxWidth}>
-      <View {...dialog(t('What the signs mean'))} style={[panel, { maxHeight: u(maxHeight * 0.8), overflow: 'hidden' }]}>
-        <Head title={t('What the signs mean')} paused right={<RoundX onPress={() => g.closeLog()} />} />
+      <View {...dialog(title)} style={[panel, { maxHeight: u(maxHeight * 0.8), overflow: 'hidden' }]}>
+        <Head title={title} paused right={<RoundX onPress={() => g.closeLog()} />} />
         <ScrollView style={{ paddingHorizontal: u(14) }} contentContainerStyle={{ paddingTop: u(4), paddingBottom: u(14), gap: u(12) }}>
           {rows.map((x) => (
             <View key={x.title} style={{ flexDirection: 'row', gap: u(10), alignItems: 'flex-start' }}>

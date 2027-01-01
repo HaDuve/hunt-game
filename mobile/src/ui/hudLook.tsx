@@ -9,7 +9,7 @@ import { UI as PAL } from '../../../src/survival/brand';
 import { A, glass, grad, keycap, mix, r, T, tint, type, u, wellBox } from './theme';
 import { clayPlate } from './kit';
 import { blink } from './anim';
-import { HIDDEN_TONE, NEED_LOW, type Hidden, type NeedOut } from './readouts';
+import { HIDDEN_TONE, NEED_LOW, type Held, type Hidden, type NeedOut } from './readouts';
 import { Icon } from './Icon';
 import { starPoints, starViews } from './debrief';
 
@@ -80,6 +80,11 @@ export function OutfitBadge({ icon, state, size = 36 }: { icon: string; state: H
       {state === 'stale' ? <View style={{ position: 'absolute', right: u(-5), bottom: u(-4) }}><Icon e="hourglass" size="md" color={T.amber} /></View> : null}
     </View>
   );
+}
+/** An implant you hold: a small socket, its edge lit for a one-of-a-kind or a full rank. */
+export const CHIP = 26;
+export function ImplantChip({ h }: { h: Held }) {
+  return <View style={[token(CHIP, h.top ? h.tone : undefined), { backgroundColor: T.well }]}><Icon e={h.icon} size="sm" color={h.tone} /></View>;
 }
 /** What is in a tube: the tone, quarter marks. */
 export function Fill({ k, tone, ticks, to }: { k: number; tone: string; ticks?: boolean; to?: number }) {
