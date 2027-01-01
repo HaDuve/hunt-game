@@ -620,6 +620,8 @@ export type SimState = {
     speed?: PingMark & { decoy?: Pos; /** It was after somebody else, and you can't tell: it goes once you know (speedHunt.ts). */ sweep?: boolean; /** On this other hacker, and you know it. */ rival?: number };
     /** The last pings on you, oldest first (trail.ts). */
     trail?: PingMark[];
+    /** Where you really stood when a ping last found you, and how many in a row found you there (`pingedTwice`). */
+    hit?: { d: number; at: Pos; n: number };
     decoy: { d: number; at: Pos } | null; skipped?: number; /** Minutes the sweep has waited for a speedhunt to end. */ held?: number };
   /** Two pings close together: the search of that block under way (comb.ts). */
   comb?: Comb | null;
@@ -4584,8 +4586,10 @@ export function crowdOutlined(s: SimState): Npc[] {
   const l = crowdLocals(s);
   return crowdTier(l.length) < 1 ? l : [];
 }
-/** 🫣 Optic camo: disguised, out of a chase and still for a moment, nobody can pick you out. */
-export const camoOn = (s: SimState) => implant(s, 'camo') && !inChase(s) && s.stillSince !== undefined && s.t - s.stillSince >= IMPLANT_FX.camo.still;
+/** Two pings in a row found you on this one spot: until you leave it (or a ping finds you elsewhere), they know somebody stands there. */
+export const pingedTwice = (s: SimState) => { const p = s.ping.hit; return !!p && p.n > 1 && p.d === s.d && dist(p.at, s.runner.pos) <= IMPLANT_FX.camo.spot; };
+/** 🫣 Optic camo: disguised, out of a chase and still for a moment, nobody can pick you out. Not where two pings have found you. */
+export const camoOn = (s: SimState) => implant(s, 'camo') && !inChase(s) && !pingedTwice(s) && s.stillSince !== undefined && s.t - s.stillSince >= IMPLANT_FX.camo.still;
 /** What shrinks or stretches every zone hunters pick you out in, in any outfit: the crowd, a blackout, who you walk with, your stars, your gear. */
 const coverK = (s: SimState) => (rules(s).sight / 100) * dark(s) * crowdCover(s) * (s.escort && s.escort.npc !== null ? ESCORT_NOTICE : 1) * (1 + WANTED_BOOST.sight * s.wanted)
   * (implant(s, 'shadow') ? 1 - IMPLANT_FX.shadow.notice * nightK(s.t) : 1) * (s.scout ? JOKER_FX.scout.notice : 1);
@@ -5251,6 +5255,9 @@ function locate(s: SimState, radius: number) {
   const truth = p.decoy && p.decoy.d === d ? p.decoy.at : r.pos;
   const decoyed = !!(p.decoy && p.decoy.d === d);
   p.decoy = null;
+  // One that was fooled says nothing about where you are.
+  if (!decoyed) p.hit = p.hit?.d === d && dist(p.hit.at, r.pos) <= IMPLANT_FX.camo.spot ? { ...p.hit, n: p.hit.n + 1 } : { d, at: { ...r.pos }, n: 1 };
+  if (!decoyed && p.hit!.n === 2 && implant(s, 'camo')) toast(s, t('🫣 Two pings on one spot: your optic camo won\'t hide you here any more. Move on.'));
   const a = rand(s) * Math.PI * 2, k = rand(s) * R * PING.blur;
   const at = CITY[d].grid.nearestWalkable({ x: truth.x + Math.cos(a) * k, y: truth.y + Math.sin(a) * k });
   if (decoyed) {

@@ -168,6 +168,42 @@ describe('epic implants: their rules, broken', () => {
     expect(camoOn(s)).toBe(true);
     expect(noticeRange(s)).toBe(0);
   });
+  it('🫣 optic camo: a second ping on the same spot ends it there, a fooled one or one further off does not', () => {
+    const start = () => { const s = newSim(36); calm(s); disguised(s); give(s, 'camo'); s.runner.path = []; s.runner.queue = []; s.speed = { day: 1, calls: 9, ready: 1e9, plan: null, hunt: null, judged: {} }; return s; };
+    const ping = (s: SimState, decoy = false) => { s.ping.next = s.t; if (decoy) s.ping.decoy = { d: s.d, at: { ...s.runner.pos } }; run(s, 1); };
+    const s = start(), told = () => s.toasts.some((x) => /Two pings on one spot/.test(x.text));
+    run(s, 2); ping(s);
+    expect([camoOn(s), told()]).toEqual([true, false]);
+    ping(s, true);
+    expect(camoOn(s)).toBe(true);
+    // A few steps aside is still the same spot.
+    const at = { ...s.runner.pos };
+    s.runner.pos = { x: at.x + IMPLANT_FX.camo.spot - 1, y: at.y };
+    ping(s);
+    expect([camoOn(s), told()]).toEqual([false, true]);
+    expect(noticeRange(s)).toBeGreaterThan(0);
+    // Away from there it works again, and the next ping counts from one.
+    s.runner.pos = { x: at.x + IMPLANT_FX.camo.spot + 5, y: at.y };
+    expect(camoOn(s)).toBe(true);
+    ping(s);
+    expect(camoOn(s)).toBe(true);
+  });
+  it('🫣 optic camo: pinged twice, standing still at night no longer saves you', () => {
+    let first = 0, second = 0;
+    for (const seed of [1, 2, 3, 4]) for (const n of [0, 1]) {
+      const s = newSim(seed), at = { ...s.runner.pos };
+      s.t = Math.floor(s.t / 1440) * 1440 + 21 * 60;
+      s.runner.look = 'visitor'; s.knownLook = null; s.runner.needs = { hunger: 100, thirst: 100, energy: 90 };
+      s.speed = { day: 1, calls: 9, ready: 1e9, plan: null, hunt: null, judged: {} };
+      give(s, 'camo'); s.stillSince = s.t - 5;
+      s.ping.trail = [{ d: s.d, at, r: 14, t: 0 }]; s.ping.next = s.t;
+      if (n) s.ping.hit = { d: s.d, at, n };
+      for (let i = 0; i < 4 * 120 && !s.spotted; i++) { s.runner.path = []; tick(s, 0.25); }
+      if (s.spotted) { if (n) second++; else first++; }
+    }
+    expect(first).toBe(0);
+    expect(second).toBeGreaterThan(0);
+  });
   it('🧥 chameleon weave: they never hold your outfit', () => {
     const s = newSim(37); disguised(s);
     s.knownLook = s.runner.look;
