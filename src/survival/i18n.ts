@@ -20,14 +20,27 @@ export const getLang = (): Lang => lang;
 /** "60%", in German "60 %". */
 export const percent = (n: number) => `${n}${lang === 'de' ? '\u00a0%' : '%'}`;
 
-/** The device's language, when we can read it: German devices start in German, every other one in English. */
+/** The player's languages as the phone's system lists them, best first: the app hands them in before the game starts. */
+let systemTags: readonly string[] = [];
+export function setSystemLanguages(tags: readonly string[]) { systemTags = tags; }
+
+/** The language of a first start: the first one on the device's list that the game speaks, else English. */
 export function deviceLang(): Lang {
   try {
     const nav = (globalThis as { navigator?: { language?: string; languages?: readonly string[] } }).navigator;
-    const tags = [...(nav?.languages ?? []), nav?.language, Intl.DateTimeFormat().resolvedOptions().locale];
-    const first = tags.find((x): x is string => typeof x === 'string' && x.length > 0);
-    return first && /^de\b/i.test(first) ? 'de' : 'en';
-  } catch { return 'en'; }
+    // The first list with something in it counts. Intl comes last: on iOS it only knows the languages the app's bundle names.
+    const lists = [systemTags, nav?.languages ?? [], [nav?.language], [Intl.DateTimeFormat().resolvedOptions().locale]];
+    for (const list of lists) {
+      const tags = list.filter((x): x is string => typeof x === 'string' && x.length > 0);
+      if (!tags.length) continue;
+      for (const tag of tags) {
+        const l = LANGS.find((k) => k === tag.toLowerCase().split(/[-_]/)[0]);
+        if (l) return l;
+      }
+      return 'en';
+    }
+  } catch { /* unreadable: English */ }
+  return 'en';
 }
 
 /** Switch the language: every localized table is rewritten, then every listener hears it (the UI re-renders). */

@@ -66,7 +66,7 @@ const KEEP = new Set([
   'Survive the City', 'SURVIVE THE CITY', 'SURVIVE', 'THE CITY',
   // Hacker handles, first names and hunter names (meta.ts, sim.ts): names stay names.
   'Glitch', 'Byte', 'Vex', 'Rook', 'Wisp', 'Lumen', 'Quill', 'Dyno', 'Runner', 'Aa', 'Escape', 'Enter', 'Esc', 'Tab', 'System', 'Menlo', 'Roboto', 'ExpoGL', 'ExpoObserve', 'ExpoAppMetrics',
-  'English', 'Deutsch', 'ssh root', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'Space', 'Arrow',
+  'English', 'Deutsch', 'AppleLanguages', 'ssh root', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'Space', 'Arrow',
   // Ids compared in the rules (kept English on purpose, shown through t() elsewhere).
   'a hacker on the run', 'sleeping rough', 'a radio call', 'a ping', 'Learned the hard way', 'a trace', 'a trace (', 'a trace ({0})',
   // The portrait studio's shader stub (dollhouse/actors.ts): code, never drawn as text.
