@@ -1,7 +1,7 @@
 // The opening (intro and hideout, played in the 3D world) and the end-of-run debrief (decision 66).
 import { CITY } from './city';
 import * as sfx from './audio';
-import { CLUES, CatchScene, exitAt, LogEntry, runDays, shardsNeeded, SimState, clock, dayOf, hour } from './sim';
+import { CatchScene, exitAt, LogEntry, runDays, shardsNeeded, SimState, clock, dayOf, hour } from './sim';
 import { doingText, foundYou, isOdd, sawYou } from './casefile';
 import { COMB_LEAD } from './comb';
 import { percent, t, localize } from './i18n';
@@ -289,7 +289,7 @@ export const INTRO_SHOTS: IntroBeat[] = localize([
     { who: 'corp', at: 200, to: 2400, text: 'Make the forecast come true.' },
     { who: 'sub', at: 2600, to: 6000, text: 'So you wait for daylight, and a crowd to vanish into.' } ] },
   { id: 'plan', ms: 5400, link: 'therefore', lines: [
-    { who: 'sub', at: 400, to: 5200, text: `Find ${CLUES} key shards and the hidden backdoor. It opens at ${exitAt()}.` } ] },
+    { who: 'sub', at: 400, to: 5200, text: `Find the key shard and the hidden backdoor. It opens at ${exitAt()}.` } ] },
 ]);
 /** The intro's words on the screen: the hack, the forecast, their money gone, and then the way out closing. */
 export const INTRO_NEWS: Record<'hack' | 'arrest' | 'broke' | 'lock', [string, string]> = localize({ hack: ['EVIDENCE', 'FOUND'], arrest: ['4 HACKERS WILL BE', 'ARRESTED TONIGHT'], broke: ['ALL ACCOUNTS', 'FROZEN'], lock: ['WHOLE CITY', 'LOCKED DOWN'] });
@@ -432,6 +432,8 @@ export type Debrief = {
 /** The word an ending is known by, in the film and on the case file. */
 export const endWord = (kind: Debrief['kind']): string => ({ win: t('ESCAPED'), caught: t('CAUGHT'), collapsed: t('COLLAPSED'), late: t('TOO LATE') })[kind];
 
+/** "1/1 shard", "2/3 shards": a count as `runTally` and the debrief write it, with its word. */
+export const shardsText = (of: string) => (of.endsWith('/1') ? t('{0} shard', of) : t('{0} shards', of));
 /** Days survived (never more than the run asks for) and shards found: the debrief's first two numbers and the personal bests. */
 export function runTally(s: SimState): { days: number; shards: number } {
   return { days: s.result?.kind === 'win' ? runDays(s) : Math.min(runDays(s), dayOf(s.t) - 1), shards: s.runner.clues };

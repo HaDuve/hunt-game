@@ -32,7 +32,7 @@ function Sheet({ insets }: { insets: { top: number; bottom: number } }) {
           </View>
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: u(16), paddingTop: u(8), gap: u(10) }}>
             {slide('days', t('Days'), String)}
-            {slide('shards', t('Shards'), String)}
+            {slide('keyShards', t('Shards'), String)}
             <Toggle icon="news" label={t('Story')} sub={t('Intro, briefing, news and hints')} on={c.story} onPress={() => set({ story: !c.story })} />
             <Toggle icon={CAT.joker.glyph} label={CAT.joker.Many} sub={t('One-shot tricks and their traders')} on={c.hacks} onPress={() => set({ hacks: !c.hacks })} />
             <Toggle icon={CAT.perk.glyph} label={CAT.perk.Many} sub={t('Gear you keep between runs')} on={c.mods} onPress={() => set({ mods: !c.mods })} />
