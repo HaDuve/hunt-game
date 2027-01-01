@@ -14,6 +14,8 @@ import { GameContext } from './src/ui/useGame';
 import { GameScreen } from './src/ui/GameScreen';
 import { loadFonts } from './src/ui/fonts';
 import { T } from './src/ui/theme';
+import { setSystemLanguages } from '../src/survival/i18n';
+import { systemLanguages } from './src/platform/languages';
 import { storage } from './src/platform/storage';
 import { setupSound } from './src/platform/sound';
 import { holdLoops, onAway } from './src/platform/away';
@@ -32,6 +34,7 @@ export default function App() {
       const f = await loadFonts(); // (the store is loaded already: index.ts)
       if (!f.loaded) reportError(new Error(`fonts: ${f.reason}`), 'fonts');
       setupSound();
+      setSystemLanguages(systemLanguages()); // before the game: a first start opens in the device's language
       const g = new Game(storage, undefined, finePointerNow(), startUi(Dimensions.get('window').width, Dimensions.get('window').height));
       // One rule from the guide on the loading screen, in the player's language: the game has just set it.
       setLoadingTip(loadingLine(Math.random()));
