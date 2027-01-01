@@ -15,6 +15,7 @@ import { BOSS, ELITE_RANK } from './ranks';
 import { hasLoot, rules } from './custom';
 import { hasSet } from './rpg';
 import { bare } from './street';
+import { findShards } from './escapePlan';
 import { fmtLeft, fmtTrip } from './timeLeft';
 import {
   type Action, type Hunter, type Trace, CALL, boardStage, checkStage, barrierOpen, forgedLeft, grabOnSteps, rankOf, tracesOf, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canHail, canTrade, chatChance, crimeWitness, cupComing,
@@ -400,7 +401,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       const need = shardsNeeded(s) - r.clues, open = exitOpen(s);
       if (mine.length && !running && !canEscape(s)) out.push(step('shut', 'lock', t('Closed'), '', '', 'neutral', null, { notes: [
         ...(open ? [] : [{ icon: 'hourglass', text: t('Opens in {0}', fmtLeft(doorIn(s))) }]),
-        ...(need > 0 ? [{ icon: 'shard', text: need === 1 ? t('Find 1 more shard') : t('Find {0} more shards', need) }] : []),
+        ...(need > 0 ? [{ icon: 'shard', text: findShards(s) }] : []),
       ] }));
       else add(o('leave'), (a) => step('leave', 'door', t('Get out'), t('Escape the city'), '', 'neutral', a, { big: true }));
       break;

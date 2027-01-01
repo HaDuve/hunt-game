@@ -107,7 +107,7 @@ export function door(s: Game['s']): Readout & { value: string } {
   };
 }
 export const shards = (s: Game['s']): Readout => ({
-  icon: 'shard', tone: T.cyan, title: t('Shards'), sub: t('{0} of {1} recovered', s.runner.clues, shardsNeeded(s)), label: shardsNeeded(s) === 1 ? t('{0} of 1 shard', s.runner.clues) : t('{0} of {1} shards', s.runner.clues, shardsNeeded(s)),
+  icon: 'shard', tone: T.cyan, title: shardsNeeded(s) === 1 ? t('Shard') : t('Shards'), sub: t('{0} of {1} recovered', s.runner.clues, shardsNeeded(s)), label: shardsNeeded(s) === 1 ? t('{0} of 1 shard', s.runner.clues) : t('{0} of {1} shards', s.runner.clues, shardsNeeded(s)),
   text: shardsNeeded(s) === 1 ? t('It is the key. Boards, papers and locals know where.') : t('Together they are the key. Boards, papers and locals know where.'),
 });
 /** `decoy`: the last one hit your decoy; `fired`: one just went out, or a follower is on the way; `soon`: the warning is on; `calm`: a hack keeps you off the grid. */

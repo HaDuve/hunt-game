@@ -20,13 +20,18 @@ export function wayToDoor(s: SimState): number | null {
   tiles += walk(at, goal);
   return Math.max(5, Math.ceil((tiles / SPEED.runner + road.length * TRAVEL_MIN.walk) / 5) * 5);
 }
+/** What is left of the key to find, as one line: a run with a single shard asks for "the shard", not for "1 more". */
+export function findShards(s: SimState): string {
+  const need = shardsNeeded(s) - s.runner.clues;
+  return need > 1 ? t('Find {0} more shards', need) : shardsNeeded(s) === 1 ? t('Find the shard') : t('Find 1 more shard');
+}
 export type PlanStep = { id: 'key' | 'door' | 'trail'; icon: string; text: string; done: boolean; /** Helps, but you can leave without it. */ extra?: boolean };
 /** `leave`: when to set off on foot to be there as it opens, once that is within a day ("06:40"). */
 export type EscapePlan = { open: boolean; left: number; steps: PlanStep[]; way: number | null; leave: string | null; go: { d: number; at: Pos } | null };
 export function escapePlan(s: SimState): EscapePlan {
   const e = s.exit, lead = doorLead(s), need = shardsNeeded(s) - s.runner.clues, name = CITY[e.d].name, open = exitOpen(s), left = doorIn(s), way = wayToDoor(s);
   const steps: PlanStep[] = [
-    { id: 'key', icon: 'shard', done: need <= 0, text: need <= 0 ? t('The key is whole') : need === 1 ? t('Find 1 more shard') : t('Find {0} more shards', need) },
+    { id: 'key', icon: 'shard', done: need <= 0, text: need <= 0 ? t('The key is whole') : findShards(s) },
     { id: 'door', icon: 'door', done: lead === 'found', text: lead === 'found' ? t('Backdoor found in {0}', name) : lead === 'signal' ? t('Find the backdoor in {0}', name) : t('Find the backdoor') },
   ];
   // Once you know the door you can send the lockdown somewhere else; after it has begun, only a trail you laid is worth a line.

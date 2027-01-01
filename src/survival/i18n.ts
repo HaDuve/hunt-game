@@ -5,6 +5,7 @@
 // missing entry falls back to English and i18n.test.ts names it.
 //
 //   t('Day {0}', n)          the English text with {0}, {1}… slots; German may put the slots in another order.
+//   {0|ist|sind}             in the German only: the first word when that argument is 1, else the second.
 //   localize({ … })          a data table (names, card texts, story lines): its string leaves follow the language.
 import { DE } from './i18n.de';
 
@@ -56,10 +57,12 @@ export function onLang(f: (l: Lang) => void) { subs.add(f); return () => { subs.
 
 const tr = (en: string) => (lang === 'de' ? DE[en] ?? en : en);
 
+/** `{0}`, or a German word that follows the number: `{0|rückt|rücken}`. */
+const SLOT = /\{(\d+)(?:\|([^{}|]*)\|([^{}|]*))?\}/g;
 /** The text a player reads, in the current language. `{0}`, `{1}`… take the arguments, in any order the language needs. */
 export function t(en: string, ...args: unknown[]): string {
   const s = tr(en);
-  return args.length ? s.replace(/\{(\d+)\}/g, (m: string, i: string) => (+i < args.length ? String(args[+i]) : m)) : s;
+  return args.length ? s.replace(SLOT, (m: string, i: string, one?: string, many?: string) => (+i >= args.length ? m : one === undefined ? String(args[+i]) : +(args[+i] as number) === 1 ? one : many!)) : s;
 }
 
 /**
@@ -74,8 +77,8 @@ export function untranslate(text: string): string {
     const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     templates = Object.entries(DE).filter(([, de]) => /\{\d+\}/.test(de)).map(([en, de]) => {
       const slots: number[] = [];
-      const re = new RegExp(`^${de.split(/(\{\d+\})/).map((p) => { const m = p.match(/^\{(\d+)\}$/); if (m) { slots.push(+m[1]); return '([\\s\\S]*?)'; } return esc(p); }).join('')}$`, 'u');
-      return { en, re, slots, fixed: de.replace(/\{\d+\}/g, '').length };
+      const re = new RegExp(`^${de.split(/(\{[^{}]+\})/).map((p) => { const m = p.match(/^\{(\d+)(?:\|(.*)\|(.*))?\}$/); if (!m) return esc(p); if (m[2] !== undefined) return `(?:${esc(m[2])}|${esc(m[3])})`; slots.push(+m[1]); return '([\\s\\S]*?)'; }).join('')}$`, 'u');
+      return { en, re, slots, fixed: de.replace(/\{[^{}]+\}/g, '').length };
     }).sort((a, b) => b.fixed - a.fixed);
   }
   const whole = back.get(text);

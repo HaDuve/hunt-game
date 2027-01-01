@@ -2440,7 +2440,7 @@ export class Game {
     const f = introFrame(this.introIdx, this.clk.now() - this.introT0, this.reducedMotion, this.introHunt);
     // Custom Mode may ask for other days or more shards than the story's narrator knows.
     const said = introLine(this.introIdx, f.ms), c = this.setup.custom;
-    const line = said && c && f.id === 'plan' ? { ...said, text: c.keyShards === 1 ? t('Find 1 key shard and the hidden backdoor. It opens at {0}.', exitAt(c.days)) : t('Find {0} key shards and the hidden backdoor. It opens at {1}.', c.keyShards, exitAt(c.days)) } : said;
+    const line = said && c && f.id === 'plan' ? { ...said, text: c.keyShards === 1 ? t('Find the key shard and the hidden backdoor. It opens at {0}.', exitAt(c.days)) : t('Find {0} key shards and the hidden backdoor. It opens at {1}.', c.keyShards, exitAt(c.days)) } : said;
     return { ...f, line, count: INTRO_SHOTS.length };
   }
   private runIntro(now: number) {
