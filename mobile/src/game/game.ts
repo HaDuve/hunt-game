@@ -311,7 +311,7 @@ export class Game {
   mapNews: { marks: Notice[]; at: number } | null = null;
   logOpen = false;
   /** What the log's sheet shows: what happened, or every sign on the console by name (HUD audit, problem 14). */
-  logView: 'log' | 'signs' = 'log';
+  logView: 'log' | 'signs' | 'implants' = 'log';
   jOpen = false;
   /** When you last took a joker from a draft (wall clock ms): the joker button glows for a second. */
   jokerTook = 0;
@@ -1310,7 +1310,7 @@ export class Game {
   }
   toggleLog() { if (this.lvl || this.trade || this.silent) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.logView = 'log'; this.mapOpen = false; this.emit(); }
   /** A tap on the console, or the button in the log: the card that names every sign up there. */
-  openSigns() { if (this.lvl || this.trade || this.s.setup.street || this.silent) return; sfx.sfx('paper'); this.logOpen = true; this.logView = 'signs'; this.mapOpen = false; this.emit(); }
+  openSigns(view: 'signs' | 'implants' = 'signs') { if (this.lvl || this.trade || this.s.setup.street || this.silent) return; sfx.sfx('paper'); this.logOpen = true; this.logView = view; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
   toggleMap() { if (this.lvl || this.trade || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; if (this.mapOpen) this.takeNotice(); this.logOpen = false; this.emit(); }
   /** What a note said goes on the map now open, once: the next time you open it, it is a mark like the others. */

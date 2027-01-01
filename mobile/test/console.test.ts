@@ -15,7 +15,7 @@ import { GameContext } from '../src/ui/useGame';
 import { Hud, Needs } from '../src/ui/Hud';
 import { RewardStrip } from '../src/ui/Rewards';
 import { Log } from '../src/ui/Overlays';
-import { HIDDEN_TONE, NEED_LOW, allReadouts, foot, hiddenNow, needs, outfit } from '../src/ui/readouts';
+import { HIDDEN_TONE, NEED_LOW, allReadouts, foot, hiddenNow, implants, needs, outfit } from '../src/ui/readouts';
 import { PARTS } from '../../src/survival/street';
 import { blink, blinkAt, blinkSteps, breathe, jglow, motion, popChip, pulseAlt } from '../src/ui/anim';
 import { T } from '../src/ui/theme';
@@ -91,6 +91,30 @@ describe('the outfit card says what people in this outfit do (decision 331)', ()
     expect(allReadouts(g).find((x) => x.sub === 'Street cleaner')!.rows).toHaveLength(1);
     // Nobody here dresses like a hacker: nothing to copy.
     g.s.runner.look = 'hacker'; expect(outfit(g.s).rows).toEqual([]);
+  });
+});
+
+describe('the implants of this run stand beside the needs', () => {
+  const own = (skills: NonNullable<typeof g.s.rpg>['skills']) => { g.s.rpg!.skills = skills; };
+  it('none yet: none there; the sheet has the rarest first, each with its rank', () => {
+    expect(implants(g.s)).toEqual([]);
+    own({ lungs: 0.03, charm: 0.32, afterimage: 1, nullsig: 1 });
+    expect(implants(g.s).map((h) => h.k)).toEqual(['nullsig', 'afterimage', 'lungs', 'charm']);
+    expect(implants(g.s).map((h) => h.top)).toEqual([true, true, false, true]);
+  });
+  it('a tap opens a sheet with only them, and the sheet of all signs names them too', () => {
+    own({ lungs: 0.03, nullsig: 1 }); g.openSigns('implants');
+    expect(g.paused()).toBe(true);
+    const sheet = () => text(render(h(Log, { maxWidth: 400, maxHeight: 800 }))), names = implants(g.s).map((x) => x.title), out = sheet();
+    expect(out).toContain('Your implants'); expect(out).not.toContain('Thirst');
+    for (const n of names) expect(out).toContain(n);
+    g.closeLog(); g.openSigns();
+    for (const n of ['Thirst', ...names]) expect(sheet()).toContain(n);
+  });
+  it('one sign and how many, however many there are', () => {
+    expect(text(render(h(Needs)))).not.toContain('+');
+    own({ lungs: 0.03 }); expect(text(render(h(Needs)))).toContain('+1');
+    own({ lungs: 0.12, charm: 0.32, afterimage: 1, nullsig: 1 }); expect(text(render(h(Needs)))).toContain('+4');
   });
 });
 
