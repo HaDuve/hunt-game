@@ -1,6 +1,7 @@
 {
   "configVersion": 0,
   "apple": {
+    "copyright": "2027 Hannes Duve",
     "version": "1.0.0",
     "categories": [
       [
