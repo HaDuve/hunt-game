@@ -362,9 +362,9 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
   it('says day x/x and the owner\'s goal for each day, then the backdoor past the last', () => {
     const two = newSim(7); two.t = START + DAY;
     expect(dayCardText(1, two)).toMatchObject({ title: `DAY 1/${SURVIVE_DAYS}`, goals: ['Get new clothes', 'Keep away from hunters'] });
-    expect(dayCardText(2, two)).toMatchObject({ title: 'DAY 2/2', kicker: 'Survived day 1', goals: ['Find 3 more shards', 'Find the backdoor', 'Stay free: the backdoor opens in 24h'], pips: { n: 1, of: 2 } });
+    expect(dayCardText(2, two)).toMatchObject({ title: 'DAY 2/2', kicker: 'Survived day 1', goals: ['Find 1 more shard', 'Find the backdoor', 'Stay free: the backdoor opens in 24h'], pips: { n: 1, of: 2 } });
     // A longer run, as Custom Mode can have it.
-    const s = newSim(7, { ...defaultSetup(), days: 4 }), r = s.runner;
+    const s = newSim(7, { ...defaultSetup(), days: 4, shards: 3 }), r = s.runner;
     r.needs = { thirst: 20, hunger: 20, energy: 20 };
     expect(dayCardText(1, s)).toMatchObject({ title: 'DAY 1/4', goals: ['Get new clothes', 'Keep away from hunters'] });
     expect(dayCardText(2, s)).toMatchObject({ title: 'DAY 2/4', kicker: 'Survived day 1', goals: ['Get water, food and sleep', 'Keep away from hunters'], pips: { n: 1, of: 4 } });
@@ -374,7 +374,7 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
     for (const d of [5, 7]) { expect(dayCardText(d, s).title).toBe(`DAY ${d}`); expect(dayCardText(d, s).pips).toBeUndefined(); }
   });
   it('leaves out what this run has done, and after the last day asks for what is still missing (overlay audit, 1)', () => {
-    const s = newSim(7, { ...defaultSetup(), days: 4 }), r = s.runner, late = 5;
+    const s = newSim(7, { ...defaultSetup(), days: 4, shards: 3 }), r = s.runner, late = 5;
     r.look = 'worker';
     expect(dayCardText(1, s).goals).toEqual(['Keep away from hunters']);
     expect(dayGoals(1, s)[0]).toEqual({ text: 'Get new clothes', done: true });
