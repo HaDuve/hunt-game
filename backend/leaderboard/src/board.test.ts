@@ -36,6 +36,11 @@ describe('leaderboard rules', () => {
     expect(parseEntry(run({ player: 'x' }))).toBe('player');
     expect(typeof parseEntry(run())).toBe('object');
   });
+  it('takes a win with one shard since version 3, with three before', () => {
+    const won = (shards: number, v: number) => parseEntry(run({ won: true, days: v === 1 ? 4 : 2, shards, v }));
+    expect([won(1, 3), won(3, 2), won(3, 1)].map((x) => typeof x)).toEqual(['object', 'object', 'object']);
+    expect([won(0, 3), won(3, 3), won(1, 2)]).toEqual(['won', 'fields', 'won']);
+  });
   it('takes a win after two days, and after four on the boards from before', () => {
     const won = (days: number, v: number) => parseEntry(run({ won: true, days, shards: 3, v }));
     expect([won(2, 2), won(4, 1)].map((x) => typeof x)).toEqual(['object', 'object']);

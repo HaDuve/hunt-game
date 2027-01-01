@@ -22,7 +22,7 @@ The script designer has three parts: the craft below, the script format in `src/
 | `doubt` | They want it to be a mistake | The forecast is never wrong, and midnight is 13 minutes away | but |
 | `lockdown` | They want to beat it: the evidence says the corp rigs it, so they book a flight | The screen flashes ALL ACCOUNTS FROZEN and the card is dead; then the whole city is locked, so they stay inside | therefore |
 | `hunt` | The corp wants its forecast to come true | Four hunters come in from every side; the crew waits for daylight and a crowd | therefore |
-| `plan` | You want out | Three shards, two days | therefore |
+| `plan` | You want out | One shard, two days | therefore |
 
 Nobody walks in the intro (decision 351). A beat where the four ran out, saw camera 7 and ran back in was cut: it undid itself, and four people turning round in one doorway got in each other's way.
 

@@ -2,7 +2,7 @@
 // at the same minute, in the same district, with the same dice. Plain JSON would lose three things the rules rely on:
 // objects held in two places (`npcs` is `people[d]`), endless times (a parked car's Infinity) and holes in lists.
 import { CITY, buildCity } from './city';
-import { type Custom, OLD_SPEED_DAILY } from './custom';
+import { type Custom, OLD_SHARDS, OLD_SPEED_DAILY } from './custom';
 import { islandAt } from './roofs';
 import { MOVE_VERBS, type SimState, grid, onRoof, roofs, tick } from './sim';
 import { dist } from './world';
@@ -80,10 +80,11 @@ function offLostRoof(s: SimState) {
   r.pos = grid(s).nearestWalkable(r.pos); r.z = 0; r.path = []; r.queue = []; r.current = null; r.sleep = null;
 }
 
-/** A run goes on by the rules it started with: one saved without its days had four (until Dec 2026), and its own number of
+/** A run goes on by the rules it started with: one saved without its days had four (until Dec 2026), without its shards three (until Jan 2027), and its own number of
  *  speedhunts a day stood under another name (custom.ts). */
 function keepRules(s: SimState) {
   s.setup.days ??= 4;
+  s.setup.shards ??= OLD_SHARDS;
   const c = s.setup.custom as (Custom & { speedPerDay?: number }) | undefined;
   if (c) c.speedDaily ??= c.speedPerDay ?? OLD_SPEED_DAILY;
 }

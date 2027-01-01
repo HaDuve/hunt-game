@@ -1,7 +1,7 @@
 // The leaderboard (decision 170): shared boards only, no board kept on the device, and never a crash offline.
 import { describe, expect, it } from 'vitest';
 import { Game, Store, type Clock } from '../src/game/game';
-import { BOARD_V, Board, FOUR_DAYS_V, type Net } from '../src/game/board';
+import { BOARD_V, Board, FOUR_DAYS_V, THREE_SHARDS_V, type Net } from '../src/game/board';
 import { LIMITS, parseEntry } from '../../backend/leaderboard/src/board';
 import { setAudioPlatform } from '../../src/survival/audio';
 
@@ -156,13 +156,13 @@ describe('the board sheet', () => {
     expect(g.boardOpen).toMatchObject({ kind: 'all', loading: false });
     expect(g.boardOpen!.rows!.map((r) => r.name)).toEqual(['Vex']);
   });
-  it('the backend takes an escape after two days; a run begun with four goes to the board from before', async () => {
-    for (const [days, v] of [[undefined, BOARD_V], [4, FOUR_DAYS_V]] as const) {
+  it('the backend takes an escape with one shard after two days; a run begun with three shards or four days goes to the board from before', async () => {
+    for (const [days, shards, v] of [[2, 1, BOARD_V], [2, 3, THREE_SHARDS_V], [4, 3, FOUR_DAYS_V]] as const) {
       const g = new Game(memStore(), clock), sent: string[] = [];
       g.board = new Board(memStore(), 'https://b.test', async (_u, i) => { if (i?.body) sent.push(i.body); return { ok: true, json: async () => ({}) }; });
-      g.startAs(false); if (days) g.s.setup.days = days;
-      g.s.runner.clues = 3; g.s.result = { kind: 'win' } as never; g.settleRun(); await flush();
-      expect(parseEntry(JSON.parse(sent[0]))).toMatchObject({ won: true, days: days ?? 2, v });
+      g.startAs(false); Object.assign(g.s.setup, { days, shards });
+      g.s.runner.clues = shards; g.s.result = { kind: 'win' } as never; g.settleRun(); await flush();
+      expect(parseEntry(JSON.parse(sent[0]))).toMatchObject({ won: true, days, shards, v });
     }
   });
   it('a Custom Mode run is never posted, whatever its settings', async () => {

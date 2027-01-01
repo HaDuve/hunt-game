@@ -1,5 +1,6 @@
 // The reward layer on screen (decision 170): the XP strip under the needs, pops that float up from where something was
 // earned, the level-up screen with your build (decision 171), and the crew's jobs in the log.
+import { shardsText } from '../../../src/survival/story';
 import { CAT } from '../../../src/survival/names';
 import { DOLL_FX, LevelBurst, LevelCoin, MarqueeRim, porthole, stickerText } from './dollhouseFx';
 import { ScrollView, Text, View } from 'react-native';
@@ -378,8 +379,8 @@ export function ScoreLine({ days, shards, best }: { days: string; shards: string
   const part = (text: string, up?: number) => <Text style={{ color: up ? T.amber : T.ink2 }}>{` · ${whole(text)}`}</Text>;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), minHeight: u(TOUCH) }}>
-      <View accessible accessibilityLabel={`${st.best ? t('NEW BEST') : t('SCORE')} ${num(st.score)}, ${t('{0} days', days)}, ${t('{0} shards', shards)}. ${rank}`} style={{ flex: 1 }}>
-        <Text style={[type.num('md', '700'), { color: T.ink2 }]}><Text style={[type.num('xl', '900'), tabular, { color: st.best ? T.amber : T.ink }]}>{num(st.score)}</Text>{`\u00a0${t('points')}`}{part(t('{0} days', days), best.days)}{part(t('{0} shards', shards), best.shards)}</Text>
+      <View accessible accessibilityLabel={`${st.best ? t('NEW BEST') : t('SCORE')} ${num(st.score)}, ${t('{0} days', days)}, ${shardsText(shards)}. ${rank}`} style={{ flex: 1 }}>
+        <Text style={[type.num('md', '700'), { color: T.ink2 }]}><Text style={[type.num('xl', '900'), tabular, { color: st.best ? T.amber : T.ink }]}>{num(st.score)}</Text>{`\u00a0${t('points')}`}{part(t('{0} days', days), best.days)}{part(shardsText(shards), best.shards)}</Text>
         <Text style={type.meta('sm')}>{st.best ? <Text style={{ color: T.amber }}>{`${whole(t('NEW BEST'))} · `}</Text> : null}{rank}</Text>
       </View>
       <Press accessibilityRole="button" accessibilityLabel={t('Leaderboard')} tip={t('Leaderboard')} onPress={() => g.openBoard()}

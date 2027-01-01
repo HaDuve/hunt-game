@@ -10,9 +10,11 @@ export type Db = {
 /** One score per address every `gap` seconds, at most `perDay` a day; boards show `top` rows. */
 export const LIMITS = { gap: 20, perDay: 300, top: 50, name: 16, body: 2048 };
 /** The most a run can score: generous, but a made-up billion is refused. Mirrors SCORE in src/survival/rpg.ts. */
-export const MAX = { score: 60000, level: 60, shards: 3, close: 500 };
+export const MAX = { score: 60000, level: 60, close: 500 };
 /** Days a run lasts, by rules version (`BOARD_V` in mobile/src/game/board.ts): four in version 1, two since. */
 export const daysOf = (v: number) => (v === 1 ? 4 : 2);
+/** Key shards a run asks for, by rules version: three up to version 2, one since. */
+export const shardsOf = (v: number) => (v <= 2 ? 3 : 1);
 const GRADES = ['C', 'B', 'A', 'S'];
 
 const int = (x: unknown, lo: number, hi: number): number | null => (typeof x === 'number' && Number.isInteger(x) && x >= lo && x <= hi ? x : null);
@@ -29,13 +31,13 @@ export function parseEntry(b: unknown): Entry | string {
   const name = cleanName(o.name);
   if (!name) return 'name';
   if (typeof o.player !== 'string' || !/^[a-z0-9-]{8,40}$/i.test(o.player)) return 'player';
-  const v = int(o.v, 1, 9999), last = daysOf(v ?? 1);
-  const score = int(o.score, 0, MAX.score), level = int(o.level, 1, MAX.level), days = int(o.days, 0, last), shards = int(o.shards, 0, MAX.shards);
+  const v = int(o.v, 1, 9999), last = daysOf(v ?? 1), key = shardsOf(v ?? 1);
+  const score = int(o.score, 0, MAX.score), level = int(o.level, 1, MAX.level), days = int(o.days, 0, last), shards = int(o.shards, 0, key);
   const close = int(o.close, 0, MAX.close), seed = int(o.seed, 0, 1e9);
   if (score === null) return 'score';
   if (level === null || days === null || shards === null || close === null || seed === null || v === null) return 'fields';
   const won = o.won === true;
-  if (won && (days < last || shards < MAX.shards)) return 'won';
+  if (won && (days < last || shards < key)) return 'won';
   // The score can't be more than its parts allow: XP (bounded by level) plus the fixed bonuses.
   const xpCap = 45 * level + 20 * level * (level + 1) + 2000;
   if (score > xpCap + days * 400 + shards * 600 + level * 50 + (won ? 3000 : 0)) return 'implausible';

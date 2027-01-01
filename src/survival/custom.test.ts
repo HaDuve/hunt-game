@@ -28,14 +28,14 @@ describe('Custom Mode: the settings', () => {
     expect(customOf(parseMeta(JSON.stringify(newMeta())))).toBeNull();
   });
   it('a broken or an older one is mended: off the rail comes back on it, nonsense is the default', () => {
-    expect(parseCustom({ days: 99, shards: 0, xpRate: 130, needs: 'yes', hacks: true, what: 1 })).toEqual({ ...DEFAULT_CUSTOM, days: 7, shards: 1, xpRate: 125, hacks: true });
+    expect(parseCustom({ days: 99, keyShards: 0, xpRate: 130, needs: 'yes', hacks: true, what: 1 })).toEqual({ ...DEFAULT_CUSTOM, days: 7, keyShards: 1, xpRate: 125, hacks: true });
     expect(parseCustom(null)).toEqual(DEFAULT_CUSTOM);
     for (const k of Object.keys(CUSTOM_RANGE) as (keyof typeof CUSTOM_RANGE)[]) expect(onRange(k, DEFAULT_CUSTOM[k])).toBe(DEFAULT_CUSTOM[k]);
   });
   it('go into the next run, and stay what they were in a run under way', () => {
-    const m = save({ days: 3, shards: 1 }), s = newSim(7, planRun(m, 7));
+    const m = save({ days: 3, keyShards: 2 }), s = newSim(7, planRun(m, 7));
     m.custom!.days = 5;
-    expect([runDays(s), shardsNeeded(s), s.clues.length, isCustom(s)]).toEqual([3, 1, 1, true]);
+    expect([runDays(s), shardsNeeded(s), s.clues.length, isCustom(s)]).toEqual([3, 2, 2, true]);
     expect(isCustom(newSim(7, planRun(newMeta(), 7)))).toBe(false);
   });
 });
@@ -173,11 +173,19 @@ describe('Custom Mode: every switch', () => {
     const s = custom(), { speedDaily: _d, ...c } = s.setup.custom!; s.setup.custom = { ...c, speedPerDay: 2 } as never;
     expect(rules(readRun(writeRun({ s, extra: {} as never }))!.s).speedDaily).toBe(2);
   });
-  it('fewer shards make the whole key, and it shows the way', () => {
-    const s = calm(custom({ shards: 1 })), c = s.clues[0];
+  it('one shard unless you say so, in both modes; a save keeps a number you chose, a run the one it started with', () => {
+    const story = () => newSim(7, planRun(newMeta(), 7));
+    expect([custom(), story(), newSim(7), custom({ keyShards: 3 })].map((s) => [shardsNeeded(s), s.clues.length])).toEqual([[1, 1], [1, 1], [1, 1], [3, 3]]);
+    // `shards` was 3 for everybody who never touched it.
+    expect([{ shards: 3 }, { shards: 2 }, { shards: 3, keyShards: 3 }].map((c) => parseCustom(c).keyShards)).toEqual([1, 2, 3]);
+    const old = story(); delete old.setup.shards;
+    expect([old, story()].map((s) => shardsNeeded(readRun(writeRun({ s, extra: {} as never }))!.s))).toEqual([3, 1]);
+  });
+  it('one shard is the whole key, and it shows the way', () => {
+    const s = calm(custom()), c = s.clues[0];
     s.d = c.d; s.npcs = s.people[c.d]; s.runner.pos = CITY[c.d].grid.nearestWalkable(c.at);
     queue(s, { kind: 'spot', at: c.at, spot: 'clue', verb: 'pickup' }); run(s, 20);
-    expect(s.exit.known).toBe(true); expect(CLUES).toBe(3);
+    expect(s.exit.known).toBe(true); expect(CLUES).toBe(1);
   });
   it('hunters notice you from as far as you set', () => { expect(noticeRange(custom({ sight: 50 }))).toBeCloseTo(noticeRange(custom()) / 2); });
   it('the story alone makes a run stop for cards', () => { expect([plain(custom()), plain(custom({ story: true })), plain(newSim(7, planRun(newMeta(), 7)))]).toEqual([true, false, false]); });

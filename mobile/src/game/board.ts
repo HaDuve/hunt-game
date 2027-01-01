@@ -5,9 +5,11 @@
 import type { Store } from './game';
 
 /** The rules version the boards are for: raise it after a balance change and they start fresh. */
-export const BOARD_V = 2;
+export const BOARD_V = 3;
 /** Runs of four days, from before Dec 2026: one still under way when the game got shorter goes to its own board. */
 export const FOUR_DAYS_V = 1;
+/** Runs that asked for three shards, until Jan 2027: one still under way goes to its own board too. */
+export const THREE_SHARDS_V = 2;
 export const BOARD_URL: string = process.env.EXPO_PUBLIC_BOARD_URL ?? '';
 const PID = 'survive.pid', UNSENT = 'survive.unsent';
 /** The backend takes one score per address every 20 seconds (LIMITS.gap there): a waiting run follows a fresh one after this. */

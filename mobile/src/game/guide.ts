@@ -83,7 +83,7 @@ function deeds(): GuideGroup[] {
 export function guide(): Guide {
   return {
     win: [
-      { icon: 'shard', name: t('Find all shards'), text: t('Notice boards, papers and locals know where. Together they are the key.') },
+      { icon: 'shard', name: t('Find the shard'), text: t('Notice boards, papers and locals know where. It is the key.') },
       { icon: 'door', name: t('Find the backdoor'), text: t('A steel door on a house wall. The same leads point to it.') },
       { icon: 'dawn', name: t('Survive until it opens'), text: t('The door says when. With the whole key, you just walk through.') },
     ],
