@@ -171,7 +171,7 @@ describe('epic implants: their rules, broken', () => {
   it('🫣 optic camo: a second ping on the same spot ends it there, a fooled one or one further off does not', () => {
     const start = () => { const s = newSim(36); calm(s); disguised(s); give(s, 'camo'); s.runner.path = []; s.runner.queue = []; s.speed = { day: 1, calls: 9, ready: 1e9, plan: null, hunt: null, judged: {} }; return s; };
     const ping = (s: SimState, decoy = false) => { s.ping.next = s.t; if (decoy) s.ping.decoy = { d: s.d, at: { ...s.runner.pos } }; run(s, 1); };
-    const s = start(), told = () => s.toasts.some((x) => /Two pings on one spot/.test(x.text));
+    const s = start(), told = () => s.toasts.some((x) => /Pinged twice here/.test(x.text));
     run(s, 2); ping(s);
     expect([camoOn(s), told()]).toEqual([true, false]);
     ping(s, true);

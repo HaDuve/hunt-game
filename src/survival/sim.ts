@@ -5257,7 +5257,7 @@ function locate(s: SimState, radius: number) {
   p.decoy = null;
   // One that was fooled says nothing about where you are.
   if (!decoyed) p.hit = p.hit?.d === d && dist(p.hit.at, r.pos) <= IMPLANT_FX.camo.spot ? { ...p.hit, n: p.hit.n + 1 } : { d, at: { ...r.pos }, n: 1 };
-  if (!decoyed && p.hit!.n === 2 && implant(s, 'camo')) toast(s, t('🫣 Two pings on one spot: your optic camo won\'t hide you here any more. Move on.'));
+  if (!decoyed && p.hit!.n === 2 && implant(s, 'camo')) toast(s, t('🫣 Pinged twice here. Your optic camo is off until you leave this spot.'));
   const a = rand(s) * Math.PI * 2, k = rand(s) * R * PING.blur;
   const at = CITY[d].grid.nearestWalkable({ x: truth.x + Math.cos(a) * k, y: truth.y + Math.sin(a) * k });
   if (decoyed) {

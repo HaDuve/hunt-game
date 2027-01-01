@@ -109,7 +109,7 @@ export const SKILLS: Record<SkillKey, SkillDef> = localize({
   policeband: uniq('📻', 'policeband', 'tech', 1, 'You always hear the hunters\' radio'),
   secondheart: uniq('🫀', 'secondheart', 'runner', 1, 'During a speedhunt, sprinting costs no breath'),
   // ----- Epic: a rule of theirs, broken -----
-  camo: uniq('🫣', 'camo', 'ghost', 2, 'Disguised and standing still, no hunter can notice you, until a second ping finds you on the same spot'),
+  camo: uniq('🫣', 'camo', 'ghost', 2, 'Hunters don\'t notice you while you stand still in disguise. After two pings in one spot, they do'),
   reflex: uniq('⚡', 'reflex', 'runner', 2, `Hunters chasing you run ${pct(1 - IMPLANT_FX.reflex.slow)} slower`),
   breaker: uniq('💥', 'breaker', 'runner', 2, `Once a day a grab fails: you twist free, they reel for ${IMPLANT_FX.breaker.blind} min and the chase is over`),
   compiler: uniq('💠', 'compiler', 'tech', 2, 'Hacks you run recompile 6 h later instead of burning'),
