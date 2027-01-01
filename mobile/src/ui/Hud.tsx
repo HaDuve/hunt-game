@@ -1,17 +1,18 @@
 // The console at the top (decisions 71 and 252): two rows and a thin foot line (Rewards.tsx). Row 1: the clock, the place and
 // the day, and on a sunk board the shards (with the whole key: the hours to the backdoor) and the time to the next ping, with the wanted stars once there is one. Row 2:
 // your outfit, whose ring says whether you are hidden (the largest mark up here), and the three needs: the ring round the
-// icon is how much is left, and a tube grows out of it once they are low. A tap anywhere opens the card that names them all (Signs in Overlays.tsx).
+// icon is how much is left, and a tube grows out of it once they are low. At its end, how many implants you have. A tap anywhere opens the card that names them all (Signs in Overlays.tsx).
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { shardsNeeded } from '../../../src/survival/sim';
+import { t } from '../../../src/survival/i18n';
 import { useGame, useGameObj } from './useGame';
 import { font, RAW, T, tabular, type, u, useViewport, word } from './theme';
 import { Icon } from './Icon';
-import { StarLamps, Cell, NeedGauge, OutfitBadge, well } from './hudLook';
+import { CHIP, StarLamps, Cell, token, NeedGauge, OutfitBadge, well } from './hudLook';
 import { blink, motion, popChip } from './anim';
 import { Info } from './hint';
-import { NEED_LOW, door, hasKey, needs, outfit, ping, pingShown, place, shards, speedhunt, wanted } from './readouts';
+import { NEED_LOW, door, hasKey, implants, needs, outfit, ping, pingShown, place, shards, speedhunt, wanted } from './readouts';
 
 /** The clock, and where you are. `tight`: little room beside it (stars on a narrow phone), so a long name gives up the sun. */
 export function Clock({ tight }: { tight?: boolean }) {
@@ -84,6 +85,23 @@ export function Needs() {
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), height: u(38) }}>
       <Info stat hint={n.outfit} label={n.outfit.label} onTap={tap}><OutfitBadge icon={n.outfit.icon} state={n.outfit.state} /></Info>
       {n.needs.map((x) => <Info key={x.icon} stat hint={x} label={x.label} onTap={tap} style={x.v > NEED_LOW ? null : { flex: 1, minWidth: 0, maxWidth: u(104) }}><NeedGauge n={x} /></Info>)}
+      <Implants />
     </View>
+  );
+}
+
+/** The implants of this run at the right end of the needs' row: one sign and how many you have. Resting on it names them, a tap
+ *  opens the sheet that says what each does. It pops when you get one, or a better rank of one. */
+export function Implants() {
+  const g = useGameObj(), held = useGame((x) => implants(x.s)), n = held.length;
+  if (!n) return null;
+  const hint = { title: t('Your implants'), icon: 'implant', tone: T.ink, rows: held.map((h): [string, string] => [h.icon, h.title]) };
+  return (
+    <Info hint={hint} label={t('{0} implants', n)} onTap={() => g.openSigns('implants')} style={{ marginLeft: 'auto', flexShrink: 0 }}>
+      <Animated.View key={held.reduce((a, h) => a + h.rank, 0)} style={[{ flexDirection: 'row', alignItems: 'center', gap: u(5) }, motion.still ? null : popChip]}>
+        <View style={token(CHIP)}><Icon e="implant" size="md" /></View>
+        <Text style={type.num('md', '800')}>{`+${n}`}</Text>
+      </Animated.View>
+    </Info>
   );
 }

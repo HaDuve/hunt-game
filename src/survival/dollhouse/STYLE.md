@@ -256,6 +256,7 @@ The bars, dock, choice sheet, thumb controls, log, hack hand, tips and hover car
 | Bone for hands | The parts you hold (speed switch, stick cap) are bone. Stars, shards and ping sit on a dark board and light up only when something is on |
 | One thing leads | The ring round a need's icon is how much is left, in its colour (teal, amber, red); its bar opens at 55 or less. Empty: steady danger red with the time left in ink, only its edge pulses. Stars show once there is one |
 | Your outfit badge says whether you are hidden | The ring: red known, cream nothing to act, amber you could act here, teal while you do. The largest mark on the console |
+| The implants of this run are one sign and a count | At the end of the needs' row, always the same size. A tap lists them, the rarest first |
 | Teal is safe, bone is yours | Level and XP are bone. Text on danger red is ink, never white |
 | A tap on the console names every sign | One card, fed by `readouts.ts`; the log opens the same one |
 | A filled sign means "now" | Lit stars, a ping landing, an outfit the hunters know. A key that is merely ready gets a coloured edge |

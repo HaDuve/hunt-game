@@ -5,10 +5,10 @@ import { CAT } from '../../../src/survival/names';
 import { DOLL_FX, LevelBurst, LevelCoin, MarqueeRim, porthole, stickerText } from './dollhouseFx';
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
-import { CONTRACTS, RARITY, ROMAN, isUnique, SET_AT, SKILLS, SKILL_KEYS, TAGS, contractText, luck, offerRank, offerText, setTier, skillMax, skillOffer, skillRank, tagCount, type Rarity, type SkillKey, type Tag } from '../../../src/survival/rpg';
+import { CONTRACTS, RARITY, ROMAN, isUnique, SET_AT, SKILLS, SKILL_KEYS, TAGS, contractText, luck, offerRank, offerText, setTier, skillOffer, tagCount, type Rarity, type SkillKey, type Tag } from '../../../src/survival/rpg';
 import { PERKS, featText, nextFeats } from '../../../src/survival/meta';
 import { useGame, useGameObj } from './useGame';
-import { foot } from './readouts';
+import { RARITY_TONE, foot, implants } from './readouts';
 import { A, DOLL, DP, font, fsz, glass, grad, keycap, mix, panel, r, RAW, T, tabular, TOUCH, type, u, wellBox, word } from './theme';
 import { Icon, IconText } from './Icon';
 import { Btn, CloseBtn, Section, SheetHead } from './kit';
@@ -19,12 +19,11 @@ import { LEVEL_BURST_MS, LEVEL_NEXT_MS, LEVEL_REEL_STOPS, LEVEL_SPIN_MS } from '
 
 const popFloatIn = fadeIn(160);
 import { Info } from './hint';
-import { Fill, well } from './hudLook';
+import { Fill, ImplantChip, well } from './hudLook';
 import { POP_MS, type Pop } from '../game/game';
 import { num, t } from '../../../src/survival/i18n';
 
-/** Common, rare, epic, legendary: the game's ink, cyan, magenta and amber. */
-export const RARITY_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
+export { RARITY_TONE };
 /** The same as words, light enough to read at label size. */
 export const RARITY_INK = [T.ink2, T.cyan, T.magentaSoft, T.amber] as const;
 export const POP_TONE: Record<Pop['tone'], string> = { xp: T.ink, good: T.mint, gold: T.amber, rare: T.cyan, epic: T.magenta, need: T.cyan, bad: T.danger };
@@ -297,7 +296,7 @@ export function Build({ preview }: { preview?: { key: SkillKey; rarity: Rarity }
     return {
       luck: luck(x.s),
       tags: TAG_KEYS.map((tm) => ({ t: tm, n: tagCount(x.s, tm) })),
-      held: SKILL_KEYS.filter((k) => rp.skills[k]).map((k) => ({ k, rank: skillRank(k, rp.skills[k]!), max: skillMax(k), text: SKILLS[k].text(rp.skills[k]!) })),
+      held: implants(x.s),
     };
   });
   if (!b) return null;
@@ -319,15 +318,7 @@ export function Build({ preview }: { preview?: { key: SkillKey; rarity: Rarity }
             </Info>
           );
         })}
-        {b.held.map(({ k, rank, max, text }) => {
-          const d = SKILLS[k], tier = d.tier, top = rank >= max;
-          const tone = tier ? RARITY_TONE[tier] : top ? T.amber : T.mint, where = tier ? t('{0}, one of a kind', RARITY[tier].name) : top ? t('max rank') : t('rank {0} of {1}', ROMAN[rank], ROMAN[max]);
-          return (
-          <Info key={k} hint={{ title: d.name, sub: `${TAGS[d.tag].name} · ${where}`, icon: d.icon, tone, text }} label={`${d.name}, ${where}`}>
-            <View style={{ width: u(26), height: u(26), borderRadius: u(13), alignItems: 'center', justifyContent: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: tier ? `${tone}cc` : top ? `${T.amber}99` : T.line }}><Icon e={d.icon} size="sm" color={tone} /></View>
-          </Info>
-          );
-        })}
+        {b.held.map((h) => <Info key={h.k} hint={h} label={h.label}><ImplantChip h={h} /></Info>)}
         <View style={{ flex: 1 }} />
         <Info hint={{ title: t('Luck {0}', b.luck), icon: '🍀', tone: T.amber, text: t('Luck lifts the odds of rare, epic and legendary {0} and loot.', CAT.skill.many), rows: [['🍀', t('{0} adds up to {1}', SKILLS.luck.name, SKILLS.luck.cap)], ['📟', t('{0} first star adds 1', TAGS.tech.name)], ['🫥', t('A full cover streak adds 1')]] }} label={t('Luck {0}', b.luck)} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
           <Icon e="🍀" size="sm" color={b.luck ? T.amber : T.muted} />
