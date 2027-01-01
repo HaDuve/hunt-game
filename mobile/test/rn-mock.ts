@@ -9,6 +9,7 @@ const host = (tag: string) => (p: Record<string, unknown> & { children?: ReactNo
   const state = { pressed: false, hovered: false, focused: false };
   const attrs: Record<string, string> = { 'data-style': JSON.stringify(flat(typeof style === 'function' ? (style as (s: typeof state) => unknown)(state) : style)) };
   for (const [k, v] of Object.entries(rest)) if (typeof v === 'string' || typeof v === 'number') attrs[k === 'accessibilityLabel' ? 'aria-label' : `data-${k.toLowerCase()}`] = String(v);
+  if (rest.collapsable === false) attrs['data-collapsable'] = 'false';
   return h(tag, attrs, (typeof children === 'function' ? (children as (s: typeof state) => ReactNode)(state) : children) as ReactNode);
 };
 const proxy = <T extends object>(base: T, make: (k: string) => unknown) => new Proxy(base, { has: (t, k) => k in t || (typeof k === 'string' && k !== 'then' && /^[A-Z]/.test(k)), get: (t, k) => (k in t ? (t as never)[k] : typeof k === 'string' && k !== 'then' && /^[A-Z]/.test(k) ? make(k) : undefined) });

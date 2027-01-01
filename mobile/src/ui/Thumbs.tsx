@@ -134,7 +134,8 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
     <View pointerEvents="box-none" onLayout={(e) => { top.current = e.nativeEvent.layout.y; }}
       style={{ position: 'absolute', left: 0, right: 0, bottom: u(bottom), height: u(zoneH) }}
       onTouchStart={start} onTouchMove={move} onTouchEnd={(e) => end(e)} onTouchCancel={(e) => end(e, true)}>
-      <View style={[{ position: 'absolute', left: 0, bottom: 0, width: u(zoneW), height: u(zoneH) }, NO_SCROLL]}>
+      {/* Not collapsable: with only a place and a size, the apps would leave this view out and the thumb would land on the city behind. */}
+      <View testID="stick-zone" collapsable={false} style={[{ position: 'absolute', left: 0, bottom: 0, width: u(zoneW), height: u(zoneH) }, NO_SCROLL]}>
         {stick ? (
           <View pointerEvents="none" style={{ position: 'absolute', left: u(stick.ox - R), top: u(stick.oy - R), width: u(R * 2), height: u(R * 2), borderRadius: u(R), backgroundColor: A.bg(0.35), borderWidth: 2, borderColor: A.white(0.35), ...(DOLL ? stickBase(true) : null) }}>
             <View style={[{ position: 'absolute', left: u(R - 24 + stick.dx - 2), top: u(R - 24 + stick.dy - 2), width: u(48), height: u(48), borderRadius: u(24), boxShadow: `0 4px 14px ${RAW.shadowHalf}` }, DOLL ? stickCap() : grad(`radial-gradient(circle at 40% 35%, ${RAW.xf4f7fa}, ${RAW.x9aa7b8})`)]} />

@@ -15,7 +15,7 @@ import { Profile, SWIPE_LEARNED } from '../src/game/profile';
 import { GameContext } from '../src/ui/useGame';
 import { Dock } from '../src/ui/Dock';
 import { Log } from '../src/ui/Overlays';
-import { SwipeArea } from '../src/ui/Thumbs';
+import { SwipeArea, Thumbs } from '../src/ui/Thumbs';
 import { setAudioPlatform } from '../../src/survival/audio';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
@@ -56,5 +56,15 @@ describe('the swipe hints', () => {
     expect(icons(one)).toBeLessThan(icons(none)); expect(icons(all)).toBeLessThan(icons(one)); expect(icons(all)).toBeGreaterThan(0);
     expect(all).toContain('Swipe up and hold to sprint'); // a screen reader still hears them
     expect(icons(area(['sprint', 'hacks', 'map', 'back'], 'map'))).toBeGreaterThan(icons(all));
+  });
+});
+
+describe('the left stick', () => {
+  // A plain View that only has a place and a size is no real view in the iOS and Android apps: React Native leaves it out, and
+  // the thumb lands on the city behind it. The browser always keeps it, so no browser run can notice.
+  it('its zone stays a real view in the apps, so the thumb lands on it', () => {
+    g.setControls('thumbs'); g.flags.deploying = false; expect(g.thumbsOn).toBe(true);
+    const zone = render(h(Thumbs, { width: 390, bottom: 80, side: false })).match(/<div[^>]*data-testid="stick-zone"[^>]*>/)?.[0];
+    expect(zone).toContain('data-collapsable="false"');
   });
 });
