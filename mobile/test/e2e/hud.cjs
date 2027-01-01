@@ -72,7 +72,7 @@ const check = () => {
       }
       continue;
     }
-    if (scene === 'implants') { const c = await p.locator('[aria-label*="one of a kind"], [aria-label*="einzigartig"]').last().boundingBox(); await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2); await wait(700); await p.screenshot({ path: `${out}/implants-sheet-${W}-${controls}-${lang}.png` }); await G(() => window.__game.closeLog()); await wait(300); }
+    if (scene === 'implants') { const c = await p.locator('[aria-label$=" implants"], [aria-label$=" Implantate"]').first().boundingBox(); await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2); await wait(700); await p.screenshot({ path: `${out}/implants-sheet-${W}-${controls}-${lang}.png` }); await G(() => window.__game.closeLog()); await wait(300); }
     if (scene === 'signs') { await p.mouse.click(+W < 900 ? +W / 2 : 150, 14); await wait(700); await p.screenshot({ path: `${out}/signs-${W}-${controls}-${lang}.png` }); }
     const bad = await G(check);
     console.log(scene, bad.length ? JSON.stringify(bad) : 'ok');

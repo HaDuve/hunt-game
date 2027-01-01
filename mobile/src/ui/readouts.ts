@@ -71,7 +71,7 @@ export function needs(g: Game): NeedOut[] {
 /** Common, rare, epic, legendary: the game's ink, cyan, magenta and amber. */
 export const RARITY_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
 export type Held = Readout & { k: SkillKey; rank: number; /** One of a kind, or at its last rank: its edge is lit. */ top: boolean };
-/** The implants of this run, the rarest first, so the ones that don't fit on the console are the plain ones. */
+/** The implants of this run, the rarest first. */
 export function implants(s: Game['s']): Held[] {
   const own = s.rpg?.skills ?? {}, tier = (k: SkillKey) => SKILLS[k].tier ?? 0;
   return SKILL_KEYS.filter((k) => own[k]).sort((a, b) => tier(b) - tier(a)).map((k) => {
@@ -79,12 +79,6 @@ export function implants(s: Game['s']): Held[] {
     const where = r ? t('{0}, one of a kind', RARITY[r].name) : full ? t('max rank') : t('rank {0} of {1}', ROMAN[rank], ROMAN[max]);
     return { k, rank, top: !!r || full, icon: d.icon, tone: r ? RARITY_TONE[r] : full ? T.amber : T.mint, title: d.name, sub: `${TAGS[d.tag].name} · ${where}`, text: d.text(own[k]!), label: `${d.name}, ${where}` };
   });
-}
-/** How `n` round chips of `size` stand in a row `width` wide: how many of them, and how far apart. They close up until only
- *  their edges overlap; what still doesn't fit is a count in the last place. */
-export function chipRow(n: number, width: number, size: number, gap = 4): { shown: number; step: number } {
-  const tight = size - 5, room = 1 + Math.max(0, Math.floor((width - size) / tight)), places = Math.min(n, room);
-  return { shown: n > room ? room - 1 : n, step: places < 2 ? size + gap : Math.min(size + gap, (width - size) / (places - 1)) };
 }
 
 // ---------- the city and the corp ----------
