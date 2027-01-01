@@ -60,25 +60,19 @@ npx -y eas-cli@latest submit -p <ios|android> --profile production --id <id> --n
 2. **Limits:** name and subtitle 30, promotional text 170, keywords 100 joined with commas, description 4000. Play: title 30, short 80.
 3. **Version:** `apple.version` equals `expo.version` in `app.json`. From the second App Store version on, add `releaseNotes` per language. Apple refuses them on the first.
 4. **Pictures:** they live in the project files, `brand/app-store/<en|de>/<size>/`, and are copied to the git-ignored `mobile/store/<en|de>/<size>/`. Without local copies the push keeps the ones Apple has. Retake them only when the game's look changed (`brand/source/`). Sizes must match exactly: `APP_IPHONE_67` 1320×2868, `APP_IPHONE_61` 1206×2622, `APP_IPAD_PRO_3GEN_129` 2064×2752.
-5. **Look before you overwrite.** Pull writes over `store.config.json`, so do it in this order:
-
-```bash
-cp store.config.json /tmp/ours.json
-npx -y eas-cli@latest metadata:pull --non-interactive && mv store.config.json /tmp/theirs.json
-cp /tmp/ours.json store.config.json
-diff /tmp/theirs.json store.config.json
-```
+5. **Look before you overwrite:** `node scripts/store-diff.mjs` lists where App Store Connect differs from our file. Don't run `metadata:pull` here: it overwrites `store.config.json`.
 
    Text in App Store Connect that is newer than ours (the owner edited it there)? Take it over into our file.
-6. **Push** only if something differs. If the version is already waiting for review or in review (`npx -y eas-cli@latest submit:status --non-interactive`), don't push, report it.
+6. `npx -y eas-cli@latest metadata:lint` must be clean: a push with an error in the file uploads nothing and still exits 0. The privacy page is `public/privacy.html`; keep it true when the game sends something new.
+7. **Push** only if something differs. If the version is already waiting for review or in review (`npx -y eas-cli@latest submit:status --non-interactive`), don't push, report it.
 
 ```bash
 npx -y eas-cli@latest metadata:push --non-interactive
 ```
 
-   Don't interrupt it: it deletes old pictures before it uploads new ones. Read the whole output, every `✖` is a failure. Then pull once more as in 5 and compare.
-7. Left out of the file on purpose, so a push never touches them: age rating answers, review contact, release timing. They are the owner's declarations.
-8. **Google Play** has no push in EAS. If a Play text or picture changed, give the owner the new text to paste.
+   Don't interrupt it: it deletes old pictures before it uploads new ones. Read the whole output, every `✖` is a failure. Then run `store-diff.mjs` again until it says `same`. The first push of a new language says ✔ but leaves its texts out: push a second time.
+8. Left out of the file on purpose, so a push never touches them: age rating answers, review contact, release timing. They are the owner's declarations.
+9. **Google Play** has no push in EAS. If a Play text or picture changed, give the owner the new text to paste.
 
 Changed a listing file? Commit it on a branch and open a PR.
 

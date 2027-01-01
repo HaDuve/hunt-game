@@ -26,7 +26,7 @@ It typechecks and runs the tests first, then deploys the web build to https://su
 
 A native change still needs new store builds: `npx eas-cli@latest build -p all --profile production`. iOS gets at most one store build a day (owner; over-the-air updates don't count), and Expo's free plan has 15 a month. Native changes are new native packages, permissions, icons, or a version bump in app.json. Each store build serves its own `runtimeVersion` (the app version).
 
-`node scripts/native-changes.mjs` says for each platform whether an update is enough. The App Store listing is `store.config.json`, Google Play's own fields are in `store-listing-play.md`. `/update-app` runs all of it.
+`node scripts/native-changes.mjs` says for each platform whether an update is enough. The App Store listing is `store.config.json` (`node scripts/store-diff.mjs` compares it with App Store Connect), Google Play's own fields are in `store-listing-play.md`. `/update-app` runs all of it.
 
 ## Expo Observe
 
