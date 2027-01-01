@@ -179,7 +179,7 @@ describe('Custom Mode: the settings', () => {
     g.setCustom({ story: true, days: 1, keyShards: 1 }); g.startAs(true);
     expect([g.plain, g.screen]).toEqual([false, 'intro']);
     for (let i = 0; i < 4; i++) g.introNext();
-    clk.advance(1500, g); expect(g.introNow()!.line!.text).toBe('Find 1 key shard and the hidden backdoor. It opens at 08:00 on day 2.');
+    clk.advance(1500, g); expect(g.introNow()!.line!.text).toBe('Find the key shard and the hidden backdoor. It opens at 08:00 on day 2.');
   });
   it('the console and the dock show only what is in the run', async () => {
     const { Dock } = await import('../src/ui/Dock'), { CorpBoard } = await import('../src/ui/Hud'), dock = () => text(h(Dock, { frame: null }));

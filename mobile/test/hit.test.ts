@@ -1007,7 +1007,7 @@ describe('the backdoor is an object too (owner, Dec 2026)', () => {
     expect(g.hover(pt).pointer).toBe(true);
     const m = g.shown()!;
     expect(m).toMatchObject({ hover: true, on: { spot: 'exit' }, step: { id: 'shut', word: 'Closed', action: null } });
-    expect(m.step.notes!.map((n) => n.text)).toEqual([expect.stringMatching(/^Opens in (19|20)h$/), 'Find 1 more shard']);
+    expect(m.step.notes!.map((n) => n.text)).toEqual([expect.stringMatching(/^Opens in (19|20)h$/), 'Find the shard']);
     const sh = (g as unknown as Glows).glowsNow(clk.t).find((x) => x.shape)!.shape!.flat(), k = g.view.tw;
     const tall = Math.max(...sh.map((q) => q.y)) - Math.min(...sh.map((q) => q.y)), wide = Math.max(...sh.map((q) => q.x)) - Math.min(...sh.map((q) => q.x));
     expect(tall).toBeGreaterThan(0.55 * k); expect(wide).toBeLessThan(0.6 * k);

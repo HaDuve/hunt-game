@@ -150,7 +150,7 @@ describe('the escape plan', () => {
   it('asks for the shards and the door, then offers the false trail, and says when to leave', () => {
     const s = calm(11); s.d = (s.exit.d + 1) % CITY.length;
     const say = () => escapePlan(s).steps.map((x) => `${x.done ? '✓' : '○'} ${x.text}`);
-    expect(say()).toEqual(['○ Find 1 more shard', '○ Find the backdoor']);
+    expect(say()).toEqual(['○ Find the shard', '○ Find the backdoor']);
     expect(escapePlan(s)).toMatchObject({ way: null, leave: null, go: null });
     s.exit.known = true;
     expect(say()[1]).toBe(`○ Find the backdoor in ${CITY[s.exit.d].name}`);

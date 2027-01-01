@@ -21,7 +21,7 @@ vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait()
 vi.mock('../src/ui/Carriage', async () => (await import('./rn-mock')).carriage());
 
 import { DE } from '../../src/survival/i18n.de';
-import { getLang, localizedStrings, setLang, t } from '../../src/survival/i18n';
+import { getLang, localizedStrings, setLang, t, untranslate } from '../../src/survival/i18n';
 import { Game, type Clock, type Store } from '../src/game/game';
 import { GameContext } from '../src/ui/useGame';
 import { setAudioPlatform } from '../../src/survival/audio';
@@ -144,7 +144,8 @@ describe('German / English (i18n.ts)', () => {
     expect(Object.keys(DE).filter((k) => !live.has(k))).toEqual([]);
     const lead = (s: string) => s.replace(/\{\d+\}/g, '').match(/^[\s\p{Extended_Pictographic}\p{S}\uFE0F\u200D]*/u)![0].trim();
     // German may drop a slot English needs (a plural "s": "Jäger" is one or many) but never invents one.
-    const slots = (s: string) => new Set([...s.matchAll(/\{\d+\}/g)].map((m) => m[0]));
+    const slots = (s: string) => new Set([...s.matchAll(/\{(\d+)(?:\|[^{}|]*\|[^{}|]*)?\}/g)].map((m) => m[1]));
+    expect(Object.values(DE).filter((de) => /\{\d/.test(de.replace(/\{\d+(\|[^{}|]*\|[^{}|]*)?\}/g, '')))).toEqual([]);
     const bad = Object.entries(DE).filter(([en, de]) => [...slots(de)].some((x) => !slots(en).has(x)) || lead(en) !== lead(de) || !de.trim());
     expect(bad).toEqual([]);
   });
@@ -173,6 +174,17 @@ describe('in German (i18n.ts)', () => {
     g.setLanguage('en');
     expect(JOKER_DEFS.reveal.short).toBe('See every hunter');
     expect(t('Day {0}', 3)).toBe('Day 3');
+  });
+
+  it('one hunter, one shard, one escape: the German around a count follows it, and reads back into English', () => {
+    setLang('de');
+    try {
+      const ping = (n: number) => t('📡 PING! {0} hunter{1} closing in on where you were.', n, n === 1 ? '' : 's');
+      expect([ping(1), ping(3)]).toEqual(['📡 PING! 1 Jäger rückt dorthin vor, wo du warst.', '📡 PING! 3 Jäger rücken dorthin vor, wo du warst.']);
+      expect([1, 2].map((n) => t('{0} escape{1} so far', n, ''))).toEqual(['1 Flucht bisher', '2 Fluchten bisher']);
+      expect([1, 2].map((n) => t('{0} shard{1} still out there, {2}!', n, '', 'Byte'))).toEqual(['1 Shard noch da draußen, Byte!', '2 Shards noch da draußen, Byte!']);
+      expect([ping(1), ping(3)].map(untranslate)).toEqual(['📡 PING! 1 hunter closing in on where you were.', '📡 PING! 3 hunter closing in on where you were.']);
+    } finally { setLang('en'); }
   });
 
   it('the title, settings and a played run show no English words', async () => {

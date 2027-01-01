@@ -5061,7 +5061,7 @@ export const BACKDOOR_REACH = 1.5;
 /** Everything the backdoor asks for: the whole key, its district, and the hour it opens. */
 export const canEscape = (s: SimState) => s.runner.clues >= shardsNeeded(s) && s.exit.d === s.d && exitOpen(s);
 function escape(s: SimState) {
-  s.result = { kind: 'win', text: bare(s) ? t('You walked out with the shard. Nobody looked twice.') : t('You slipped out of the city after {0} days.', runDays(s)) };
+  s.result = { kind: 'win', text: bare(s) ? t('You walked out with the shard. Nobody looked twice.') : runDays(s) === 1 ? t('You slipped out of the city after a day.') : t('You slipped out of the city after {0} days.', runDays(s)) };
   note(s, 'end', t('Out through the backdoor'));
 }
 /** The backdoor needs no action press (owner, Dec 2026): once it can let you out, walking into it is the escape (at street level). */
@@ -5915,6 +5915,6 @@ function runRewards(s: SimState, dt: number) {
       if (from !== to && n[from] > 1 && splitOne(s, from, to)) moved++;
     }
     rfx(s, { kind: 'lockdown', v: moved });
-    toast(s, to === s.exit.d ? t('🚨 Lockdown. The corp pulls {0} hunter{1} to {2}.', moved || 'its', moved === 1 ? '' : 's', CITY[to].name) : t('🚨 Lockdown. The corp falls for your false trail and searches {0}.', CITY[to].name));
+    toast(s, to === s.exit.d ? t('🚨 Lockdown. The corp pulls {0} hunter{1} to {2}.', moved || t('its'), moved === 1 ? '' : 's', CITY[to].name) : t('🚨 Lockdown. The corp falls for your false trail and searches {0}.', CITY[to].name));
   }
 }

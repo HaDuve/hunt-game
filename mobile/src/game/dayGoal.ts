@@ -52,6 +52,6 @@ export function dayGoals(day: number, s: SimState): Goal[] {
 /** What the card says on `day` (1-based): only what is still to do. The run's days count up as x/x; after that it is the way out. */
 export function dayCardText(day: number, s: SimState): Omit<DayCard, 'id' | 'at'> {
   const open = dayGoals(day, s).filter((g) => !g.done).map((g) => g.text), goals = open.length ? open : [t('Keep away from hunters')], of = runDays(s);
-  if (day > of) return { day, kicker: t('Survived {0} days', of), title: t('DAY {0}', day), goals };
+  if (day > of) return { day, kicker: of === 1 ? t('Survived day {0}', 1) : t('Survived {0} days', of), title: t('DAY {0}', day), goals };
   return { day, kicker: day === 1 ? t('The hunt is on') : t('Survived day {0}', day - 1), title: t('DAY {0}/{1}', day, of), goals, pips: { n: day - 1, of } };
 }

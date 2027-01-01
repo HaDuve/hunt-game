@@ -39,7 +39,7 @@ import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { onTheirWay } from '../../../src/survival/corp';
 import { cityFrame, exitOnPlan, pointAlong, roadMid, routeProgress, spotAt, transferRoute } from './mapGeom';
 import { MapHotspots } from './MapHotspots';
-import { escapePlan } from '../../../src/survival/escapePlan';
+import { escapePlan, findShards } from '../../../src/survival/escapePlan';
 import { StopList, type StopLeads, useTripShare } from './StopList';
 import { t, untranslate } from '../../../src/survival/i18n';
 import { clue } from '../../../src/survival/bagSwap';
@@ -71,7 +71,7 @@ const SHORT = 560;
  *  they should run, tap one again to take it out (decision 272). The cards scroll if they must; the buttons always show. */
 export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: number; height: number }) {
   const g = useGameObj();
-  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, up: x.jUp, now: x.s.upload ? { i: x.s.jokers.indexOf(x.s.upload.queue[0]), sec: Math.ceil(x.s.upload.left) } : null, skip: x.canSkip(), burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)), live: x.s.jokers.map((k) => jokerRunning(x.s, k)) } : null);
+  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, more: x.s.runner.clues < shardsNeeded(x.s) ? findShards(x.s) : '', sel: x.jSel, up: x.jUp, now: x.s.upload ? { i: x.s.jokers.indexOf(x.s.upload.queue[0]), sec: Math.ceil(x.s.upload.left) } : null, skip: x.canSkip(), burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)), live: x.s.jokers.map((k) => jokerRunning(x.s, k)) } : null);
   // A full deck asks which hack the new one replaces (decision 215): the ring goes down to your deck, and stays there until
   // you pick one or go back to the new hacks.
   const swap = j?.sel?.swap, open = !!j;
@@ -99,14 +99,15 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
           DOLL ? { ...hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? tone : undefined }), ...(on ? { transform: [{ translateY: u(-4) }] } : null) } : null]}>
         <View style={DOLL ? token(46, HACK_TONE[JOKER_DEFS[k].rarity]) : { width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${tone}26` : `${tone}12`, borderWidth: 1, borderColor: `${tone}${on ? '99' : '44'}` }}><Icon e={inf.icon} size="xl" color={tone} /></View>
         <Text style={word('sm', '800', { textAlign: 'center', lineHeight: u(13.5) })}>{inf.name}</Text>
-        <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{nth && j.now?.i === i ? t('Uploading · {0} s', j.now.sec) : JOKER_DEFS[k].short}</Text>
+        <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{nth && j.now?.i === i ? t('Uploading · {0} s', j.now.sec) : JOKER_DEFS[k].short.replace(/(\d) /g, '$1\u00a0')}</Text>
         {nth ? <Order n={nth} /> : null}
         {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? t('RUNNING') : fmtLeft(wait)}</Text></View> : null}
       </Press>
     );
   };
+  // An empty slot says where its hack comes from: once, and only while a shard is still out there.
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
-    <View key={`e${i}`} style={{ flex: 1, borderRadius: u(r.sm), minHeight: u(100), borderWidth: 1.5, borderColor: T.lineHi, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: u(6) }}><Text style={font('sm', '600', { color: T.ink2, textAlign: 'center' })}>{t('Find a shard')}</Text></View>
+    <View key={`e${i}`} style={{ flex: 1, borderRadius: u(r.sm), minHeight: u(100), borderWidth: 1.5, borderColor: T.lineHi, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: u(6) }}>{!i && j.more ? <Text style={font('sm', '600', { color: T.ink2, textAlign: 'center' })}>{j.more}</Text> : null}</View>
   ));
   // While you pick a new hack your own deck is one row of icons: the choice stays in view. It opens up once you replace one.
   const mini = (
