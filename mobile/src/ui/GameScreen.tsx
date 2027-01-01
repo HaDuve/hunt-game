@@ -45,6 +45,10 @@ import { C } from './theme';
 import { t } from '../../../src/survival/i18n';
 import { bare } from '../../../src/survival/street';
 
+/** The tools wait under the screen's edge while a menu is up. In a browser `hidden` could still be scrolled there by a focused button, and the
+ *  whole game stood too high from then on; `clip` can't. */
+const CUT = (Platform.OS === 'web' ? 'clip' : 'hidden') as 'hidden';
+
 /** Screen stays on during a run, not while it stands paused: a phone laid down on pause may go dark. Browsers may refuse a wake lock (no user gesture, hidden tab): that's fine. */
 function KeepAwake() {
   useEffect(() => {
@@ -120,7 +124,7 @@ export function GameScreen() {
   const ins2 = { top: ins.top, bottom: ins.bottom, left: ins.left, right: ins.right };
   return (
     <ScaleContext.Provider value={k}>
-    <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }} onTouchStart={Platform.OS === 'web' ? undefined : () => g.noteInput({ kind: 'touch' })}>
+    <View style={{ flex: 1, backgroundColor: C.board, overflow: CUT }} onTouchStart={Platform.OS === 'web' ? undefined : () => g.noteInput({ kind: 'touch' })}>
       <GameCanvas width={W} height={H} />
       <Fragment key={lang}>
       <CityMark width={W} hud={hudB} plates={wide ? { w: u(8 + PLATE_W), h: hudB } : null} />
