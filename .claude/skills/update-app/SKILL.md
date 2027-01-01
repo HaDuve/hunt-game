@@ -31,6 +31,8 @@ node scripts/native-changes.mjs
 
 A version bump in `app.json` always means `build`: an update only reaches apps of the same version. Then the update in step 3 waits for the new build, and older installs stay on what they have. Say so in the report.
 
+**Before store review the build itself must be current.** A fresh install runs the code inside the store build on its first start and gets the update only on the next. So a build older than a fix the first start needs is not ready for review, even if step 2 says `ota`. Then make a new build (step 4) and tell the owner to pick that one.
+
 ## 3. Web and updates
 
 ```bash
