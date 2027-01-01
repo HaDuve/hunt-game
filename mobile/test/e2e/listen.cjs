@@ -2,7 +2,7 @@
 // second is on the left and on the right. The page's clock is stepped by hand and the game's audio runs in an
 // OfflineAudioContext that waits for every frame, so a slow computer drops nothing and two builds can be compared.
 // node listen.cjs <webDir> <outDir> [scene] [name] [film: 1|0] [lang] [only]
-// only: all, music, sound (all but the music), or one layer of it: far (traffic too), steps, voice, breath, lid, rain, splash, fx (all other effects).
+// only: all, music, sound (all but the music), or one layer of it: far (traffic too), steps, voice, breath, lid, rain, splash, doors, fx (all other effects).
 // The scenes table1 to table3 play every effect of the game one after the other and say how loud each is (decision 353): its loudest
 // 0.4 s (LUFS), and the same between 2 and 6 kHz, where sound hurts. Run them after you add or change an effect.
 // NATIVE=1: mixed as on iOS and Android, which have no compressor.
@@ -39,7 +39,7 @@ const shim = ([RATE, native, takes, solo]) => {
   window.clearTimeout = window.clearInterval = (k) => { if (!timers.delete(k)) { real.ct(k); real.ci(k); } };
   window.setInterval = (f, ms = 0, ...a) => { if (!held) return real.si(f, ms, ...a); timers.set(++id, { at: now + ms, every: Math.max(1, ms), f: () => f(...a) }); return id; };
   // One layer by itself: whoever isn't in it never starts. A sound is known by the sheet it is cut from (`takes`: what stands on it, in order).
-  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', splash: 'splash', carSplash: 'splash', corpEngine: 'far', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', carPass: 'far', vanPass: 'far', bikePass: 'far', horn: 'far', carDoor: 'far', metroFar: 'far', wetTyres: 'far', rainStreet: 'rain', rainPane: 'rain', rainLid: 'rain' };
+  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', splash: 'splash', carSplash: 'splash', corpEngine: 'far', homeOpen: 'doors', homeShut: 'doors', shopChime: 'doors', slide: 'doors', woodDoor: 'doors', woodShut: 'doors', glassDoor: 'doors', heavyDoor: 'doors', metalShut: 'doors', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', carPass: 'far', vanPass: 'far', bikePass: 'far', horn: 'far', carDoor: 'far', metroFar: 'far', wetTyres: 'far', rainStreet: 'rain', rainPane: 'rain', rainLid: 'rain' };
   let cutting = [];
   const layers = new WeakMap(), files = new WeakMap(), sheets = new WeakMap(), P = BaseAudioContext.prototype, make = P.createBuffer, decode = P.decodeAudioData, get = window.fetch.bind(window), samples = AudioBuffer.prototype.getChannelData;
   window.fetch = async (...a) => { const got = await get(...a), whole = got.arrayBuffer.bind(got); got.arrayBuffer = async () => { const x = await whole(); files.set(x, /\b(foley|cues|voices)\b/.exec(got.url)?.[1]); return x; }; return got; };
@@ -118,6 +118,13 @@ const SCENES = {
   // The hunters' black car comes from the next district and pulls up near you: in the street, and heard from a dumpster.
   blackcar: { secs: 30, hour: 20, hq: 2, cues: [[0.1, (X) => X.car()]] },
   blackcarlid: { secs: 30, hour: 20, hq: 2, cues: [[0.1, (X) => X.car(true)]] },
+  // Doors other people go through: somebody leaves their house and somebody comes home, next to you and next to your dumpster.
+  doors: { secs: 14, hour: 13, cues: [[0.1, (X) => X.home()], [2, (X) => X.through('out')], [8, (X) => X.through('in')]] },
+  doorslid: { secs: 14, hour: 13, cues: [[0.1, (X) => X.home(true)], [4, (X) => X.through('out')], [9, (X) => X.through('in')]] },
+  // You walk about in a room, and a hunter comes in at the door: a small shop, a laundromat, a high hall.
+  shopdoor: { secs: 16, hour: 13, cues: [[0.1, (X) => X.roomOf(['shop', 'cornerShop', 'cafe', 'cafeIn', 'bakery', 'boutique'])], [1, (X) => X.about()], [6, (X) => X.comesIn(0)]] },
+  barewalls: { secs: 16, hour: 13, cues: [[0.1, (X) => X.roomOf(['laundromat', 'arcade', 'shelter', 'soupKitchen', 'club'])], [1, (X) => X.about()], [6, (X) => X.comesIn(0)]] },
+  highhall: { secs: 16, hour: 13, cues: [[0.1, (X) => X.roomOf(['ticketHall', 'library', 'lectureHall', 'courthouse', 'foodHall'])], [1, (X) => X.about()], [6, (X) => X.comesIn(0)]] },
   // A hunter runs after you, shouting.
   chase: { secs: 20, hour: 20, cues: [[0.3, (X) => X.stroll([-90, 60])], [4, (X) => X.hunt(0, [12, 14])]] },
   // A shower on the third day (render.ts `weatherAt`): you walk in it, a hunter passes, you climb into a dumpster and they come by again.
@@ -190,6 +197,21 @@ for (const n of [1, 2, 3]) {
         Object.assign(c.car, { d: s.d, to: s.d, from: (s.d + 1) % 4, leg: 'in', until: s.t, run: false, job: null, aboard: [], goal: { pos: { ...spot.pos }, dir: spot.dir, cell: { x: Math.floor(spot.pos.x / 8), y: Math.floor(spot.pos.y / 8) } } });
       },
       climbIn() { r.queue = [{ kind: 'spot', spot: 'bin', verb: 'hide', at }]; },
+      /** You stand near somebody's front door, or lie in the dumpster nearest to one. */
+      home(hide) {
+        const bins = rows.flatMap((q, y) => [...q].map((k, x) => (k === 'b' ? { x: x * 8 + 4, y: y * 8 + 4 } : null))).filter(Boolean), far = (n, b) => Math.hypot(n.home.x - b.x, n.home.y - b.y);
+        const [n, bin] = s.npcs.filter((q) => !q.staff).flatMap((q) => bins.map((b) => [q, b])).sort((a, b) => far(...a) - far(...b))[0];
+        window.__n = n; r.pos = grid.nearestWalkable(hide ? { x: bin.x + 3, y: bin.y + 5 } : { x: n.home.x + 5, y: n.home.y + 5 }); r.path = []; g.view.cam = { x: r.pos.x / 8, y: r.pos.y / 8 };
+        if (hide) r.queue = [{ kind: 'spot', spot: 'bin', verb: 'hide', at: bin }];
+      },
+      through(way) { const n = window.__n; n.pos = { ...n.home }; n.path = []; n.through = { t: s.t, way, at: { ...n.home } }; },
+      /** Into the first room of one of these kinds. */
+      roomOf(kinds) {
+        const D = window.__city[s.d], i = [...(D.places ?? [])].find(([, k]) => kinds.includes(k))?.[0]; if (i === undefined) throw new Error(`no ${kinds} here: ${[...new Set((D.places ?? new Map()).values())]}`);
+        const c = { x: (i % rows[0].length) * 8 + 4, y: Math.floor(i / rows[0].length) * 8 + 4 }; window.__room = c; r.pos = grid.nearestWalkable(c); r.path = []; g.view.cam = { x: r.pos.x / 8, y: r.pos.y / 8 };
+      },
+      about() { const c = window.__room; r.queue = [[2, 2], [-2, -1], [2, -2], [-1, 2]].map(([x, y]) => ({ kind: 'walk', to: grid.nearestWalkable({ x: c.x + x, y: c.y + y }) })); },
+      comesIn(i) { const h = cast[i], c = window.__room, all = [[14, 0], [0, 14], [-14, 0], [0, -14]].map(([x, y]) => grid.nearestWalkable({ x: c.x + x, y: c.y + y })).map((p) => [p, grid.path(p, r.pos)]).filter(([, q]) => q.length).sort((a, b) => a[1].length - b[1].length); on.add(h.id); h.pos = all[0][0]; h.mode = 'patrol'; h.path = all[0][1]; },
       /** Out in front of the nearest room, and then into it. */
       indoors(go) { const c = rows.flatMap((q, y) => [...q].map((k, x) => ('icly'.includes(k) ? { x: x * 8 + 4, y: y * 8 + 4 } : null))).filter(Boolean).sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0], path = grid.path(near(0, 9), grid.nearestWalkable(c)); if (go) r.queue = [{ kind: 'walk', to: grid.nearestWalkable(c) }]; else r.pos = path[Math.max(0, path.length - 22)]; r.path = []; },
       stroll(to = [-34, 34]) { r.queue = [{ kind: 'walk', to: near(...to) }]; r.path = []; },

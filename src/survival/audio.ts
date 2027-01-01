@@ -59,7 +59,7 @@ let musicWet: GainNode, musicWetTone: BiquadFilterNode, duckWet: GainNode, sfxWe
 /** The street around you: everything on it has a place. `worldTone`: what stands between it and your ears. */
 let world: GainNode, worldTone: BiquadFilterNode, worldWet: GainNode, worldWetTone: BiquadFilterNode;
 /** The close walls of a dumpster: what you do in there (`tin`) and what comes in from outside (`den`) echo a little. */
-let tin: GainNode, den: GainNode;
+let tin: GainNode, den: GainNode, box: ConvolverNode;
 /** The music makes room for what you listen to (`hush`). */
 let hushed: GainNode, hushedWet: GainNode;
 /** Everything but the rain and the music passes here: rain makes it softer and duller (`veil`). */
@@ -132,7 +132,7 @@ export function unlock() {
   airWet = gain(); airWetTone = tone(); airWet.connect(airWetTone).connect(sfxWet);
   world = gain(EARS.street.world); worldTone = tone(); world.connect(worldTone).connect(air);
   worldWet = gain(EARS.street.world); worldWetTone = tone(); worldWet.connect(worldWetTone).connect(airWet);
-  tin = gain(0); den = gain(0); const box = c.createConvolver(), boxOut = gain(0.5); box.buffer = lidImpulse(c); worldTone.connect(den); for (const g of [tin, den]) g.connect(box); box.connect(boxOut).connect(air);
+  tin = gain(0); den = gain(0); box = c.createConvolver(); const boxOut = gain(0.5); boxed = 'lid'; walls = { lid: lidImpulse(c) }; box.buffer = walls.lid!; worldTone.connect(den); for (const g of [tin, den]) g.connect(box); box.connect(boxOut).connect(air);
   listening = null; score = null; loadSheets(c);
   // Save battery: no sound and no scheduling while the tab is hidden.
   plat.onHidden((hidden) => { if (!ctx) return; away = hidden; if (hidden) { void ctx.suspend(); clearInterval(timer); timer = 0; } else { void ctx.resume(); keepTime(); } });
@@ -299,6 +299,7 @@ const FX = {
   sleep: [{ k: 'relief', gain: 0.13, rate: 0.75, wet: 0.3 }], wake: [{ k: 'uiOpen', gain: 0.1, rate: 0.85, wet: 0.15 }], door: [{ k: 'shopChime', gain: 0.075, wet: 0.04 }, { k: 'slide', gain: 0.08, at: 0.12, wet: 0.05 }],
   // The other doors: one for each kind of house (presenter.ts `DOOR_FX`).
   doorSlide: [{ k: 'slide', gain: 0.1, wet: 0.05 }],
+  homeOpen: [{ k: 'homeOpen', gain: 0.15, wet: 0.08 }], homeShut: [{ k: 'homeShut', gain: 0.14, wet: 0.1 }],
   doorWood: [{ k: 'woodDoor', gain: 0.16, wet: 0.05 }, { k: 'woodShut', gain: 0.16, at: 0.6, wet: 0.05 }], doorGlass: [{ k: 'glassDoor', gain: 0.22, wet: 0.05 }], doorHeavy: [{ k: 'heavyDoor', gain: 0.23, wet: 0.12 }],
   doorMetal: [{ k: 'unlock', gain: 0.13, wet: 0.05 }, { k: 'metalShut', gain: 0.155, at: 0.75, wet: 0.12 }], hop: [{ k: 'fence', gain: 0.22, wet: 0.06 }],
   phone: [{ k: 'phone', gain: 0.08, wet: 0.04 }], shop: [{ k: 'slide', gain: 0.1, wet: 0.05 }, { k: 'cardBeep', gain: 0.1, at: 0.9, wet: 0.05 }], dryer: [{ k: 'washer', gain: 0.125, wet: 0.05 }], coin: [{ k: 'coins', gain: 0.18, wet: 0.03 }],
@@ -392,11 +393,35 @@ const EARS: Record<Ear, { world: number; tone: number; music: number; tin: numbe
   lid: { world: 2.4, tone: 340, music: 900, tin: 0.14, den: 0.25 }, sleep: { world: 1, tone: 900, music: 18000, tin: 0, den: 0 }, away: { world: 0, tone: 18000, music: 18000, tin: 0, den: 0 },
 };
 let listening: Ear | null = null;
-/** Where you listen from (hearing.ts `earOf`). Call every frame. */
-export function ear(e: Ear) {
-  if (!ctx || e === listening) return;
-  const t = ctx.currentTime, k = EARS[e], fast = listening === null ? 0.001 : 0.09;
-  listening = e;
+/** What a room answers, by its size: how long (s), how fast it dies (`dies`, per second), how dull (Hz) and when the first walls answer (ms); and
+ *  how much of your own noises (`tin`) and of everybody else's (`den`) it gives back. Quiet and dark: you notice it when you step out again. */
+export type Air = 'snug' | 'bare' | 'hall';
+const ROOM: Record<Air, { secs: number; dies: number; dull: number; walls: number[]; tin: number; den: number }> = {
+  snug: { secs: 0.4, dies: 15, dull: 2600, walls: [9, 15, 24], tin: 0.4, den: 0.3 }, bare: { secs: 0.9, dies: 7, dull: 3400, walls: [12, 21, 34, 47], tin: 0.7, den: 0.55 },
+  hall: { secs: 1.7, dies: 3.4, dull: 2200, walls: [27, 44, 66, 93], tin: 0.8, den: 0.6 },
+};
+/** What stands in the echo of the close walls now, and what each of them is made of (once per sound engine). */
+let boxed: 'lid' | Air = 'lid', walls: Partial<Record<'lid' | Air, AudioBuffer>> = {};
+function closeIn(c: AudioContext, what: 'lid' | Air) { if (what !== boxed) { boxed = what; box.buffer = walls[what] ??= what === 'lid' ? lidImpulse(c) : roomImpulse(c, what); } }
+function roomImpulse(c: AudioContext, air: Air) {
+  const { secs, dies, dull, walls } = ROOM[air], sr = c.sampleRate, n = Math.floor(sr * secs), b = c.createBuffer(2, n, sr), a = 1 - Math.exp((-2 * Math.PI * dull) / sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = new Float32Array(n), first = walls.map((ms, i) => [Math.floor((sr * ms * (ch ? 1.07 : 1)) / 1000), 0.9 * 0.72 ** i]);
+    for (let i = 0, y = 0, z = 0; i < n; i++) {
+      let x = (Math.random() * 2 - 1) * 0.16 * Math.exp((-i / sr) * dies) * Math.min(1, i / (sr * 0.012)) * Math.min(1, (n - i) / (sr * 0.05));
+      for (const [at, g] of first) if (i >= at && i < at + sr * 0.0008) x += g;
+      y += a * (x - y); z += a * (y - z); d[i] = z;
+    }
+    b.copyToChannel(d, ch);
+  }
+  return b;
+}
+/** Where you listen from (hearing.ts `earOf`), and in a room how big it is. Call every frame. */
+export function ear(e: Ear, air: Air = 'snug') {
+  const close = e === 'room' ? air : e === 'lid' || e === 'peek' ? 'lid' : boxed;
+  if (!ctx || (e === listening && close === boxed)) return;
+  const t = ctx.currentTime, k = e === 'room' ? { ...EARS.room, tin: ROOM[air].tin, den: ROOM[air].den } : EARS[e], fast = listening === null ? 0.001 : 0.09;
+  listening = e; closeIn(ctx, close);
   for (const g of [world, worldWet]) g.gain.setTargetAtTime(k.world, t, fast);
   for (const f of [worldTone, worldWetTone]) f.frequency.setTargetAtTime(k.tone, t, fast);
   tin.gain.setTargetAtTime(k.tin, t, fast); den.gain.setTargetAtTime(k.den, t, fast);
@@ -457,6 +482,9 @@ export function engine(at: Place | null, pace = 1) {
   const is = [(listening === 'lid' ? 0.11 : 0.22) * at.gain * (0.6 + 0.4 * pace), 9000 * 0.07 ** at.dull, at.pan, 0.06 * (0.35 + 1.3 * at.far), 0.8 + 0.24 * pace], was = motor.is;
   [motor.gain.gain, motor.tone.frequency, motor.pan.pan, motor.echo.gain, motor.n.playbackRate].forEach((dial, i) => { if (was[i] === undefined || Math.abs(is[i] - was[i]) > 0.02 * Math.abs(i === 2 ? 1 : was[i])) { dial.setTargetAtTime(is[i], t, i === 4 ? 0.15 : 0.07); was[i] = is[i]; } });
 }
+/** Somebody else goes through a door there: the same doors as your own (`FX`), from their place, and louder than
+ *  steps: there are few, and each of them tells you something. */
+export function doorAt(fx: 'homeOpen' | 'homeShut' | 'door' | 'doorSlide' | 'doorGlass' | 'doorWood' | 'doorHeavy' | 'doorMetal', place: Place) { for (const { k, gain = 1, rate, at, wet, pick } of FX[fx] as Shot[]) take(k, { place, gain: gain * 1.5, rate, at, wet, pick }); }
 /** The hunters' car has pulled up there: a heavy door, and another. */
 export function pullUp(place: Place) { take('truckDoor', { place, gain: 0.16, rate: 0.92, at: 0.35, wet: 0.08 }); take('carDoor', { place, gain: 0.22, rate: 0.9, at: 1.05, wet: 0.08 }); }
 /** One of them drives into a puddle: the heavier, the deeper the splash. */

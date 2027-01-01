@@ -438,6 +438,7 @@ describe('doors', () => {
   });
   it('only small shops ring: a ticket hall slides, a clothes shop has glass, a club a heavy door', () => {
     expect(at(['id.'], 'cornerShop')).toBe('door');
+    expect(at(['he.'])).toBe('doorGlass'); // the hunters' HQ
     expect(at(['id.'], 'ticketHall')).toBe('doorSlide'); expect(at(['id.'], 'boutique')).toBe('doorGlass'); expect(at(['cd.'], 'club')).toBe('doorHeavy');
   });
 });
