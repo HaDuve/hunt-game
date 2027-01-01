@@ -153,6 +153,9 @@ under the MIT licence, run with [acestep.cpp](https://github.com/ServeurpersoCom
 | hidden | Cyberpunk ambient electronica without drums. Glowing vintage synth pads in slow warm chords, soft sparse electric piano notes with long reverb, quiet deep analog bass. Hiding in the dark, intimate, tender, beautiful. Even from the first bar to the last, no intro, no ending. Polished cinematic video game score, clear and spacious mix. Then what was struck in it made softer. | orchestra, over ACE-Step |
 | sleep | Dreamy cyberpunk ambient lullaby. Soft warm synth pads, gentle slow electric piano notes, airy choir-like textures, no drums. Peaceful, safe, tender. Even and flowing from the first bar to the last. Polished cinematic video game score, clear and spacious mix | ACE-Step |
 | win | The sun comes up over the city: warm chords, a deep bass, a harp that takes its time, one horn. | orchestra |
+| hungry | You are hungry: low cellos growl like a stomach, and two plucked ones knock on an empty box. Joins any calm piece. | orchestra |
+| thirsty | You are thirsty: a tap drips, on a marimba, dry. Joins any calm piece. | orchestra |
+| tired | You are tired: an electric piano nods off. Every phrase falls and comes later, and its last note sinks. Joins any calm piece. | orchestra |
 
 ## Voices
 

@@ -664,6 +664,7 @@ export const DE: Record<string, string> = {
   "Stay near people. Alone, you are the one they check.": "Bleib unter Leuten. Allein bist du die Person, die sie prüfen.",
   "Each day and each star brings them sooner.": "Jeder Tag und jeder Stern bringt sie schneller.",
   "Run out, and you get slow. Then you collapse.": "Fehlt etwas, wirst du langsam. Dann brichst du zusammen.",
+  "Listen: when one runs low, the music plays it.": "Hör hin: Geht etwas zur Neige, spielt es die Musik.",
   "Locals share water, food, rumours and a couch.": "Einheimische teilen Wasser, Essen, Gerüchte und eine Couch.",
   "Their face shows their mood. Hostile ones call the corp.": "Ihr Gesicht zeigt ihre Laune. Feindselige rufen den Konzern.",
   "Win hearts to make friends. Friends share what they have.": "Gewinn Herzen, dann werden es Freunde. Freunde teilen, was sie haben.",

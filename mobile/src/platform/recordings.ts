@@ -19,5 +19,8 @@ export const RECORDINGS: Record<Sheet, unknown> = {
   'music-chase3': require('../../assets/sound/music/chase3.mp3'),
   'music-hidden': require('../../assets/sound/music/hidden.mp3'),
   'music-sleep': require('../../assets/sound/music/sleep.mp3'),
+  'music-hungry': require('../../assets/sound/music/hungry.mp3'),
+  'music-thirsty': require('../../assets/sound/music/thirsty.mp3'),
+  'music-tired': require('../../assets/sound/music/tired.mp3'),
   'music-win': require('../../assets/sound/music/win.mp3'),
 };

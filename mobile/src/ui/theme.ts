@@ -9,6 +9,7 @@ import { BRAND, SIGN, UI as PAL } from '../../../src/survival/brand';
 import { dollhouseUI } from '../../../src/survival/dollhouse/look';
 import { fonts, SYSTEM_FONTS } from './fonts';
 import { UI_MAX, UI_MIN, UI_STEP } from '../game/game';
+import { NEED_LOW, NEED_RED } from '../game/pill';
 
 export { fonts };
 
@@ -337,4 +338,4 @@ export const TOUCH = 44;
 export const TOUCH_SM = 36;
 
 /** Need meters: the colour says how urgent, never which need (the icon says that). */
-export const needTone = (v: number) => (v > 55 ? T.mint : v > 25 ? T.warn : T.danger);
+export const needTone = (v: number) => (v > NEED_LOW ? T.mint : v > NEED_RED ? T.warn : T.danger);

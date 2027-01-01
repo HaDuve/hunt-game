@@ -2,7 +2,8 @@
 // second is on the left and on the right. The page's clock is stepped by hand and the game's audio runs in an
 // OfflineAudioContext that waits for every frame, so a slow computer drops nothing and two builds can be compared.
 // node listen.cjs <webDir> <outDir> [scene] [name] [film: 1|0] [lang] [only]
-// only: all, music, sound (all but the music), or one layer of it: far (traffic too), steps, voice, breath, lid, rain, splash, doors, fx (all other effects).
+// only: all, music, sound (all but the music), or one layer of it: far (traffic too), steps, voice, breath, lid, rain, splash, doors, need (who plays in the music when
+// you are hungry, thirsty or tired), fx (all other effects).
 // The scenes table1 to table3 play every effect of the game one after the other and say how loud each is (decision 353): its loudest
 // 0.4 s (LUFS), and the same between 2 and 6 kHz, where sound hurts. Run them after you add or change an effect.
 // NATIVE=1: mixed as on iOS and Android, which have no compressor.
@@ -39,10 +40,10 @@ const shim = ([RATE, native, takes, solo]) => {
   window.clearTimeout = window.clearInterval = (k) => { if (!timers.delete(k)) { real.ct(k); real.ci(k); } };
   window.setInterval = (f, ms = 0, ...a) => { if (!held) return real.si(f, ms, ...a); timers.set(++id, { at: now + ms, every: Math.max(1, ms), f: () => f(...a) }); return id; };
   // One layer by itself: whoever isn't in it never starts. A sound is known by the sheet it is cut from (`takes`: what stands on it, in order).
-  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', splash: 'splash', carSplash: 'splash', corpEngine: 'far', homeOpen: 'doors', homeShut: 'doors', shopChime: 'doors', slide: 'doors', woodDoor: 'doors', woodShut: 'doors', glassDoor: 'doors', heavyDoor: 'doors', metalShut: 'doors', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', carPass: 'far', vanPass: 'far', bikePass: 'far', horn: 'far', carDoor: 'far', metroFar: 'far', wetTyres: 'far', rainStreet: 'rain', rainPane: 'rain', rainLid: 'rain' };
+  const LAYER = { boots: 'steps', grass: 'steps', shoes: 'steps', tile: 'steps', keys: 'steps', splash: 'splash', carSplash: 'splash', corpEngine: 'far', homeOpen: 'doors', homeShut: 'doors', shopChime: 'doors', slide: 'doors', woodDoor: 'doors', woodShut: 'doors', glassDoor: 'doors', heavyDoor: 'doors', metalShut: 'doors', lidUp: 'lid', lidDown: 'lid', cloth: 'lid', breathIn: 'breath', breathOut: 'breath', radio: 'voice', carPass: 'far', vanPass: 'far', bikePass: 'far', horn: 'far', carDoor: 'far', metroFar: 'far', wetTyres: 'far', rainStreet: 'rain', rainPane: 'rain', rainLid: 'rain', need: 'need' };
   let cutting = [];
   const layers = new WeakMap(), files = new WeakMap(), sheets = new WeakMap(), P = BaseAudioContext.prototype, make = P.createBuffer, decode = P.decodeAudioData, get = window.fetch.bind(window), samples = AudioBuffer.prototype.getChannelData;
-  window.fetch = async (...a) => { const got = await get(...a), whole = got.arrayBuffer.bind(got); got.arrayBuffer = async () => { const x = await whole(); files.set(x, /\b(foley|cues|voices)\b/.exec(got.url)?.[1]); return x; }; return got; };
+  window.fetch = async (...a) => { const got = await get(...a), whole = got.arrayBuffer.bind(got); got.arrayBuffer = async () => { const x = await whole(); files.set(x, /\b(foley|cues|voices|hungry|thirsty|tired)\b/.exec(got.url)?.[1]); return x; }; return got; };
   P.decodeAudioData = async function (x) { const name = files.get(x), b = await decode.call(this, x); if (name === 'voices') layers.set(b, 'voice'); else if (name) sheets.set(b, name); return b; };
   AudioBuffer.prototype.getChannelData = function (ch) { if (ch === 0) cutting = sheets.has(this) ? [...takes[sheets.get(this)]] : []; return samples.call(this, ch); };
   P.createBuffer = function (ch, n, sr) { const b = make.call(this, ch, n, sr); if (cutting.length) layers.set(b, LAYER[cutting.shift()] ?? 'fx'); return b; };
@@ -125,6 +126,11 @@ const SCENES = {
   shopdoor: { secs: 16, hour: 13, cues: [[0.1, (X) => X.roomOf(['shop', 'cornerShop', 'cafe', 'cafeIn', 'bakery', 'boutique'])], [1, (X) => X.about()], [6, (X) => X.comesIn(0)]] },
   barewalls: { secs: 16, hour: 13, cues: [[0.1, (X) => X.roomOf(['laundromat', 'arcade', 'shelter', 'soupKitchen', 'club'])], [1, (X) => X.about()], [6, (X) => X.comesIn(0)]] },
   highhall: { secs: 16, hour: 13, cues: [[0.1, (X) => X.roomOf(['ticketHall', 'library', 'lectureHall', 'courthouse', 'foodHall'])], [1, (X) => X.about()], [6, (X) => X.comesIn(0)]] },
+  // What you need most has a player in the music: you get hungry by day and eat, thirsty in the evening and drink, tired at night until a hunter comes.
+  hungry: { secs: 34, hour: 13, cues: [[1, (X) => X.need('hunger', 20)], [12, (X) => X.need('hunger', 2)], [28, (X) => { X.need(); X.snd.sfx('eat'); }]] },
+  thirsty: { secs: 34, hour: 20, cues: [[1, (X) => X.need('thirst', 20)], [12, (X) => X.need('thirst', 2)], [28, (X) => { X.need(); X.snd.sfx('drink'); }]] },
+  tired: { secs: 30, hour: 1, cues: [[1, (X) => X.need('energy', 20)], [12, (X) => X.need('energy', 2)], [22.6, (X) => X.stroll([-90, 60])], [23, (X) => X.hunt(0, [12, 14])]] },
+  hungrylid: { secs: 34, hour: 1, cues: [[0.3, (X) => X.climbIn()], [1, (X) => X.need('hunger', 2)]] },
   // A hunter runs after you, shouting.
   chase: { secs: 20, hour: 20, cues: [[0.3, (X) => X.stroll([-90, 60])], [4, (X) => X.hunt(0, [12, 14])]] },
   // A shower on the third day (render.ts `weatherAt`): you walk in it, a hunter passes, you climb into a dumpster and they come by again.
@@ -149,10 +155,10 @@ for (const n of [1, 2, 3]) {
   const srv = await serve(dir), b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
   const sheet = fs.readFileSync(path.join(__dirname, '../../../src/survival/soundSheet.ts'), 'utf8');
-  const on = (name) => [...sheet.split(`export const ${name} = {`)[1].split('\n}')[0].matchAll(/^  (\w+): (\[\[.*\]\]),$/gm)].flatMap(([, k, v]) => JSON.parse(v).map(() => k)), takes = { foley: on('SHEET'), cues: on('CUES') };
+  const on = (name) => [...sheet.split(`export const ${name} = {`)[1].split('\n}')[0].matchAll(/^  (\w+): (\[\[.*\]\]),$/gm)].flatMap(([, k, v]) => JSON.parse(v).map(() => k)), takes = { foley: on('SHEET'), cues: on('CUES'), hungry: ['need'], thirsty: ['need'], tired: ['need'] };
   const solo = ['all', 'music', 'sound'].includes(only) ? null : only;
   await ctx.addInitScript(shim, [RATE, process.env.NATIVE === '1' || !!solo, takes, solo]);
-  await ctx.addInitScript(([l, only]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls: 'tap', lang: l })); if (only === 'sound') localStorage.setItem('survive.music', '0'); if (only === 'music') localStorage.setItem('survive.sound', '0'); } catch { /* private mode */ } }, [lang, solo ? 'sound' : only]);
+  await ctx.addInitScript(([l, only]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls: 'tap', lang: l })); if (only === 'sound') localStorage.setItem('survive.music', '0'); if (only === 'music') localStorage.setItem('survive.sound', '0'); } catch { /* private mode */ } }, [lang, solo === 'need' ? 'music' : solo ? 'sound' : only]);
   const p = await ctx.newPage(), errs = [], G = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('console', (m) => { if (m.type() === 'log' && /^listen:/.test(m.text())) console.log(m.text()); });
@@ -182,7 +188,8 @@ for (const n of [1, 2, 3]) {
     cast.length = 2; const on = new Set();
     window.__X = {
       /** Every frame: nobody but the cast, no pings, no needs, no tips, no level-ups (a jump by days earns some). */
-      keep() { if (s.rpg) s.rpg.picks = 0; s.ping.next = s.t + 500; r.needs.thirst = r.needs.hunger = r.needs.energy = 85; if (s.result && !window.__over) { window.__over = true; console.log(`listen: THE RUN ENDED ${s.result.text}`); } g.tip = null; g.lvl = null; g.dayCard = null; g.dayPending = null; for (const h of s.hunters) { h.blindUntil = on.has(h.id) && h.live ? 0 : 1e9; if (!on.has(h.id)) away(h); } },
+      keep() { if (s.rpg) s.rpg.picks = 0; s.ping.next = s.t + 500; r.needs.thirst = r.needs.hunger = r.needs.energy = 85; if (window.__need) r.needs[window.__need[0]] = window.__need[1]; if (s.result && !window.__over) { window.__over = true; console.log(`listen: THE RUN ENDED ${s.result.text}`); } g.tip = null; g.lvl = null; g.dayCard = null; g.dayPending = null; for (const h of s.hunters) { h.blindUntil = on.has(h.id) && h.live ? 0 : 1e9; if (!on.has(h.id)) away(h); } },
+      need(...low) { window.__need = low.length ? low : null; },
       /** Nobody moves, and nothing sounds by itself. */
       still() { g.setSpeed(0); g.cues.farAt = g.cues.nextCooAt = 1e12; g.cues.snd = { ...g.cues.snd, engine() {} }; }, snd: g.cues.snd,
       /** Local `i` says something from that side of you. */

@@ -7,7 +7,7 @@
 import { type Bed, CUES, MUSIC_AT, SHEET, type Take } from './soundSheet';
 import type { Ear, Far, Ground, Pass, Side, Place } from './hearing';
 import { type Mood, type Persona, phraseFor } from './babble';
-import { LOOP, type MusicState, Score } from './score';
+import { LOOP, type Lack, type MusicState, Score } from './score';
 
 let ctx: AudioContext | null = null;
 
@@ -560,25 +560,22 @@ export function speak(q: Say): number {
 }
 
 // ---------- the soundtrack (score.ts) ----------
-let state: MusicState = 'off', wantedNow = 0, wearyNow = 0, score: Score | null = null, timer = 0;
+let state: MusicState = 'off', wantedNow = 0, lackNow: Lack | null = null, drowsy = 0, score: Score | null = null, timer = 0;
 /** Another window or app is in front: silent, and the score's clock stands still. */
 let away = false;
 export const musicState = () => state;
-/** How dull the music is: weariness dulls it (not in a chase, not asleep), and so do a shut lid and the rain. */
+/** How dull the music is: your eyes falling shut dull it (not in a chase, not asleep), and so do a shut lid and the rain. */
 function toneMusic(secs: number) {
   if (!ctx) return;
-  const hz = Math.min(EARS[listening ?? 'street'].music, under(VEIL.music), 18000 * 0.1 ** (state === 'sleep' || state === 'chase' ? 0 : wearyNow));
+  const hz = Math.min(EARS[listening ?? 'street'].music, under(VEIL.music), 18000 * 0.1 ** (state === 'sleep' || state === 'chase' ? 0 : drowsy));
   for (const f of [musicTone, musicWetTone]) f.frequency.setTargetAtTime(hz, ctx.currentTime, secs);
 }
-/** What the music is about now. `wanted`: your stars; `weary` 0..1: starving, parched or dead tired, and everything goes dull. */
-export function music(next: MusicState, wanted = 0, weary = 0) {
-  const c = ctx, turned = next !== state;
-  state = next; wantedNow = wanted;
+/** What the music is about now. `wanted`: your stars; `lack`: what you need most, if it is bad: it gets a player of its own. */
+export function music(next: MusicState, wanted = 0, lack: Lack | null = null) {
+  const c = ctx, turned = next !== state, sleepy = lack?.need === 'energy' ? lack.much : 0;
+  state = next; wantedNow = wanted; lackNow = lack;
   if (!c) return;
-  if (turned || Math.abs(weary - wearyNow) > 0.04) {
-    wearyNow = weary;
-    toneMusic(0.8);
-  }
+  if (turned || Math.abs(sleepy - drowsy) > 0.04) { drowsy = sleepy; toneMusic(0.8); }
   if (turned) conduct();
   keepTime();
 }
@@ -598,7 +595,7 @@ function conduct() {
   score ??= new Score(ctx, musicBus, musicWet, (bed) => plat.recording?.(ctx!, `music-${bed}`).then((file) => piece(ctx!, file)));
   if (state === 'off' && timer) { clearInterval(timer); timer = 0; }
   // Music off: nothing plays and nothing is loaded (battery).
-  if (!musicOn) score.stop(0.4); else score.tick(state, wantedNow);
+  if (!musicOn) score.stop(0.4); else score.tick(state, wantedNow, lackNow);
 }
 export const startDrone = () => music('menu');
 export const stopDrone = () => music('off');

@@ -1,6 +1,7 @@
 // The presenter (presenter.ts) on a hand-built sim with a fake sound port, plus the new-day card's turn-taking in Game.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { doorFx, Presenter, SPOT_COOLDOWN_MS, SPOT_SIGN_MS, type PresenterHost, type SoundPort, wearyOf } from '../src/game/presenter';
+import { doorFx, lackOf, Presenter, SPOT_COOLDOWN_MS, SPOT_SIGN_MS, type PresenterHost, type SoundPort } from '../src/game/presenter';
+import { NEED_RED } from '../src/game/pill';
 import { CITY } from '../../src/survival/city';
 import { Grid, SCALE } from '../../src/survival/world';
 import type { PlaceKind } from '../../src/survival/places';
@@ -304,10 +305,16 @@ describe('the street and the hour (decision 326)', () => {
     const h = s.hunters[0]; h.district = s.d; h.mode = 'investigate'; expect(p.musicFor()).toBe('tension');
     h.mode = 'chase'; expect(p.musicFor()).toBe('chase');
   });
-  it('it goes dull with your lowest need, and only when that is nearly gone', () => {
-    const { s, p, snd, at } = setup(), n = s.runner.needs, weary = (hunger: number) => { Object.assign(n, { thirst: 90, hunger, energy: 90 }); return wearyOf(s); };
-    expect(weary(80)).toBe(0); expect(weary(25)).toBe(0); expect(weary(10)).toBeGreaterThan(0.4); expect(weary(0)).toBe(1);
-    p.director(at(100)); expect(snd.last('music')!.args[2]).toBe(1);
+  it('what you need most plays along, from when its sign on the console turns red', () => {
+    const { s, p, snd, at } = setup(), n = s.runner.needs, lack = (hunger: number, energy = 90) => { Object.assign(n, { thirst: 90, hunger, energy }); return lackOf(s); };
+    expect(lack(NEED_RED + 1)).toBeNull(); expect(lack(NEED_RED)).not.toBeNull();
+    expect(lack(10)).toMatchObject({ need: 'hunger' }); expect(lack(10)!.much).toBeGreaterThan(0.4); expect(lack(0)!.much).toBe(1); expect(lack(20, 5)!.need).toBe('energy');
+    lack(0); p.director(at(100)); expect(snd.last('music')!.args[2]).toEqual({ need: 'hunger', much: 1 });
+  });
+  it('two needs that are about as low do not take turns', () => {
+    const { s } = setup(); Object.assign(s.runner.needs, { thirst: 90, hunger: 11, energy: 10 });
+    expect(lackOf(s, 'hunger')!.need).toBe('hunger'); s.runner.needs.energy = 5; expect(lackOf(s, 'hunger')!.need).toBe('energy');
+    Object.assign(s.runner.needs, { hunger: 90, energy: 90 }); expect(lackOf(s, 'hunger')).toBeNull();
   });
 });
 

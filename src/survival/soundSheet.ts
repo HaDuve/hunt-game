@@ -143,4 +143,4 @@ export const VOICES = {
 export type Voice = keyof typeof VOICES;
 /** The pieces of music, each a file of its own (music.json, score.ts), beginning this long after its click (seconds). */
 export const MUSIC_AT = 0.25;
-export type Bed = 'menu' | 'day' | 'dayTwo' | 'dusk' | 'night' | 'nightTwo' | 'tension' | 'tensionHigh' | 'chase' | 'chase1' | 'chase2' | 'chase3' | 'hidden' | 'sleep' | 'win';
+export type Bed = 'menu' | 'day' | 'dayTwo' | 'dusk' | 'night' | 'nightTwo' | 'tension' | 'tensionHigh' | 'chase' | 'chase1' | 'chase2' | 'chase3' | 'hidden' | 'sleep' | 'win' | 'hungry' | 'thirsty' | 'tired';

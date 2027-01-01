@@ -43,7 +43,7 @@ const read = (f: string, sr: number, filters: string) => readSides(f, sr, filter
 const sidesOf = (f: string) => Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', f]).toString().trim());
 const peakOf = (x: Float32Array) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), rmsOf = (x: Float32Array) => Math.sqrt(x.reduce((q, v) => q + v * v, 0) / x.length);
 /** What was asked for, the tempo it came out in, where its first bar starts (seconds), and how loud its loop is made (dB, on average). */
-const SCORE = SCORE_JSON as Record<string, { text: string; key: string; bpm: number; from: number; loud?: number; /** Played by scripts/sound/orchestra, not generated: it sets its own loudness. */ by?: 'orchestra'; /** What the orchestra plays over. */ over?: 'ACE-Step' }>;
+const SCORE = SCORE_JSON as Record<string, { text: string; key: string; bpm: number; from: number; loud?: number; /** Played by scripts/sound/orchestra, not generated: it sets its own loudness. */ by?: 'orchestra'; /** What the orchestra plays over. */ over?: 'ACE-Step'; /** One player, in the middle: a file with one side. */ solo?: true }>;
 const db = (v: number) => 10 ** (v / 20);
 /** One sound: a channel, or two. */
 type Part = { key: string; x: Float32Array[] };
@@ -167,7 +167,7 @@ async function music(only: string[]) {
     if (over < 0.2 * SR) throw new Error(`${bed}: too short to loop from ${m.from} s`);
     const loop = [0, 1].map((c) => Float32Array.from({ length: n }, (_, i) => { const k = Math.min(1, i / over); return at(i, c) * Math.sin((k * Math.PI) / 2) + (k < 1 ? at(n + i, c) * Math.cos((k * Math.PI) / 2) : 0); }));
     const loud = Math.sqrt(loop.reduce((q, y) => q + y.reduce((a, v) => a + v * v, 0), 0) / (2 * n)), g = Math.min(m.by ? 1 : db(m.loud ?? -17) / loud, 0.97 / Math.max(...loop.map(peakOf)));
-    sheet(`music/${bed}.mp3`, SR, 128, [{ key: bed, x: loop.map((y) => y.map((v) => v * g)) }]);
+    sheet(`music/${bed}.mp3`, SR, m.solo ? 64 : 128, [{ key: bed, x: (m.solo ? [loop[0].map((v, i) => (v + loop[1][i]) / 2)] : loop).map((y) => y.map((v) => v * g)) }]);
   }
 }
 async function main() {
