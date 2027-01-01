@@ -1,17 +1,19 @@
 // The console at the top (decisions 71 and 252): two rows and a thin foot line (Rewards.tsx). Row 1: the clock, the place and
 // the day, and on a sunk board the shards (with the whole key: the hours to the backdoor) and the time to the next ping, with the wanted stars once there is one. Row 2:
 // your outfit, whose ring says whether you are hidden (the largest mark up here), and the three needs: the ring round the
-// icon is how much is left, and a tube grows out of it once they are low. A tap anywhere opens the card that names them all (Signs in Overlays.tsx).
+// icon is how much is left, and a tube grows out of it once they are low. At its end, the implants of this run. A tap anywhere opens the card that names them all (Signs in Overlays.tsx).
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { shardsNeeded } from '../../../src/survival/sim';
+import { t } from '../../../src/survival/i18n';
 import { useGame, useGameObj } from './useGame';
-import { font, RAW, T, tabular, type, u, useViewport, word } from './theme';
+import { font, RAW, uiScale, T, tabular, type, u, useViewport, word } from './theme';
 import { Icon } from './Icon';
-import { StarLamps, Cell, NeedGauge, OutfitBadge, well } from './hudLook';
+import { CHIP, ImplantChip, StarLamps, Cell, token, NeedGauge, OutfitBadge, well } from './hudLook';
 import { blink, motion, popChip } from './anim';
 import { Info } from './hint';
-import { NEED_LOW, door, hasKey, needs, outfit, ping, pingShown, place, shards, speedhunt, wanted } from './readouts';
+import { NEED_LOW, chipRow, door, hasKey, implants, needs, outfit, ping, pingShown, place, shards, speedhunt, wanted } from './readouts';
 
 /** The clock, and where you are. `tight`: little room beside it (stars on a narrow phone), so a long name gives up the sun. */
 export function Clock({ tight }: { tight?: boolean }) {
@@ -83,7 +85,25 @@ export function Needs() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), height: u(38) }}>
       <Info stat hint={n.outfit} label={n.outfit.label} onTap={tap}><OutfitBadge icon={n.outfit.icon} state={n.outfit.state} /></Info>
-      {n.needs.map((x) => <Info key={x.icon} stat hint={x} label={x.label} onTap={tap} style={x.v > NEED_LOW ? null : { flex: 1, minWidth: 0, maxWidth: u(104) }}><NeedGauge n={x} /></Info>)}
+      {n.needs.map((x) => <Info key={x.icon} stat hint={x} label={x.label} onTap={tap} style={x.v > NEED_LOW ? null : { flex: 3, minWidth: 0, maxWidth: u(104) }}><NeedGauge n={x} /></Info>)}
+      <Implants />
+    </View>
+  );
+}
+
+/** Every implant of this run, at the right end of the needs' row. A low need's tube takes the room first; then they close up, and
+ *  the plain ones become a count. With room for one only, it is the implants' own sign. A tap opens the sheet with all of them in words. */
+export function Implants() {
+  const g = useGameObj(), held = useGame((x) => implants(x.s)), [w, setW] = useState(0);
+  if (!held.length) return null;
+  const { shown, step } = chipRow(held.length, w, CHIP), tap = () => g.openSigns('implants'), more = held.length - shown;
+  const at = (i: number) => ({ marginLeft: i ? u(step - CHIP) : 0 });
+  return (
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width / uiScale())} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: u(CHIP), height: u(CHIP), flexDirection: 'row', justifyContent: 'flex-end' }}>
+      {w ? held.slice(0, shown).map((h, i) => (
+        <Info key={h.k} hint={h} label={h.label} onTap={tap} style={at(i)}><Animated.View key={h.rank} style={motion.still ? null : popChip}><ImplantChip h={h} /></Animated.View></Info>
+      )) : null}
+      {w && more ? <Info hint={t('All implants of this run')} label={t('{0} more implants', more)} onTap={tap} style={at(shown)}><View style={token(CHIP)}>{shown ? <Text style={[type.num('xs', '800'), { color: T.ink }]}>{`+${more}`}</Text> : <Icon e="implant" size="sm" />}</View></Info> : null}
     </View>
   );
 }

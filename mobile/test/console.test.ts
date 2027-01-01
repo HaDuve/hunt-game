@@ -15,7 +15,7 @@ import { GameContext } from '../src/ui/useGame';
 import { Hud, Needs } from '../src/ui/Hud';
 import { RewardStrip } from '../src/ui/Rewards';
 import { Log } from '../src/ui/Overlays';
-import { HIDDEN_TONE, NEED_LOW, allReadouts, foot, hiddenNow, needs, outfit } from '../src/ui/readouts';
+import { HIDDEN_TONE, NEED_LOW, allReadouts, chipRow, foot, hiddenNow, implants, needs, outfit } from '../src/ui/readouts';
 import { PARTS } from '../../src/survival/street';
 import { blink, blinkAt, blinkSteps, breathe, jglow, motion, popChip, pulseAlt } from '../src/ui/anim';
 import { T } from '../src/ui/theme';
@@ -91,6 +91,34 @@ describe('the outfit card says what people in this outfit do (decision 331)', ()
     expect(allReadouts(g).find((x) => x.sub === 'Street cleaner')!.rows).toHaveLength(1);
     // Nobody here dresses like a hacker: nothing to copy.
     g.s.runner.look = 'hacker'; expect(outfit(g.s).rows).toEqual([]);
+  });
+});
+
+describe('the implants of this run stand beside the needs', () => {
+  const own = (skills: NonNullable<typeof g.s.rpg>['skills']) => { g.s.rpg!.skills = skills; };
+  it('none yet: none there; then the rarest first, each with its rank', () => {
+    expect(implants(g.s)).toEqual([]);
+    own({ lungs: 0.03, charm: 0.32, afterimage: 1, nullsig: 1 });
+    expect(implants(g.s).map((h) => h.k)).toEqual(['nullsig', 'afterimage', 'lungs', 'charm']);
+    expect(implants(g.s).map((h) => h.top)).toEqual([true, true, false, true]);
+  });
+  it('a tap opens a sheet with only them, and the sheet of all signs names them too', () => {
+    own({ lungs: 0.03, nullsig: 1 }); g.openSigns('implants');
+    expect(g.paused()).toBe(true);
+    const sheet = () => text(render(h(Log, { maxWidth: 400, maxHeight: 800 }))), names = implants(g.s).map((x) => x.title), out = sheet();
+    expect(out).toContain('Your implants'); expect(out).not.toContain('Thirst');
+    for (const n of names) expect(out).toContain(n);
+    g.closeLog(); g.openSigns();
+    for (const n of ['Thirst', ...names]) expect(sheet()).toContain(n);
+  });
+  it('they close up, then count the rest, and never leave their room', () => {
+    for (let w = 26; w < 260; w += 3) for (let n = 1; n < 24; n++) {
+      const { shown, step } = chipRow(n, w, 26), places = shown + (shown < n ? 1 : 0);
+      expect(26 + (places - 1) * step).toBeLessThanOrEqual(Math.max(w, 26) + 0.01);
+      expect(step).toBeGreaterThanOrEqual(21); expect(step).toBeLessThanOrEqual(30);
+    }
+    expect(chipRow(6, 200, 26)).toEqual({ shown: 6, step: 30 });
+    expect(chipRow(6, 26, 26).shown).toBe(0);
   });
 });
 

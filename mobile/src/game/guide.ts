@@ -60,7 +60,7 @@ const placeRow = (k: (typeof PLACE_TIPS)[number]): GuideRow => ({
 const partRow = (look: Role): GuideRow => ({ icon: LOOK[look][0], name: LOOK[look][1], text: partLines(look).map((x) => x.text).join('\n') });
 const gearRow = (k: ItemCat): GuideRow => ({
   icon: CAT[k].glyph, name: CAT[k].Many,
-  text: ({ joker: t('Programs that run once. Shards load new ones.'), perk: t('Gear for the whole run. You earn it with feats.'), skill: t('One at each level-up, until the run ends.') } satisfies Record<ItemCat, string>)[k],
+  text: ({ joker: t('Programs that run once. Shards load new ones.'), perk: t('Gear for the whole run. You earn it with feats.'), skill: t('One at each level-up, until the run ends. They stand beside your needs.') } satisfies Record<ItemCat, string>)[k],
 });
 
 /** What you do, sorted by how a hunter takes it. The rules' own table decides which group a deed is in. */
