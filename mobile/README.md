@@ -26,6 +26,8 @@ It typechecks and runs the tests first, then deploys the web build to https://su
 
 A native change still needs new store builds: `npx eas-cli@latest build -p all --profile production`. iOS gets at most one store build a day (owner; over-the-air updates don't count), and Expo's free plan has 15 a month. Native changes are new native packages, permissions, icons, or a version bump in app.json. Each store build serves its own `runtimeVersion` (the app version).
 
+`node scripts/native-changes.mjs` says for each platform whether an update is enough. The App Store listing is `store.config.json`, Google Play's own fields are in `store-listing-play.md`. `/update-app` runs all of it.
+
 ## Expo Observe
 
 Start-up times, crashes and errors from the iOS and Android store builds, in the [Observe tab](https://expo.dev/accounts/haduve/projects/survive-the-city/observe) or with `npx eas-cli@latest observe:metrics-summary`. Anonymous (one random ID per installation) and never on the web. The app talks to it only through `src/platform/observe.ts`: a store build from before Observe lacks its native half and still gets today's JavaScript over the air, so nothing else may import `expo-observe`. Errors the game gets over are sent with `reportError(e, where)`. Store builds and updates upload their source maps, so a stack trace names our files.

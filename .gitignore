@@ -1,3 +1,6 @@
 node_modules
 dist
 dist-grid
+
+# Store pictures, copied in before `eas metadata:push` (see .claude/skills/update-app)
+mobile/store/

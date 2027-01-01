@@ -1,0 +1,115 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "version": "1.0.0",
+    "categories": [
+      [
+        "GAMES",
+        "GAMES_ACTION",
+        "GAMES_SIMULATION"
+      ]
+    ],
+    "info": {
+      "en-US": {
+        "title": "Survive the City",
+        "subtitle": "Stealth, disguise, manhunt",
+        "description": "You are a hacker on the run. The corporation froze your accounts, sent out its hunters and scans the whole city for you. You have no money, no safe place and the one thing they want back: the evidence.\n\nHide in plain sight. Break their line of sight. Get out.\n\nTHEY HUNT YOU BY YOUR HABITS\nHunters watch what you do, talk to each other and come back smarter. Take the same way twice and somebody is waiting there. Get caught, and the one who caught you becomes your nemesis.\n\nHIDE IN PLAIN SIGHT\nChange clothes. Sweep a street, sit in a café, browse a shop. Act like the people around you and a hunter walks right past. One wrong move and the whole block is running after you.\n\nA CITY THAT LIVES\nPeople go to work, meet friends, do their laundry and remember your face. Ask for water, share a rumour, earn a couch for the night. Or steal what you need and hope nobody looked.\n\nTHE NIGHT IS YOURS\nLamps go on, shops go dark, flashlights sweep the rain. Climb the roofs, slip into the metro, duck under a dumpster lid and listen to the footsteps pass.\n\nBEND THE RULES\nCollect hacks, implants and mods. Fake a ping, black out a street, send the hunters after somebody else.\n\nEVERY RUN IS A NEW HUNT\nNew streets, new hunters, new plans. Pick one of nine hackers, find the shards, open the backdoor and smuggle the evidence out until the story breaks.\n\n• Single player, made for short sessions and long chases\n• Story Mode, or Custom Mode with your own rules\n• Play with thumbs, taps, mouse, keyboard or controller\n• English and German\n\nThe city is full of people. Be one of them.",
+        "keywords": [
+          "stealth",
+          "hide",
+          "seek",
+          "survival",
+          "hacker",
+          "cyberpunk",
+          "escape",
+          "chase",
+          "disguise",
+          "roguelike",
+          "sim",
+          "action",
+          "thriller",
+          "spy"
+        ],
+        "promoText": "They know your face. They are learning your habits. Dress like the crowd, act like the crowd, and get the evidence out before the hunters close in.",
+        "marketingUrl": "https://survive-the-city.expo.app",
+        "supportUrl": "https://nahtlos.ai/de/impressum/",
+        "screenshots": {
+          "APP_IPHONE_67": [
+            "store/en/iphone-6.9in-1320x2868/1-chase.jpg",
+            "store/en/iphone-6.9in-1320x2868/2-blend.jpg",
+            "store/en/iphone-6.9in-1320x2868/3-talk.jpg",
+            "store/en/iphone-6.9in-1320x2868/4-dark.jpg",
+            "store/en/iphone-6.9in-1320x2868/5-hunters.jpg",
+            "store/en/iphone-6.9in-1320x2868/6-hacks.jpg",
+            "store/en/iphone-6.9in-1320x2868/7-dropmap.jpg"
+          ],
+          "APP_IPHONE_61": [
+            "store/en/iphone-6.3in-1206x2622/1-chase.jpg",
+            "store/en/iphone-6.3in-1206x2622/2-blend.jpg",
+            "store/en/iphone-6.3in-1206x2622/3-talk.jpg",
+            "store/en/iphone-6.3in-1206x2622/4-dark.jpg",
+            "store/en/iphone-6.3in-1206x2622/5-hunters.jpg",
+            "store/en/iphone-6.3in-1206x2622/6-hacks.jpg",
+            "store/en/iphone-6.3in-1206x2622/7-dropmap.jpg"
+          ],
+          "APP_IPAD_PRO_3GEN_129": [
+            "store/en/ipad-13in-2064x2752/1-chase.jpg",
+            "store/en/ipad-13in-2064x2752/2-blend.jpg",
+            "store/en/ipad-13in-2064x2752/3-talk.jpg",
+            "store/en/ipad-13in-2064x2752/4-dark.jpg",
+            "store/en/ipad-13in-2064x2752/5-hunters.jpg",
+            "store/en/ipad-13in-2064x2752/6-dropmap.jpg"
+          ]
+        }
+      },
+      "de-DE": {
+        "title": "Survive the City",
+        "subtitle": "Schleichen, tarnen, entkommen",
+        "description": "Du bist auf der Flucht. Der Konzern hat deine Konten gesperrt, seine Jäger losgeschickt und sucht die ganze Stadt nach dir ab. Du hast kein Geld, kein Versteck und das Einzige, was sie zurückwollen: die Beweise.\n\nVersteck dich vor aller Augen. Brich den Sichtkontakt. Brich aus.\n\nSIE JAGEN DEINE GEWOHNHEITEN\nJäger beobachten dich, reden miteinander und lernen dazu. Nimm zweimal denselben Weg, und jemand wartet dort. Wer dich schnappt, wird dein Erzfeind.\n\nTAUCH IN DER MENGE UNTER\nZieh dich um. Feg die Straße, setz dich ins Café, stöber im Laden. Benimm dich wie die Leute um dich herum, und der Jäger geht vorbei. Ein falscher Schritt, und der ganze Block rennt dir nach.\n\nEINE STADT, DIE LEBT\nDie Leute gehen zur Arbeit, treffen Freunde, waschen Wäsche und merken sich dein Gesicht. Bitte um Wasser, tausch Gerüchte, verdien dir eine Couch für die Nacht. Oder klau, was du brauchst, und hoff, dass keiner hinsieht.\n\nDIE NACHT GEHÖRT DIR\nLaternen gehen an, Läden aus, Taschenlampen suchen im Regen. Kletter aufs Dach, verschwinde in der Metro, zieh den Containerdeckel zu und hör, wie die Schritte vorbeigehen.\n\nBRICH DIE REGELN\nSammle Hacks, Implantate und Mods. Täusch einen Ping vor, leg eine Straße lahm, hetz die Jäger auf jemand anderen.\n\nJEDER LAUF IST EINE NEUE JAGD\nNeue Straßen, neue Jäger, neue Pläne. Wähl einen von neun Hackern, finde die Shards, öffne die Hintertür und schmuggle die Beweise raus, bis die Story platzt.\n\n• Einzelspieler, für kurze Pausen und lange Verfolgungen\n• Story-Modus oder Custom Mode mit deinen eigenen Regeln\n• Steuerung mit Daumen, Tippen, Maus, Tastatur oder Controller\n• Deutsch und Englisch\n\nDie Stadt ist voller Menschen. Sei einer von ihnen.",
+        "keywords": [
+          "stealth",
+          "verstecken",
+          "schleichen",
+          "hacker",
+          "cyberpunk",
+          "flucht",
+          "verfolgung",
+          "tarnung",
+          "roguelike",
+          "simulation"
+        ],
+        "promoText": "Sie kennen dein Gesicht. Jetzt lernen sie deine Gewohnheiten. Zieh dich an wie die Leute, benimm dich wie die Leute und bring die Beweise raus.",
+        "marketingUrl": "https://survive-the-city.expo.app",
+        "supportUrl": "https://nahtlos.ai/de/impressum/",
+        "screenshots": {
+          "APP_IPHONE_67": [
+            "store/de/iphone-6.9in-1320x2868/1-chase.jpg",
+            "store/de/iphone-6.9in-1320x2868/2-blend.jpg",
+            "store/de/iphone-6.9in-1320x2868/3-talk.jpg",
+            "store/de/iphone-6.9in-1320x2868/4-dark.jpg",
+            "store/de/iphone-6.9in-1320x2868/5-hunters.jpg",
+            "store/de/iphone-6.9in-1320x2868/6-hacks.jpg",
+            "store/de/iphone-6.9in-1320x2868/7-dropmap.jpg"
+          ],
+          "APP_IPHONE_61": [
+            "store/de/iphone-6.3in-1206x2622/1-chase.jpg",
+            "store/de/iphone-6.3in-1206x2622/2-blend.jpg",
+            "store/de/iphone-6.3in-1206x2622/3-talk.jpg",
+            "store/de/iphone-6.3in-1206x2622/4-dark.jpg",
+            "store/de/iphone-6.3in-1206x2622/5-hunters.jpg",
+            "store/de/iphone-6.3in-1206x2622/6-hacks.jpg",
+            "store/de/iphone-6.3in-1206x2622/7-dropmap.jpg"
+          ],
+          "APP_IPAD_PRO_3GEN_129": [
+            "store/de/ipad-13in-2064x2752/1-chase.jpg",
+            "store/de/ipad-13in-2064x2752/2-blend.jpg",
+            "store/de/ipad-13in-2064x2752/3-talk.jpg",
+            "store/de/ipad-13in-2064x2752/4-dark.jpg",
+            "store/de/ipad-13in-2064x2752/5-hunters.jpg",
+            "store/de/ipad-13in-2064x2752/6-dropmap.jpg"
+          ]
+        }
+      }
+    }
+  }
+}
