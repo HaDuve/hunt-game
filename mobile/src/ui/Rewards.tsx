@@ -391,12 +391,23 @@ export function ScoreLine({ days, shards, best }: { days: string; shards: string
   );
 }
 
+/** The flag at the end of a row: reports the name on it. It asks once, in words, before it does. */
+function ReportKey({ id, name, ask }: { id: number; name: string; ask: boolean }) {
+  const g = useGameObj();
+  return (
+    <Press accessibilityRole="button" accessibilityLabel={ask ? t('Hide {0} for everybody', name) : t('Report the name {0}', name)} onPress={() => g.reportName(id)} hitSlop={{ top: 4, bottom: 4, left: 4, right: 8 }}
+      style={{ minWidth: u(28), height: u(BOARD_ROW - 6), paddingHorizontal: ask ? u(8) : 0, alignItems: 'center', justifyContent: 'center', borderRadius: u(r.xs), backgroundColor: ask ? T.danger : 'transparent', cursor: 'pointer' } as never}>
+      {ask ? <Text style={[type.label('sm'), { color: T.ink }]}>{t('Report')}</Text> : <Icon e="report" size="sm" mono color={T.muted} />}
+    </Press>
+  );
+}
+
 /** The board's height: ten rows of this many points. */
 const BOARD_ROWS = 10, BOARD_ROW = 34;
 /** The leaderboard sheet: the shared boards of the save's mode, the last 24 hours and all time. */
 export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
   const g = useGameObj();
-  const b = useGame((x) => x.boardOpen && { ...x.boardOpen, online: x.board.online });
+  const b = useGame((x) => x.boardOpen && { ...x.boardOpen, online: x.board.online, ask: x.reportAsk });
   if (!b) return null;
   const tabs: { k: 'day' | 'all'; label: string }[] = [{ k: 'day', label: t('Last 24 h') }, { k: 'all', label: t('All time') }];
   return (
@@ -438,6 +449,7 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
                   {row.grade ? <Text style={[type.num('sm', '800'), { color: GRADE_TONE[row.grade] ?? T.ink2, width: u(12), textAlign: 'center' }]}>{row.grade}</Text> : <View style={{ width: u(12) }} />}
                   <Text style={[type.num('sm', '600'), tabular, { color: T.ink2, width: u(38), textAlign: 'right' }]}>{t('LV {0}', row.level)}</Text>
                   <Text style={[type.num('md', '800'), tabular, { width: u(62), textAlign: 'right' }]}>{num(row.score)}</Text>
+                  {row.id === undefined ? null : row.you ? <View style={{ width: u(28) }} /> : <ReportKey id={row.id} name={row.name} ask={b.ask === row.id} />}
                 </View>
               ))}
           </ScrollView>

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { Game, Store, type Clock } from '../src/game/game';
 import { BOARD_V, Board, FOUR_DAYS_V, THREE_SHARDS_V, type Net } from '../src/game/board';
 import { LIMITS, parseEntry } from '../../backend/leaderboard/src/board';
+import { badName } from '../../src/survival/badNames';
+import { ALIASES } from '../../src/survival/meta';
 import { setAudioPlatform } from '../../src/survival/audio';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
@@ -187,5 +189,29 @@ describe('the board sheet', () => {
     posted(); for (let i = 0; i < 6; i++) await flush();
     expect(g.boardOpen!.rows!.map((r) => r.name)).toEqual(['You']);
     expect(asked).toEqual(['no-store', 'no-store']);
+  });
+  it('knows bad names in disguise and leaves harmless ones alone', () => {
+    for (const x of ['fuck', 'FuuuCK', 'f.u_c-k', 'Sh1t', 'h1tl3r', 'Hurensohn', 'Wichser 99', 'Nazi', '1488', 'Scheisse']) expect(badName(x), x).toBe(true);
+    for (const x of [...ALIASES, 'Scunthorpe', 'Dickens', 'Essex', 'Nigeria', 'therapist', 'Cockpit', 'Jude', 'Rook 88', 'Kassiererin', 'Hacker 1001', 'Zoë', 'Übermut']) expect(badName(x), x).toBe(false);
+  });
+  it('the flag asks once, then the name is gone here at once and stays gone, whatever the backend answers', async () => {
+    const posts: [string, unknown][] = [], st = memStore();
+    const row = (id: number, name: string) => ({ id, rank: id, name, score: 9, level: 2, days: 1, won: false, close: 0, grade: null });
+    const net: Net = async (u, i) => { if (i?.method === 'POST') { posts.push([u, JSON.parse(i.body!)]); return { ok: false, json: async () => ({}) }; } return { ok: true, json: async () => ({ rows: [row(1, 'Vex'), row(2, 'Mean One')] }) }; };
+    const g = new Game(st, clock); g.board = new Board(st, 'https://b.test', net);
+    const names = () => g.boardOpen!.rows!.map((r) => r.name);
+    g.openBoard(); await flush(); await flush();
+    g.reportName(2); expect([names(), posts.length, g.reportAsk]).toEqual([['Vex', 'Mean One'], 0, 2]);
+    g.reportName(2); expect([names(), g.reportAsk]).toEqual([['Vex', 'Hacker 1002'], null]);
+    expect(posts).toEqual([['https://b.test/reports', { id: 2 }]]);
+    g.openBoard('all'); await flush(); await flush();
+    expect(names()).toEqual(['Vex', 'Hacker 1002']);
+  });
+  it('a bad word can\'t be kept as your handle', () => {
+    const g = new Game(memStore(), clock), was = g.meta.you.alias;
+    g.screen = 'brief'; g.editAlias(); g.typeAlias('fuck');
+    expect([g.doneAlias(), g.aliasDraft, g.meta.you.alias]).toEqual([false, 'fuck', was]);
+    g.doneAlias(true);
+    expect([g.aliasDraft, g.meta.you.alias]).toEqual([null, was]);
   });
 });

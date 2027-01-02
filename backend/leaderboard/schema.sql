@@ -16,6 +16,15 @@ CREATE TABLE IF NOT EXISTS scores (
   at INTEGER NOT NULL,           -- unix seconds
   ip TEXT NOT NULL               -- salted hash, used only to slow floods
 );
+-- Names a player reported (decision 378): the board shows a neutral one instead. Delete a row to bring a name back.
+CREATE TABLE IF NOT EXISTS hidden (
+  player TEXT NOT NULL,
+  name TEXT NOT NULL,
+  ip TEXT NOT NULL,              -- salted hash of who reported it, used only to slow floods
+  at INTEGER NOT NULL,           -- unix seconds
+  PRIMARY KEY (player, name)
+);
+CREATE INDEX IF NOT EXISTS hidden_ip ON hidden (ip, at);
 CREATE INDEX IF NOT EXISTS scores_all ON scores (v, score DESC);
 CREATE INDEX IF NOT EXISTS scores_day ON scores (v, day, score DESC);
 CREATE INDEX IF NOT EXISTS scores_ip ON scores (ip, at);
