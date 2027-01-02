@@ -221,6 +221,7 @@ export function guide(): Guide {
           t('Whoever caught you comes back with a new trick.'),
           t('Story-Mode has it all, and the leaderboard.'),
           t('In Custom Mode you choose what is in your next run.'),
+          t('A nasty name on the leaderboard? The flag beside it hides it for everybody.'),
         ],
       },
     ],

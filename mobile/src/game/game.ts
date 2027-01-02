@@ -54,6 +54,7 @@ import { RARITY, SKILLS as IMPLANTS, coverMult, hacksRecharge, implant, levelNee
 import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, duckMark, fleeMark, helloMark, leaveMark, loopStep, spentStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
+import { badName } from '../../../src/survival/badNames';
 import { BOARD_V, Board, FOUR_DAYS_V, THREE_SHARDS_V, type BoardKind, type BoardRow, type Standing } from './board';
 import * as shots from '../../../src/survival/dollhouse/shots';
 import { type RunPlace, BARS, ROOM_SIZE, CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, IntroFrame, debriefData, shardsText, endWord, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, vanSpots, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
@@ -2486,10 +2487,12 @@ export class Game {
   typeAlias(raw: string) { if (this.aliasDraft === null) return; this.aliasDraft = typingAlias(raw); this.emit(); }
   /** "Generate alias" while editing: a dealt handle in the field, kept on Done like a typed one. */
   generateAlias() { if (this.aliasDraft === null) return; this.aliasDraft = newAlias(Math.random, cleanAlias(this.aliasDraft) ?? this.meta.you.alias); sfx.tick(0.8); this.emit(); }
-  /** Keeps the handle in the field; an empty one keeps the handle you had. False when nothing valid was typed. */
-  doneAlias(): boolean {
+  /** Keeps the handle in the field; an empty one keeps the handle you had. False when nothing valid was typed. One that can't
+   *  stand on the leaderboard keeps the field open, or your old handle when you move on (`leave`). */
+  doneAlias(leave = false): boolean {
     if (this.aliasDraft === null) return false;
-    const a = cleanAlias(this.aliasDraft);
+    const typed = cleanAlias(this.aliasDraft), bad = !!typed && badName(typed), a = bad ? null : typed;
+    if (bad && !leave) { this.emit(); return false; }
     this.aliasDraft = null;
     if (a) this.profile.setAlias(a);
     this.emit();
@@ -2520,7 +2523,7 @@ export class Game {
   }
   /** The threat (decisions 87, 108, 229): who is hunting you, then the map with your start on it; hold to deploy drops you in. */
   deploy() {
-    if (this.aliasDraft !== null) this.doneAlias();
+    if (this.aliasDraft !== null) this.doneAlias(true);
     const m = this.meta;
     this.setup = { ...this.setup, perks: wornPerks(m), crew: m.ng ? rivalCrew(m) : undefined };
     if (this.plain) { this.countIn(); this.emit(); return; }
@@ -2746,7 +2749,7 @@ export class Game {
   /** The board sheet: the shared boards as they load (rows stay null when offline or the backend did not answer). */
   openBoard(kind: BoardKind = 'day') {
     sfx.sfx('open');
-    this.boardOpen = { kind, rows: null, loading: true }; this.emit();
+    this.reportAsk = null; this.boardOpen = { kind, rows: null, loading: true }; this.emit();
     this.loadBoard();
   }
   /** Fetch the open board's rows, again once a run has been posted: opened from the case file, the sheet can be faster than the post. */
@@ -2755,7 +2758,19 @@ export class Game {
     const ask = ++this.boardAsk, { kind } = this.boardOpen;
     void this.board.top(kind).then((rows) => { if (ask !== this.boardAsk || !this.boardOpen) return; this.boardOpen = { ...this.boardOpen, rows: rows ?? this.boardOpen.rows, loading: false }; this.emit(); });
   }
-  closeBoard() { if (!this.boardOpen) return; this.boardOpen = null; sfx.sfx('close'); this.emit(); }
+  /** The row whose name is about to be reported: the flag asks once more before it does it. */
+  reportAsk: number | null = null;
+  /** The flag beside a name: the first press asks, the second reports. The name is gone at once. */
+  reportName(id: number) {
+    if (!this.boardOpen?.rows) return;
+    sfx.tick(0.8);
+    if (this.reportAsk !== id) { this.reportAsk = id; this.emit(); return; }
+    this.reportAsk = null;
+    void this.board.report(id);
+    this.boardOpen = { ...this.boardOpen, rows: this.board.seen(this.boardOpen.rows) };
+    this.emit();
+  }
+  closeBoard() { this.reportAsk = null; if (!this.boardOpen) return; this.boardOpen = null; sfx.sfx('close'); this.emit(); }
   debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }
   /** Did this run change anything the unlocks screen shows? */
   private anyNews() { if (this.silent) return false; const x = this.spoils?.settled; return !!this.meta.offer || !!x && !!(x.got.length || x.slot || x.nemesis || x.corpSkill || x.speedKit || x.contacts.length); }

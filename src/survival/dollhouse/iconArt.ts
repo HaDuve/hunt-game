@@ -95,6 +95,7 @@ export const ICON_ART: Record<string, Layer[]> = {
   pin: [clay('M12 21.4C8 17.4 4.8 13.6 4.8 9.6a7.2 7.2 0 0 1 14.4 0c0 4-3.2 7.8-7.2 11.8z', P.amber), clay(O(12, 9.6, 2.5), P.cream), gloss('M7 8.4c.4-1.6 1.2-2.6 2.4-3.2')],
   spikes: [clay(B(1.8, 16.2, 20.4, 4.4, 1.4), MAUVE), clay('M3.6 16.6L6 7l2.4 9.6z', P.steelLight), clay('M9.6 16.6L12 4.4l2.4 12.2z', P.steelLight), clay('M15.6 16.6L18 7l2.4 9.6z', P.steelLight), flat('M4.4 17.6h3l-1 1.6h-3zM10.4 17.6h3l-1 1.6h-3zM16.4 17.6h3l-1 1.6h-3z', P.amber)],
   target: [clay(O(12, 12, 9.2), P.cream), flat(O(12, 12, 7), P.clay), flat(O(12, 12, 4.6), P.cream), flat(O(12, 12, 2.4), P.clay)],
+  report: [tube('M5.4 21.4V3', P.steelLight, 2), clay('M6.4 4h13.2l-3.4 4.6 3.4 4.6H6.4z', P.cream)],
   flag: [tube('M5.4 21.4V3', P.steelLight, 2), clay('M6.4 4h13.8v10H6.4z', P.cream), flat('M6.4 4h3.4v3.4H6.4zM13.2 4h3.6v3.4h-3.6zM9.8 7.4h3.4v3.2H9.8zM16.8 7.4h3.4v3.2h-3.4zM6.4 10.6h3.4V14H6.4zM13.2 10.6h3.6V14h-3.6z', P.plum)],
   traffic: [tube('M12 18v3.6', P.steel, 2.4), clay(B(6.6, 2.4, 10.8, 16.4, 2.6), P.plumLight), flat(O(12, 5.9, 1.9), P.clay), flat(O(12, 10.6, 1.9), P.amber), flat(O(12, 15.3, 1.9), P.mint)],
   // ---------- signs that take the caller's colour ----------

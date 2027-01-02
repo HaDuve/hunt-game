@@ -61,7 +61,7 @@ const SOURCES = [...files(join(ROOT, 'src/survival')), ...files(join(ROOT, 'mobi
 /** Files that never put a word on screen: shader code, baked people, the balance bot, the script check, dev-only descriptions, fonts and platform glue. */
 const NEVER_SHOWN = /(render3d|fx3d|post3d|castGL|bot|cinescript|ladder|fonts|skia2d|canvasFilter|gl3d|pointerMode|Portrait\.web|CityPlan|Icon|GameCanvas|pad|dollhouse[\\/](?:comic|folk[\\/]\w+))\.tsx?$/;
 /** Strings that read like words but are never translated: proper names, ids, keys, CSS and markup. */
-const KEEP = new Set([
+const KEEP = new Set(['Hacker {0}', 
   // The game's name, the same in every language.
   'Survive the City', 'SURVIVE THE CITY', 'SURVIVE', 'THE CITY',
   // Hacker handles, first names and hunter names (meta.ts, sim.ts): names stay names.

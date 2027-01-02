@@ -4,7 +4,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
 const LIVE = /https:\/\/survive-board\.[\w.-]+\.workers\.dev/g;
-const ROWS = ['Moth', 'Echo', 'Static', 'Pixel', 'Sable', 'Kestrel', 'Jinx', 'Wren', 'Onyx', 'Juno'].map((name, i) => ({ rank: i + 1, name, score: 4200 - i * 370, level: 11 - i, days: 4, won: i < 3, close: 2, grade: null }));
+const ROWS = ['Moth', 'Echo', 'Static', 'Pixel', 'Sable', 'Kestrel', 'Jinx', 'Wren', 'Onyx', 'Juno'].map((name, i) => ({ id: i + 1, rank: i + 1, name, score: 4200 - i * 370, level: 11 - i, days: 4, won: i < 3, close: 2, grade: null }));
 module.exports = (dir) => new Promise((res) => {
   const s = http.createServer((q, r) => {
     const url = decodeURIComponent(q.url.split('?')[0]), own = `http://localhost:${s.address().port}`;
@@ -13,6 +13,7 @@ module.exports = (dir) => new Promise((res) => {
       r.writeHead(200, { 'content-type': 'application/json' });
       return r.end(JSON.stringify(q.method === 'POST' ? { rank: { day: 1, all: 2 }, best: 0 } : { rows: ROWS }));
     }
+    if (url === '/reports') { q.resume(); r.writeHead(200, { 'content-type': 'application/json' }); return r.end('{"ok":true}'); }
     let f = path.join(dir, url);
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(dir, 'index.html');
     r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' });

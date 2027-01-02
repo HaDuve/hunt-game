@@ -2,6 +2,7 @@
 // when a backend address is configured (EXPO_PUBLIC_BOARD_URL, see backend/leaderboard). There is no board kept on the
 // device, only the best run that could not be posted yet: it goes out with the next start or run. No React Native here;
 // the network call is passed in, so this runs under the unit tests.
+import { badName, neutralName } from '../../../src/survival/badNames';
 import type { Store } from './game';
 
 /** The rules version the boards are for: raise it after a balance change and they start fresh. */
@@ -11,12 +12,13 @@ export const FOUR_DAYS_V = 1;
 /** Runs that asked for three shards, until Jan 2027: one still under way goes to its own board too. */
 export const THREE_SHARDS_V = 2;
 export const BOARD_URL: string = process.env.EXPO_PUBLIC_BOARD_URL ?? '';
-const PID = 'survive.pid', UNSENT = 'survive.unsent';
+const PID = 'survive.pid', UNSENT = 'survive.unsent', HIDDEN = 'survive.hidden';
 /** The backend takes one score per address every 20 seconds (LIMITS.gap there): a waiting run follows a fresh one after this. */
 const RESEND_GAP = 25000;
 
 export type BoardEntry = { name: string; score: number; level: number; days: number; shards: number; won: boolean; close: number; grade: string | null; seed: number };
-export type BoardRow = { rank: number; name: string; score: number; level: number; days: number; won: boolean; close: number; grade: string | null; you?: boolean };
+/** `id`: what a name is reported by; a backend from before Jan 2027 sends none. */
+export type BoardRow = { id?: number; rank: number; name: string; score: number; level: number; days: number; won: boolean; close: number; grade: string | null; you?: boolean };
 export type BoardKind = 'day' | 'all';
 export type Net = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; cache?: 'no-store' }) => Promise<{ ok: boolean; status?: number; json: () => Promise<unknown> }>;
 /** How the last run stands on the shared boards; `best` once the backend says it is the player's best run yet. */
@@ -92,7 +94,20 @@ export class Board {
     try {
       const r = await this.net!(`${this.url}/scores?board=${kind}&v=${BOARD_V}&player=${this.player()}`, { cache: 'no-store' });
       const j = (await r.json()) as { rows?: BoardRow[] };
-      return r.ok && Array.isArray(j.rows) ? j.rows : null;
+      return r.ok && Array.isArray(j.rows) ? this.seen(j.rows) : null;
     } catch { return null; }
+  }
+  // ---------- reported names (decision 378) ----------
+  private hidden(): number[] { try { const x = JSON.parse(this.store.get(HIDDEN) || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } }
+  /** The rows as this player sees them: a name they reported stays gone here, whatever the backend did with the report. */
+  seen(rows: BoardRow[]): BoardRow[] {
+    const off = new Set(this.hidden());
+    return rows.map((x) => (x.id !== undefined && (off.has(x.id) || badName(x.name)) ? { ...x, name: neutralName(x.id) } : x));
+  }
+  /** Report the name on a row. It is gone on this device at once, and for everybody as soon as the backend has it. Never throws. */
+  async report(id: number): Promise<boolean> {
+    this.store.set(HIDDEN, JSON.stringify([...this.hidden().filter((x) => x !== id), id].slice(-200)));
+    if (!this.online) return false;
+    try { return (await this.net!(`${this.url}/reports`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) })).ok; } catch { return false; }
   }
 }

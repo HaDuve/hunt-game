@@ -53,6 +53,7 @@ export const GLYPHS: Record<string, Glyph> = {
   shop: { d: 'M3 9l1.5-5h15L21 9zM3 9a3 3 0 0 0 6 0a3 3 0 0 0 6 0a3 3 0 0 0 6 0M5 12v9h14v-9M10 21v-5h4v5' },
   library: { d: 'M4 4h4v17H4zM8 6h4v15H8zM13 5l3.8-1l4 16.5l-3.8 1zM4 8h4M8 10h4' },
   house: { d: HOUSE },
+  report: { d: 'M6 21V4h12l-3.5 4.5L18 13H6' },
   pin: { d: 'M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z', f: sq(10.5, 7.5, 3) },
   // status
   star: { f: STAR },

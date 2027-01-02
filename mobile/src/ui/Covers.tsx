@@ -9,6 +9,7 @@ import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, RadialGradie
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
 import { JOKER_DEFS, SPEED_JOKERS } from '../../../src/survival/jokers';
 import { SKILLS as IMPLANTS, SPEED_IMPLANTS } from '../../../src/survival/rpg';
+import { badName } from '../../../src/survival/badNames';
 import { ALIAS_MAX, Appearance, ContactRec, HOODS, LEAKS, PERKS, PerkKey, RANKS, START_HOOD, TRAITS, Trait, featBest, featText, lockedPerks, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import { HACKERS } from '../../../src/survival/cast';
 import { HABITS, SKILLS, topHabit, type CorpSkill, type Reads } from '../../../src/survival/ranks';
@@ -363,7 +364,7 @@ function AliasEdit({ draft, hood, pad }: { draft: string; hood: string; pad: boo
         autoCapitalize="words" autoCorrect={false} autoComplete="off" spellCheck={false} returnKeyType="done" blurOnSubmit accessibilityLabel={t('Alias')} placeholder={t('Your alias')} placeholderTextColor={T.muted}
         onKeyPress={(e) => { if (e.nativeEvent.key === 'Escape') g.cancelAlias(); }}
         style={[type.display('d1'), { color: T.ink, paddingVertical: u(6), paddingHorizontal: u(10), borderRadius: u(r.sm), borderWidth: 2, borderColor: DOLL ? T.pick : hood, backgroundColor: T.well, boxShadow: DOLL ? undefined : `0 0 18px ${hood}44`, outlineStyle: 'none' } as never]} />
-      <Text style={type.meta('sm')}>{t('{0}/{1} · letters, digits, space, _ . - · shown on the leaderboard', draft.length, ALIAS_MAX)}</Text>
+      <Text accessibilityLiveRegion="polite" style={[type.meta('sm'), badName(draft) ? { color: RED } : null]}>{badName(draft) ? t('This name can’t go on the leaderboard.') : t('{0}/{1} · letters, digits, space, _ . - · shown on the leaderboard', draft.length, ALIAS_MAX)}</Text>
       {pad ? (
         <View style={{ gap: u(6) }}>
           {PAD_KEYS.map((row) => <View key={row} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(6) }}>{row.split('').map((c) => key(c))}</View>)}
